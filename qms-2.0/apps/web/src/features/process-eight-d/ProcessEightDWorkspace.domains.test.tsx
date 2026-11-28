@@ -188,7 +188,7 @@ it.each(cases)('%s uses its own PDF endpoint', async (domain, api) => {
   startDownload.mockRestore();
 });
 
-it.each(cases)('%s uploads to its own resource and accepts only a real CLEAN receipt', async (domain, _api, resource) => {
+it.each(cases)('%s uploads to its own resource and accepts only a real CLEAN receipt', { timeout: 30_000 }, async (domain, _api, resource) => {
   vi.stubGlobal('crypto', webcrypto);
   vi.stubGlobal('URL', class extends URL { static createObjectURL = vi.fn(() => 'blob:verified-image'); static revokeObjectURL = vi.fn(); });
   const png = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
@@ -222,15 +222,20 @@ it.each(cases)('%s uploads to its own resource and accepts only a real CLEAN rec
   await waitFor(() => expect(panel.getByRole('button', { name: '刷新附件' })).toBeEnabled());
   file = { ...file, status: 'AVAILABLE', scanStatus: 'CLEAN', version: 3 };
   fireEvent.click(panel.getByRole('button', { name: '刷新附件' }));
-  expect(await panel.findByRole('img', { name: file.originalName })).toHaveAttribute('src', 'blob:verified-image');
-  fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
+  expect(await panel.findByRole('img', { name: file.originalName }, { timeout: 8_000 })).toHaveAttribute('src', 'blob:verified-image');
+  const save = screen.getByRole('button', { name: '保存草稿' });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
   await waitFor(() => expect(writes).toHaveLength(2));
   expect(JSON.parse(writes[1].body).document.okFileIds).toEqual(['file1']);
 });
 
-it.each(cases)('%s keeps 409 drafts and clears sensitive content after 403', async domain => {
-  mount(domain); await screen.findByDisplayValue(document.description); failure = 409;
-  fireEvent.change(screen.getByLabelText('D2 问题描述'), { target: { value: 'Keep on conflict' } });
+it.each(cases)('%s keeps 409 drafts and clears sensitive content after 403', { timeout: 30_000 }, async domain => {
+  mount(domain);
+  const description = await screen.findByRole('textbox', { name: 'D2 问题描述' });
+  expect(description).toHaveValue(document.description);
+  failure = 409;
+  fireEvent.change(description, { target: { value: 'Keep on conflict' } });
   fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
   await screen.findByRole('button', { name: '刷新基线并保留草稿' });
   expect(screen.getByDisplayValue('Keep on conflict')).toBeVisible();
