@@ -185,6 +185,17 @@ test('deploy gate requires unique complete successful jobs from the exact source
   assert.throws(() => ci.evaluateDeployJobs([...jobsFor(), { ...jobsFor()[0], id: 999, name: 'unrecognized' }], source));
 });
 
+test('a green partial rerun can pass Foundation aggregation but cannot authorize deployment', () => {
+  const rerunNames = ['web-tests (6)', 'foundation'];
+  const partialAttempt = jobsFor().filter(({ name }) => rerunNames.includes(name));
+  const effectiveJobs = jobsFor().map((job) => rerunNames.includes(job.name) ? job : { ...job, run_attempt: 1 });
+
+  assert.equal(ci.evaluateFoundation('full', needsFor()), 'full');
+  assert.throws(() => ci.evaluateDeployJobs(partialAttempt, source), /Incomplete/);
+  assert.throws(() => ci.evaluateDeployJobs(effectiveJobs, source), /source run attempt/);
+  assert.equal(ci.evaluateDeployJobs(jobsFor(), source), 'full');
+});
+
 test('Actions HTTP boundary paginates only the specified attempt, and rejects API/malformed/truncated responses', async (context) => {
   let handler;
   const requests = [];
@@ -282,14 +293,26 @@ test('Web shards retain the 30-minute job and 20-minute test budgets with always
   assert.match(tests, /set -euo pipefail/);
   assert.match(tests, /--reporter[= ]default/);
   assert.match(tests, /--reporter[= ]json/);
+  assert.match(tests, /--reporter[= ]github-actions/);
   assert.match(tests, /--outputFile[^\r\n]*RUNNER_TEMP/);
   assert.match(tests, /2>&1\s*\|\s*tee[^\r\n]*RUNNER_TEMP/);
   const upload = web.match(/- (?:name: [^\r\n]+\r?\n[\s\S]*?)?uses: actions\/upload-artifact@v4\r?\n([\s\S]*)/m)?.[0];
   assert.ok(upload, 'each Web shard must upload its own diagnostics');
   assert.match(upload, /if: always\(\)/);
+  assert.match(upload, /id: web-diagnostics/);
   assert.match(upload, /name: [^\r\n]*\$\{\{ matrix.shard \}\}/);
   assert.match(upload, /path:[\s\S]*\$\{\{ runner.temp \}\}/);
   assert.doesNotMatch(tests, /continue-on-error|\|\| true|--passWithNoTests|--testTimeout/);
+});
+
+test('Web shard summary reports the step outcome and links the current attempt artifact', () => {
+  const web = jobBlock(foundation, 'web-tests');
+  assert.match(web, /name: Web unit tests\r?\n\s+id: web-unit/);
+  const summary = web.split('- name: Summarize Web shard')[1];
+  assert.ok(summary);
+  for (const required of ['if: always()', 'steps.web-unit.outcome', 'steps.web-diagnostics.outputs.artifact-url', 'github.run_attempt', 'matrix.shard', 'GITHUB_STEP_SUMMARY', 'Vitest JSON report unavailable']) {
+    assert.ok(summary.includes(required), required);
+  }
 });
 
 test('standalone CI Worker lifecycle runs only on shard one with a fresh migrated and seeded database after its integration shard', () => {

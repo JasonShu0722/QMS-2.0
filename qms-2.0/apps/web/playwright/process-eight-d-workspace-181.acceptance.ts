@@ -45,7 +45,7 @@ function readFromUi(page: Page, path: string, query?: Record<string, string>) {
   });
 }
 
-test('#181 制程 8D 保留章节草稿、收纳工作标签并只读预览历史版', async ({ page }) => {
+test('#181 制程 8D 保留章节草稿、收纳工作标签并验证只读预览与保存快照', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('qms:locale:v1', 'zh-CN'));
   const sessionResponse = await page.request.get('/api/v1/auth/session');
   expect(sessionResponse.status()).toBe(200);
@@ -204,21 +204,35 @@ test('#181 制程 8D 保留章节草稿、收纳工作标签并只读预览历�
   const historicalReport = await historicalResponse.json() as Schema['ProcessEightDReportDto'];
   expect(historicalReport.status).toBe('CLOSED');
   const revision = historicalReport.revisions.find(item => item.id === historicalReport.closedRevisionId);
-  if (!revision) throw new Error('fixture 须含可选择的关闭版次。');
+  if (!revision) throw new Error('fixture 须含关闭时保存的快照。');
   await expect(main.getByRole('heading', { name: fixture.historical.title, exact: true })).toBeVisible();
+  const closedCurrentPreview = readFromUi(page, `${historicalPath}/report`, { view: 'CURRENT' });
   await main.getByRole('tab', { name: '报告', exact: true }).click();
-  const versions = main.getByRole('combobox', { name: '报告版本', exact: true });
-  await expect(versions.getByRole('option', { name: /^历史版 ·/ }).filter({ hasText: revision.recordedAt })).toHaveAttribute('value', revision.id);
-  const historicalPreview = readFromUi(page, `${historicalPath}/report`, { revisionId: revision.id });
-  await versions.selectOption(revision.id);
-  const previewResponse = await historicalPreview;
+  await expect(main.getByRole('combobox', { name: '报告版本', exact: true })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: '刷新报告', exact: true })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: '下载报告', exact: true })).toBeEnabled();
+  const previewResponse = await closedCurrentPreview;
   expect(previewResponse.status()).toBe(200);
   const preview = await previewResponse.json() as Schema['ProcessEightDControlledReportDto'];
-  expect(preview).toMatchObject({ problemId: fixture.historical.id, view: 'HISTORICAL', revisionId: revision.id });
+  expect(preview).toMatchObject({ problemId: fixture.historical.id, view: 'CURRENT', revisionId: null });
+  const approvedUrl = new URL(previewResponse.url());
+  approvedUrl.searchParams.set('view', 'APPROVED');
+  const approvedResponse = await page.request.get(approvedUrl.href);
+  expect(approvedResponse.status()).toBe(200);
+  const approved = await approvedResponse.json() as Schema['ProcessEightDControlledReportDto'];
+  expect(approved).toMatchObject({ problemId: fixture.historical.id, view: 'APPROVED', revisionId: revision.id });
+  const historyUrl = new URL(previewResponse.url());
+  historyUrl.searchParams.delete('view');
+  historyUrl.searchParams.set('revisionId', revision.id);
+  const historicalResponseById = await page.request.get(historyUrl.href);
+  expect(historicalResponseById.status()).toBe(200);
+  const historicalPreview = await historicalResponseById.json() as Schema['ProcessEightDControlledReportDto'];
+  expect(historicalPreview).toMatchObject({ problemId: fixture.historical.id, view: 'HISTORICAL', revisionId: revision.id, snapshot: approved.snapshot });
   const historicalArticle = main.getByRole('article', { name: fixture.historical.reportNumber, exact: true });
   const reportChapter = (chapter: number) => historicalArticle.locator('section')
     .filter({ has: page.getByRole('heading', { name: new RegExp(`^D${chapter} ·`) }) });
-  await expect(historicalArticle.getByText(preview.label, { exact: true })).toBeVisible();
+  await expect(historicalArticle.getByText(preview.label, { exact: true })).toHaveCount(0);
+  await expect(historicalArticle.getByRole('region', { name: '来源基础信息', exact: true })).toHaveCount(0);
   await expect(reportChapter(2).getByText(preview.snapshot.document.description, { exact: true })).toBeVisible();
   await expect(historicalArticle.getByRole('textbox')).toHaveCount(0);
   await expect(main.getByRole('button', { name: '保存草稿', exact: true })).toHaveCount(0);

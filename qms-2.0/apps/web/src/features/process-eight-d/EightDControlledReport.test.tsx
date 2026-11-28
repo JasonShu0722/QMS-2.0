@@ -36,10 +36,23 @@ function saved(view: Controlled['view'], description: string): Controlled {
       responsibleSectionDepartmentId: report.responsibleSectionDepartmentId, collaboratorUserIds: [], analysisCompletedAt: null, submittedAt: null },
   } satisfies Controlled, { previewFingerprint: 'a'.repeat(64) });
 }
-function mount(read: (path: string) => Promise<Controlled>, download = vi.fn(async (_path: string) => {})) {
+function mount(read: (path: string) => Promise<Controlled>, download = vi.fn(async (_path: string) => {}), domain?: 'customer') {
   const request: EightDRead = async <T,>(path: string) => await read(path) as T;
-  return render(<MemoryRouter><LanguageProvider><EightDControlledReport report={report} read={request} download={download} /></LanguageProvider></MemoryRouter>);
+  return render(<MemoryRouter><LanguageProvider><EightDControlledReport domain={domain} report={report} read={request} download={download} /></LanguageProvider></MemoryRouter>);
 }
+
+it('shows one process report action without repeating the workspace number or metadata', async () => {
+  const current = { ...saved('CURRENT', '已保存正文'), status: 'DRAFT', label: '草稿（未批准）' } as const;
+  current.snapshot.problem.severity = 'MEDIUM';
+  current.snapshot.sources = [{ sourceId: 'defect-1', sourceVersion: 4, sourceDomain: 'process-quality', sourceType: 'process-defect', sourceSnapshot: { traceCode: 'TRACE-SAVED' } }];
+  mount(async () => current);
+  const article = within(await screen.findByRole('article', { name: '8D-001' }));
+  expect(article.getByRole('heading', { name: '8D 报告' })).toBeVisible();
+  expect(article.queryByText('8D-001')).not.toBeInTheDocument();
+  expect(article.queryAllByText(/版本 V|办理中|草稿（未批准）|中风险|TRACE-SAVED/)).toHaveLength(0);
+  expect(screen.queryByLabelText('报告版本')).not.toBeInTheDocument();
+  expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['下载报告']);
+});
 
 it('shows D1–D8 and saved details together as a read-only document', async () => {
   const description = '第一行报告正文\n第二行报告正文';
@@ -61,12 +74,12 @@ it('shows D1–D8 and saved details together as a read-only document', async () 
   }];
   mount(async () => current);
   const article = within(await screen.findByRole('article', { name: '8D-001' }));
-  expect(article.getByText('已关闭')).toBeVisible();
+  expect(article.queryByText('已关闭', { exact: true })).not.toBeInTheDocument();
   const summary = within(article.getByRole('region', { name: '执行摘要' }));
   expect(summary.getByText(/纠正措施/)).toBeVisible();
   expect(summary.getByText(/保存的实施结果/)).toBeVisible();
-  expect(article.getByText('复发', { exact: true })).toBeVisible();
-  expect(article.getByText('非复发', { exact: true })).toBeVisible();
+  expect(article.queryByText('复发', { exact: true })).not.toBeInTheDocument();
+  expect(article.queryByText('非复发', { exact: true })).not.toBeInTheDocument();
   expect(article.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent?.match(/^D[1-8](?=\s)/)?.[0]).filter(Boolean))
     .toEqual(['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8']);
   expect(article.getAllByText('第一行报告正文 第二行报告正文').at(-1)?.textContent).toBe(description);
@@ -109,14 +122,14 @@ it('shows only images whose attachment metadata matches the selected snapshot', 
   }
 });
 
-it('links the selected saved source in the authorized report organization', async () => {
+it('omits process source identities from the preview', async () => {
   const current = saved('CURRENT', '已保存正文');
   const sourceId = 'b332f332-9a5c-4b1e-9efe-2994d10c0622';
   current.snapshot.sources = [{ sourceId, sourceVersion: 4, sourceDomain: 'process-quality', sourceType: 'process-defect',
     sourceSnapshot: { traceCode: 'TRACE-SAVED', organizationId: 'untrusted-snapshot-org' } }];
   mount(async () => current);
-  expect(await screen.findByRole('link', { name: 'TRACE-SAVED' })).toHaveAttribute('href',
-    `/app/process-quality?organizationId=${report.organizationId}&defectId=${sourceId}`);
+  await screen.findByRole('article');
+  expect(screen.queryByText(/TRACE-SAVED/)).not.toBeInTheDocument();
 });
 
 it('shows customer source facts from the selected saved report, never live workspace sources', async () => {
@@ -159,7 +172,7 @@ it('ignores a late CURRENT response after switching to APPROVED', async () => {
   const read = vi.fn((path: string) => path.includes('view=CURRENT')
     ? new Promise<Controlled>(resolve => { release = resolve; })
     : Promise.resolve(saved('APPROVED', '固定批准内容')));
-  mount(read);
+  mount(read, undefined, 'customer');
   await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
   fireEvent.change(screen.getByLabelText('报告版本'), { target: { value: 'APPROVED' } });
   await screen.findByText('固定批准内容');
@@ -173,7 +186,7 @@ it('does not enable PDF when the server returns a different historical revision'
     ? { ...saved('HISTORICAL', '错误的修订正文'), revisionId: 'revision-other' }
     : saved('CURRENT', '已保存正文'));
   const download = vi.fn(async (_path: string) => {});
-  mount(read, download);
+  mount(read, download, 'customer');
   await screen.findByText('已保存正文');
   fireEvent.change(screen.getByLabelText('报告版本'), { target: { value: 'revision-1' } });
   await screen.findByText('报告读取或下载失败，请检查权限与版本后刷新。');
@@ -188,7 +201,7 @@ it('does not silently substitute CURRENT for an unavailable approved report and 
     if (path.includes('view=APPROVED') && unavailable) throw new Error('Approved report unavailable');
     return saved(path.includes('view=APPROVED') ? 'APPROVED' : 'CURRENT', '服务端保存内容');
   });
-  mount(read); await screen.findByText('服务端保存内容');
+  mount(read, undefined, 'customer'); await screen.findByText('服务端保存内容');
   fireEvent.change(screen.getByLabelText('报告版本'), { target: { value: 'APPROVED' } });
   await screen.findByText('报告读取或下载失败，请检查权限与版本后刷新。');
   expect(screen.queryByText('服务端保存内容')).not.toBeInTheDocument();
@@ -201,12 +214,12 @@ it('does not silently substitute CURRENT for an unavailable approved report and 
 it('downloads the exact selected historical revision with the organization scope', async () => {
   const read = vi.fn(async (path: string) => saved(path.includes('revisionId=') ? 'HISTORICAL' : 'CURRENT', path));
   const download = vi.fn(async (_path: string) => {});
-  mount(read, download);
+  mount(read, download, 'customer');
   await waitFor(() => expect(screen.getByRole('button', { name: '授权下载 PDF' })).toBeEnabled());
   fireEvent.change(screen.getByLabelText('报告版本'), { target: { value: 'revision-1' } });
   await waitFor(() => expect(screen.getByRole('button', { name: '授权下载 PDF' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: '授权下载 PDF' }));
-  expect(download).toHaveBeenCalledWith(`/api/v1/process-quality/eight-d/problem-1/report/pdf?organizationId=org-1&revisionId=revision-1&previewFingerprint=${'a'.repeat(64)}`);
+  expect(download).toHaveBeenCalledWith(`/api/v1/customer-quality/eight-d/problem-1/report/pdf?organizationId=org-1&revisionId=revision-1&previewFingerprint=${'a'.repeat(64)}`);
   expect(download).toHaveBeenCalledTimes(1);
 });
 
@@ -221,12 +234,12 @@ it('keeps the preview visible after a conflict and blocks download until the ref
   mount(read, download);
   const getArticle = () => screen.getByRole('article', { name: '8D-001' });
   await screen.findByRole('article', { name: '8D-001' });
-  const button = screen.getByRole('button', { name: '授权下载 PDF' });
+  const button = screen.getByRole('button', { name: '下载报告' });
   fireEvent.click(button);
-  await screen.findByText('报告版本已变化，请刷新预览后下载。');
+  await screen.findByText('报告已更新，点击「下载报告」重新加载预览。');
   expect(getArticle()).toBeVisible();
-  expect(button).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: '刷新报告' }));
+  fireEvent.click(button);
+  expect(download).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('article')).not.toBeInTheDocument();
   expect(button).toBeDisabled();
   await act(async () => release(Object.assign(saved('CURRENT', '刷新后的正文'), { previewFingerprint: 'b'.repeat(64) })));
@@ -238,7 +251,7 @@ it('keeps the preview visible after a conflict and blocks download until the ref
 it('keeps the report selection and saved content when a PDF download fails', async () => {
   const read = vi.fn(async (path: string) => path.includes('revisionId=') ? saved('HISTORICAL', '历史内容不被下载失败覆盖') : saved('CURRENT', '当前保存内容'));
   const download = vi.fn(async (_path: string) => { throw new Error('PDF unavailable'); });
-  mount(read, download);
+  mount(read, download, 'customer');
   fireEvent.change(screen.getByLabelText('报告版本'), { target: { value: 'revision-1' } });
   await screen.findByText('历史内容不被下载失败覆盖');
   fireEvent.click(screen.getByRole('button', { name: '授权下载 PDF' }));

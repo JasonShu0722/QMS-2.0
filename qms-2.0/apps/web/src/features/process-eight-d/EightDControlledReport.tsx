@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Alert, Button, Spin, Tag } from 'antd';
+import { Alert, Button, Tag } from 'antd';
 import type { components } from '@qms/contracts';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../api/client';
@@ -24,7 +24,7 @@ export function ReportFacts({ entries }: { entries: Fact[] }) {
     <div key={label}><dt>{label}</dt><dd>{String(value)}</dd></div>)}</dl> : null;
 }
 
-export function ReportCover({ report, title, severity }: { report: Pick<Controlled, 'reportNumber' | 'label' | 'contentVersion' | 'status' | 'snapshot'>; title: string; severity: unknown }) {
+export function ReportCover({ report, title, severity, compact = false }: { report: Pick<Controlled, 'reportNumber' | 'label' | 'contentVersion' | 'status' | 'snapshot'>; title: string; severity: unknown; compact?: boolean }) {
   const text = useEightDText();
   const severityText = useEightDSeverityText();
   const { document, problem } = report.snapshot;
@@ -46,11 +46,11 @@ export function ReportCover({ report, title, severity }: { report: Pick<Controll
     return [{ label, value: excerpt.length > 100 ? `${excerpt.slice(0, 100).join('')}…` : excerpt.join('') }];
   });
   return <header className={previewStyles.cover}>
-    <p>{report.reportNumber} · {text('版本', 'Version')} V{report.contentVersion}</p>
-    <h2>{title}</h2>
-    <div className={previewStyles.badges}><Tag>{businessStatus}</Tag><Tag>{report.label}</Tag>
+    {!compact && <p>{report.reportNumber} · {text('版本', 'Version')} V{report.contentVersion}</p>}
+    <h2>{compact && title === report.reportNumber ? text('8D 报告', '8D report') : title}</h2>
+    {!compact && <div className={previewStyles.badges}><Tag>{businessStatus}</Tag><Tag>{report.label}</Tag>
       {typeof severity === 'string' && <Tag>{severityText(severity as EightDReport['severity'])}</Tag>}
-    </div>
+    </div>}
     {!!findings.length && <section aria-label={summary}><h3>{summary}</h3>{findings.map(({ label, value }) =>
       <p key={label} className={previewStyles.narrative}>{`${label} · ${value}`}</p>)}</section>}
   </header>;
@@ -236,7 +236,7 @@ function ReportImage({ file }: { file: ReportAttachment }) {
   </figure>;
 }
 
-export function EightDReportDocument({ document, attachments, overview }: { document: Controlled['snapshot']['document']; attachments: Controlled['attachments']; overview?: ReactNode }) {
+export function EightDReportDocument({ document, attachments, overview, compact = false }: { document: Controlled['snapshot']['document']; attachments: Controlled['attachments']; overview?: ReactNode; compact?: boolean }) {
   const text = useEightDText();
   const id = useId();
   const labels = [text('团队建立', 'Team establishment'), text('问题描述', 'Problem description'), text('临时措施与围堵', 'Temporary measures and containment'),
@@ -347,7 +347,7 @@ export function EightDReportDocument({ document, attachments, overview }: { docu
       </>}
     </>)}
     {files(attachments.map(file => file.id))}
-    {!!listed.length && <section className={styles.section}><h3>{text('版本附件', 'Version attachments')}</h3><ul className={previewStyles.fileList}>
+    {!!listed.length && <section className={styles.section}><h3>{compact ? text('附件', 'Attachments') : text('版本附件', 'Version attachments')}</h3><ul className={previewStyles.fileList}>
       {listed.map(file => <ReportFile key={`${file.id}:${file.version}:${file.sha256}`} file={file} purpose={[...new Set(file.uses.map(purpose))].join(' · ')} />)}
     </ul></section>}
   </>;
@@ -355,6 +355,7 @@ export function EightDReportDocument({ document, attachments, overview }: { docu
 
 export function EightDControlledReport({ report, read, download, domain = 'process' }: { report: EightDReport; domain?: InternalEightDDomain; read: EightDRead; download: (path: string) => Promise<void> }) {
   const text = useEightDText();
+  const compact = domain === 'process';
   const [selection, setSelection] = useState('CURRENT');
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{ key: string; report?: Controlled }>();
@@ -368,6 +369,7 @@ export function EightDControlledReport({ report, read, download, domain = 'proce
   const controlled = loaded?.report;
   const failure = downloadFailure?.key === requestKey ? downloadFailure : undefined;
   const fingerprint = controlled?.previewFingerprint;
+  const retryPreview = compact && !!loaded && (!controlled || !!failure?.conflict);
   useEffect(() => {
     const controller = new AbortController();
     setState(undefined);
@@ -381,11 +383,14 @@ export function EightDControlledReport({ report, read, download, domain = 'proce
     return () => controller.abort();
   }, [path, read, report.problemId, requestKey, selection]);
 
-  const title = controlled && (controlled.snapshot.document.title || (typeof controlled.snapshot.problem.title === 'string' && controlled.snapshot.problem.title) || controlled.reportNumber);
+  const title = controlled && (controlled.snapshot.document.title?.trim() || (typeof controlled.snapshot.problem.title === 'string' && controlled.snapshot.problem.title.trim()) || controlled.reportNumber);
+  const readError = compact ? text('报告读取失败，请检查权限，或点击「下载报告」重新加载。', 'Could not load the report. Check access or select Download report to reload.')
+    : text('报告读取或下载失败，请检查权限与版本后刷新。', 'Report reading or download failed. Check access and version, then refresh.');
   return <div className={previewStyles.preview}>
-    <div className={previewStyles.toolbar}><EightDField label={text('报告版本', 'Report version')}><select value={selection} disabled={downloading} onChange={event => setSelection(event.target.value)}><option value="CURRENT">{text('当前保存版 CURRENT', 'Current saved version CURRENT')}</option><option value="APPROVED">{text('批准版 APPROVED', 'Approved version APPROVED')}</option>{report.revisions.map(item => <option key={item.id} value={item.id}>{text('历史版', 'Historical')} · v{item.contentVersion} · {item.recordedAt}</option>)}</select></EightDField>
-      <Button onClick={() => setRevision(value => value + 1)} disabled={downloading}>{text('刷新报告', 'Refresh report')}</Button>
-      <Button disabled={!fingerprint || downloading || failure?.conflict} loading={downloading} onClick={() => {
+    <div className={previewStyles.toolbar}>{!compact && <><EightDField label={text('报告版本', 'Report version')}><select value={selection} disabled={downloading} onChange={event => setSelection(event.target.value)}><option value="CURRENT">{text('当前保存版 CURRENT', 'Current saved version CURRENT')}</option><option value="APPROVED">{text('批准版 APPROVED', 'Approved version APPROVED')}</option>{report.revisions.map(item => <option key={item.id} value={item.id}>{text('历史版', 'Historical')} · v{item.contentVersion} · {item.recordedAt}</option>)}</select></EightDField>
+      <Button onClick={() => setRevision(value => value + 1)} disabled={downloading}>{text('刷新报告', 'Refresh report')}</Button></>}
+      <Button disabled={downloading || !retryPreview && (!fingerprint || !!failure?.conflict)} loading={downloading} onClick={() => {
+        if (retryPreview) { setRevision(value => value + 1); return; }
         if (!fingerprint || downloading || failure?.conflict) return;
         setDownloading(true); setDownloadFailure(undefined);
         const pdfQuery = new URLSearchParams(query);
@@ -393,13 +398,15 @@ export function EightDControlledReport({ report, read, download, domain = 'proce
         void download(`${eightDPath(report.problemId, domain)}/report/pdf?${pdfQuery}`).catch(cause => {
           if (!aborted(cause)) setDownloadFailure({ key: requestKey, conflict: cause instanceof ApiError && cause.status === 409 });
         }).finally(() => setDownloading(false));
-      }}>{text('授权下载 PDF', 'Download authorized PDF')}</Button>
+      }}>{compact ? text('下载报告', 'Download report') : text('授权下载 PDF', 'Download authorized PDF')}</Button>
     </div>
 
-    {failure && <Alert type="error" title={failure.conflict ? text('报告版本已变化，请刷新预览后下载。', 'The report changed. Refresh the preview before downloading.') : text('报告读取或下载失败，请检查权限与版本后刷新。', 'Report reading or download failed. Check access and version, then refresh.')} />}
-    {!loaded ? <Spin aria-label={text('正在加载报告预览', 'Loading report preview')} /> : !controlled ? <Alert type="error" title={text('报告读取或下载失败，请检查权限与版本后刷新。', 'Report reading or download failed. Check access and version, then refresh.')} /> : <article className={previewStyles.article} aria-label={controlled.reportNumber}>
-      <ReportCover report={controlled} title={title || controlled.reportNumber} severity={controlled.snapshot.problem.severity ?? controlled.snapshot.severity} />
-      <EightDReportDocument document={controlled.snapshot.document} attachments={controlled.attachments}
+    {failure && <Alert type="error" title={compact
+      ? failure.conflict ? text('报告已更新，点击「下载报告」重新加载预览。', 'The report changed. Select Download report to reload the preview.') : text('报告下载失败，请重试。', 'Could not download the report. Try again.')
+      : failure.conflict ? text('报告版本已变化，请刷新预览后下载。', 'The report changed. Refresh the preview before downloading.') : readError} />}
+    {!loaded ? <QmsLoading label={text('正在加载报告预览', 'Loading report preview')} /> : !controlled ? <Alert type="error" title={readError} /> : <article className={previewStyles.article} aria-label={controlled.reportNumber}>
+      <ReportCover compact={compact} report={controlled} title={title || controlled.reportNumber} severity={controlled.snapshot.problem.severity ?? controlled.snapshot.severity} />
+      <EightDReportDocument compact={compact} document={controlled.snapshot.document} attachments={controlled.attachments}
         overview={<>
           <section><h3>{text('基本信息', 'Basic information')}</h3><ReportFacts entries={[
             [text('发起时间', 'Created at'), controlled.snapshot.problem.createdAt],
@@ -412,7 +419,7 @@ export function EightDControlledReport({ report, read, download, domain = 'proce
             [text('关闭计划', 'Closure due'), controlled.snapshot.deadlines.closureDueAt],
             [text('实际关闭时间', 'Closed at'), controlled.snapshot.problem.closedAt],
           ]} /></section>
-          <ReportSources sources={controlled.snapshot.sources} organizationId={report.organizationId} confirmations={record(controlled.snapshot).sourceConfirmations} />
+          {!compact && <ReportSources sources={controlled.snapshot.sources} organizationId={report.organizationId} confirmations={record(controlled.snapshot).sourceConfirmations} />}
         </>} />
       <ReportApproval report={controlled} />
     </article>}

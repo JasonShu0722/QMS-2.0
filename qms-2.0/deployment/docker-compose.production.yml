@@ -5,12 +5,12 @@ services:
   api:
     restart: unless-stopped
     extra_hosts:
-      - "qms.bigshuaibee.cn:host-gateway"
+      - "${QMS_DEPLOY_SITE_HOST:-qms.bigshuaibee.cn}:host-gateway"
 
   worker:
     restart: unless-stopped
     extra_hosts:
-      - "qms.bigshuaibee.cn:host-gateway"
+      - "${QMS_DEPLOY_SITE_HOST:-qms.bigshuaibee.cn}:host-gateway"
 
   web:
     restart: unless-stopped

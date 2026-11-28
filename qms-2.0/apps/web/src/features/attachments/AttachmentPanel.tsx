@@ -16,7 +16,7 @@ interface Props {
   variant?: 'standard';
   heading?: ReactNode;
   className?: string;
-  children?: ReactNode;
+  beforeUpload?: ReactNode;
   previewFile?: (file: Attachment) => (() => void) | undefined;
   imagesOnly?: boolean;
   preserveAvailableFile?: boolean;
@@ -37,7 +37,7 @@ export function AttachmentPanel(props: Props) {
   return <AttachmentContent key={`${props.resource.resourceType}:${props.resource.resourceId}`} {...props} />;
 }
 
-function AttachmentContent({ resource, fileIds, heading, className, children, previewFile: customPreview, imagesOnly = false, preserveAvailableFile = false, readOnly = false, downloadUrl = attachmentDownload, onReady, onUploadCompleted, onFilesChanged, onRemoved, onDetach, onAccessDenied, onWriteAccessDenied, onPendingChange, onLocalPendingChange }: Props) {
+function AttachmentContent({ resource, fileIds, heading, className, beforeUpload, previewFile: customPreview, imagesOnly = false, preserveAvailableFile = false, readOnly = false, downloadUrl = attachmentDownload, onReady, onUploadCompleted, onFilesChanged, onRemoved, onDetach, onAccessDenied, onWriteAccessDenied, onPendingChange, onLocalPendingChange }: Props) {
   const { t, locale } = useLanguage();
   const english = locale === 'en-US';
   const [localIds, setLocalIds] = useState<string[]>([]);
@@ -211,6 +211,7 @@ function AttachmentContent({ resource, fileIds, heading, className, children, pr
     <Space orientation="vertical" size={6} style={{ width: '100%' }}>
 
       {error ? <Alert type="error" title={t(errorText)} description={error instanceof ApiError && error.traceId ? <code>{error.traceId}</code> : undefined} showIcon /> : null}
+      {beforeUpload}
       {!readOnly && <div role="group" aria-label={english ? 'Upload attachments' : '上传附件'} className={`attachment-panel__drop${dragging ? ' attachment-panel__drop--active' : ''}`}
         onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = blockedUpload ? 'none' : 'copy'; setDragging(!blockedUpload); }}
         onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
@@ -263,7 +264,6 @@ function AttachmentContent({ resource, fileIds, heading, className, children, pr
       {staleReferences.length > 0 && <Space wrap>
         {staleReferences.map(id => <Button key={id} type="text" size="small" icon={<Link2Off size={16} />} disabled={busy} onClick={() => detach(id)}>{staleDetachLabel}</Button>)}
       </Space>}
-      {children}
     </Space>
     {previewFile && <AttachmentPreviewDialog file={previewFile} downloadUrl={downloadUrl} downloading={busy} onDownload={() => operate(previewFile, 'download')} onClose={() => setPreview(undefined)} onDenied={reportError} />}
     {!readOnly && cameraOpen && <AttachmentCameraDialog onClose={() => setCameraOpen(false)} onConfirm={photo => { setCameraOpen(false); void upload(photo); }} />}

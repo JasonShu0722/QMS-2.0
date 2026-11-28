@@ -10,10 +10,6 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: qms-2-production
-  cancel-in-progress: false
-
 jobs:
   deploy:
     if: >-
@@ -23,6 +19,21 @@ jobs:
           github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    concurrency:
+      group: qms-2-production-${{ matrix.target }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: legacy
+            host_secret: QMS_DEPLOY_HOST
+            key_secret: QMS_DEPLOY_SSH_KEY
+            known_hosts_secret: QMS_DEPLOY_KNOWN_HOSTS
+          - target: main
+            host_secret: QMS_DEPLOY_HOST_MAIN
+            key_secret: QMS_DEPLOY_SSH_KEY_MAIN
+            known_hosts_secret: QMS_DEPLOY_KNOWN_HOSTS_MAIN
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,15 +53,17 @@ jobs:
       - name: Deploy validated commit over pinned SSH
         if: steps.validation.outputs.scope == 'full'
         env:
-          DEPLOY_HOST: ${{ secrets.QMS_DEPLOY_HOST }}
-          DEPLOY_SSH_KEY: ${{ secrets.QMS_DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.QMS_DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_TARGET: ${{ matrix.target }}
+          DEPLOY_HOST: ${{ secrets[matrix.host_secret] }}
+          DEPLOY_SSH_KEY: ${{ secrets[matrix.key_secret] }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets[matrix.known_hosts_secret] }}
           DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
           CLEANUP_APPLY: ${{ vars.QMS_DEPLOY_CLEANUP_APPLY }}
           DEDICATED_BUILDER: ${{ vars.QMS_DEDICATED_BUILDER }}
         run: |
           set -euo pipefail
           [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$DEPLOY_TARGET" == legacy || "$DEPLOY_TARGET" == main ]]
           [[ -n "$DEPLOY_HOST" && -n "$DEPLOY_SSH_KEY" && -n "$DEPLOY_KNOWN_HOSTS" ]]
           umask 077
           key=$(mktemp)
@@ -61,8 +74,8 @@ jobs:
           cleanup_dry_run=1
           dedicated_builder=0
           if [[ "$CLEANUP_APPLY" == 1 ]]; then cleanup_dry_run=0; fi
-          if [[ "$DEDICATED_BUILDER" == 1 ]]; then dedicated_builder=1; fi
-          ssh -p 22 -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+          if [[ "$DEPLOY_TARGET" == legacy && "$DEDICATED_BUILDER" == 1 ]]; then dedicated_builder=1; fi
+          ssh -p 22 -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$known_hosts" \
-            "root@$DEPLOY_HOST" "DRY_RUN=$cleanup_dry_run QMS_DEDICATED_BUILDER=$dedicated_builder bash -s -- $DEPLOY_SHA" \
+            "root@$DEPLOY_HOST" "QMS_DEPLOY_TARGET=$DEPLOY_TARGET DRY_RUN=$cleanup_dry_run QMS_DEDICATED_BUILDER=$dedicated_builder bash -s -- $DEPLOY_SHA" \
             < qms-2.0/deployment/deploy.sh

@@ -25,7 +25,7 @@ export function EightDChapterTable({ title, columns, className, resizable, minim
 
   return <div className={className} role="region" aria-label={title} tabIndex={0}>
     <table className={`${styles.table} ${styles.entryTable}${resizable ? ` ${styles.resizableTable}` : ''}`}
-      style={widths && { tableLayout: 'fixed', width: widths.reduce((total, width) => total + width, 1) }}>
+      style={widths && { tableLayout: 'fixed', minWidth: '100%', width: widths.reduce((total, width) => total + width, 1) }}>
       {widths && <colgroup>{widths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
       <thead><tr ref={headers}>{columns.map((name, index) => <th key={name} scope="col">
         {name}

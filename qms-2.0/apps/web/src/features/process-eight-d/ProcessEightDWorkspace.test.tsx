@@ -465,7 +465,11 @@ it('uses exact source preview sets and the opaque token, with explicit non-recur
   fireEvent.click(within(dialog).getByRole('button', { name: '搜索' }));
   fireEvent.click(await within(dialog).findByRole('checkbox', { name: /台账真实划伤/ }));
   fireEvent.click(within(dialog).getByRole('button', { name: '预览并核对来源关联' }));
-  fireEvent.change(await within(dialog).findByLabelText('复发关联结论'), { target: { value: 'NOT_RECURRENCE' } });
+  const summary = await within(dialog).findByText('已核对 1 条，1 条存在其他关联，请确认');
+  expect(summary.closest('details')).not.toHaveAttribute('open');
+  expect(within(dialog).getByRole('button', { name: '确认提交' })).toBeDisabled();
+  fireEvent.click(summary);
+  fireEvent.change(within(dialog).getByLabelText('复发关联结论'), { target: { value: 'NOT_RECURRENCE' } });
   expect(within(dialog).getByRole('button', { name: '确认提交' })).toBeDisabled();
   fireEvent.change(within(dialog).getByLabelText('关联说明（非复发必填）'), { target: { value: '不同发生机理，经核实非复发' } });
   fireEvent.change(within(dialog).getByLabelText('变更 / 申请理由'), { target: { value: '补充原始来源' } });
@@ -483,7 +487,7 @@ it('appends closed sources without sending a forbidden primary-source rewrite', 
   fireEvent.click(within(dialog).getByRole('button', { name: '搜索' }));
   fireEvent.click(await within(dialog).findByRole('checkbox', { name: /台账真实划伤/ }));
   fireEvent.click(within(dialog).getByRole('button', { name: '预览并核对来源关联' }));
-  await within(dialog).findByText('未发现其他关联');
+  await within(dialog).findByText('已核对 1 条，未发现其他关联');
   fireEvent.change(within(dialog).getByLabelText('变更 / 申请理由'), { target: { value: '闭后补充证据来源' } });
   fireEvent.click(within(dialog).getByRole('button', { name: '确认提交' })); await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].body).not.toHaveProperty('primaryDefectId'); expect(writes[0].body.removeDefectIds).toEqual([]);
@@ -605,24 +609,25 @@ it('locates analysis field errors while preserving the explicitly entered submis
   expect(within(dialog).getByLabelText('正式提交期限')).toHaveValue('2026-11-03T09:30');
 });
 
-it('reads CURRENT, APPROVED and historical reports from the report endpoint', async () => {
+it('opens the saved process preview without version controls or unsaved draft text', async () => {
   current.revisions = [{ id: 'revision-1', contentVersion: 4, recordedAt: '2026-10-25T10:00:00Z' }];
   intercept(path => path.includes('/report?') ? response(controlled(path.includes('revisionId=') ? 'HISTORICAL' : path.includes('view=APPROVED') ? 'APPROVED' : 'CURRENT')) : undefined);
   mount(); await screen.findByDisplayValue('真实过程问题');
   fireEvent.change(screen.getByLabelText('分析过程描述'), { target: { value: '未保存的分析不能进入报告' } });
   fireEvent.click(screen.getByRole('tab', { name: '报告' })); expect(await screen.findByText('CURRENT 已保存内容')).toBeVisible();
   expect(screen.queryByText('未保存的分析不能进入报告')).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('报告版本'), { target: { value: 'APPROVED' } }); expect(await screen.findByText('APPROVED 已保存内容')).toBeVisible();
-  fireEvent.change(screen.getByLabelText('报告版本'), { target: { value: 'revision-1' } }); expect(await screen.findByText('HISTORICAL 已保存内容')).toBeVisible();
-  const historyUrl = fetcher.mock.calls.map(([url]) => String(url)).find(url => url.includes('/report?') && url.includes('revisionId='))!;
-  expect(historyUrl).not.toContain('view=CURRENT'); expect(writes).toHaveLength(0);
+  expect(screen.queryByLabelText('报告版本')).not.toBeInTheDocument();
+  expect(screen.getAllByText('8D-001')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: '下载报告' })).toBeEnabled();
+  const previewUrl = fetcher.mock.calls.map(([url]) => String(url)).find(url => url.includes('/report?'))!;
+  expect(previewUrl).toContain('view=CURRENT'); expect(writes).toHaveLength(0);
   fireEvent.click(screen.getByRole('tab', { name: '工作区' })); expect(screen.getByLabelText('分析过程描述')).toHaveValue('未保存的分析不能进入报告');
 });
 
 it('clears sensitive reports if the authorized PDF download is denied', async () => {
   intercept(path => path.includes('/report?') ? response(controlled('CURRENT')) : path.includes('/report/pdf?') ? response({ code: 'FEATURE_PERMISSION_DENIED', message: 'denied' }, 403) : undefined);
   mount(); await screen.findByDisplayValue('真实过程问题'); fireEvent.click(screen.getByRole('tab', { name: '报告' })); await screen.findByText('CURRENT 已保存内容');
-  fireEvent.click(screen.getByRole('button', { name: '授权下载 PDF' }));
+  fireEvent.click(screen.getByRole('button', { name: '下载报告' }));
   await screen.findByText(/当前会话失效或无权访问/); expect(screen.queryByText('CURRENT 已保存内容')).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('/report/pdf?'), expect.objectContaining({ credentials: 'include', headers: { Accept: 'application/pdf' } }));
 });
@@ -632,7 +637,7 @@ it('keeps the report mounted until its in-flight PDF download settles', async ()
   intercept(path => path.includes('/report?') ? response(controlled('CURRENT')) : path.includes('/report/pdf?') ? new Promise<Response>((_resolve, reject) => { rejectDownload = reject; }) : undefined);
   mount(); await screen.findByDisplayValue('真实过程问题');
   fireEvent.click(screen.getByRole('tab', { name: '报告' })); await screen.findByText('CURRENT 已保存内容');
-  fireEvent.click(screen.getByRole('button', { name: '授权下载 PDF' }));
+  fireEvent.click(screen.getByRole('button', { name: '下载报告' }));
   await waitFor(() => expect(rejectDownload).toBeDefined());
   fireEvent.click(screen.getByRole('tab', { name: '工作区' }));
   expect(screen.getByRole('tab', { name: '报告' })).toHaveAttribute('aria-selected', 'true');
@@ -1026,7 +1031,7 @@ it('invalidates a source preview after explicit conflict-baseline refresh', asyn
   fireEvent.click(dialog.getByRole('button', { name: '搜索' }));
   fireEvent.click(await dialog.findByLabelText(/台账真实划伤/));
   fireEvent.click(dialog.getByRole('button', { name: '预览并核对来源关联' }));
-  await dialog.findByText('未发现其他关联');
+  await dialog.findByText('已核对 1 条，未发现其他关联');
   fireEvent.change(dialog.getByLabelText('变更 / 申请理由'), { target: { value: '重新核对来源' } });
   const submit = dialog.getByRole('button', { name: '确认提交' });
   fireEvent.click(submit);
@@ -1035,7 +1040,7 @@ it('invalidates a source preview after explicit conflict-baseline refresh', asyn
   fireEvent.click(await dialog.findByRole('button', { name: '刷新基线并保留草稿' }));
   expect(dialog.queryByText(/记录版本/)).not.toBeInTheDocument();
   await waitFor(() => {
-    expect(dialog.queryByText('未发现其他关联')).not.toBeInTheDocument();
+    expect(dialog.queryByText('已核对 1 条，未发现其他关联')).not.toBeInTheDocument();
     expect(submit).toBeInTheDocument();
     expect(submit).toBeDisabled();
   });

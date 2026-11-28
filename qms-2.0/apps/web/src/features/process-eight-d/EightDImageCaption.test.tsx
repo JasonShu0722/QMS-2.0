@@ -20,6 +20,8 @@ it('shows only the category heading and edits the description in place inside th
   expect(card.queryByText('图片', { exact: true })).not.toBeInTheDocument();
   const placeholder = card.getByRole('button', { name: '添加图片描述' });
   expect(placeholder.closest('.attachment-panel')).toBeInTheDocument();
+  expect(card.getByRole('heading', { name: 'OK 图片' }).compareDocumentPosition(placeholder)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(placeholder.compareDocumentPosition(card.getByRole('group', { name: '上传附件' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   await user.click(placeholder);
   const input = card.getByRole('textbox', { name: 'OK 图片说明' });
   expect(input).toHaveFocus();

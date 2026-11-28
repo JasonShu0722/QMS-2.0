@@ -12,6 +12,7 @@ export type LedgerTableProps<RecordType extends object> = TableProps<RecordType>
   resizableSelection?: boolean;
   compactHeaders?: boolean;
   compactLayout?: boolean;
+  fillWidth?: boolean;
   pinnedHorizontalScroll?: boolean;
   actionBar?: ReactNode;
   bodyFallback?: ReactNode;
@@ -38,7 +39,7 @@ function WidthInput({ value, minimum, label, onCommit }: { value: number; minimu
   }
   return <input aria-label={label} type="number" min={minimum} max={MAX_WIDTH} step={10} value={draft ?? value} onChange={event => setDraft(event.target.value)} onBlur={submit} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); submit(); } else if (event.key === 'Escape') { event.preventDefault(); setDraft(undefined); } }} />;
 }
-export function LedgerTable<RecordType extends object>({ ledgerId, organizationId, viewId, requiredColumnKeys = [], columnOrder, visibleColumnKeys, defaultVisibleColumnKeys, insertNewColumnsBefore, resetColumnsLabel, onColumnOrderChange, onVisibleColumnKeysChange, columns = [], scroll, sticky, className, components, expandable, rowSelection, resizableSelection = false, compactHeaders = false, compactLayout = false, pinnedHorizontalScroll = false, actionBar, bodyFallback, toolbarContent, ...tableProps }: LedgerTableProps<RecordType>) {
+export function LedgerTable<RecordType extends object>({ ledgerId, organizationId, viewId, requiredColumnKeys = [], columnOrder, visibleColumnKeys, defaultVisibleColumnKeys, insertNewColumnsBefore, resetColumnsLabel, onColumnOrderChange, onVisibleColumnKeysChange, columns = [], scroll, sticky, className, components, expandable, rowSelection, resizableSelection = false, compactHeaders = false, compactLayout = false, fillWidth = false, pinnedHorizontalScroll = false, actionBar, bodyFallback, toolbarContent, ...tableProps }: LedgerTableProps<RecordType>) {
   const { locale } = useLanguage();
   const text = (chinese: string, english: string) => locale === 'en-US' ? english : chinese;
   const scope = useLedgerScope(organizationId);
@@ -263,7 +264,7 @@ export function LedgerTable<RecordType extends object>({ ledgerId, organizationI
   const nativeSelectionWidth = selection?.columnWidth ?? rowSelection?.columnWidth ?? 32;
   const compactWidth = businessWidth + (rowSelection ? Number(nativeSelectionWidth) || 32 : 0) + (expansion?.showExpandColumn ? Number(expansion.columnWidth) || 64 : 0);
   const tableScroll = { x: 'max-content', ...scroll };
-  if (compactLayout && businessWidth) tableScroll.x = compactWidth;
+  if (compactLayout && businessWidth) tableScroll.x = fillWidth ? `max(100%, ${compactWidth}px)` : compactWidth;
   else if (fitSelection) tableScroll.x = `max(100%, ${businessWidth + selectionWidth}px)`;
   return <div ref={tableRoot} className={`qms-ledger${compactHeaders ? ' qms-ledger--compact-headers' : ''}${compactLayout ? ' qms-ledger--compact-layout' : ''}${toolbarContent == null && tableProps.pagination !== false ? ' qms-ledger--native-pagination' : ''}${manageSticky ? ' qms-ledger--sticky' : ''}`}>
     {hasActionBar && <div className="qms-ledger__action-bar">{actionBar}</div>}

@@ -530,7 +530,11 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
       updatedAt: { title: t('更新时间'), dataIndex: 'updatedAt', render: (value: string) => new Date(value).toLocaleString(locale) },
     };
     if (processOnly) {
-      definitions.severity = { title: t('风险'), dataIndex: 'severity', render: (value: string) => <EightDRiskBadge severity={value} /> };
+      definitions.severity = {
+        title: t('风险'), dataIndex: 'severity',
+        onCell: () => ({ style: { verticalAlign: 'middle' } }),
+        render: (value: string) => <EightDRiskBadge severity={value} />,
+      };
       definitions.responsibleParty = { ...definitions.responsibleParty, title: t('责任板块') };
       definitions.title = { title: t('问题标题'), ellipsis: { showTitle: false }, render: (_, item: ProblemItem) => {
         const { summary, reportNumber } = item;
@@ -616,7 +620,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
     <Feedback error={organizationError} t={t} />
     <section aria-label={t('问题列表')} className="process-quality-card process-quality-compact-ledger">
       <span className="sr-only" role="status">{resultLoading ? t('加载中') : ''}</span>
-      <LedgerTable<ProblemItem> compactHeaders compactLayout pinnedHorizontalScroll className="process-quality-ledger"
+      <LedgerTable<ProblemItem> compactHeaders compactLayout fillWidth pinnedHorizontalScroll className="process-quality-ledger"
         actionBar={<div className="process-quality-toolbar-main" role="group" aria-label={t('台账工具栏')}>
           <Input.Search aria-label={t('搜索报告编号或问题标题')} placeholder={t('搜索报告编号或问题标题')} allowClear maxLength={100} disabled={!organizationId} value={searchInput}
             onChange={event => setSearchInput(event.target.value)} onSearch={search => applyFilters(false, normalizeFollowupFilters({ ...(filterOpen ? filters : appliedFilters), search }), true)} />

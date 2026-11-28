@@ -87,6 +87,7 @@ it('shows each confirmed save briefly', async () => {
       await act(async () => { fireEvent.click(save); });
       expect(fetcher.mock.calls.filter(([url, init]) => url === eightDPath(report.problemId) && init?.method === 'PUT')).toHaveLength(iteration);
       expect(screen.getByText(confirmation)).toBeVisible();
+      expect(screen.getByText(confirmation).closest('[role="status"]')).toHaveStyle({ background: 'color-mix(in srgb, var(--qms-success) 9%, var(--qms-surface))' });
       act(() => vi.advanceTimersByTime(iteration === 1 ? 2999 : 3000));
       if (iteration === 1) {
         expect(screen.getByText(confirmation)).toBeVisible();
@@ -118,6 +119,7 @@ it('checks an unsaved draft without saving and links the current row issue', asy
   expect(await chapter('D8').findByRole('button', { name: message })).toBeVisible();
   fireEvent.click(directory.getByRole('button', { name: 'D2 · 问题描述' }));
   fireEvent.change(description, { target: { value: 'changed draft' } });
+  expect(screen.queryByText(/有未保存草稿，请先保存/)).not.toBeInTheDocument();
   fireEvent.click(directory.getByRole('button', { name: 'D8 · 结案总结' }));
   expect(chapter('D8').queryByRole('button', { name: message })).not.toBeInTheDocument();
   expect(await chapter('D8').findByRole('button', { name: draftMessage })).toBeVisible();
@@ -216,14 +218,14 @@ it('keeps the draft while switching between problem input and the two corrective
   expect(results.getByLabelText('措施 1 人工有效性结论')).toHaveValue('false');
 });
 
-it('shows the selected report snapshot in both corrective action lists', async () => {
+it('shows the current saved report snapshot in both corrective action lists', async () => {
   const respond = fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (url: string) => {
     const response = await respond(url);
     if (!url.includes('/report?')) return response;
     const preview = await response.json();
-    const approved = url.includes('view=APPROVED');
-    const label = approved ? '批准版' : '当前保存版';
+    expect(new URL(url, 'http://localhost').searchParams.get('view')).toBe('CURRENT');
+    const label = '当前保存版';
     preview.snapshot.document.correctiveActions = ['校验治具', '复查批次'].map((action, index) => ({
       id: `measure-${index}`, causeKind: 'OCCURRENCE', action: `${label}${action}`, owner: label, plannedAt: null,
       verificationMethod: '', fileIds: [], implementationAt: null, result: '', beforeState: `${label}改善前 ${index}`,
@@ -236,20 +238,14 @@ it('shows the selected report snapshot in both corrective action lists', async (
   await screen.findByDisplayValue('sensitive body');
   fireEvent.click(tabs().getByRole('tab', { name: '报告' }));
   await screen.findByRole('heading', { name: /^D5 ·/ });
-  for (const version of ['CURRENT', 'APPROVED']) {
-    const label = version === 'CURRENT' ? '当前保存版' : '批准版';
-    if (version === 'APPROVED') {
-      fireEvent.change(screen.getByLabelText('报告版本'), { target: { value: version } });
-      await screen.findByRole('heading', { name: /^D5 ·/ });
-    }
-    const plans = within(screen.getByRole('heading', { name: /^D5 ·/ }).closest('section')!);
-    expect(plans.getByText(`${label}校验治具`)).toBeVisible();
-    expect(plans.getByText(`${label}复查批次`)).toBeVisible();
-    const results = within(screen.getByRole('heading', { name: /^D6 ·/ }).closest('section')!);
-    expect(results.getByText(`${label}改善前 1`)).toBeVisible();
-    expect(results.getByText(`${label}改善后 1`)).toBeVisible();
-    expect(results.queryByRole('textbox')).not.toBeInTheDocument();
-  }
+  expect(screen.queryByLabelText('报告版本')).not.toBeInTheDocument();
+  const plans = within(screen.getByRole('heading', { name: /^D5 ·/ }).closest('section')!);
+  expect(plans.getByText('当前保存版校验治具')).toBeVisible();
+  expect(plans.getByText('当前保存版复查批次')).toBeVisible();
+  const results = within(screen.getByRole('heading', { name: /^D6 ·/ }).closest('section')!);
+  expect(results.getByText('当前保存版改善前 1')).toBeVisible();
+  expect(results.getByText('当前保存版改善后 1')).toBeVisible();
+  expect(results.queryByRole('textbox')).not.toBeInTheDocument();
 });
 
 it('aggregates panel pending and blocks route leaving until every panel settles', async () => {

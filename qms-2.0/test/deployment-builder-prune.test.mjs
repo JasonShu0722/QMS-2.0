@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 const source = (await readFile(new URL('../deployment/deploy.sh', import.meta.url), 'utf8')).replaceAll('\r', '');
+const workflow = await readFile(new URL('../../.github/workflows/qms-2-deploy.yml', import.meta.url), 'utf8');
 const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
 const posix = (path) => path.replaceAll('\\', '/').replace(/^([a-z]):/i, (_, drive) => `/${drive.toLowerCase()}`);
 const sha = 'a'.repeat(40);
@@ -30,7 +31,16 @@ flock() { return 0; }
 git() {
   case "$*" in
     *branch*) printf 'main\\n' ;;
-    *status*|*fetch*|*merge*|*show*) : ;;
+    *fetch*)
+      printf 'git %s\nssh %s\n' "$*" "\${GIT_SSH_COMMAND:-}" >> '${root}/trace'
+      case "$*" in
+        *https://github.com*) [[ "$SCENARIO" != fallback && "$SCENARIO" != fetch-failed ]] ;;
+        *) [[ "$SCENARIO" != fetch-failed ]] ;;
+      esac ;;
+    *remote*get-url*) printf 'git@github.com:JasonShu0722/QMS-2.0.git\n' ;;
+    *config*core.sshCommand*) return 1 ;;
+    *status*|*merge*|*show*) : ;;
+    *'rev-parse HEAD') printf '%s\n' "$([[ "$SCENARIO" == ahead ]] && printf '${previous}' || printf '${sha}')" ;;
     *rev-parse*) printf '${sha}\\n' ;;
     *) return 40 ;;
   esac
@@ -55,7 +65,10 @@ docker() {
   esac
 }
 df() { printf 'Available\\n%s\\n' "$([[ "$SCENARIO" == disk ]] && printf 100 || printf 99999999999)"; }
-curl() { if [[ "$SCENARIO" == health ]]; then printf 503; else printf 200; fi; }
+curl() {
+  printf 'curl %s\n' "$*" >> '${root}/trace'
+  if [[ "$SCENARIO" == health ]]; then printf 503; else printf 200; fi
+}
 bash() {
   printf 'cleanup %s\\n' "$*" >> '${root}/trace'
   [[ $(cat '${root}/deployed-sha') == '${sha}' ]] || return 65
@@ -66,7 +79,7 @@ ${(source.slice(0, checkpointStart) + '[[ "$SCENARIO" != backup && "$SCENARIO" !
     .replace('cd "$app"', ':')
     .replace('test -f "$env_file"', ':')}
 `;
-  const result = spawnSync(bash, ['-s'], { input: wrapper, env: { ...process.env, SCENARIO: scenario }, encoding: 'utf8', timeout: 30000 });
+  const result = spawnSync(bash, ['-s'], { input: wrapper, env: { ...process.env, SCENARIO: scenario, QMS_DEPLOY_TARGET: scenario === 'fallback' ? 'main' : 'legacy' }, encoding: 'utf8', timeout: 30000 });
   const marker = (await readFile(join(directory, 'deployed-sha'), 'utf8')).trim();
   const pending = await readFile(join(directory, 'migration-started-sha'), 'utf8').catch((error) => {
     if (error.code !== 'ENOENT') throw error;
@@ -75,6 +88,44 @@ ${(source.slice(0, checkpointStart) + '[[ "$SCENARIO" != backup && "$SCENARIO" !
   const trace = await readFile(join(directory, 'trace'), 'utf8');
   return { result, marker, pending: pending.trim(), trace };
 }
+
+test('each host deploys independently with its own credential names', () => {
+  assert.match(workflow, /fail-fast: false/);
+  assert.match(workflow, /group: qms-2-production-\$\{\{ matrix\.target \}\}/);
+  assert.match(workflow, /target: legacy/);
+  assert.match(workflow, /target: main/);
+  for (const name of ['HOST', 'SSH_KEY', 'KNOWN_HOSTS']) {
+    assert.match(workflow, new RegExp(`QMS_DEPLOY_${name}\\b`));
+    assert.match(workflow, new RegExp(`QMS_DEPLOY_${name}_MAIN\\b`));
+  }
+});
+
+test('fetches a fresh ref at both checkpoints with HTTPS first and probes the target host', async (context) => {
+  const legacy = await deploy(context);
+  assert.equal(legacy.result.status, 0, legacy.result.stderr);
+  assert.deepEqual(legacy.trace.match(/^git .*fetch .*https:\/\/github\.com.*:refs\/remotes\/origin\/main$/gm)?.length, 2);
+  assert.match(legacy.trace, /https:\/\/qms\.bigshuaibee\.cn\/login/);
+
+  const main = await deploy(context, 'fallback');
+  assert.equal(main.result.status, 0, main.result.stderr);
+  const transports = main.trace.split('\n').filter(line => line.startsWith('git ')).map(line => line.includes('https://github.com') ? 'https' : 'ssh');
+  assert.deepEqual(transports, ['https', 'ssh', 'https', 'ssh']);
+  assert.equal(main.trace.match(/^ssh .*StrictHostKeyChecking=yes.*-i \/root\/\.ssh\/qms-repo-main -o IdentitiesOnly=yes$/gm)?.length, 2);
+  assert.match(main.trace, /https:\/\/qms\.ics-quality\.com\/login/);
+  assert.doesNotMatch(main.trace, /qms\.bigshuaibee\.cn/);
+
+  const failed = await deploy(context, 'fetch-failed');
+  assert.notEqual(failed.result.status, 0);
+  assert.equal(failed.marker, previous);
+  assert.doesNotMatch(failed.trace, /docker /);
+});
+
+test('does not build a clean checkout whose local HEAD differs from the validated SHA', async (context) => {
+  const { result, marker, trace } = await deploy(context, 'ahead');
+  assert.notEqual(result.status, 0);
+  assert.equal(marker, previous);
+  assert.doesNotMatch(trace, /docker .* build /);
+});
 
 test('successful deployment and cleanup warning both retain the healthy SHA and exit successfully', async (context) => {
   for (const scenario of ['', 'cleanup']) {

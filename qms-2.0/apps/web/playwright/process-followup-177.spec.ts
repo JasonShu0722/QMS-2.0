@@ -66,6 +66,27 @@ test('#177: anchored follow-up filters, names, overdue organization scope and de
   const oldReport = page.getByRole('link', { name: 'A3-FOREIGN-OLD', exact: true });
   const futureReport = page.getByRole('link', { name: 'A3-FOREIGN-FUTURE', exact: true });
 
+  await test.step('Fill the available ledger width and keep overflow inside the table', async () => {
+    const table = page.getByRole('region', { name: '问题列表', exact: true }).locator('.ant-table-container > :is(.ant-table-content, .ant-table-body)');
+    await expect(table).toBeVisible();
+    const geometry = () => table.evaluate(element => ({
+      container: element.clientWidth,
+      table: element.querySelector('table')!.getBoundingClientRect().width,
+      scroll: element.scrollWidth,
+    }));
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await expect.poll(async () => {
+      const size = await geometry();
+      return Math.abs(size.table - size.container);
+    }).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 800, height: 900 });
+    await expect.poll(async () => {
+      const size = await geometry();
+      return size.scroll - size.container;
+    }).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
   await test.step('Check floating geometry and shared header and toolbar filter state', async () => {
     const original = (await homeReport.boundingBox())!;
     await toolbarFilter.click();
