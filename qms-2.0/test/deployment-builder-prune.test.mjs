@@ -34,11 +34,13 @@ git() {
     *fetch*)
       printf 'git %s\nssh %s\n' "$*" "\${GIT_SSH_COMMAND:-}" >> '${root}/trace'
       case "$*" in
-        *https://github.com*) [[ "$SCENARIO" != fallback && "$SCENARIO" != fetch-failed ]] ;;
+        *https://github.com*) [[ "$SCENARIO" != fallback && "$SCENARIO" != legacy-fallback && "$SCENARIO" != fetch-failed ]] ;;
         *) [[ "$SCENARIO" != fetch-failed ]] ;;
       esac ;;
     *remote*get-url*) printf 'git@github.com:JasonShu0722/QMS-2.0.git\n' ;;
-    *config*core.sshCommand*) return 1 ;;
+    *config*core.sshCommand*)
+      [[ "$SCENARIO" == legacy-fallback ]] || return 1
+      printf 'ssh -i /root/.ssh/legacy-repo -o StrictHostKeyChecking=accept-new\n' ;;
     *status*|*merge*|*show*) : ;;
     *'rev-parse HEAD') printf '%s\n' "$([[ "$SCENARIO" == ahead ]] && printf '${previous}' || printf '${sha}')" ;;
     *rev-parse*) printf '${sha}\\n' ;;
@@ -48,6 +50,12 @@ git() {
 docker() {
   printf 'docker %s\\n' "$*" >> '${root}/trace'
   case "$*" in
+    *' config --environment')
+      case "$SCENARIO" in
+        wrong-site) printf 'QMS_PUBLIC_BASE_URL=https://qms.bigshuaibee.cn\n' ;;
+        missing-site) : ;;
+        *) printf 'QMS_PUBLIC_BASE_URL=https://qms.ics-quality.com\n' ;;
+      esac ;;
     'info '*) printf '${root}\\n' ;;
     'inspect '*State.StartedAt*) printf 'running|time\\n' ;;
     'image inspect --format '*) printf 'sha256:previous\\n' ;;
@@ -79,7 +87,7 @@ ${(source.slice(0, checkpointStart) + '[[ "$SCENARIO" != backup && "$SCENARIO" !
     .replace('cd "$app"', ':')
     .replace('test -f "$env_file"', ':')}
 `;
-  const result = spawnSync(bash, ['-s'], { input: wrapper, env: { ...process.env, SCENARIO: scenario, QMS_DEPLOY_TARGET: scenario === 'fallback' ? 'main' : 'legacy' }, encoding: 'utf8', timeout: 30000 });
+  const result = spawnSync(bash, ['-s'], { input: wrapper, env: { ...process.env, SCENARIO: scenario, QMS_DEPLOY_TARGET: ['fallback', 'wrong-site', 'missing-site'].includes(scenario) ? 'main' : 'legacy' }, encoding: 'utf8', timeout: 30000 });
   const marker = (await readFile(join(directory, 'deployed-sha'), 'utf8')).trim();
   const pending = await readFile(join(directory, 'migration-started-sha'), 'utf8').catch((error) => {
     if (error.code !== 'ENOENT') throw error;
@@ -105,6 +113,9 @@ test('fetches a fresh ref at both checkpoints with HTTPS first and probes the ta
   assert.equal(legacy.result.status, 0, legacy.result.stderr);
   assert.deepEqual(legacy.trace.match(/^git .*fetch .*https:\/\/github\.com.*:refs\/remotes\/origin\/main$/gm)?.length, 2);
   assert.match(legacy.trace, /https:\/\/qms\.bigshuaibee\.cn\/login/);
+  const legacyFallback = await deploy(context, 'legacy-fallback');
+  assert.equal(legacyFallback.result.status, 0, legacyFallback.result.stderr);
+  assert.match(legacyFallback.trace, /^ssh ssh -o BatchMode=yes -o StrictHostKeyChecking=yes .* -i \/root\/\.ssh\/legacy-repo -o StrictHostKeyChecking=accept-new$/m);
 
   const main = await deploy(context, 'fallback');
   assert.equal(main.result.status, 0, main.result.stderr);
@@ -118,6 +129,16 @@ test('fetches a fresh ref at both checkpoints with HTTPS first and probes the ta
   assert.notEqual(failed.result.status, 0);
   assert.equal(failed.marker, previous);
   assert.doesNotMatch(failed.trace, /docker /);
+});
+
+test('main rejects a missing or mismatched public URL before building or migrating', async (context) => {
+  for (const scenario of ['wrong-site', 'missing-site']) {
+    const { result, marker, trace } = await deploy(context, scenario);
+    assert.notEqual(result.status, 0);
+    assert.equal(marker, previous);
+    assert.match(result.stderr, /QMS_PUBLIC_BASE_URL.*https:\/\/qms\.ics-quality\.com/);
+    assert.doesNotMatch(trace, / build | migrate /);
+  }
 });
 
 test('does not build a clean checkout whose local HEAD differs from the validated SHA', async (context) => {

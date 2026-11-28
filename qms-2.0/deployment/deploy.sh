@@ -35,7 +35,11 @@ fetch_main() {
       ssh_url=$origin
     fi
     configured_ssh=$(git -C "$repo" config --get core.sshCommand) || configured_ssh=ssh
-    ssh_command="${configured_ssh:-ssh} -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10"
+    case "$configured_ssh" in
+      ''|ssh|/usr/bin/ssh) ;;
+      'ssh '*|'/usr/bin/ssh '*) ssh_command+=" ${configured_ssh#* }" ;;
+      *) echo 'Legacy core.sshCommand must use OpenSSH with optional arguments' >&2; return 1 ;;
+    esac
   fi
   GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$ssh_command" git -C "$repo" fetch --no-tags "$ssh_url" "$refspec" </dev/null
 }
@@ -174,6 +178,13 @@ fi
 cd "$app"
 
 "${compose[@]}" config --quiet
+if [[ "$target" == main ]]; then
+  public_url=$("${compose[@]}" config --environment | sed -n 's/^QMS_PUBLIC_BASE_URL=//p')
+  if [[ "${public_url%/}" != "https://$QMS_DEPLOY_SITE_HOST" ]]; then
+    echo "Set QMS_PUBLIC_BASE_URL=https://$QMS_DEPLOY_SITE_HOST in $env_file" >&2
+    exit 1
+  fi
+fi
 docker_root=$(docker info --format '{{.DockerRootDir}}')
 minimum_free_bytes=8589934592
 for storage in "$docker_root" /opt/qms2; do

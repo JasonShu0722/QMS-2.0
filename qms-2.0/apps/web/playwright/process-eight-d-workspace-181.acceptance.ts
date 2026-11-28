@@ -111,7 +111,7 @@ test('#181 制程 8D 保留章节草稿、收纳工作标签并验证只读预�
   await firstResult.getByRole('textbox', { name: `措施 ${firstActionNumber} 验证人`, exact: true }).fill('验证人员');
   await firstResult.getByLabel(`措施 ${firstActionNumber} 实施日期`, { exact: true }).fill('2026-11-27');
   const tracking = main.getByRole('heading', { name: '效果跟踪', exact: true }).locator('..');
-  await expect(tracking.getByText(/持续监控三个月/)).toBeVisible();
+  await expect(tracking.getByRole('textbox', { name: '确认结果', exact: true })).toHaveAttribute('placeholder', /跟踪三个月/);
   const trackingOrder = tracking.getByRole('textbox', { name: '开始订单号', exact: true });
   const trackingQuantity = tracking.getByRole('spinbutton', { name: '生产数量', exact: true });
   await expect(tracking.getByLabel('开始日期', { exact: true })).toHaveValue('');
