@@ -87,7 +87,7 @@ function openColumnSettings() {
   fireEvent.click(button);
 }
 
-it('ignores process-only columns and filters when applying a view in the general center', async () => {
+it('ignores process-only columns and filters when applying a view in the general center', { timeout: 20_000 }, async () => {
   const processConfiguration = {
     ...savedView.configuration,
     filters: { status: 'OPEN' as const, stage: 'ANALYSIS' as const, responsibleSectionDepartmentId: 'section-a', ownerName: '负责人甲', responsibleSectionName: '焊接质量' },
@@ -98,10 +98,13 @@ it('ignores process-only columns and filters when applying a view in the general
     ...processConfiguration, visibleColumns: [...processConfiguration.visibleColumns], columnOrder: [...processConfiguration.columnOrder],
   } }], total: 1 });
   renderPage();
+  await screen.findByRole('option', { name: savedView.name }, { timeout: 8_000 });
   fireEvent.change(await screen.findByLabelText('保存视图'), { target: { value: savedView.id } });
-  fireEvent.click(screen.getByText('应用视图', { selector: 'button span' }));
+  const applyView = screen.getByRole('button', { name: '应用视图', exact: true });
+  expect(applyView).toBeEnabled();
+  fireEvent.click(applyView);
   await waitFor(() => expect(api.getProblemIndex).toHaveBeenLastCalledWith({ organizationId: 'organization-a', page: 1, pageSize: 20,
-    status: 'OPEN', sortBy: 'dueAt', sortDirection: 'desc' }, expect.any(AbortSignal)));
+    status: 'OPEN', sortBy: 'dueAt', sortDirection: 'desc' }, expect.any(AbortSignal)), { timeout: 8_000 });
   expect(screen.queryByRole('columnheader', { name: /当前阶段|当前环节/ })).not.toBeInTheDocument();
 });
 

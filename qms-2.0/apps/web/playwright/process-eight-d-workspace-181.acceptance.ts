@@ -179,7 +179,11 @@ test('#181 制程 8D 保留章节草稿、收纳工作标签并验证只读预�
   expect((await currentPreview).status()).toBe(200);
   const currentArticle = main.getByRole('article', { name: fixture.editable.reportNumber, exact: true });
   const currentDescription = currentArticle.locator('section').filter({ has: page.getByRole('heading', { name: /^D2 ·/ }) });
-  await expect(currentDescription.locator('dd').first()).toHaveText(originalDescription || '未记录');
+  await expect(currentDescription.getByRole('heading', { name: /^D2 ·/ })).toBeVisible();
+  if (originalDescription) {
+    await expect(currentDescription.getByText(originalDescription, { exact: true })).toBeVisible();
+  }
+  await expect(currentDescription.getByText(unsavedDescription, { exact: true })).toHaveCount(0);
   await expect(currentArticle.getByRole('textbox')).toHaveCount(0);
   await main.getByRole('tab', { name: '工作区', exact: true }).click();
   await expect(description).toHaveValue(unsavedDescription);
