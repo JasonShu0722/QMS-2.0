@@ -270,7 +270,7 @@ it('defers inner report switching without unmounting pending evidence', async ()
   expect(evidenceControl('settled OK 图片')).toBeVisible();
   expect(fetcher.mock.calls.some(([url]) => url.includes('/report?'))).toBe(false);
   fireEvent.click(evidenceControl('settled OK 图片'));
-  await screen.findByText('saved report');
+  await screen.findByRole('article', { name: report.reportNumber });
 });
 
 it('clears pending and sensitive body draft and report on evidence access denial', async () => {
