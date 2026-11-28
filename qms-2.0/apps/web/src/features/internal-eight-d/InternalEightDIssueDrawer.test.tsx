@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { LanguageProvider } from '../../i18n/Language';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
@@ -11,6 +11,10 @@ vi.mock('../../api/client', async original => ({ ...await original<typeof import
 const org = '22222222-2222-4222-8222-222222222222';
 const source = { id: '11111111-1111-4111-8111-111111111111', version: 3, organizationId: org, description: '已选来源' };
 const preview = [{ sourceId: source.id, relatedProblems: [{ problemId: 'old', reportNumber: 'OLD-8D', title: '旧单', status: 'CLOSED', primary: true }], hasHiddenRelations: true, relatedSetToken: 'opaque-token' }];
+afterEach(async () => {
+  cleanup();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+});
 beforeEach(() => {
   vi.resetAllMocks(); useWorkTabsStore.getState().reset(); useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:issuer`);
   vi.mocked(getSession).mockResolvedValue({ userId: 'issuer', organizationId: org, accountType: 'INTERNAL', landingPath: '/app/workbench' });
