@@ -246,7 +246,6 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
     type={primary ? 'primary' : 'default'} disabled={locked || !!action && actionVisible} loading={busy}
     onClick={() => void write(eightDPath(problemId, domain), 'PUT', { organizationId: report.organizationId, expectedVersion: report.version, document: draft })}
   >{text('保存草稿', 'Save draft')}</Button>;
-  const dirtyMessage = dirty && <p role="status">{text('有未保存草稿，请先保存，再执行提交或责任 / 来源 / 计划变更。', 'Unsaved draft: save before submitting or changing responsibility, sources or plans.')}</p>;
   const responsibilityName = (name?: string | null, id?: string | null) => name?.trim() || (id ? text('名称未记录', 'Name unavailable') : text('未配置', 'Not configured'));
   const refreshChecks = async () => {
     if (!report || !draft || locked || !can('save')) return;
@@ -304,7 +303,6 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
     {receipt && <EightDOperationReceipt text={text('服务端已确认保存 / 操作成功。', 'The server confirmed the save / operation.')} />}
     {loading && <Spin aria-label={text('正在加载工作区', 'Loading workspace')} />}
     {report && draft && <>
-      {dirtyMessage}
       {report.closedRevisionId && <Alert type="info" title={text('已关闭：正文与批准版只读，批准版不随关闭后来源补充改变。', 'Closed: content and approved version are read-only. Source supplements do not change the approved version.')} />}
       <Tabs activeKey={tab} onChange={value => { if (!locked && !action) { if (pendingPanels.current.size) requestLeave(() => setTab(value)); else setTab(value); } }} items={[
         { key: 'workspace', label: text('工作区', 'Workspace'), children: tab === 'workspace' ? <EightDChapterViewport><EightDDocumentEditor

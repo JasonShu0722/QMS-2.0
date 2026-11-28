@@ -88,6 +88,7 @@ it.each([false, true])('provides independent column resize controls in all eight
   const original = adjacent.getAttribute('aria-valuenow');
   fireEvent.keyDown(handle, { key: 'ArrowRight' });
   expect(Number(handle.getAttribute('aria-valuenow'))).toBeGreaterThan(Number(handle.getAttribute('aria-valuemin')));
+  expect(temporary.getByRole('table')).toHaveStyle('min-width: 100%; table-layout: fixed');
   expect(adjacent.getAttribute('aria-valuenow')).toBe(original);
   expect(changed).not.toHaveBeenCalled();
 });
@@ -113,7 +114,9 @@ it.each([false, true])('places the saved D8 summary before checks (read-only %s)
   fireEvent.click(button('重新检查'));
   expect(refresh).toHaveBeenCalled();
   fireEvent.click(button('经验教训'));
-  expect(screen.getByRole('region', { name: '经验教训' })).toBeVisible();
+  const lessons = screen.getByRole('region', { name: '经验教训' });
+  expect(lessons).toBeVisible();
+  if (!disabled) expect(within(lessons).getByRole('button', { name: 'AI 总结' })).toBeDisabled();
 });
 
 it('selects D7 completion without discarding an existing completion note', () => {

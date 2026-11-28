@@ -135,7 +135,7 @@ export function EightDDocumentEditor({ problemId, domain = 'process', portal = f
   const input = (label: string, value: string | null, change: (value: string) => void, type = 'text', list?: string) => <EightDField label={label}><input type={type} list={list} aria-label={label} disabled={disabled} value={type === 'date' ? value?.slice(0, 10) ?? '' : value ?? ''} onChange={event => change(event.target.value)} /></EightDField>;
   const quantity = (label: string, value: number | null, change: (value: number | null) => void) => <EightDField label={label}><input type="number" min={0} step={1} aria-label={label} disabled={disabled} value={value ?? ''} onChange={event => change(event.target.value === '' ? null : Number(event.target.value))} /></EightDField>;
   const riskDetails = area(text('风险判定说明', 'Risk assessment explanation'), doc.riskAssessment ?? '', riskAssessment => update('riskAssessment', riskAssessment));
-  const aiPlaceholder = !disabled && <Button size="small" disabled>{text('AI 辅助（待开放）', 'AI assistance (coming soon)')}</Button>;
+  const aiSummary = !disabled && <Button size="small" disabled>{text('AI 总结', 'AI summary')}</Button>;
   // Merge each receipt against current state, including multiple CLEAN callbacks in one render.
   const evidence = (label: string, ids: string[], change: (apply: (current: string[]) => string[]) => void, options?: { inlineImages?: boolean; preserveAvailableFile?: boolean; row?: boolean }) => {
     const Component = options?.row ? EightDRowAttachments : EightDEvidenceSection;
@@ -514,7 +514,7 @@ export function EightDDocumentEditor({ problemId, domain = 'process', portal = f
     {section('D8', text('结案总结', 'Closure summary'), <>
       <div className={styles.entryGroup}>
         {area(text('结案总结', 'Closure summary'), doc.closureSummary, value => update('closureSummary', value), { hideLabel: true })}
-        {!disabled && <Button size="small" disabled>{text('AI 总结', 'AI summary')}</Button>}
+        {aiSummary}
       </div>
       {mode !== 'report' && <div className={styles.entryGroup}><div className={styles.groupHeading}><h4>{text('结案自动检查', 'Automatic closure checks')}</h4>
         {onRefreshChecks && <Button size="small" loading={checking} onClick={onRefreshChecks}>{text('重新检查', 'Recheck')}</Button>}
@@ -541,7 +541,7 @@ export function EightDDocumentEditor({ problemId, domain = 'process', portal = f
         {input(text('经验教训标题', 'Lesson title'), doc.lessonsLearnedTitle ?? '', value => update('lessonsLearnedTitle', value))}
         {area(text('经验教训', 'Lessons learned'), doc.lessonsLearned ?? '', value => update('lessonsLearned', value))}
         {area(text('经验适用简要说明', 'Applicability'), doc.lessonsLearnedApplicability ?? '', value => update('lessonsLearnedApplicability', value))}
-        <Space wrap>{evidence(text('经验教训附件（可选）', 'Lesson attachments (optional)'), doc.lessonsLearnedFileIds ?? [], apply => update('lessonsLearnedFileIds', current => apply(current ?? [])), { row: true })}{aiPlaceholder}</Space>
+        <Space wrap>{evidence(text('经验教训附件（可选）', 'Lesson attachments (optional)'), doc.lessonsLearnedFileIds ?? [], apply => update('lessonsLearnedFileIds', current => apply(current ?? [])), { row: true })}{aiSummary}</Space>
       </section>}
     </>, <Button type="primary" icon={<BookOpen size={16} />} aria-expanded={showLessons} onClick={() => { setLessonsVisited(true); setShowLessons(value => !value); }}>{text('经验教训', 'Lessons learned')}</Button>)}
     </div>

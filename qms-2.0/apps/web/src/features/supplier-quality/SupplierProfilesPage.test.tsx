@@ -28,9 +28,10 @@ it('deletes selected supplier versions in the selected organization and preserve
   render(<SupplierProfilesPage organizationId="org-a" organizationPermissions={['supplier-quality:profiles:read', 'supplier-quality:profiles:write']} />);
   await screen.findByText('一供应商');
   fireEvent.click(screen.getByRole('checkbox', { name: '选择当前页' }));
-  fireEvent.click(screen.getByRole('button', { name: '删除所选' }));
-  const dialog = within(await screen.findByRole('dialog', { name: '删除供应商档案' }));
-  fireEvent.click(dialog.getByRole('button', { name: '删除' }));
+  fireEvent.click(screen.getByText('删除所选', { selector: 'button, button span' }));
+  const title = await screen.findByText('删除供应商档案', { selector: '.ant-modal-title' });
+  const dialog = within(title.closest<HTMLElement>('[role="dialog"]')!);
+  fireEvent.click(dialog.getByLabelText('删除', { selector: 'button' }));
   await screen.findByText('SUP-2 · 二供应商：仍有业务引用，不能删除');
   await waitFor(() => expect(screen.queryByText('一供应商')).not.toBeInTheDocument());
   expect(screen.getByRole('toolbar', { name: '已选供应商档案' })).toHaveTextContent('已选择 1 条');
@@ -53,21 +54,22 @@ it.each(['create', 'edit'])('shows success and releases busy after a StrictMode 
   vi.stubGlobal('fetch', vi.fn(async (path: string, options?: RequestInit) => path.endsWith('/csrf') ? json({ csrfToken: 'csrf' }) : options?.method ? json(profile) : json({ items: [profile], total: 1, canManage: true })));
   const view = render(<StrictMode><SupplierProfilesPage organizationPermissions={['supplier-quality:profiles:read', 'supplier-quality:profiles:write']} /></StrictMode>);
   const page = within(view.container);
+  const register = action === 'create' ? page.getByText('登记供应商资料', { selector: 'button, button span' }).closest('button')! : null;
   if (action === 'create') {
-    fireEvent.click(page.getByRole('button', { name: '登记供应商资料' }));
-    const editor = within(screen.getByRole('dialog'));
-    fireEvent.change(editor.getByRole('textbox', { name: '供应商名称' }), { target: { value: '新供应商' } });
-    fireEvent.change(editor.getByRole('textbox', { name: '业务编码' }), { target: { value: 'B' } });
-    fireEvent.click(editor.getByRole('button', { name: '登记供应商' }));
+    fireEvent.click(register!);
   } else {
-    fireEvent.click(await page.findByRole('button', { name: '编辑资料' }));
-    const editor = within(screen.getByRole('dialog'));
-    fireEvent.change(editor.getByLabelText('供应商名称'), { target: { value: '编辑名称' } });
-    fireEvent.click(editor.getByRole('button', { name: '保存供应商资料' }));
+    fireEvent.click((await page.findByText('编辑资料', { selector: 'button, button span' })).closest('button')!);
   }
+  const editorTitle = screen.getByText(action === 'create' ? '登记供应商资料' : '编辑供应商资料', { selector: '.ant-modal-title' });
+  const dialog = editorTitle.closest<HTMLElement>('[role="dialog"]')!;
+  const editor = within(dialog);
+  fireEvent.change(editor.getByLabelText('供应商名称'), { target: { value: action === 'create' ? '新供应商' : '编辑名称' } });
+  if (action === 'create') fireEvent.change(editor.getByLabelText('业务编码'), { target: { value: 'B' } });
+  const submitLabel = action === 'create' ? '登记供应商' : '保存供应商资料';
+  fireEvent.click(editor.getByText(submitLabel, { selector: 'button, button span' }).closest('button')!);
   await page.findByText('供应商资料已保存');
-  if (action === 'create') expect(page.getByRole('button', { name: '登记供应商资料' })).toBeEnabled();
-  else await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  if (register) expect(register).toBeEnabled();
+  else await waitFor(() => expect(dialog).not.toBeInTheDocument());
 });
 
 it('registers the actual unsaved guard for a supplier draft', async () => {
@@ -133,12 +135,13 @@ it('keeps the edited supplier name after a CAS conflict and a failed explicit re
   }));
   render(<SupplierProfilesPage organizationPermissions={['supplier-quality:profiles:read', 'supplier-quality:profiles:write']} />);
   fireEvent.click(await screen.findByText('编辑资料'));
-  const editor = within(screen.getByRole('dialog'));
+  const title = screen.getByText('编辑供应商资料', { selector: '.ant-modal-title' });
+  const editor = within(title.closest<HTMLElement>('[role="dialog"]')!);
   fireEvent.change(editor.getByLabelText('供应商名称'), { target: { value: '保留的草稿' } });
-  fireEvent.click(editor.getByRole('button', { name: '保存供应商资料' }));
+  fireEvent.click(editor.getByText('保存供应商资料', { selector: 'button, button span' }));
   await editor.findByText('当前填写内容已保留，请显式重新加载后再编辑。');
-  fireEvent.click(editor.getByRole('button', { name: '重新加载资料' }));
-  const confirms = await screen.findAllByRole('button', { name: '重新加载' });
+  fireEvent.click(editor.getByText('重新加载资料', { selector: 'button, button span' }));
+  const confirms = await screen.findAllByText('重新加载', { selector: 'button, button span' });
   fireEvent.click(confirms[confirms.length - 1]!);
   await editor.findByText('加载或保存失败，请重试');
   expect(editor.getByLabelText('供应商名称')).toHaveValue('保留的草稿');
@@ -156,16 +159,18 @@ it('reloads the supplier version without dropping the draft or automatically sav
   }));
   render(<SupplierProfilesPage organizationPermissions={['supplier-quality:profiles:read', 'supplier-quality:profiles:write']} />);
   fireEvent.click(await screen.findByText('编辑资料'));
-  const editor = within(screen.getByRole('dialog'));
+  const title = screen.getByText('编辑供应商资料', { selector: '.ant-modal-title' });
+  const editor = within(title.closest<HTMLElement>('[role="dialog"]')!);
   fireEvent.change(editor.getByLabelText('供应商名称'), { target: { value: '我的名称草稿' } });
-  fireEvent.click(editor.getByRole('button', { name: '保存供应商资料' }));
+  const save = editor.getByText('保存供应商资料', { selector: 'button, button span' }).closest('button')!;
+  fireEvent.click(save);
   await editor.findByText('当前填写内容已保留，请显式重新加载后再编辑。');
-  fireEvent.click(editor.getByRole('button', { name: '重新加载资料' }));
-  const confirms = await screen.findAllByRole('button', { name: '重新加载' }); fireEvent.click(confirms[confirms.length - 1]!);
-  await waitFor(() => expect(editor.getByRole('button', { name: '保存供应商资料' })).toBeEnabled());
+  fireEvent.click(editor.getByText('重新加载资料', { selector: 'button, button span' }));
+  const confirms = await screen.findAllByText('重新加载', { selector: 'button, button span' }); fireEvent.click(confirms[confirms.length - 1]!);
+  await waitFor(() => expect(save).toBeEnabled());
   await waitFor(() => expect(editor.getByLabelText('供应商名称')).toHaveValue('我的名称草稿'));
   expect(writes).toHaveLength(1);
-  fireEvent.click(editor.getByRole('button', { name: '保存供应商资料' }));
+  fireEvent.click(save);
   await waitFor(() => expect(writes).toHaveLength(2));
   expect(JSON.parse(writes[1]!.body as string)).toMatchObject({ expectedVersion: 2, displayName: '我的名称草稿' });
 });

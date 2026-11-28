@@ -45,7 +45,7 @@ function readFromUi(page: Page, path: string, query?: Record<string, string>) {
   });
 }
 
-test('#181 制程 8D 保留章节草稿、收纳工作标签并只读预览历史版', async ({ page }) => {
+test('#181 制程 8D 保留章节草稿、收纳工作标签并验证只读预览与保存快照', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('qms:locale:v1', 'zh-CN'));
   const sessionResponse = await page.request.get('/api/v1/auth/session');
   expect(sessionResponse.status()).toBe(200);
@@ -111,7 +111,7 @@ test('#181 制程 8D 保留章节草稿、收纳工作标签并只读预览历�
   await firstResult.getByRole('textbox', { name: `措施 ${firstActionNumber} 验证人`, exact: true }).fill('验证人员');
   await firstResult.getByLabel(`措施 ${firstActionNumber} 实施日期`, { exact: true }).fill('2026-11-27');
   const tracking = main.getByRole('heading', { name: '效果跟踪', exact: true }).locator('..');
-  await expect(tracking.getByText(/持续监控三个月/)).toBeVisible();
+  await expect(tracking.getByRole('textbox', { name: '确认结果', exact: true })).toHaveAttribute('placeholder', /跟踪三个月/);
   const trackingOrder = tracking.getByRole('textbox', { name: '开始订单号', exact: true });
   const trackingQuantity = tracking.getByRole('spinbutton', { name: '生产数量', exact: true });
   await expect(tracking.getByLabel('开始日期', { exact: true })).toHaveValue('');
@@ -179,7 +179,11 @@ test('#181 制程 8D 保留章节草稿、收纳工作标签并只读预览历�
   expect((await currentPreview).status()).toBe(200);
   const currentArticle = main.getByRole('article', { name: fixture.editable.reportNumber, exact: true });
   const currentDescription = currentArticle.locator('section').filter({ has: page.getByRole('heading', { name: /^D2 ·/ }) });
-  await expect(currentDescription.locator('dd').first()).toHaveText(originalDescription || '未记录');
+  await expect(currentDescription.getByRole('heading', { name: /^D2 ·/ })).toBeVisible();
+  if (originalDescription) {
+    await expect(currentDescription.getByText(originalDescription, { exact: true })).toBeVisible();
+  }
+  await expect(currentDescription.getByText(unsavedDescription, { exact: true })).toHaveCount(0);
   await expect(currentArticle.getByRole('textbox')).toHaveCount(0);
   await main.getByRole('tab', { name: '工作区', exact: true }).click();
   await expect(description).toHaveValue(unsavedDescription);
@@ -204,21 +208,35 @@ test('#181 制程 8D 保留章节草稿、收纳工作标签并只读预览历�
   const historicalReport = await historicalResponse.json() as Schema['ProcessEightDReportDto'];
   expect(historicalReport.status).toBe('CLOSED');
   const revision = historicalReport.revisions.find(item => item.id === historicalReport.closedRevisionId);
-  if (!revision) throw new Error('fixture 须含可选择的关闭版次。');
+  if (!revision) throw new Error('fixture 须含关闭时保存的快照。');
   await expect(main.getByRole('heading', { name: fixture.historical.title, exact: true })).toBeVisible();
+  const closedCurrentPreview = readFromUi(page, `${historicalPath}/report`, { view: 'CURRENT' });
   await main.getByRole('tab', { name: '报告', exact: true }).click();
-  const versions = main.getByRole('combobox', { name: '报告版本', exact: true });
-  await expect(versions.getByRole('option', { name: /^历史版 ·/ }).filter({ hasText: revision.recordedAt })).toHaveAttribute('value', revision.id);
-  const historicalPreview = readFromUi(page, `${historicalPath}/report`, { revisionId: revision.id });
-  await versions.selectOption(revision.id);
-  const previewResponse = await historicalPreview;
+  await expect(main.getByRole('combobox', { name: '报告版本', exact: true })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: '刷新报告', exact: true })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: '下载报告', exact: true })).toBeEnabled();
+  const previewResponse = await closedCurrentPreview;
   expect(previewResponse.status()).toBe(200);
   const preview = await previewResponse.json() as Schema['ProcessEightDControlledReportDto'];
-  expect(preview).toMatchObject({ problemId: fixture.historical.id, view: 'HISTORICAL', revisionId: revision.id });
+  expect(preview).toMatchObject({ problemId: fixture.historical.id, view: 'CURRENT', revisionId: null });
+  const approvedUrl = new URL(previewResponse.url());
+  approvedUrl.searchParams.set('view', 'APPROVED');
+  const approvedResponse = await page.request.get(approvedUrl.href);
+  expect(approvedResponse.status()).toBe(200);
+  const approved = await approvedResponse.json() as Schema['ProcessEightDControlledReportDto'];
+  expect(approved).toMatchObject({ problemId: fixture.historical.id, view: 'APPROVED', revisionId: revision.id });
+  const historyUrl = new URL(previewResponse.url());
+  historyUrl.searchParams.delete('view');
+  historyUrl.searchParams.set('revisionId', revision.id);
+  const historicalResponseById = await page.request.get(historyUrl.href);
+  expect(historicalResponseById.status()).toBe(200);
+  const historicalPreview = await historicalResponseById.json() as Schema['ProcessEightDControlledReportDto'];
+  expect(historicalPreview).toMatchObject({ problemId: fixture.historical.id, view: 'HISTORICAL', revisionId: revision.id, snapshot: approved.snapshot });
   const historicalArticle = main.getByRole('article', { name: fixture.historical.reportNumber, exact: true });
   const reportChapter = (chapter: number) => historicalArticle.locator('section')
     .filter({ has: page.getByRole('heading', { name: new RegExp(`^D${chapter} ·`) }) });
-  await expect(historicalArticle.getByText(preview.label, { exact: true })).toBeVisible();
+  await expect(historicalArticle.getByText(preview.label, { exact: true })).toHaveCount(0);
+  await expect(historicalArticle.getByRole('region', { name: '来源基础信息', exact: true })).toHaveCount(0);
   await expect(reportChapter(2).getByText(preview.snapshot.document.description, { exact: true })).toBeVisible();
   await expect(historicalArticle.getByRole('textbox')).toHaveCount(0);
   await expect(main.getByRole('button', { name: '保存草稿', exact: true })).toHaveCount(0);

@@ -42,11 +42,10 @@
 .table th { background: var(--ed-fill); }
 .entryTable { min-width: 0; }
 .entryTable th, .entryTable td { min-width: 76px; vertical-align: middle; overflow-wrap: anywhere; }
-.entryTable th { white-space: nowrap; }
-.resizableTable th { position: relative; padding-inline-end: 14px; white-space: normal; }
+.entryTable th { text-align: center; white-space: nowrap; }
+.resizableTable th { position: relative; white-space: normal; }
 .columnResize { position: absolute; inset-block: 0; inset-inline-end: 0; width: 10px; cursor: col-resize; touch-action: none; }
-.columnResize::after { content: ''; position: absolute; inset-block: 25%; inset-inline-end: 2px; border-inline-start: 2px solid var(--ed-muted, var(--ed-text)); }
-.columnResize:hover::after, .columnResize:focus-visible::after { border-color: var(--ed-primary); }
+.columnResize:hover, .columnResize:focus-visible { box-shadow: inset -2px 0 var(--ed-primary); }
 .columnResize:focus-visible { outline-offset: -2px; }
 .entryGroup, .inputGroup { margin-block: var(--qms-section-gap); border: 1px solid var(--ed-border); border-radius: 8px; padding: var(--qms-card-padding); }
 .entryGroup h4, .inputGroup h4 { color: var(--ed-text); font-weight: 650; }

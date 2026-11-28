@@ -183,12 +183,11 @@ export function EightDEvidence({ problemId, resource, fileIds, readOnly, read, o
       imagesOnly={inlineImages} preserveAvailableFile={preserveAvailableFile} resource={targetResource} fileIds={fileIds} readOnly={readOnly || revoked.current} onFilesChanged={changed}
       onDetach={preserveAvailableFile === undefined ? undefined : id => { if (!readOnly && !revoked.current) onChange(fileIds.filter(file => file !== id)); }}
       onAccessDenied={denied} onPendingChange={onLocalPendingChange ? undefined : scope.onPendingChange} onLocalPendingChange={onLocalPendingChange}
-      onReady={file => { if (revoked.current) return false; if (onFileReady) return onFileReady(file); if (readOnly) return false; if (!fileIds.includes(file.id)) onChange([...fileIds, file.id]); return true; }} onRemoved={id => { if (!readOnly && !revoked.current) onChange(fileIds.filter(file => file !== id)); }}>
-      {inlineImages && !revoked.current && <>
+      onReady={file => { if (revoked.current) return false; if (onFileReady) return onFileReady(file); if (readOnly) return false; if (!fileIds.includes(file.id)) onChange([...fileIds, file.id]); return true; }} onRemoved={id => { if (!readOnly && !revoked.current) onChange(fileIds.filter(file => file !== id)); }}
+      beforeUpload={inlineImages && !revoked.current && <>
         <div className={styles.imageList}>{files.filter(file => fileIds.includes(file.id) && clean(file) && ['image/png', 'image/jpeg'].includes(file.contentType)).map(file => <InlineImage key={`${file.id}:${file.version}`} file={file} read={read} denied={denied} />)}</div>
         {children}
-      </>}
-    </AttachmentPanel>
+      </>} />
     <Modal open={!!preview} title={preview?.file.originalName} onCancel={close} destroyOnHidden width="min(1000px, 95vw)" footer={<Space wrap>
       {preview && <Button disabled={busy} onClick={() => void download(preview.file)}>{text('授权下载附件', 'Download authorized attachment')}</Button>}
       <Button onClick={close}>{text('关闭预览', 'Close preview')}</Button>

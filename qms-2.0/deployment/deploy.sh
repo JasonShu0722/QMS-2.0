@@ -10,6 +10,39 @@ sha=$1
 repo=/opt/qms2/repo/QMS-2.0
 app=$repo/qms-2.0
 env_file=/opt/qms2/secrets/qms.env
+target=${QMS_DEPLOY_TARGET:-legacy}
+case "$target" in
+  legacy) export QMS_DEPLOY_SITE_HOST=qms.bigshuaibee.cn ;;
+  main) export QMS_DEPLOY_SITE_HOST=qms.ics-quality.com ;;
+  *) echo 'Unknown QMS deployment target' >&2; exit 2 ;;
+esac
+
+fetch_main() {
+  local refspec='+refs/heads/main:refs/remotes/origin/main'
+  local ssh_url='git@github.com:JasonShu0722/QMS-2.0.git'
+  local ssh_command='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10'
+  local origin configured_ssh
+  if GIT_TERMINAL_PROMPT=0 git -C "$repo" -c credential.helper= -c http.lowSpeedLimit=1 -c http.lowSpeedTime=20 \
+    fetch --no-tags 'https://github.com/JasonShu0722/QMS-2.0.git' "$refspec" </dev/null; then
+    return 0
+  fi
+  echo "HTTPS fetch failed for $target, trying the SSH deploy key" >&2
+  if [[ "$target" == main ]]; then
+    ssh_command+=' -i /root/.ssh/qms-repo-main -o IdentitiesOnly=yes'
+  else
+    origin=$(git -C "$repo" remote get-url origin) || return 1
+    if [[ "$origin" == git@*:JasonShu0722/QMS-2.0.git || "$origin" == ssh://git@*/JasonShu0722/QMS-2.0.git ]]; then
+      ssh_url=$origin
+    fi
+    configured_ssh=$(git -C "$repo" config --get core.sshCommand) || configured_ssh=ssh
+    case "$configured_ssh" in
+      ''|ssh|/usr/bin/ssh) ;;
+      'ssh '*|'/usr/bin/ssh '*) ssh_command+=" ${configured_ssh#* }" ;;
+      *) echo 'Legacy core.sshCommand must use OpenSSH with optional arguments' >&2; return 1 ;;
+    esac
+  fi
+  GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$ssh_command" git -C "$repo" fetch --no-tags "$ssh_url" "$refspec" </dev/null
+}
 
 exec 9>/opt/qms2/deploy.lock
 flock -w 600 9 || { echo 'Another deployment holds the lock' >&2; exit 1; }
@@ -21,7 +54,7 @@ if [[ -n $(git -C "$repo" status --porcelain --untracked-files=normal) ]]; then
   exit 1
 fi
 
-git -C "$repo" fetch --no-tags origin main
+fetch_main
 tip=$(git -C "$repo" rev-parse refs/remotes/origin/main)
 if [[ "$tip" != "$sha" ]]; then
   echo "Skipping superseded CI commit $sha; current origin/main is $tip"
@@ -65,7 +98,7 @@ verify_application() {
   fi
 
   for path in /login /api/v1/openapi.json; do
-    url="https://qms.bigshuaibee.cn$path"
+    url="https://$QMS_DEPLOY_SITE_HOST$path"
     status=$(curl --fail --silent --show-error --retry 8 --retry-all-errors \
       --retry-delay 3 --max-time 20 --output /dev/null --write-out '%{http_code}' "$url") || return 1
     if [[ "$status" != 200 ]]; then
@@ -138,9 +171,20 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 git -C "$repo" merge --ff-only "$sha"
+if [[ $(git -C "$repo" rev-parse HEAD) != "$sha" ]]; then
+  echo "Refusing to build: deployment checkout HEAD differs from validated SHA $sha" >&2
+  exit 1
+fi
 cd "$app"
 
 "${compose[@]}" config --quiet
+if [[ "$target" == main ]]; then
+  public_url=$("${compose[@]}" config --environment | sed -n 's/^QMS_PUBLIC_BASE_URL=//p')
+  if [[ "${public_url%/}" != "https://$QMS_DEPLOY_SITE_HOST" ]]; then
+    echo "Set QMS_PUBLIC_BASE_URL=https://$QMS_DEPLOY_SITE_HOST in $env_file" >&2
+    exit 1
+  fi
+fi
 docker_root=$(docker info --format '{{.DockerRootDir}}')
 minimum_free_bytes=8589934592
 for storage in "$docker_root" /opt/qms2; do
@@ -159,7 +203,7 @@ else
 fi
 
 # A newer main commit must pass its own CI before it can reach production.
-git -C "$repo" fetch --no-tags origin main
+fetch_main
 tip=$(git -C "$repo" rev-parse refs/remotes/origin/main)
 if [[ "$tip" != "$sha" ]]; then
   echo "Skipping superseded build $sha; current origin/main is $tip"

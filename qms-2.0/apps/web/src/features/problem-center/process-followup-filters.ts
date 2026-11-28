@@ -12,10 +12,10 @@ export const followupFields = [
   ['responsibleSectionName', '责任板块'], ['ownerName', '负责人'], ['dueAt', '办理期限'],
 ] as const satisfies ReadonlyArray<readonly [FollowupField, string]>;
 export const followupStageGroups = [
-  { value: 'ANALYSIS', label: '待处理／分析', stages: ['ANALYSIS'] },
-  { value: 'SUBMISSION', label: '待提交', stages: ['SUBMISSION'] },
-  { value: 'CLOSURE', label: '待关闭／审核', stages: ['CLOSURE', 'CLOSURE_REVIEW'] },
-  { value: 'CLOSED', label: '已关闭／归档', stages: ['CLOSED', 'ARCHIVED'] },
+  { value: 'ANALYSIS', label: '分析中', stages: ['ANALYSIS'] },
+  { value: 'SUBMISSION', label: '对策制定中', stages: ['SUBMISSION'] },
+  { value: 'CLOSURE', label: '对策导入跟进中', stages: ['CLOSURE', 'CLOSURE_REVIEW'] },
+  { value: 'CLOSED', label: '已关闭', stages: ['CLOSED', 'ARCHIVED'] },
   { value: 'FAILED', label: '流程异常', stages: ['CANCELLED', 'SUSPENDED', 'FAILED', 'COMPLETED'] },
 ] as const satisfies readonly { value: Stage; label: string; stages: readonly Stage[] }[];
 const stageLabels = new Map<Stage, string>(followupStageGroups.flatMap(({ label, stages }) => stages.map(stage => [stage, label] as const)));

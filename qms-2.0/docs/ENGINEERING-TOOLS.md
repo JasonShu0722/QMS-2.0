@@ -58,6 +58,13 @@ N2-B本地全量Jest单进程实际触及4GB堆上限，不能将其计为PASS�
 
 本地与CI的分工依[交付流程2.4/3.2](DELIVERY-MAINTENANCE-PROCESS.md)：本地先完成最小且足够的受影响完整文件、已知失败修复与独立审查，全量覆盖可由既有PR并行门禁执行；不能机械把云端独立VM照搬为本机串行分片、再让CI重复一整轮。需要本地全量时说明额外目的并保清单/源码指纹。测试变慢先分开测量模块加载、组件渲染、控件查询与真实异步等待；限定真实控件拥有者以减少全页可访问树枚举，不以改预算/motion、关闭隔离、样式Mock或弱化断言换速度。中断、诊断过滤项及本地定向通过不冒称全量PASS。
 
+### Web 分片失败与重跑
+
+- 先看失败的 `web-tests (N)`，再看 `foundation`。分片摘要记录片号、attempt、测试步骤结果和当次诊断附件链接。Vitest 的 GitHub Actions reporter 给出失败注解。附件 `web-tests-N-ATTEMPT` 保留文本日志和已生成的 JSON，可比较同一 SHA 各片文件数、用例数、耗时和失败详情。附件保留 7 天。
+- 用 Actions 步骤时间线确认是否达到 20 分钟测试步骤或 30 分钟 job 上限。用 Vitest 日志确认单用例超时或断言失败。JSON 未生成时查看已有日志和任务时间线，整 job 被取消时诊断步骤也可能无法执行。以进程退出码和 Actions 实际结果为准，JSON 中的测试计数不足以判断运行时异常。
+- [#225](https://github.com/JasonShu0722/QMS-2.0/issues/225) 的主分支基线 `46131967043` 第 2 次出现 Web 3 角色 MFA 冲突重试用例 15 秒超时，第 3 次 Web 9 供应商档案 StrictMode 新建用例 10.154 秒超过 10 秒上限，分片总耗时 657.38 秒（PR 样本 411.38 秒）。第 5 次 Web 6 用 592.28 秒完成并报告来源字段可见性断言失败，#223 已修复该用例的同步点。失败随 attempt 变化，具体宿主资源瓶颈待归因。详见[第三轮计划](../../docs/superpowers/plans/2026-11-28-qms-eight-d-third-tuning.md)。
+- SHA 未变且确认是瞬时故障时，PR 可以先用 `Re-run failed jobs` 定向验证失败任务及其依赖汇总。提交发生变化时检查新 SHA 的完整运行。主分支自动部署严格要求指定 attempt 中同一 SHA 的完整 24 个成功 job。只重跑单片或失败任务可能使 Foundation 汇总变绿，部署来源门禁仍会拒绝缺项或混用旧 attempt 的证据。需要从原主分支运行恢复发布时，用 `Re-run all jobs` 重新取得完整同次证据。
+
 专项定向验证：`node --test test/ci-validation-scope.test.mjs`；默认 workspace 测试也包含该项。执行频率与重跑纪律依[交付流程](DELIVERY-MAINTENANCE-PROCESS.md)，运行占用按 job 分钟累计，不把并行缩短的等待时间当成计费节省。
 
 ## 源码指纹与限制

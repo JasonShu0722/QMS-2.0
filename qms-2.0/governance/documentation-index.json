@@ -246,7 +246,7 @@
         "sources": [
           {
             "path": "docs/OPERATIONS-RUNBOOK.md",
-            "sha256": "c3da67cdc45deb58838c5bc76bccf521213d23752a08218b1fb91061de2a8597"
+            "sha256": "27d5a0e44c45e7eb3cdc33b1703f3e0bbfbb65730596643783ba593a3de5b9ec"
           },
           {
             "path": "docs/OPERABILITY-READINESS.md",
@@ -682,7 +682,7 @@
           },
           {
             "path": "apps/web/src/ui/ledger/index.tsx",
-            "sha256": "3713fde33a2354da67ed381d369d039a1a7e9a637b16abcd84b4a423160a6edb"
+            "sha256": "828c97c680b2922cc3deeb4d3999eb43f956c9747f710a44b9cac60b4047b361"
           },
           {
             "path": "apps/web/src/ui/ledger/model.ts",
@@ -996,7 +996,7 @@
           },
           {
             "path": "test/ci-validation-scope.test.mjs",
-            "sha256": "27d65cbba88968170b7cfd71e65fc885af511e20d9324381c6b34753e47e9c08"
+            "sha256": "b81a99b98725b29ede1c0b3e65537cf4bb1799bb0a9b43bc65e948a744e147fd"
           }
         ]
       }
@@ -1036,7 +1036,7 @@
         "sources": [
           {
             "path": "governance/maintenance-items.json",
-            "sha256": "bec1921b3120b042301e1eecd84e1ddd79e42f62a9cf46662aa339b87805f98b"
+            "sha256": "1d519c43a1e8eed948ccdd2c6351474d076473913df3a7381f39163455013c7e"
           },
           {
             "path": "governance/operability-alerts.json",
@@ -1116,7 +1116,7 @@
           },
           {
             "path": "docs/ENGINEERING-TOOLS.md",
-            "sha256": "c8e4b05ca4f9c35dba721b3abe505fbca2f51e9bef7c62c74b7060d373c39424"
+            "sha256": "55e98fe5312e97940d1a6688fbe7e905cda55edaa99de16f2b8f2a071bc55c60"
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
@@ -1162,7 +1162,7 @@
           },
           {
             "path": "docs/ENGINEERING-TOOLS.md",
-            "sha256": "c8e4b05ca4f9c35dba721b3abe505fbca2f51e9bef7c62c74b7060d373c39424"
+            "sha256": "55e98fe5312e97940d1a6688fbe7e905cda55edaa99de16f2b8f2a071bc55c60"
           }
         ]
       }
@@ -1180,7 +1180,7 @@
         "sources": [
           {
             "path": "docs/OPERATIONS-RUNBOOK.md",
-            "sha256": "c3da67cdc45deb58838c5bc76bccf521213d23752a08218b1fb91061de2a8597"
+            "sha256": "27d5a0e44c45e7eb3cdc33b1703f3e0bbfbb65730596643783ba593a3de5b9ec"
           },
           {
             "path": "docs/DATA-PROTECTION.md",
@@ -1192,7 +1192,7 @@
           },
           {
             "path": "docs/ENGINEERING-TOOLS.md",
-            "sha256": "c8e4b05ca4f9c35dba721b3abe505fbca2f51e9bef7c62c74b7060d373c39424"
+            "sha256": "55e98fe5312e97940d1a6688fbe7e905cda55edaa99de16f2b8f2a071bc55c60"
           }
         ]
       }
@@ -1210,7 +1210,7 @@
         "sources": [
           {
             "path": "docs/ENGINEERING-TOOLS.md",
-            "sha256": "c8e4b05ca4f9c35dba721b3abe505fbca2f51e9bef7c62c74b7060d373c39424"
+            "sha256": "55e98fe5312e97940d1a6688fbe7e905cda55edaa99de16f2b8f2a071bc55c60"
           },
           {
             "path": "AGENTS.md",

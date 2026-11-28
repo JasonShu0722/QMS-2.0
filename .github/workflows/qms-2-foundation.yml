@@ -100,11 +100,13 @@ jobs:
           cache: true
           require-lockfile: true
       - name: Web unit tests
+        id: web-unit
         timeout-minutes: 20
         run: |
           set -euo pipefail
-          pnpm --filter @qms/web test --shard=${{ matrix.shard }}/16 --maxWorkers=1 --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/web-tests-${{ matrix.shard }}.json" 2>&1 | tee "$RUNNER_TEMP/web-tests-${{ matrix.shard }}.log"
+          pnpm --filter @qms/web test --shard=${{ matrix.shard }}/16 --maxWorkers=1 --reporter=default --reporter=json --reporter=github-actions --outputFile="$RUNNER_TEMP/web-tests-${{ matrix.shard }}.json" 2>&1 | tee "$RUNNER_TEMP/web-tests-${{ matrix.shard }}.log"
       - name: Upload Web test diagnostics
+        id: web-diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -113,6 +115,24 @@ jobs:
             ${{ runner.temp }}/web-tests-${{ matrix.shard }}.json
             ${{ runner.temp }}/web-tests-${{ matrix.shard }}.log
           retention-days: 7
+      - name: Summarize Web shard
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+          ATTEMPT: ${{ github.run_attempt }}
+          TEST_OUTCOME: ${{ steps.web-unit.outcome }}
+          ARTIFACT_URL: ${{ steps.web-diagnostics.outputs.artifact-url }}
+        run: |
+          {
+            printf '### Web shard %s/16 · attempt %s\n\n' "$SHARD" "$ATTEMPT"
+            printf -- '- Test step outcome: `%s`\n' "$TEST_OUTCOME"
+            if [[ -n "$ARTIFACT_URL" ]]; then
+              printf -- '- [Download test diagnostics](%s)\n' "$ARTIFACT_URL"
+            fi
+            if [[ ! -s "$RUNNER_TEMP/web-tests-$SHARD.json" ]]; then
+              printf -- '- Vitest JSON report unavailable. Check the job timeline and available log for timeout, cancellation, or startup failure.\n'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   api-unit:
     needs: scope

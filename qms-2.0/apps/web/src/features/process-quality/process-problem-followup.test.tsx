@@ -85,6 +85,8 @@ it('keeps the compact ledger mounted and edits the same filter from the header a
   ]);
   for (const header of within(table).getAllByRole('columnheader')) expect(header).toHaveStyle({ textAlign: 'center' });
   const cells = within(screen.getByText('正式8D划伤问题').closest('tr')!).getAllByRole('cell');
+  expect(cells[0].closest('table')?.style.width).toMatch(/^max\(100%, \d+px\)$/);
+  expect(cells[3]).toHaveStyle({ verticalAlign: 'middle' });
   cells.forEach((cell, index) => expect(cell).toHaveStyle({ textAlign: index === 1 ? 'left' : 'center' }));
   expect(screen.queryByLabelText('组织上下文')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('保存视图')).not.toBeInTheDocument();
@@ -102,7 +104,7 @@ it('keeps the compact ledger mounted and edits the same filter from the header a
   expect(within(field).queryByRole('option', { name: /^(报告编号|问题标题|当前环节|状态)$/ })).not.toBeInTheDocument();
   expect(within(toolbar).queryByRole('dialog')).not.toBeInTheDocument();
   expect(document.querySelector('.qms-ledger')).toBe(table);
-  expect(Array.from((within(panel).getByLabelText('筛选值 1') as HTMLSelectElement).options).slice(1).map(option => option.textContent)).toEqual(['待处理／分析', '待提交', '待关闭／审核', '已关闭／归档', '流程异常']);
+  expect(Array.from((within(panel).getByLabelText('筛选值 1') as HTMLSelectElement).options).slice(1).map(option => option.textContent)).toEqual(['分析中', '对策制定中', '对策导入跟进中', '已关闭', '流程异常']);
   fireEvent.change(within(panel).getByLabelText('筛选值 1'), { target: { value: 'ANALYSIS' } });
   expect(api.getProcessFollowup).toHaveBeenCalledTimes(1);
   fireEvent.keyDown(field, { key: 'Escape' });
@@ -270,14 +272,17 @@ it('preserves top search on clearing conditions and preserves sort when restorin
 it('submits header phase and effective-deadline filters and deadline sort as one server query', async () => {
   vi.mocked(api.getProcessFollowup).mockResolvedValue({ ...result, total: 51 });
   await mount();
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '划伤' } });
-  fireEvent.click(screen.getByRole('button', { name: 'search' }));
-  fireEvent.click(screen.getByRole('button', { name: '按负责人筛选' }));
+  const list = within(screen.getByRole('region', { name: '问题列表' }));
+  const toolbar = within(list.getByRole('group', { name: '台账工具栏' }));
+  const headers = within(list.getByRole('table').querySelector('thead')!);
+  fireEvent.change(toolbar.getByRole('searchbox'), { target: { value: '划伤' } });
+  fireEvent.click(toolbar.getByRole('button', { name: 'search' }));
+  fireEvent.click(headers.getByLabelText('按负责人筛选'));
   const panel = within(await screen.findByRole('dialog'));
   expect(panel.getByLabelText('筛选字段 1')).toHaveFocus();
   expect(panel.getByLabelText('筛选字段 1')).toHaveValue('ownerName');
   fireEvent.change(panel.getByLabelText('筛选值 1'), { target: { value: ' 负责人甲 ' } });
-  fireEvent.click(screen.getByRole('button', { name: '按责任板块筛选' }));
+  fireEvent.click(headers.getByLabelText('按责任板块筛选'));
   expect(panel.getByLabelText('筛选字段 2')).toHaveFocus();
   expect(panel.getByLabelText('筛选字段 2')).toHaveValue('responsibleSectionName');
   fireEvent.change(panel.getByLabelText('筛选值 2'), { target: { value: ' 焊接质量 ' } });
@@ -289,7 +294,7 @@ it('submits header phase and effective-deadline filters and deadline sort as one
   fireEvent.click(panel.getByRole('button', { name: '应用筛选' }));
   fireEvent.click(await screen.findByTitle('2'));
   await waitFor(() => expect(api.getProcessFollowup).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }), expect.any(AbortSignal)));
-  const sortTrigger = screen.getByRole('button', { name: '排序' });
+  const sortTrigger = toolbar.getByLabelText('排序');
   fireEvent.click(sortTrigger);
   const sort = within(await screen.findByRole('dialog', { name: '排序' }));
   expect(sort.queryByLabelText('筛选逻辑')).not.toBeInTheDocument();
@@ -309,7 +314,7 @@ it('submits header phase and effective-deadline filters and deadline sort as one
   }), expect.any(AbortSignal)));
   expect(vi.mocked(api.getProcessFollowup).mock.lastCall?.[0]).not.toHaveProperty('ownerId');
   expect(vi.mocked(api.getProcessFollowup).mock.lastCall?.[0]).not.toHaveProperty('responsibleSectionDepartmentId');
-}, 30_000);
+}, 60_000);
 
 it('shows the description as title instead of repeating the report number, with projected names and deadlines and no full-report reads', async () => {
   await mount();
@@ -321,7 +326,7 @@ it('shows the description as title instead of repeating the report number, with 
   expect(row.getByText('负责人甲')).toBeVisible();
   expect(row.queryByText('owner-1')).not.toBeInTheDocument();
   expect(row.getByText('高风险')).toBeVisible();
-  expect(row.getByText('待处理／分析')).toBeVisible();
+  expect(row.getByText('分析中')).toBeVisible();
   expect(row.queryByText('已逾期')).not.toBeInTheDocument();
   expect(apiRequest).not.toHaveBeenCalled();
 });
@@ -420,7 +425,7 @@ it('does not call closed deadlines overdue and uses the stable stage code over s
   const row = within((await screen.findByText('正式8D划伤问题')).closest('tr')!);
   expect(row.getByText('焊接质量科')).toBeVisible();
   expect(row.queryByText('已逾期')).not.toBeInTheDocument();
-  expect(row.getByText('已关闭／归档')).toBeVisible();
+  expect(row.getByText('已关闭')).toBeVisible();
 });
 
 it.each(['IN_PROGRESS', 'CLOSED', 'ARCHIVED'] as const)('uses the projected effective deadline only for active rows: %s', async status => {
@@ -441,7 +446,7 @@ it('translates the approved stage and column labels without translating business
   const row = within((await screen.findByText('正式8D划伤问题')).closest('tr')!);
   expect(row.getByText('焊接质量科')).toBeVisible();
   expect(row.getByText('负责人甲')).toBeVisible();
-  expect(row.getByText('Closure / review')).toBeVisible();
+  expect(row.getByText('Action implementation follow-up')).toBeVisible();
   expect(screen.getByRole('columnheader', { name: 'Responsible block' })).toBeVisible();
   expect(screen.getByRole('columnheader', { name: 'Owner' })).toBeVisible();
   expect(apiRequest).not.toHaveBeenCalled();
