@@ -100,7 +100,7 @@ it('ignores process-only columns and filters when applying a view in the general
   renderPage();
   await screen.findByRole('option', { name: savedView.name }, { timeout: 8_000 });
   fireEvent.change(await screen.findByLabelText('保存视图'), { target: { value: savedView.id } });
-  const applyView = screen.getByRole('button', { name: '应用视图', exact: true });
+  const applyView = screen.getByRole('button', { name: /^应用视图$/ });
   expect(applyView).toBeEnabled();
   fireEvent.click(applyView);
   await waitFor(() => expect(api.getProblemIndex).toHaveBeenLastCalledWith({ organizationId: 'organization-a', page: 1, pageSize: 20,
