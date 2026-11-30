@@ -10,8 +10,9 @@ export interface UploadUrl {
 }
 
 export interface ObjectStorage {
+  readonly requiresObjectVersionId?: boolean;
   createUploadUrl(objectKey: string, contentType: string): Promise<UploadUrl>;
-  head(objectKey: string): Promise<{ sizeBytes: number; contentType: string; versionId: string; retainUntil: Date | null }>;
+  head(objectKey: string, versionId?: string): Promise<{ sizeBytes: number; contentType: string; versionId: string; retainUntil: Date | null }>;
   readVersion(objectKey: string, versionId: string, maxBytes: number): AsyncIterable<Uint8Array>;
   createDownloadUrl(objectKey: string, versionId: string, originalName: string): Promise<string>;
 }
@@ -23,6 +24,10 @@ const UUID_V4_PATTERN =
 
 @Injectable()
 export class S3CompatibleObjectStorage implements ObjectStorage {
+  get requiresObjectVersionId(): boolean {
+    return process.env.QMS_OBJECT_STORAGE_PROVIDER === 'cos';
+  }
+
   async createUploadUrl(objectKey: string, contentType: string): Promise<UploadUrl> {
     this.assertObjectKey(objectKey);
     const { client, bucket } = this.connection();
@@ -32,12 +37,13 @@ export class S3CompatibleObjectStorage implements ObjectStorage {
     } finally { client.destroy(); }
   }
 
-  async head(objectKey: string) {
+  async head(objectKey: string, versionId?: string) {
     this.assertObjectKey(objectKey);
+    if (versionId !== undefined) this.assertVersion(versionId);
     const { client, bucket } = this.connection();
     try {
-      const result = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }), { abortSignal: AbortSignal.timeout(10000) });
-      if (!result.VersionId || result.VersionId === 'null' || !Number.isSafeInteger(result.ContentLength) || !result.ContentType) throw new Error('FILE_OBJECT_INVALID');
+      const result = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey, VersionId: versionId }), { abortSignal: AbortSignal.timeout(10000) });
+      if (!result.VersionId || result.VersionId === 'null' || (versionId !== undefined && result.VersionId !== versionId) || !Number.isSafeInteger(result.ContentLength) || !result.ContentType) throw new Error('FILE_OBJECT_INVALID');
       return { sizeBytes: result.ContentLength!, contentType: result.ContentType, versionId: result.VersionId, retainUntil: result.ObjectLockRetainUntilDate ?? null };
     } finally { client.destroy(); }
   }
@@ -85,7 +91,7 @@ export class S3CompatibleObjectStorage implements ObjectStorage {
     const parsed = new URL(endpoint);
     if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash || !/^\/[\s]*$/.test(parsed.pathname)) throw new Error('OBJECT_STORAGE_ENDPOINT_INVALID');
     if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') throw new Error('OBJECT_STORAGE_TLS_REQUIRED');
-    const client = new S3Client({ endpoint, region: process.env.QMS_OBJECT_STORAGE_REGION ?? 'us-east-1', forcePathStyle: true, maxAttempts: 1, credentials: { accessKeyId, secretAccessKey } });
+    const client = new S3Client({ endpoint, region: process.env.QMS_OBJECT_STORAGE_REGION ?? 'us-east-1', forcePathStyle: !this.requiresObjectVersionId, maxAttempts: 1, credentials: { accessKeyId, secretAccessKey } });
     return { client, bucket };
   }
 
@@ -100,9 +106,12 @@ export class S3CompatibleObjectStorage implements ObjectStorage {
 
 export const LocalMinioObjectStorage = S3CompatibleObjectStorage;
 
+export function isObjectStorageProviderSupported(): boolean {
+  return ['rustfs', 'minio', 's3', 'cos'].includes(process.env.QMS_OBJECT_STORAGE_PROVIDER ?? 'rustfs');
+}
+
 export function createObjectStorage(): ObjectStorage {
-  const provider = process.env.QMS_OBJECT_STORAGE_PROVIDER ?? 'rustfs';
-  if (provider !== 'rustfs' && provider !== 'minio' && provider !== 's3') {
+  if (!isObjectStorageProviderSupported()) {
     throw new Error('OBJECT_STORAGE_PROVIDER_UNSUPPORTED');
   }
   return new S3CompatibleObjectStorage();

@@ -59,13 +59,14 @@ export class FileLifecycleService {
     }, { isolationLevel: 'ReadCommitted' });
     const upload = await this.storage.createUploadUrl(file.objectKey, file.contentType);
     if (upload.objectKey !== file.objectKey) throw new Error('UPLOAD_URL_OBJECT_KEY_MISMATCH');
-    return { file: fileDto(file), uploadUrl: upload.url, headers: upload.headers, urlExpiresAt: new Date(Date.now() + 60000).toISOString() };
+    return { file: fileDto(file), uploadUrl: upload.url, headers: upload.headers, urlExpiresAt: new Date(Date.now() + 60000).toISOString(),
+      ...(this.storage.requiresObjectVersionId ? { requiresObjectVersionId: true } : {}) };
   }
 
-  async complete(actor: FileActor, id: string, expectedVersion: number, key: string, traceId: string): Promise<FileDto> {
+  async complete(actor: FileActor, id: string, expectedVersion: number, key: string, traceId: string, objectVersionId?: string): Promise<FileDto> {
     this.assertVersion(expectedVersion);
     const receiptKey = this.receiptKey('complete', key);
-    const digest = createHash('sha256').update(canonical({ id, expectedVersion })).digest('hex');
+    const digest = createHash('sha256').update(canonical({ id, expectedVersion, objectVersionId })).digest('hex');
     const prepare = async (tx: Prisma.TransactionClient) => {
       await this.lockReceipt(tx, actor, receiptKey);
       const { file, grant } = await this.authorizedFile(tx, actor, id, 'complete');
@@ -82,9 +83,12 @@ export class FileLifecycleService {
     };
     const initial = await this.prisma.$transaction(prepare, { isolationLevel: 'ReadCommitted' });
     if (initial.replay) return fileDto(initial.file);
+    if (objectVersionId === undefined ? this.storage.requiresObjectVersionId
+      : typeof objectVersionId !== 'string' || objectVersionId === 'null' || objectVersionId.length > 1024 || !/^[\x21-\x2b\x2d-\x7e]+$/.test(objectVersionId)) workflowError('FILE_UPLOAD_INVALID', 400);
     let object: Awaited<ReturnType<ObjectStorage['head']>>;
-    try { object = await this.storage.head(initial.file.objectKey); }
+    try { object = await this.storage.head(initial.file.objectKey, objectVersionId); }
     catch { workflowError('FILE_OBJECT_UNAVAILABLE', 409); }
+    if (objectVersionId !== undefined && object.versionId !== objectVersionId) workflowError('FILE_OBJECT_UNAVAILABLE', 409);
     if (object.sizeBytes !== Number(initial.file.sizeBytes) || object.contentType !== initial.file.contentType) workflowError('FILE_CONTENT_MISMATCH', 409);
     return this.prisma.$transaction(async (tx) => {
       const current = await prepare(tx);

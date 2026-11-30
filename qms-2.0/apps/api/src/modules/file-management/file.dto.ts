@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsMimeType, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
+import { IsInt, IsMimeType, IsString, IsUUID, Length, Matches, Max, Min, ValidateIf } from 'class-validator';
 
 export class FileResourceDto {
   @ApiProperty({ maxLength: 100 }) @IsString() @Matches(/^[A-Za-z][A-Za-z0-9._:-]{0,99}$/)
@@ -24,6 +24,12 @@ export class FileMutationDto {
   expectedVersion!: number;
 }
 
+export class CompleteFileUploadDto extends FileMutationDto {
+  @ApiPropertyOptional({ description: 'Version ID from the object PUT response; required for COS.', minLength: 1, maxLength: 1024 })
+  @ValidateIf((_body, value) => value !== undefined) @IsString() @Length(1, 1024) @Matches(/^(?!null$)[\x21-\x2b\x2d-\x7e]+$/)
+  objectVersionId?: string;
+}
+
 export class FileDto extends FileResourceDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() originalName!: string;
@@ -46,6 +52,8 @@ export class FileUploadDto {
   @ApiProperty() uploadUrl!: string;
   @ApiProperty({ type: Object, additionalProperties: { type: 'string' } }) headers!: Record<string, string>;
   @ApiProperty({ format: 'date-time' }) urlExpiresAt!: string;
+  @ApiPropertyOptional({ description: 'When true, completion requires the object version returned by the PUT.' })
+  requiresObjectVersionId?: boolean;
 }
 
 export class FileDownloadDto {
