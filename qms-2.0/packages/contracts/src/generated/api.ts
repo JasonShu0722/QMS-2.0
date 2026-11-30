@@ -9838,6 +9838,13 @@ export interface components {
             };
             /** Format: date-time */
             urlExpiresAt: string;
+            /** @description When true, completion requires the object version returned by the PUT. */
+            requiresObjectVersionId?: boolean;
+        };
+        CompleteFileUploadDto: {
+            expectedVersion: number;
+            /** @description Version ID from the object PUT response; required for COS. */
+            objectVersionId?: string;
         };
         FileMutationDto: {
             expectedVersion: number;
@@ -21034,7 +21041,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FileMutationDto"];
+                "application/json": components["schemas"]["CompleteFileUploadDto"];
             };
         };
         responses: {

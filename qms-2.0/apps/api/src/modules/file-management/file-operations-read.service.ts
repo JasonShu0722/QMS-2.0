@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service.js';
 import { adminError, assertAdminAccess, type AdminActor } from '../../common/security/admin-mutation.service.js';
 import { FileScannerService } from './file-scanner.service.js';
+import { isObjectStorageProviderSupported } from './object-storage.service.js';
 
 @Injectable()
 export class FileOperationsReadService {
@@ -14,7 +15,7 @@ export class FileOperationsReadService {
     let storageConfigured = false;
     try {
       const endpoint = new URL(process.env.QMS_OBJECT_STORAGE_ENDPOINT ?? '');
-      storageConfigured = ['rustfs', 'minio', 's3'].includes(process.env.QMS_OBJECT_STORAGE_PROVIDER ?? 'rustfs')
+      storageConfigured = isObjectStorageProviderSupported()
         && ['http:', 'https:'].includes(endpoint.protocol) && !endpoint.username && !endpoint.password && !endpoint.search && !endpoint.hash
         && !!process.env.QMS_OBJECT_STORAGE_BUCKET && !!process.env.QMS_OBJECT_STORAGE_ACCESS_KEY && !!process.env.QMS_OBJECT_STORAGE_SECRET_KEY;
     } catch { /* No raw configuration leaves this owner. */ }

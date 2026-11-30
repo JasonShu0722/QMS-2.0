@@ -5,7 +5,7 @@ import { ErrorResponse } from '../../common/contracts/error-response.js';
 import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { RequireAuthenticated } from '../authorization/access.decorator.js';
 import { FileLifecycleService } from './file-lifecycle.service.js';
-import { FileDto, FileDownloadDto, FileDownloadRequestDto, FileMutationDto, FileUploadDto, InitializeFileUploadDto } from './file.dto.js';
+import { CompleteFileUploadDto, FileDto, FileDownloadDto, FileDownloadRequestDto, FileMutationDto, FileUploadDto, InitializeFileUploadDto } from './file.dto.js';
 
 function actor(request: AuthorizedRequest) {
   const session = request[AUTHENTICATED_SESSION]!;
@@ -32,8 +32,8 @@ export class FileController {
   @ApiHeader({ name: 'x-csrf-token', required: true })
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiResponse({ status: 202, type: FileDto })
-  complete(@Param('id', ParseUUIDPipe) id: string, @Body() body: FileMutationDto, @Headers('idempotency-key') key: string, @Req() request: AuthorizedRequest) {
-    return this.files.complete(actor(request), id, body.expectedVersion, key, requestTraceId(request));
+  complete(@Param('id', ParseUUIDPipe) id: string, @Body() body: CompleteFileUploadDto, @Headers('idempotency-key') key: string, @Req() request: AuthorizedRequest) {
+    return this.files.complete(actor(request), id, body.expectedVersion, key, requestTraceId(request), body.objectVersionId);
   }
 
   @Post(':id/retry-scan')

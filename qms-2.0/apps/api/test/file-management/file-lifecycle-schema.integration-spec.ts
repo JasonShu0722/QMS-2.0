@@ -158,6 +158,68 @@ describe('attachment lifecycle on real PostgreSQL and object storage', () => {
     await expect(files.complete(context.actor, upload.file.id, 1, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CONCURRENCY_CONFLICT' } });
   });
 
+  it('pins the explicit object version through reuploads and concurrent completion', async () => {
+    const fixedStorage: ObjectStorage = {
+      requiresObjectVersionId: true,
+      createUploadUrl: storage.createUploadUrl.bind(storage), head: storage.head.bind(storage),
+      readVersion: storage.readVersion.bind(storage), createDownloadUrl: storage.createDownloadUrl.bind(storage),
+    };
+    const service = new FileLifecycleService(prisma, module.get(FilePolicyService), fixedStorage, module.get(AuditLogService), module.get(FileResourceAccess));
+    const upload = await service.initializeUpload(context.actor, input(), randomUUID(), randomUUID());
+    expect(upload.requiresObjectVersionId).toBe(true);
+    const { objectKey } = await prisma.fileObject.findUniqueOrThrow({ where: { id: upload.file.id } });
+    const bucket = process.env.QMS_OBJECT_STORAGE_BUCKET!;
+    const client = new S3Client({ endpoint: process.env.QMS_OBJECT_STORAGE_ENDPOINT, region: process.env.QMS_OBJECT_STORAGE_REGION ?? 'us-east-1', forcePathStyle: true,
+      credentials: { accessKeyId: process.env.QMS_OBJECT_STORAGE_ACCESS_KEY!, secretAccessKey: process.env.QMS_OBJECT_STORAGE_SECRET_KEY! } });
+    const put = (key: string, content: Buffer) => client.send(new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: 'text/plain', Body: content }));
+    const trace = randomUUID();
+    try {
+      expect((await fetch(upload.uploadUrl, { method: 'PUT', headers: upload.headers, body: bytes })).status).toBe(200);
+      const original = await storage.head(objectKey);
+      const replacement = await put(objectKey, Buffer.alloc(bytes.length, 'x'));
+      expect(replacement.VersionId).not.toEqual(original.versionId);
+      expect((await storage.head(objectKey)).versionId).toBe(replacement.VersionId);
+      await expect(service.complete(context.actor, upload.file.id, 1, randomUUID(), trace)).rejects.toMatchObject({ response: { code: 'FILE_UPLOAD_INVALID' } });
+      await expect(service.complete(context.actor, upload.file.id, 1, randomUUID(), trace, 'null')).rejects.toMatchObject({ response: { code: 'FILE_UPLOAD_INVALID' } });
+      const foreign = await put(randomUUID(), bytes);
+      expect(foreign.VersionId).toBeTruthy();
+      await expect(service.complete(context.actor, upload.file.id, 1, randomUUID(), trace, foreign.VersionId)).rejects.toMatchObject({ response: { code: 'FILE_OBJECT_UNAVAILABLE' } });
+      const receiptKey = randomUUID();
+      const confirm = () => service.complete(context.actor, upload.file.id, 1, receiptKey, trace, original.versionId);
+      const headStarted = Promise.withResolvers<void>();
+      const headReleased = Promise.withResolvers<void>();
+      fixedStorage.head = async (key, versionId) => {
+        const result = await storage.head(key, versionId);
+        if (versionId === replacement.VersionId) {
+          headStarted.resolve();
+          await headReleased.promise;
+        }
+        return result;
+      };
+      const racing = service.complete(context.actor, upload.file.id, 1, receiptKey, trace, replacement.VersionId);
+      const loser = expect(racing).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_REPLAY' } });
+      try {
+        await Promise.race([headStarted.promise, racing]);
+        const confirmed = await confirm();
+        expect(confirmed).toMatchObject({ version: 2, scanStatus: 'PENDING' });
+        expect(await confirm()).toEqual(confirmed);
+      } finally { headReleased.resolve(); }
+      await loser;
+      await expect(service.complete(context.actor, upload.file.id, 1, receiptKey, trace, replacement.VersionId)).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_REPLAY' } });
+      await expect(service.complete(context.actor, upload.file.id, 1, randomUUID(), trace, replacement.VersionId)).rejects.toMatchObject({ response: { code: 'CONCURRENCY_CONFLICT' } });
+      await put(objectKey, Buffer.alloc(bytes.length, 'y'));
+      expect(await prisma.fileObject.findUniqueOrThrow({ where: { id: upload.file.id } })).toMatchObject({ objectVersionId: original.versionId });
+      expect(await prisma.outboxEvent.count({ where: { aggregateId: upload.file.id, eventType: 'FILE_SCAN_REQUESTED' } })).toBe(1);
+      await scanWorker.processDue(100);
+      expect(await service.get(context.actor, upload.file.id)).toMatchObject({ status: 'AVAILABLE', scanStatus: 'CLEAN' });
+      const download = await fetch((await service.download(context.actor, upload.file.id, trace)).url);
+      expect(download.status).toBe(200);
+      expect(Buffer.from(await download.arrayBuffer())).toEqual(bytes);
+      await prisma.session.update({ where: { id: context.actor.sessionId }, data: { revokedAt: new Date() } });
+      await expect(confirm()).rejects.toMatchObject({ response: { code: 'AUTH_SESSION_REQUIRED' } });
+    } finally { client.destroy(); }
+  });
+
   it('rejects actual MIME, hash and HEAD length mismatches', async () => {
     const wrongType = await completed(bytes, 'application/pdf');
     const wrongHash = await completed(bytes, 'text/plain', { sha256: 'a'.repeat(64) });
@@ -296,16 +358,19 @@ describe('attachment lifecycle on real PostgreSQL and object storage', () => {
 
   it('rechecks resource version after external HEAD without keeping the database transaction open', async () => {
     const upload = await uploaded();
+    const { objectKey } = await prisma.fileObject.findUniqueOrThrow({ where: { id: upload.file.id } });
+    const object = await storage.head(objectKey);
     let resume!: () => void;
     let acquired!: () => void;
     const released = new Promise<void>((resolve) => { resume = resolve; });
     const ready = new Promise<void>((resolve) => { acquired = resolve; });
     const delayed: ObjectStorage = {
+      requiresObjectVersionId: true,
       createUploadUrl: storage.createUploadUrl.bind(storage), readVersion: storage.readVersion.bind(storage), createDownloadUrl: storage.createDownloadUrl.bind(storage),
-      head: async (key) => { const result = await storage.head(key); acquired(); await released; return result; },
+      head: async (key, versionId) => { const result = await storage.head(key, versionId); acquired(); await released; return result; },
     };
     const service = new FileLifecycleService(prisma, module.get(FilePolicyService), delayed, module.get(AuditLogService), module.get(FileResourceAccess));
-    const pending = service.complete(context.actor, upload.file.id, 1, randomUUID(), randomUUID()).then((value) => ({ value }), (error: unknown) => ({ error }));
+    const pending = service.complete(context.actor, upload.file.id, 1, randomUUID(), randomUUID(), object.versionId).then((value) => ({ value }), (error: unknown) => ({ error }));
     await ready;
     try { await prisma.problemIndex.update({ where: { id: context.problem.id }, data: { version: { increment: 1 } } }); }
     finally { resume(); }

@@ -9,12 +9,12 @@ P3实现公共附件边界；专业证据关系由领域模块维护。生产默
 | 入口 | 语义 |
 | --- | --- |
 | POST /api/v1/files/uploads | resourceType/resourceId、原始名、MIME、大小、声明SHA-256；要求Idempotency-Key，返回稳定fileId、隔离元数据及60秒签名PUT |
-| POST /api/v1/files/:id/complete | expectedVersion和Idempotency-Key；真实HEAD核验并固定对象VersionId，返回202，仍隔离，排扫描事件 |
+| POST /api/v1/files/:id/complete | `expectedVersion` 和 `Idempotency-Key`；COS 另需本次 PUT 返回的 `objectVersionId`。HEAD 核验并固定对象版本，返回 202，仍隔离，排扫描事件 |
 | GET /api/v1/files/:id | 实时领域授权后返回元数据与扫描状态，不返回对象存储凭据或内部VersionId |
 | POST /api/v1/files/:id/download | 实时授权、AVAILABLE且有完整CLEAN证据后签60秒固定版本GET，强制attachment/octet-stream |
 | POST /api/v1/files/:id/delete | expectedVersion CAS逻辑删除；保留对象及历史，不绕过COMPLIANCE |
 
-初始化不论内部还是供应商账号都为QUARANTINED/WAITING_UPLOAD，上传预留有效15分钟；每个资源默认至多10个、累计25MiB，未过期预留也计入配额。签名PUT绑定Content-Type与If-None-Match，不能覆盖同键；声明不当作扫描证据。支持PDF、JPEG、PNG、UTF-8纯文本、DOCX与XLSX，由后端核验实际类型。
+初始化不论内部还是供应商账号都为QUARANTINED/WAITING_UPLOAD，上传预留有效15分钟；每个资源默认至多10个、累计25MiB，未过期预留也计入配额。签名 PUT 绑定 `Content-Type` 与 `If-None-Match`。RustFS 的同键防覆盖不变；开启版本的 COS 桶实测可接受同键重复 PUT，因此其预留声明 `requiresObjectVersionId`，确认只 HEAD 服务端预留键下、浏览器从本次 PUT 响应读出的版本，不回退到同键最新版本。声明不当作扫描证据。支持PDF、JPEG、PNG、UTF-8纯文本、DOCX与XLSX，由后端核验实际类型。
 
 完成后为PENDING；Worker读取固定VersionId，在事务外计算真实长度/哈希、执行ClamAV扫描及实际类型识别。只有完整匹配且明确CLEAN才转AVAILABLE。病毒、加密或内容不符保持隔离；基础设施失败有限重试，缺配置、超时、未知响应均不放行。扫描租约120秒，过期结果或删除后的迟到结果不能发布文件。
 
@@ -63,7 +63,7 @@ P3实现公共附件边界；专业证据关系由领域模块维护。生产默
 
 浏览器头像显示沿已授权固定版本下载，再在当前会话内形成 Blob，`/me` 不下发签名 URL。对象服务必须为实际应用 Origin 允许 GET（以及既有上传 PUT）；Node 下载成功不能证明浏览器 CORS。签名最长 60 秒，退出后阻止新签发，但不能撤回已发出的短期签名或用户已下载的照片。界面效果和生产浏览器 CORS 按本轮决定部署后人工确认，未确认前不记浏览器 PASS。
 
-对象配置沿用QMS_OBJECT_STORAGE_*，私有桶必须先启用版本与保留保护，见DATA-PROTECTION。浏览器直传需对象服务允许实际应用Origin的CORS PUT及content-type/if-none-match头；生产按应用域配置，不能把开发网关地址照搬。
+对象配置沿用 `QMS_OBJECT_STORAGE_*`，私有桶必须先启用版本与保留保护，见 DATA-PROTECTION。浏览器直传需对象服务允许实际应用 Origin 的 CORS PUT 及 `content-type`、`if-none-match` 头。隔离环境验证 COS 时，使用 `QMS_OBJECT_STORAGE_PROVIDER=cos`、地域端点和对应地域代码，SDK 生成桶专属域名；CORS 还须暴露实际返回的 `x-cos-version-id` 或 `x-amz-version-id`。生产 Compose 默认不变，COS 切换须另行完成真实浏览器、历史对象迁移及灾备验收。
 
 Worker必需 `QMS_FILE_SCANNER_HOST`、`QMS_FILE_SCANNER_PORT`；可选 `QMS_FILE_SCANNER_TIMEOUT_MS`，默认30000。私有ClamD使用INSTREAM协议，客户端有总截止和响应长度上限；协议异常不当作CLEAN。MIME识别运行在独立线程，限时5秒；对象读取限30秒和25MiB。
 
