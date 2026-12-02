@@ -20,9 +20,11 @@ function checkpoint() {
 
 test('native encrypted checkpoint runs after PostgreSQL is ready and before migrate', () => {
   const block = checkpoint();
-  assert.ok(source.indexOf('postgres rustfs clamav') < source.indexOf(block));
+  assert.ok(source.indexOf('database_target_verified=true') < source.indexOf(block));
   assert.ok(source.indexOf(block) < source.indexOf('migrate deploy'));
   assert.match(block, /pg_dump.*--format=custom/);
+  assert.match(block, /--dbname="\$1".*"\$deployment_database"/);
+  assert.doesNotMatch(block, /\$POSTGRES_DB/);
   assert.match(block, /pg_dump[^\n]*\n\s*>[^\n]*<\/dev\/null/, 'pg_dump must not consume the remaining SSH bash -s deployment script');
   assert.match(block, /pg_restore --list/);
   assert.match(block, /openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000/);
@@ -54,6 +56,7 @@ async function fixture(context, failure = '') {
   await writeFile(join(bin, 'stat'), '#!/usr/bin/env bash\ncase "$2" in %u) printf 0;; %a) printf 700;; *) exit 1;; esac\n', { mode: 0o755 });
   const wrapper = `set -euo pipefail
 sha=${sha}
+deployment_database=qms_cutover_test
 export PATH='${posix(bin)}':$PATH
 compose() {
   printf '%s\\n' "$*" >> '${posix(join(directory, 'trace'))}'
@@ -97,7 +100,9 @@ test('successful checkpoint leaves encrypted snapshots and separate keys, never 
     assert.ok(!encrypted.includes(Buffer.from('PRIVATE_DUMP_SENTINEL')));
   }
   assert.equal((await readdir(join(current.root, 'migration-backup-keys-v1'))).length, 2);
-  assert.match(await readFile(join(current.directory, 'trace'), 'utf8'), /MIGRATED/);
+  const trace = await readFile(join(current.directory, 'trace'), 'utf8');
+  assert.match(trace, /pg_dump.*qms_cutover_test/);
+  assert.match(trace, /MIGRATED/);
 });
 
 for (const failure of ['dump', 'list', 'encrypt', 'decrypt']) {
@@ -115,3 +120,21 @@ for (const failure of ['dump', 'list', 'encrypt', 'decrypt']) {
     assert.doesNotMatch(result.stdout + result.stderr, /PRIVATE_DUMP_SENTINEL/);
   });
 }
+
+test('standby path terminates before infrastructure, migration and recovery', () => {
+  const main = source.indexOf('backup_environment=$(systemctl');
+  assert.ok(main > 0);
+  const preparation = source.slice(0, main);
+  assert.match(preparation, /if \[\[ "\$target" == legacy \]\]; then\s+echo "Standby images prepared: \$sha"\s+exit 0\s+fi/);
+  const standby = preparation.indexOf('echo "Standby images prepared:');
+  assert.ok(source.indexOf("trap 'finish_deployment $?' EXIT") > main);
+  assert.ok(preparation.indexOf('"${compose[@]}" build web') < standby);
+});
+
+test('main checks the active API database before the backup and migration', () => {
+  const main = source.indexOf('# Migration backup checkpoint');
+  const verification = source.indexOf('database_target_verified=true');
+  assert.ok(verification > 0 && verification < main);
+  assert.ok(source.indexOf("trap 'finish_deployment $?' EXIT") > verification);
+  assert.match(source.slice(0, verification), /docker exec -i "\$api_container" node[^]*?DATABASE_URL[^]*?url\.pathname !==[^]*?"\$deployment_database"/);
+});

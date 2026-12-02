@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, Button, Card, Popconfirm, Space, Spin, Tooltip, Typography } from 'antd';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, Button, Card, Checkbox, Popconfirm, Space, Spin, Tooltip, Typography } from 'antd';
 import { Camera, CircleAlert, CircleCheck, CircleX, Clock, Download, Eye, Link2Off, Paperclip, RefreshCw, TimerOff, Trash2, Upload } from 'lucide-react';
 import { ApiError, safeAccountError } from '../../api/client';
 import { useLanguage } from '../../i18n/Language';
@@ -7,6 +7,7 @@ import { AttachmentCameraDialog } from './AttachmentCameraDialog';
 import { AttachmentPreviewDialog } from './AttachmentPreviewDialog';
 import { canDownloadAttachment, canPreviewAttachment } from './attachment-preview';
 import { attachmentDownload, createUploadAttempt, deleteAttachment, readAttachment, retryScanAttachment, type Attachment, type FileResource } from './attachments';
+import { compressEvidencePhoto, supportsEvidencePhotoCompression } from './evidence-image';
 
 import './attachments.css';
 
@@ -51,6 +52,9 @@ function AttachmentContent({ resource, fileIds, heading, className, beforeUpload
   const [preview, setPreview] = useState<{ file: Attachment; downloadUrl: typeof downloadUrl }>();
   const [cameraOpen, setCameraOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [preserveOriginal, setPreserveOriginal] = useState(false);
+  const compressPhotos = supportsEvidencePhotoCompression(resource.resourceType);
+  const preparation = useRef<AbortController | undefined>(undefined);
   const picker = useRef<HTMLInputElement>(null);
   const attempt = useRef<ReturnType<typeof createUploadAttempt> | undefined>(undefined);
   const actionLock = useRef(false);
@@ -85,7 +89,8 @@ function AttachmentContent({ resource, fileIds, heading, className, beforeUpload
   const selected = preview?.file;
   const previewFile = selected && preview?.downloadUrl === downloadUrl && ids.includes(selected.id) && files[selected.id]?.version === selected.version && canPreviewAttachment(files[selected.id]!) ? selected : undefined;
   useEffect(() => { if (preview && !previewFile) setPreview(undefined); }, [preview, previewFile]);
-  useEffect(() => { if (readOnly) setCameraOpen(false); }, [readOnly]);
+  useLayoutEffect(() => { if (readOnly) preparation.current?.abort(); }, [readOnly]);
+  useEffect(() => { if (readOnly) { setCameraOpen(false); setPreserveOriginal(false); } }, [readOnly]);
   const pending = visible.some((file) => file.status === 'QUARANTINED' && ['WAITING_UPLOAD', 'PENDING'].includes(file.scanStatus));
   const awaitingReceipt = !!onReady && localIds.some(id => files[id]?.status === 'AVAILABLE' && files[id]?.scanStatus === 'CLEAN' && !announced.has(id));
   const unsettled = busy || pending || awaitingReceipt;
@@ -97,7 +102,7 @@ function AttachmentContent({ resource, fileIds, heading, className, beforeUpload
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    return () => controller.abort();
+    return () => { controller.abort(); preparation.current?.abort(); };
   }, []);
   useEffect(() => {
     const controller = new AbortController();
@@ -140,24 +145,36 @@ function AttachmentContent({ resource, fileIds, heading, className, beforeUpload
     setLocalIds((current) => current.includes(file.id) ? current : [...current, file.id]);
     setFiles((current) => ({ ...current, [file.id]: file }));
   };
-  async function upload(selected?: File) {
+  async function upload(selected?: File, fromCamera = false) {
     if (imagesOnly && selected && !['image/png', 'image/jpeg'].includes(selected.type)) {
       setActionError(new Error('FILE_IMAGE_REQUIRED'));
       return;
     }
     if (actionLock.current || readOnly) return;
+    const signal = lifetime.current.signal;
     actionLock.current = true; setBusy(true); setActionError(undefined); setRetryAvailable(false);
     try {
-      if (selected) attempt.current = createUploadAttempt(resource, selected);
+      if (selected) {
+        setPreserveOriginal(false);
+        let prepared = selected;
+        if (compressPhotos && !preserveOriginal && !fromCamera) {
+          const controller = new AbortController();
+          preparation.current = controller;
+          prepared = await compressEvidencePhoto(selected, controller.signal);
+          preparation.current = undefined;
+          if (controller.signal.aborted || signal.aborted) return;
+        }
+        attempt.current = createUploadAttempt(resource, prepared);
+      }
       if (!attempt.current) return;
-      const completed = await attempt.current.run(observe, lifetime.current.signal);
+      const completed = await attempt.current.run(observe, signal);
       attempt.current = undefined;
       if (!lifetime.current.signal.aborted) completedCallback.current?.(completed);
     } catch (cause) {
-      if (!lifetime.current.signal.aborted) { reportError(cause, 'write'); setActionError(cause); setRetryAvailable(true); }
+      if (!signal.aborted) { reportError(cause, 'write'); setActionError(cause); setRetryAvailable(!!attempt.current); }
     } finally {
       actionLock.current = false;
-      if (!lifetime.current.signal.aborted) { setBusy(false); refresh(); }
+      if (!signal.aborted) { setBusy(false); refresh(); }
     }
   }
   async function operate(file: Attachment, action: 'download' | 'delete' | 'retry-scan') {
@@ -227,6 +244,7 @@ function AttachmentContent({ resource, fileIds, heading, className, beforeUpload
           {fileInput}
           <Button size="small" icon={<Paperclip size={14} />} disabled={blockedUpload} onClick={() => picker.current?.click()}>{t('选择附件')}</Button>
           <Button size="small" icon={<Camera size={14} />} disabled={blockedUpload} onClick={() => setCameraOpen(true)}>{english ? 'Take a photo' : '拍照上传'}</Button>
+          {compressPhotos && <Checkbox checked={preserveOriginal} disabled={blockedUpload} onChange={event => setPreserveOriginal(event.target.checked)}>{english ? 'Keep original image' : '保留原图'}</Checkbox>}
           <Typography.Text type="secondary">{english ? 'or drop a file here' : '或将文件拖到此处'}</Typography.Text>
         </Space>
       </div>}
@@ -266,7 +284,7 @@ function AttachmentContent({ resource, fileIds, heading, className, beforeUpload
       </Space>}
     </Space>
     {previewFile && <AttachmentPreviewDialog file={previewFile} downloadUrl={downloadUrl} downloading={busy} onDownload={() => operate(previewFile, 'download')} onClose={() => setPreview(undefined)} onDenied={reportError} />}
-    {!readOnly && cameraOpen && <AttachmentCameraDialog onClose={() => setCameraOpen(false)} onConfirm={photo => { setCameraOpen(false); void upload(photo); }} />}
+    {!readOnly && cameraOpen && <AttachmentCameraDialog preserveOriginal={preserveOriginal} onClose={() => setCameraOpen(false)} onConfirm={photo => { setCameraOpen(false); void upload(photo, true); }} />}
   </Card>;
 }
 

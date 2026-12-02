@@ -11,6 +11,7 @@ const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' 
 const posix = (path) => path.replaceAll('\\', '/').replace(/^([a-z]):/i, (_, drive) => `/${drive.toLowerCase()}`);
 const sha = 'a'.repeat(40);
 const previous = 'b'.repeat(40);
+const database = `qms_cutover_${'c'.repeat(32)}`;
 
 async function deploy(context, scenario = '') {
   const temp = await realpath(tmpdir());
@@ -20,6 +21,7 @@ async function deploy(context, scenario = '') {
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   await writeFile(join(directory, 'deployed-sha'), `${scenario === 'same-sha' ? sha : previous}\n`);
+  await writeFile(join(directory, 'trace'), '');
   if (scenario === 'pending') await writeFile(join(directory, 'migration-started-sha'), `${sha}\n`);
   const root = posix(directory);
   const checkpointStart = source.indexOf('# Migration backup checkpoint:');
@@ -28,6 +30,10 @@ async function deploy(context, scenario = '') {
   const wrapper = `set -- ${sha}
 export PATH="$PATH"
 flock() { return 0; }
+systemctl() {
+  [[ "$SCENARIO" != unpinned ]] || return 0
+  printf 'QMS_BACKUP_DATABASE=${database}\n'
+}
 git() {
   case "$*" in
     *branch*) printf 'main\\n' ;;
@@ -50,6 +56,7 @@ git() {
 docker() {
   printf 'docker %s\\n' "$*" >> '${root}/trace'
   case "$*" in
+    *' config --format json') printf '{}\n' ;;
     *' config --environment')
       case "$SCENARIO" in
         wrong-site) printf 'QMS_PUBLIC_BASE_URL=https://qms.bigshuaibee.cn\n' ;;
@@ -57,6 +64,9 @@ docker() {
         *) printf 'QMS_PUBLIC_BASE_URL=https://qms.ics-quality.com\n' ;;
       esac ;;
     'info '*) printf '${root}\\n' ;;
+    'inspect '*State.Health*) [[ "$SCENARIO" != scanner ]] && printf 'healthy\n' || printf 'unhealthy\n' ;;
+    'exec -i fixture node '*) cat >/dev/null; [[ "$SCENARIO" != wrong-database ]] && printf '17|123\n' ;;
+    'exec fixture sh '*) printf '17|123\n' ;;
     'inspect '*State.StartedAt*) printf 'running|time\\n' ;;
     'image inspect --format '*) printf 'sha256:previous\\n' ;;
     'inspect '*'.Image'*)
@@ -69,6 +79,7 @@ docker() {
     *' ps -q '*) printf 'fixture\\n' ;;
     *' up '*'--pull never'*) touch '${root}/restored' ;;
     *' run '*migrate*) [[ "$SCENARIO" != migrate ]] ;;
+    *' build '*) [[ "$SCENARIO" != legacy-build-failed ]] ;;
     *) : ;;
   esac
 }
@@ -87,7 +98,7 @@ ${(source.slice(0, checkpointStart) + '[[ "$SCENARIO" != backup && "$SCENARIO" !
     .replace('cd "$app"', ':')
     .replace('test -f "$env_file"', ':')}
 `;
-  const result = spawnSync(bash, ['-s'], { input: wrapper, env: { ...process.env, SCENARIO: scenario, QMS_DEPLOY_TARGET: ['fallback', 'wrong-site', 'missing-site'].includes(scenario) ? 'main' : 'legacy' }, encoding: 'utf8', timeout: 30000 });
+  const result = spawnSync(bash, ['-s'], { input: wrapper, env: { ...process.env, SCENARIO: scenario, QMS_DEPLOY_TARGET: scenario.startsWith('legacy') ? 'legacy' : 'main' }, encoding: 'utf8', timeout: 30000 });
   const marker = (await readFile(join(directory, 'deployed-sha'), 'utf8')).trim();
   const pending = await readFile(join(directory, 'migration-started-sha'), 'utf8').catch((error) => {
     if (error.code !== 'ENOENT') throw error;
@@ -109,10 +120,17 @@ test('each host deploys independently with its own credential names', () => {
 });
 
 test('fetches a fresh ref at both checkpoints with HTTPS first and probes the target host', async (context) => {
-  const legacy = await deploy(context);
+  const legacy = await deploy(context, 'legacy');
   assert.equal(legacy.result.status, 0, legacy.result.stderr);
   assert.deepEqual(legacy.trace.match(/^git .*fetch .*https:\/\/github\.com.*:refs\/remotes\/origin\/main$/gm)?.length, 2);
-  assert.match(legacy.trace, /https:\/\/qms\.bigshuaibee\.cn\/login/);
+  assert.match(legacy.result.stdout, /Standby images prepared:/);
+  assert.match(legacy.trace, /build api[^]*build web/);
+  assert.equal(legacy.marker, previous);
+  assert.doesNotMatch(legacy.trace, / up | run | exec |cleanup|curl/);
+  const legacyFailure = await deploy(context, 'legacy-build-failed');
+  assert.notEqual(legacyFailure.result.status, 0);
+  assert.equal(legacyFailure.marker, previous);
+  assert.doesNotMatch(legacyFailure.trace, / up | run | exec |cleanup|curl/);
   const legacyFallback = await deploy(context, 'legacy-fallback');
   assert.equal(legacyFallback.result.status, 0, legacyFallback.result.stderr);
   assert.match(legacyFallback.trace, /^ssh ssh -o BatchMode=yes -o StrictHostKeyChecking=yes .* -i \/root\/\.ssh\/legacy-repo -o StrictHostKeyChecking=accept-new$/m);
@@ -129,6 +147,20 @@ test('fetches a fresh ref at both checkpoints with HTTPS first and probes the ta
   assert.notEqual(failed.result.status, 0);
   assert.equal(failed.marker, previous);
   assert.doesNotMatch(failed.trace, /docker /);
+});
+
+test('main requires its pinned live database and never reconciles infrastructure', async (context) => {
+  for (const scenario of ['unpinned', 'wrong-database', 'scanner']) {
+    const { result, marker, trace } = await deploy(context, scenario);
+    assert.notEqual(result.status, 0);
+    assert.equal(marker, previous);
+    assert.doesNotMatch(trace, / up | run |cleanup/);
+  }
+  const { result, trace } = await deploy(context);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, new RegExp(`database=${database}`));
+  assert.doesNotMatch(trace, / up .*postgres/);
+  assert.match(trace, / up -d --no-deps --no-build --wait --wait-timeout 180 api worker web/);
 });
 
 test('main rejects a missing or mismatched public URL before building or migrating', async (context) => {
@@ -178,20 +210,13 @@ test('retrying the current successful SHA never rebuilds its rollback tags', asy
   assert.match(trace, /image inspect qms2-foundation-api:/);
 });
 
-test('pre-migration failure preserves a healthy previous application or restores its exact version', async (context) => {
+test('pre-migration failure leaves the previous application untouched', async (context) => {
   for (const scenario of ['backup', 'restore']) {
     const { result, marker, pending, trace } = await deploy(context, scenario);
     assert.notEqual(result.status, 0);
     assert.equal(marker, previous);
     assert.equal(pending, '');
-    assert.doesNotMatch(trace, / migrate |cleanup/);
-    if (scenario === 'backup') {
-      assert.doesNotMatch(trace, /--pull never/);
-      assert.match(result.stdout, /Previous deployment is still healthy/);
-    } else {
-      assert.match(trace, / up -d --no-deps --no-build --pull never --wait --wait-timeout 180 api worker web/);
-      assert.match(result.stdout, /Previous deployment restored and verified/);
-    }
+    assert.doesNotMatch(trace, / up | migrate |cleanup/);
   }
 });
 
@@ -201,7 +226,8 @@ for (const scenario of ['migrate', 'health', 'pending']) {
     assert.notEqual(result.status, 0);
     assert.equal(marker, previous);
     assert.equal(pending, sha);
-    assert.match(result.stderr, /Automatic rollback disabled/);
+    assert.match(result.stderr, scenario === 'pending' ? /Unresolved migration marker/ : /Automatic rollback disabled/);
+    if (scenario === 'pending') assert.doesNotMatch(trace, / up | run /);
     assert.doesNotMatch(trace, /cleanup|--pull never/);
   });
 }

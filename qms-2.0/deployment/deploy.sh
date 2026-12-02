@@ -47,6 +47,10 @@ fetch_main() {
 exec 9>/opt/qms2/deploy.lock
 flock -w 600 9 || { echo 'Another deployment holds the lock' >&2; exit 1; }
 
+if [[ "$target" == main && ( -e /opt/qms2/migration-started-sha || -L /opt/qms2/migration-started-sha ) ]]; then
+  echo 'Unresolved migration marker; inspect the previous migration before deploying' >&2
+  exit 1
+fi
 test -f "$env_file"
 test "$(git -C "$repo" branch --show-current)" = main
 if [[ -n $(git -C "$repo" status --porcelain --untracked-files=normal) ]]; then
@@ -67,7 +71,6 @@ if [[ -f /opt/qms2/deployed-sha ]]; then
   [[ "$previous_sha" =~ ^[0-9a-f]{40}$ ]]
 fi
 deployment_phase=pre-migration
-work_directory=$(mktemp -d /opt/qms2/.deploy.XXXXXXXX)
 compose_files=(deployment/docker-compose.foundation.yml deployment/docker-compose.production.yml deployment/docker-compose.scanning.yml)
 compose=(docker compose --project-name qms2-foundation --env-file "$env_file")
 for compose_file in "${compose_files[@]}"; do
@@ -108,45 +111,6 @@ verify_application() {
   done
 }
 
-previous_application_running() {
-  local service repository container actual expected
-  for service in api worker web; do
-    repository=qms2-foundation-api
-    if [[ "$service" == web ]]; then repository=qms2-foundation-web; fi
-    container=$("$@" ps -q "$service") && [[ -n "$container" ]] || return 1
-    expected=$(docker image inspect --format '{{.Id}}' "$repository:$previous_sha") || return 1
-    actual=$(docker inspect --format '{{.Image}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container") || return 1
-    if [[ "$service" == api ]]; then
-      [[ "$actual" == "$expected|running|healthy" ]] || return 1
-    else
-      [[ "$actual" == "$expected|running|" || "$actual" == "$expected|running|healthy" ]] || return 1
-    fi
-  done
-}
-
-recover_previous_application() (
-  if [[ -z "$previous_sha" ]]; then
-    echo 'No last successful SHA is recorded; inspect services before retrying' >&2
-    return 1
-  fi
-  if previous_application_running "${compose[@]}" && verify_application "${compose[@]}"; then
-    echo "Previous deployment is still healthy: $previous_sha"
-    return 0
-  fi
-
-  export QMS_IMAGE_TAG=$previous_sha
-  docker image inspect "qms2-foundation-api:$previous_sha" "qms2-foundation-web:$previous_sha" >/dev/null || return 1
-  local compose_file
-  local rollback=(docker compose --project-name qms2-foundation --project-directory "$app" --env-file "$env_file")
-  for compose_file in "${compose_files[@]}"; do
-    git -C "$repo" show "$previous_sha:qms-2.0/$compose_file" > "$work_directory/${compose_file##*/}" || return 1
-    rollback+=(-f "$work_directory/${compose_file##*/}")
-  done
-  "${rollback[@]}" up -d --no-deps --no-build --pull never --wait --wait-timeout 180 api worker web || return 1
-  previous_application_running "${rollback[@]}" && verify_application "${rollback[@]}" || return 1
-  echo "Previous deployment restored and verified: $previous_sha"
-)
-
 finish_deployment() {
   local result=$1
   if (( result != 0 )); then
@@ -156,17 +120,13 @@ finish_deployment() {
       read -r migration_sha </opt/qms2/migration-started-sha || migration_sha=unknown
       if [[ ! "$migration_sha" =~ ^[0-9a-f]{40}$ ]]; then migration_sha=unknown; fi
       echo "Automatic rollback disabled: migration $migration_sha started and its effects must be verified" >&2
-    elif [[ "$deployment_phase" == pre-migration ]]; then
-      recover_previous_application || echo 'Previous application could not be verified or restored; manual recovery required' >&2
     fi
     "${compose[@]}" ps --all postgres rustfs clamav api worker web >&2 || :
   fi
-  rm -f -- "$work_directory/marker" "$work_directory/migration" \
-    "$work_directory/docker-compose.foundation.yml" "$work_directory/docker-compose.production.yml" "$work_directory/docker-compose.scanning.yml"
+  rm -f -- "$work_directory/marker" "$work_directory/migration"
   rmdir -- "$work_directory" || :
   exit "$result"
 }
-trap 'finish_deployment $?' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -191,7 +151,9 @@ for storage in "$docker_root" /opt/qms2; do
   available=$(df -B1 --output=avail -- "$storage" | tail -n 1 | tr -d '[:space:]')
   if [[ ! "$available" =~ ^[0-9]+$ ]] || (( available < minimum_free_bytes )); then
     echo "Insufficient deployment disk space: $storage available=${available:-unknown} required=$minimum_free_bytes bytes" >&2
-    DRY_RUN=1 bash deployment/deploy-cleanup.sh --lock-held </dev/null || :
+    if [[ "$target" == main ]]; then
+      DRY_RUN=1 bash deployment/deploy-cleanup.sh --lock-held </dev/null || :
+    fi
     exit 1
   fi
 done
@@ -210,7 +172,63 @@ if [[ "$tip" != "$sha" ]]; then
   exit 0
 fi
 
-"${compose[@]}" up -d --no-build --wait --wait-timeout 180 postgres rustfs clamav
+if [[ "$target" == legacy ]]; then
+  echo "Standby images prepared: $sha"
+  exit 0
+fi
+
+backup_environment=$(systemctl show qms-pg-backup.service --property=Environment --value)
+if [[ ! "$backup_environment" =~ (^|[[:space:]])QMS_BACKUP_DATABASE=(qms_cutover_[a-f0-9]{32})($|[[:space:]]) ]]; then
+  echo 'Main deployment requires the approved cutover database in qms-pg-backup.service' >&2
+  exit 1
+fi
+deployment_database=${BASH_REMATCH[2]}
+unset backup_environment
+api_container=$("${compose[@]}" ps -q api)
+pg_container=$("${compose[@]}" ps -q postgres)
+if [[ -z "$api_container" || "$api_container" == *$'\n'* || -z "$pg_container" || "$pg_container" == *$'\n'* ]]; then
+  echo 'Expected one running API and PostgreSQL container on main' >&2
+  exit 1
+fi
+database_identity_query="SELECT current_database() || '|' || extract(epoch FROM pg_postmaster_start_time())::text WHERE NOT pg_is_in_recovery()"
+pg_identity=$(docker exec "$pg_container" sh -ec 'exec psql -XAtw -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" -c "$2"' \
+  sh "$deployment_database" "$database_identity_query" </dev/null 2>/dev/null) || {
+  echo 'Cannot identify the pinned main PostgreSQL database' >&2; exit 1;
+}
+if ! api_identity=$("${compose[@]}" config --format json | docker exec -i "$api_container" node -e '
+  const { readFileSync } = require("node:fs");
+  const { Client } = require("pg");
+  const [database, query] = process.argv.slice(1);
+  (async () => {
+    const { services } = JSON.parse(readFileSync(0, "utf8"));
+    for (const connectionString of [process.env.DATABASE_URL, services.api.environment.DATABASE_URL, services.worker.environment.DATABASE_URL]) {
+      const url = new URL(connectionString);
+      if (url.protocol !== "postgresql:" || url.hostname !== "postgres" || url.port !== "5432" ||
+          url.pathname !== `/${database}` || url.search || url.hash) throw new Error();
+    }
+    const client = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000, query_timeout: 5000 });
+    try {
+      await client.connect();
+      const { rows } = await client.query({ text: query, rowMode: "array" });
+      if (rows.length !== 1) throw new Error();
+      process.stdout.write(rows[0][0]);
+    } finally { await client.end(); }
+  })().catch(() => { process.exitCode = 1; });
+' "$deployment_database" "$database_identity_query" 2>/dev/null) || [[ -z "$pg_identity" || "$api_identity" != "$pg_identity" ]]; then
+  echo 'Live API, candidate Compose and local PostgreSQL do not agree on the pinned main database' >&2
+  exit 1
+fi
+echo "Main database_target_verified=true database=$deployment_database"
+
+scanner_container=$("${compose[@]}" ps -q clamav)
+if [[ -z "$scanner_container" || "$scanner_container" == *$'\n'* ]] ||
+   [[ $(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$scanner_container") != healthy ]]; then
+  echo 'ClamAV must be healthy before the main deployment' >&2
+  exit 1
+fi
+
+work_directory=$(mktemp -d /opt/qms2/.deploy.XXXXXXXX)
+trap 'finish_deployment $?' EXIT
 
 # Migration backup checkpoint: local database snapshot only, not an object/off-site disaster-recovery backup.
 (
@@ -240,7 +258,7 @@ fi
   set -o noclobber
   openssl rand -base64 48 > "$key"
   chmod 600 -- "$key"
-  "${compose[@]}" exec -T postgres sh -c 'exec pg_dump --format=custom --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' \
+  "${compose[@]}" exec -T postgres sh -c 'exec pg_dump --format=custom --username="$POSTGRES_USER" --dbname="$1"' sh "$deployment_database" \
     > "$backup/database.dump" </dev/null 2>/dev/null
   "${compose[@]}" exec -T postgres pg_restore --list < "$backup/database.dump" >/dev/null 2>&1
   openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -pass "file:$key" \
@@ -260,7 +278,7 @@ printf '%s\n' "$sha" > "$work_directory/migration"
 mv -- "$work_directory/migration" /opt/qms2/migration-started-sha
 "${compose[@]}" run --rm --no-deps api node node_modules/prisma/build/index.js migrate deploy </dev/null
 deployment_phase=application
-"${compose[@]}" up -d --no-build --wait --wait-timeout 180 api worker web
+"${compose[@]}" up -d --no-deps --no-build --wait --wait-timeout 180 api worker web
 verify_application "${compose[@]}"
 "${compose[@]}" ps
 printf '%s\n' "$sha" > "$work_directory/marker"
