@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Modal, Spin } from 'antd';
 import { useLanguage } from '../../i18n/Language';
 
-export function AttachmentCameraDialog({ onConfirm, onClose }: { onConfirm: (file: File) => void; onClose: () => void }) {
+export function AttachmentCameraDialog({ preserveOriginal = false, onConfirm, onClose }: { preserveOriginal?: boolean; onConfirm: (file: File) => void; onClose: () => void }) {
   const { t, locale } = useLanguage();
   const english = locale === 'en-US';
   const video = useRef<HTMLVideoElement>(null);
@@ -49,7 +49,7 @@ export function AttachmentCameraDialog({ onConfirm, onClose }: { onConfirm: (fil
     const element = video.current;
     if (!element?.videoWidth || !element.videoHeight) return;
     const canvas = document.createElement('canvas');
-    const scale = Math.min(1, 1920 / Math.max(element.videoWidth, element.videoHeight));
+    const scale = preserveOriginal ? 1 : Math.min(1, 1920 / Math.max(element.videoWidth, element.videoHeight));
     canvas.width = Math.max(1, Math.round(element.videoWidth * scale));
     canvas.height = Math.max(1, Math.round(element.videoHeight * scale));
     const context = canvas.getContext('2d');
@@ -63,7 +63,7 @@ export function AttachmentCameraDialog({ onConfirm, onClose }: { onConfirm: (fil
         if (!blob || blob.type !== 'image/jpeg') { setFailed(true); return; }
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
         setPhoto(new File([blob], `photo-${stamp}.jpg`, { type: 'image/jpeg' }));
-      }, 'image/jpeg', 0.9);
+      }, 'image/jpeg', preserveOriginal ? 1 : 0.9);
     } catch {
       setCapturing(false);
       setFailed(true);

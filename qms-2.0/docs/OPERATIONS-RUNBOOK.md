@@ -105,13 +105,13 @@ corepack pnpm check:governance
 
 ### 部署存储保留与失败处理（Issue #171）
 
-Foundation 核验通过后，部署工作流分别运行 `legacy`（`qms.bigshuaibee.cn`）和 `main`（`qms.ics-quality.com`）两个目标。两台使用相同提交 SHA，各自保留数据库、对象存储、Worker、部署锁和恢复记录。查看对应目标的部署日志，核对 `Deployment successful`、主机上的 `/opt/qms2/deployed-sha` 和该目标域名的登录页与 OpenAPI。日志若显示提交已被更新版本取代，核对之后一次发布的证据。
+Foundation 核验通过后，部署工作流分别运行 `legacy`（`qms.bigshuaibee.cn`）和 `main`（`qms.ics-quality.com`）两个目标。两台使用同一受检 SHA。`legacy` 只更新 checkout、准备 API/Worker 和 Web 镜像，日志为 `Standby images prepared`；不会启动服务、迁移、回滚、清理或更新 `/opt/qms2/deployed-sha`。镜像就绪不等于应急站已恢复，也不代表备份已同步。`main` 才部署生产服务；核对 `Deployment successful`、`/opt/qms2/deployed-sha` 和主域名的登录页与 OpenAPI。日志若显示提交已被更新版本取代，核对之后一次发布的证据。
 
 `legacy` 沿用现有 Actions Secrets。`main` 分别使用 `QMS_DEPLOY_HOST_MAIN`、`QMS_DEPLOY_SSH_KEY_MAIN`、`QMS_DEPLOY_KNOWN_HOSTS_MAIN`。在每台主机准备各自的 `/opt/qms2/secrets/qms.env`、反向代理 Docker 网络和 TLS 入口，确保 `QMS_PUBLIC_BASE_URL` 与目标域名一致。两台仓库先尝试匿名 HTTPS，失败后使用经主机密钥校验的非交互 SSH。`main` 使用 `/root/.ssh/qms-repo-main`，`legacy` 沿用部署用户的 SSH 配置。仓库只读密钥与 Actions 登录主机的密钥独立。
 
 某一目标失败时按该主机的日志、迁移标记和最近成功 SHA 恢复。前置问题解决后可重跑该部署任务，脚本仍重新验证源分支 SHA。新主机上 Docker builder 由其他业务共享时，使用默认回收范围。
 
-部署前检查 Docker 数据目录和 `/opt/qms2` 所在文件系统，任一可用空间低于 8 GiB 时打印清理预览并阻断构建。迁移前失败时核实上一次成功 SHA 的服务，必要时用上一版 Compose 配置和本地镜像恢复 API、Worker、Web。迁移开始时写入 `migration-started-sha`。迁移、启动或探活失败时记录目标 SHA、最后成功 SHA 和 Compose 实际状态，保留迁移标记与快照，交由值班人员核查。新部署完全健康后更新 `deployed-sha` 并移除迁移标记。
+部署前检查 Docker 数据目录和 `/opt/qms2` 所在文件系统，任一可用空间低于 8 GiB 时阻断构建，主站另打印清理预览。主站日常发布要求 `qms-pg-backup.service` 已固定正式库；核对在线 API 实际连接、候选 API/Worker 数据库和本机 PostgreSQL，不匹配即中止。加密快照显式备份已核对的目标库，不使用 PostgreSQL 容器的旧默认库。不重建 PostgreSQL、RustFS 或 ClamAV；仅在快照成功后迁移并更新 API、Worker、Web。首次安装及基础设施变更另按运维流程执行。进入迁移前若已有未解决的 `migration-started-sha` 则中止；迁移、启动或探活失败时保留迁移标记与快照，交由值班人员核查。新部署完全健康后更新 `deployed-sha` 并移除迁移标记。
 
 发布工作流默认只打印清理预览。负责人审阅 Actions 日志中的实际候选后，通过仓库变量 `QMS_DEPLOY_CLEANUP_APPLY=1` 让后续健康发布执行清理。核实默认 builder 只供 QMS 使用后，设置 `QMS_DEDICATED_BUILDER=1` 回收其所有未使用缓存。共享或无法核实的 builder 沿用现有缓存回收范围。清理告警和磁盘前后读数见部署日志，健康发布仍返回成功。
 

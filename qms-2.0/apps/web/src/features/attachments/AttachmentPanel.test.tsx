@@ -56,6 +56,16 @@ function sample() {
   return selected;
 }
 
+function jpegSample(width = 4000, height = 3000) {
+  const bytes = new Uint8Array([255, 216, 255, 192, 0, 11, 8, height >> 8, height & 255, width >> 8, width & 255, 1, 1, 17, 0]);
+  const photo = new File([bytes, new Uint8Array(2000)], 'evidence.jpg', { type: 'image/jpeg' });
+  vi.spyOn(photo, 'slice').mockImplementation((start, end) => {
+    const part = bytes.slice(start, end);
+    return Object.assign(new Blob([part]), { arrayBuffer: async () => part.buffer });
+  });
+  return photo;
+}
+
 function wordDocument(text: string) {
   const name = Buffer.from('word/document.xml');
   const xml = Buffer.from(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`);
@@ -123,17 +133,113 @@ it('drops attachments into the existing upload lifecycle and reports completion'
   expect(fetchMock.mock.calls.filter(([path]) => path.endsWith('/complete'))).toHaveLength(1);
 });
 
-it('keeps camera capture local until confirmed and releases the stream', async () => {
+it('compresses a new evidence photo once and retries with the same bytes and reservation', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  installReadableFile();
+  const original = jpegSample();
+  const compressed = new Uint8Array([255, 216, 255, 1, 2, 3]);
+  const close = vi.fn();
+  const drawImage = vi.fn();
+  const decode = vi.fn(async () => ({ width: 4000, height: 3000, close }));
+  vi.stubGlobal('createImageBitmap', decode);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => callback(new Blob([compressed], { type: 'image/jpeg' })));
+  const uploads: File[] = [];
+  const fetchMock = vi.fn(async (path: string, request?: RequestInit) => {
+    if (path.endsWith('/csrf')) return json({ csrfToken: 'csrf' });
+    if (path.endsWith('/uploads')) return json({ file, uploadUrl: 'https://objects.example.test/upload', headers: {} });
+    if (path.startsWith('https:')) {
+      uploads.push(request!.body as File);
+      return new Response(null, { status: uploads.length === 1 ? 503 : 200 });
+    }
+    return json(file);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  render(<LanguageProvider><AttachmentPanel resource={{ ...resource, resourceType: 'process-defect' }} fileIds={[]} /></LanguageProvider>);
+  const originalToggle = screen.getByRole('checkbox', { name: '保留原图' });
+  expect(originalToggle).not.toBeChecked();
+  fireEvent.drop(screen.getByRole('group', { name: '上传附件' }), { dataTransfer: { files: [original] } });
+  fireEvent.click(await screen.findByRole('button', { name: '重试上传' }));
+  await waitFor(() => expect(uploads).toHaveLength(2));
+  expect(decode).toHaveBeenCalledOnce();
+  expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 2560, 1920);
+  expect(close).toHaveBeenCalledOnce();
+  expect(uploads[1]).toBe(uploads[0]);
+  expect(new Uint8Array(await uploads[0]!.arrayBuffer())).toEqual(compressed);
+  const [first, second] = fetchMock.mock.calls.filter(([path]) => path.endsWith('/uploads'));
+  expect(second![1]).toEqual(first![1]);
+  expect(JSON.parse(first![1]!.body as string)).toMatchObject({ originalName: 'evidence.jpg', sizeBytes: compressed.length,
+    contentType: 'image/jpeg', sha256: Buffer.from(await webcrypto.subtle.digest('SHA-256', compressed)).toString('hex') });
+});
+
+it('keeps the selected file untouched on explicit opt-out and clears the choice for the next attachment', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const decode = vi.fn();
+  vi.stubGlobal('createImageBitmap', decode);
+  const original = sample();
+  Object.defineProperty(original, 'type', { value: 'image/jpeg' });
+  const fetchMock = vi.fn(async (path: string, _request?: RequestInit) => {
+    if (path.endsWith('/csrf')) return json({ csrfToken: 'csrf' });
+    if (path.endsWith('/uploads')) return json({ file, uploadUrl: 'https://objects.example.test/upload', headers: {} });
+    return path.startsWith('https:') ? new Response(null) : json(file);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  render(<LanguageProvider><AttachmentPanel resource={{ ...resource, resourceType: 'supplier-incoming' }} fileIds={[]} /></LanguageProvider>);
+  const toggle = screen.getByRole('checkbox', { name: '保留原图' });
+  fireEvent.click(toggle);
+  fireEvent.change(screen.getByLabelText('选择附件'), { target: { files: [original] } });
+  await waitFor(() => expect(fetchMock.mock.calls.find(([path]) => path.startsWith('https:'))?.[1]?.body).toBe(original));
+  expect(decode).not.toHaveBeenCalled();
+  expect(toggle).not.toBeChecked();
+});
+
+it('does not revive photo preparation after a temporary read-only transition', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  installReadableFile();
+  let decoded!: (image: unknown) => void;
+  const decode = vi.fn(() => new Promise(resolve => { decoded = resolve; }));
+  vi.stubGlobal('createImageBitmap', decode);
+  const draw = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  const fetchMock = vi.fn(async () => json(file));
+  vi.stubGlobal('fetch', fetchMock);
+  const evidence = { ...resource, resourceType: 'supplier-incoming' };
+  const view = (readOnly: boolean) => <LanguageProvider><AttachmentPanel resource={evidence} fileIds={[]} readOnly={readOnly} /></LanguageProvider>;
+  const { rerender } = render(view(false));
+  fireEvent.change(screen.getByLabelText('选择附件'), { target: { files: [jpegSample()] } });
+  await waitFor(() => expect(decode).toHaveBeenCalledOnce());
+  rerender(view(true));
+  expect(screen.queryByRole('checkbox', { name: '保留原图' })).not.toBeInTheDocument();
+  rerender(view(false));
+  await act(async () => { decoded({ width: 4000, height: 3000, close: vi.fn() }); });
+  expect(draw).not.toHaveBeenCalled();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('keeps an oversized source bitmap out of the decoder', async () => {
+  const { compressEvidencePhoto } = await import('./evidence-image');
+  const decode = vi.fn();
+  vi.stubGlobal('createImageBitmap', decode);
+  const original = jpegSample(12000, 9000);
+  expect(await compressEvidencePhoto(original, new AbortController().signal)).toBe(original);
+  expect(decode).not.toHaveBeenCalled();
+});
+
+it.each([
+  { resourceType: 'test-evidence', preserveOriginal: false, width: 1920, height: 1080, quality: 0.9 },
+  { resourceType: 'process-defect', preserveOriginal: false, width: 1920, height: 1080, quality: 0.9 },
+  { resourceType: 'process-defect', preserveOriginal: true, width: 3840, height: 2160, quality: 1 },
+])('keeps camera capture local and preserves full resolution only on request ($resourceType, $preserveOriginal)', async ({ resourceType, preserveOriginal, width, height, quality }) => {
   vi.stubGlobal('crypto', webcrypto);
   installReadableFile();
   const stop = vi.fn();
   const getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop }] }));
   vi.stubGlobal('navigator', Object.create(navigator, { mediaDevices: { value: { getUserMedia } } }));
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
-  vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(640);
-  vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(480);
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
-  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => callback(new globalThis.Blob(['photo'], { type: 'image/jpeg' })));
+  vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(3840);
+  vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(2160);
+  const drawImage = vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+  const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => callback(new globalThis.Blob(['photo'], { type: 'image/jpeg' })));
   vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: vi.fn(() => 'blob:photo'), revokeObjectURL: vi.fn() }));
   const fetchMock = vi.fn(async (path: string) => {
     if (path.endsWith('/csrf')) return json({ csrfToken: 'csrf' });
@@ -141,7 +247,9 @@ it('keeps camera capture local until confirmed and releases the stream', async (
     return path.startsWith('https:') ? new Response(null) : json(file);
   });
   vi.stubGlobal('fetch', fetchMock);
-  render(<LanguageProvider><AttachmentPanel resource={resource} fileIds={[]} variant="standard" /></LanguageProvider>);
+  render(<LanguageProvider><AttachmentPanel resource={{ ...resource, resourceType }} fileIds={[]} variant="standard" /></LanguageProvider>);
+  if (preserveOriginal) fireEvent.click(screen.getByRole('checkbox', { name: '保留原图' }));
+  if (resourceType === 'test-evidence') expect(screen.queryByRole('checkbox', { name: '保留原图' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '拍照上传' }));
   const camera = within(await screen.findByRole('dialog'));
   const capture = camera.getByRole('button', { name: /^拍\s*照$/ });
@@ -149,6 +257,8 @@ it('keeps camera capture local until confirmed and releases the stream', async (
   fireEvent.click(capture);
   const capturedPhoto = await camera.findByRole('img', { name: '待上传照片' });
   await waitFor(() => expect(capturedPhoto).toBeVisible());
+  expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, width, height);
+  expect(encode).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', quality);
   expect(stop).toHaveBeenCalledTimes(1);
   expect(fetchMock.mock.calls.some(([path]) => path.endsWith('/uploads'))).toBe(false);
   fireEvent.click(camera.getByRole('button', { name: '确认上传' }));

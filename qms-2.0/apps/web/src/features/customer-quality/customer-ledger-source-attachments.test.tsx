@@ -221,16 +221,20 @@ it.each(['close', 'reopen', 'edit'] as const)('uses live source pending after de
 it('keeps an unknown initialization attempt pending until retry is explicitly abandoned', async () => {
   uploadNetwork();
   const dispatch = fetchMock.getMockImplementation()!;
+  let rejectInitialization: ((reason: Error) => void) | undefined;
   fetchMock.mockImplementation(async (input, init) => {
-    if (String(input) === '/api/v1/files/uploads') throw new TypeError('lost upload initialization response');
+    if (String(input) === '/api/v1/files/uploads') return new Promise((_, reject) => { rejectInitialization = reject; });
     return dispatch(input, init);
   });
   render(detail());
   await screen.findByText(file.originalName);
   expect(beforeUnloadPrevented()).toBe(false);
   await chooseUpload();
-  const abandon = await screen.findByRole('button', { name: '放弃重试' });
-  await waitFor(() => expect(abandon).toBeEnabled());
+  await vi.waitFor(() => expect(rejectInitialization).toBeTypeOf('function'), { timeout: 5000 });
+  expect(beforeUnloadPrevented()).toBe(true);
+  await act(async () => rejectInitialization!(new TypeError('lost upload initialization response')));
+  const abandon = within(screen.getByRole('region', { name: '客诉来源附件' })).getByRole('button', { name: '放弃重试' });
+  expect(abandon).toBeEnabled();
   expect(beforeUnloadPrevented()).toBe(true);
   expect(screen.getAllByRole('button', { name: '下载附件' })).toHaveLength(1);
   fireEvent.click(abandon);
