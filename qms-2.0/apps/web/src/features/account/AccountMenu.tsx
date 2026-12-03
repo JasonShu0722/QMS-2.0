@@ -4,7 +4,7 @@ import type { MenuProps } from 'antd';
 import { ChevronDown, LogOut, RefreshCw, Settings, KeyRound, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getAccountProfile, logout, safeAccountError } from '../../api/client';
+import { logout, safeAccountError } from '../../api/client';
 import { useLanguage } from '../../i18n/Language';
 import { useCompletedSessionNavigation, useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
@@ -12,6 +12,7 @@ import { SecurityDialog } from '../auth/SecurityDialog';
 import { AccountAvatar } from './AccountAvatar';
 import { accountAvatarEpoch, publishAccountAvatar } from './account-avatar-state';
 import { PasswordChangeDialog } from './PasswordChangeDialog';
+import { acquireAccountProfile } from './account-profile-read';
 
 type Props = { supplier?: boolean };
 
@@ -37,18 +38,27 @@ function AccountMenuContent({ supplier = false }: Props) {
   const [error, setError] = useState<unknown>();
   const alive = useRef(false);
   const logoutPending = useRef(false);
+  const profileRead = useRef<ReturnType<typeof acquireAccountProfile> | undefined>(undefined);
 
   async function loadProfile() {
     const epoch = accountAvatarEpoch();
+    profileRead.current?.release();
+    const read = profileRead.current = acquireAccountProfile();
     setProfileError(false);
     try {
-      const next = await getAccountProfile();
-      if (alive.current && epoch === accountAvatarEpoch()) { setProfile(next); publishAccountAvatar(next, epoch); }
+      const next = await read.result;
+      if (profileRead.current === read && alive.current && epoch === accountAvatarEpoch()) { setProfile(next); publishAccountAvatar(next, epoch); }
     } catch {
-      if (alive.current && epoch === accountAvatarEpoch()) setProfileError(true);
+      if (profileRead.current === read && alive.current && epoch === accountAvatarEpoch()) setProfileError(true);
+    } finally {
+      if (profileRead.current === read) { profileRead.current = undefined; read.release(); }
     }
   }
-  useEffect(() => { alive.current = true; void loadProfile(); return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    alive.current = true;
+    void loadProfile();
+    return () => { alive.current = false; profileRead.current?.release(); profileRead.current = undefined; };
+  }, []);
 
   const prefix = supplier ? '/supplier' : '/app';
   function restoreFocus() { window.setTimeout(() => triggerRef.current?.focus(), 0); }

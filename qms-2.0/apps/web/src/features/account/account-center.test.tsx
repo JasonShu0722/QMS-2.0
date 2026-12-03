@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
@@ -57,6 +58,71 @@ describe('account center', () => {
     api.getAccountSessions.mockRejectedValue(new Error('The duplicate active-session read must be removed'));
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it('shares the first profile read between the shell and account page, including effect replay', async () => {
+    render(<StrictMode><MemoryRouter initialEntries={['/app/account']}><AccountMenu /><AccountCenterPage /></MemoryRouter></StrictMode>);
+    expect(await screen.findByRole('button', { name: '个人菜单 · alice' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: '个人信息设置' })).toBeVisible();
+    expect(api.getAccountProfile).toHaveBeenCalledOnce();
+  });
+
+  it('shares an in-flight retry from the menu and account page after their first read fails', async () => {
+    api.getAccountProfile.mockRejectedValueOnce(new ApiError({ code: 'TEMPORARY', message: 'Offline', traceId: 'profile-retry' }));
+    api.getAccountProfile.mockReturnValueOnce(new Promise(() => {}));
+    render(<MemoryRouter><AccountMenu /><AccountCenterPage /></MemoryRouter>);
+    await screen.findByText('profile-retry');
+    await userEvent.click(screen.getByRole('button', { name: '个人菜单' }));
+    fireEvent.click(await screen.findByText('重新加载账号'));
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    expect(api.getAccountProfile).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not join a profile request from an invalidated session', async () => {
+    api.getAccountProfile.mockReturnValueOnce(new Promise(() => {}));
+    const old = render(<MemoryRouter><AccountMenu /></MemoryRouter>);
+    expect(api.getAccountProfile).toHaveBeenCalledOnce();
+    old.unmount();
+    clearAccountAvatar();
+    render(<MemoryRouter><AccountMenu /><AccountCenterPage /></MemoryRouter>);
+    expect(await screen.findByRole('button', { name: '个人菜单 · alice' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: '个人信息设置' })).toBeVisible();
+    expect(api.getAccountProfile).toHaveBeenCalledTimes(2);
+  });
+
+  it('releases an abandoned profile read without invalidating the session', async () => {
+    api.getAccountProfile.mockReturnValueOnce(new Promise(() => {}));
+    const old = render(<MemoryRouter><AccountMenu /></MemoryRouter>);
+    old.unmount();
+    await act(async () => {});
+    render(<MemoryRouter><AccountMenu /></MemoryRouter>);
+    expect(await screen.findByRole('button', { name: '个人菜单 · alice' })).toBeVisible();
+    expect(api.getAccountProfile).toHaveBeenCalledTimes(2);
+  });
+
+  it('defers history until near visibility even if a password change occurs, then refreshes on changes', async () => {
+    let intersection!: IntersectionObserverCallback;
+    const observer = { observe: vi.fn(), disconnect: vi.fn() };
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) { intersection = callback; }
+      observe = observer.observe;
+      disconnect = observer.disconnect;
+    });
+    const view = render(<MemoryRouter><AccountCenterPage /></MemoryRouter>);
+    try {
+      await screen.findByRole('button', { name: '个人信息设置' });
+      expect(api.getAccountSessionHistory).not.toHaveBeenCalled();
+      expect(observer.observe).toHaveBeenCalledWith(screen.getByRole('region', { name: '登录会话' }));
+      const enter = () => intersection([{ isIntersecting: true } as IntersectionObserverEntry], observer as unknown as IntersectionObserver);
+      fireEvent(window, new Event('qms:account-sessions-changed'));
+      expect(api.getAccountSessionHistory).not.toHaveBeenCalled();
+      act(enter);
+      await screen.findByText(/当前会话/);
+      act(enter);
+      expect(api.getAccountSessionHistory).toHaveBeenCalledOnce();
+      fireEvent(window, new Event('qms:account-sessions-changed'));
+      expect(api.getAccountSessionHistory).toHaveBeenCalledTimes(2);
+    } finally { view.unmount(); vi.unstubAllGlobals(); }
+  });
 
   it('shows initial load failure with trace ID without implying an empty session list', async () => {
     api.getAccountProfile.mockRejectedValueOnce(new ApiError({ code: 'AUTH_SESSION_REQUIRED', message: '请先登录', traceId: 'account-trace' }));

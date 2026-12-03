@@ -1,5 +1,6 @@
 import { Alert, Button, Drawer, Dropdown } from 'antd';
 import { QmsLoadingMark } from '../components/QmsLoading';
+import { RouteContent } from '../components/RouteContent';
 import { ChevronDown, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -193,7 +194,7 @@ function ConsoleShell({ children }: { children?: ReactNode }) {
             : <>
               {resumeError === scope && <Alert className="qms-session-resume-error qms-console-resume-error" role="alert" type="warning" showIcon title={text('无法验证管理权限，请重试', 'Unable to verify management access. Retry.')} action={<Button aria-label={text('重试', 'Retry')} onClick={() => verify(true)}>{text('重试', 'Retry')}</Button>} />}
               <h1 ref={heading} className="sr-only" tabIndex={-1}>{route?.item ? label(route.item) : text('管理页面', 'Management page')}</h1>
-              {route?.status === 'allowed' ? <Context.Provider key={capabilityKey} value={{ context, refresh, invalidate }}><LedgerScopeProvider organizationId={resourceOrganization?.id} portal="console">{children ?? <Outlet />}</LedgerScopeProvider></Context.Provider>
+              {route?.status === 'allowed' ? <Context.Provider key={capabilityKey} value={{ context, refresh, invalidate }}><LedgerScopeProvider organizationId={resourceOrganization?.id} portal="console"><RouteContent key={location.pathname}>{children ?? <Outlet />}</RouteContent></LedgerScopeProvider></Context.Provider>
                 : <Alert type="warning" showIcon title={route?.status === 'not-found' ? text('管理页面不存在', 'Management page not found') : text('无权访问此管理模块', 'You cannot access this management module')} />}
             </>}
       </main>

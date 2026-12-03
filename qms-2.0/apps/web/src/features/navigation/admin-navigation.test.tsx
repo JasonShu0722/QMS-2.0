@@ -43,11 +43,11 @@ it('opens the real read-only user list after legacy routing and matching console
     throw new Error(`Unexpected request: ${path}`);
   });
   mount();
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(expect.stringContaining(`/api/v1/admin/users?organizationId=${id}`)), { timeout: 5000 });
   expect(await screen.findByRole('table')).toBeVisible();
   expect(screen.getByRole('heading', { name: '用户与任职' })).toBeVisible();
   expect(screen.queryByRole('button', { name: '创建用户' })).not.toBeInTheDocument();
   expect(screen.queryByRole('tab', { name: /角色|历史授权/ })).not.toBeInTheDocument();
-  expect(apiRequest).toHaveBeenCalledWith(expect.stringContaining(`/api/v1/admin/users?organizationId=${id}`));
   expect(useWorkTabsStore.getState().tabs).toEqual([]);
 }, 15000);
 

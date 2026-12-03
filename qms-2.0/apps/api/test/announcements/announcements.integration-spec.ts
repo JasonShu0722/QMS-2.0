@@ -1,9 +1,14 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../../src/app.module.js';
+import { GlobalExceptionFilter } from '../../src/common/contracts/global-exception.filter.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
 import { AdminMutationService } from '../../src/common/security/admin-mutation.service.js';
 import { AuditLogService } from '../../src/modules/audit-log/audit-log.service.js';
 import { AnnouncementService } from '../../src/modules/announcements/announcement.service.js';
+import { SESSION_COOKIE, SessionService } from '../../src/modules/identity/session.service.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || new URL(databaseUrl).port === '55440') throw new Error('An independent disposable PostgreSQL database is required');
@@ -40,12 +45,30 @@ describe('announcements on PostgreSQL', () => {
 
   afterAll(async () => prisma.$disconnect());
 
+  it('rejects an explicit organization outside the authenticated user scope at the unread-count endpoint', async () => {
+    const app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication();
+    try {
+      app.useGlobalFilters(new GlobalExceptionFilter());
+      await app.init();
+      const token = await app.get(SessionService).create(outsiderId);
+      const cookie = `${SESSION_COOKIE}=${token}`;
+      const http = request(app.getHttpServer());
+      const path = '/api/v1/announcements/mine/unread-count';
+      await http.get(path).query({ organizationId: otherOrganizationId }).set('Cookie', cookie).expect(200, { unreadMustReadCount: 0 });
+      const denied = await http.get(path).query({ organizationId }).set('Cookie', cookie).expect(403);
+      expect(denied.body.code).toBe('ORGANIZATION_SCOPE_DENIED');
+    } finally { await app.close(); }
+  });
+
   it('publishes a selected audience and records one read audit with idempotent replay', async () => {
     const created = await service.create(publisher, { title: '质量公告', content: '请阅读本月变更', importance: 'IMPORTANT', mustRead: true, audience: 'SELECTED', recipientUserIds: [recipientId] }, randomUUID(), randomUUID());
     expect(created.status).toBe('DRAFT');
     const published = await service.publish(publisher, created.id, created.version, randomUUID(), randomUUID());
     expect(published.recipientCount).toBe(1);
     expect((await service.mine(recipient, true)).unreadMustReadCount).toBe(1);
+    expect(await service.unreadCount(recipient)).toEqual({ unreadMustReadCount: 1 });
+    expect(await service.unreadCount(publisher)).toEqual({ unreadMustReadCount: 0 });
+    expect(await service.unreadCount(outsider)).toEqual({ unreadMustReadCount: 0 });
     expect((await service.mine(publisher, true)).items).toHaveLength(0);
     const key = randomUUID();
     const first = await service.markRead(recipient, created.id, randomUUID(), key);
@@ -54,6 +77,7 @@ describe('announcements on PostgreSQL', () => {
     await service.markRead(recipient, created.id, randomUUID(), randomUUID());
     expect(await prisma.auditEvent.count({ where: { action: 'ANNOUNCEMENT_READ', resourceId: created.id, actorUserId: recipientId } })).toBe(1);
     expect((await service.mine(recipient, true)).unreadMustReadCount).toBe(0);
+    expect(await service.unreadCount(recipient)).toEqual({ unreadMustReadCount: 0 });
     const receipts = await service.receipts(publisher, created.id);
     expect(receipts).toHaveLength(1);
     expect(receipts[0]?.userId).toBe(recipientId);
@@ -88,9 +112,11 @@ describe('announcements on PostgreSQL', () => {
     await service.markRead(recipient, created.id, randomUUID(), randomUUID());
     await expect(prisma.$executeRawUnsafe('UPDATE announcement_recipients SET read_at=NULL, read_session_id=NULL, read_trace_id=NULL WHERE announcement_id=$1::uuid AND user_id=$2::uuid', created.id, recipientId)).rejects.toThrow();
     await service.archive(publisher, created.id, published.version, randomUUID(), randomUUID());
+    expect(await service.unreadCount(publisher)).toEqual({ unreadMustReadCount: 0 });
     expect((await service.mine(recipient, true)).items.find((item) => item.id === created.id)).toBeUndefined();
     await prisma.userRole.deleteMany({ where: { userId: recipientId, organizationId } });
     await expect(service.mine(recipient)).rejects.toMatchObject({ status: 403 });
+    await expect(service.unreadCount(recipient)).rejects.toMatchObject({ status: 403 });
   });
 
   it('pages managed announcements without hiding older records or crossing organizations', async () => {

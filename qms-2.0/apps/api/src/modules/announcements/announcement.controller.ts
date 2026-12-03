@@ -6,7 +6,7 @@ import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guards/authenticated.guard.js';
 import { RequireAccess } from '../authorization/access.decorator.js';
 import { AnnouncementService } from './announcement.service.js';
-import { AnnouncementAudienceUsersDto, AnnouncementInputDto, AnnouncementManagePageDto, AnnouncementMinePageDto, AnnouncementReadDto, AnnouncementReceiptDto, AnnouncementResponseDto, AnnouncementScopeDto, AnnouncementVersionDto, ManageAnnouncementsQueryDto, MineAnnouncementsQueryDto, UpdateAnnouncementDto } from './announcement.dto.js';
+import { AnnouncementAudienceUsersDto, AnnouncementInputDto, AnnouncementManagePageDto, AnnouncementMinePageDto, AnnouncementReadDto, AnnouncementReceiptDto, AnnouncementResponseDto, AnnouncementScopeDto, AnnouncementUnreadCountDto, AnnouncementVersionDto, ManageAnnouncementsQueryDto, MineAnnouncementsQueryDto, UpdateAnnouncementDto } from './announcement.dto.js';
 
 function actor(request: Request) { const authorized = request as AuthorizedRequest; const session = authorized[AUTHENTICATED_SESSION]!; return { ...session.user, sessionId: session.id, scopeOrganizationId: authorized.authorizedOrganizationId }; }
 const queryScope = { source: 'query', field: 'organizationId', optional: true } as const;
@@ -20,6 +20,9 @@ export class AnnouncementController {
 
   @Get('mine') @ApiOkResponse({ type: AnnouncementMinePageDto }) @RequireAccess({ featurePermission: 'announcement:read', organizationScope: queryScope })
   mine(@Req() request: Request, @Query() query: MineAnnouncementsQueryDto) { return this.service.mine(actor(request), query.unreadOnly === 'true'); }
+
+  @Get('mine/unread-count') @ApiOkResponse({ type: AnnouncementUnreadCountDto }) @RequireAccess({ featurePermission: 'announcement:read', organizationScope: queryScope })
+  unreadCount(@Req() request: Request, @Query() _query: AnnouncementScopeDto) { return this.service.unreadCount(actor(request)); }
 
   @Get('manage') @ApiOkResponse({ type: AnnouncementManagePageDto }) @RequireAccess({ featurePermission: 'announcement:manage', organizationScope: queryScope })
   manage(@Req() request: Request, @Query() query: ManageAnnouncementsQueryDto) { return this.service.manage(actor(request), query.page, query.pageSize); }

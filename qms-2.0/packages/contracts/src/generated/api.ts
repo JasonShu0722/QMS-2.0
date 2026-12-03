@@ -8055,6 +8055,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/announcements/mine/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AnnouncementController_unreadCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/announcements/manage": {
         parameters: {
             query?: never;
@@ -18350,6 +18366,9 @@ export interface components {
         };
         AnnouncementMinePageDto: {
             items: components["schemas"]["AnnouncementMineItemDto"][];
+            unreadMustReadCount: number;
+        };
+        AnnouncementUnreadCountDto: {
             unreadMustReadCount: number;
         };
         AnnouncementManageItemDto: {
@@ -39801,6 +39820,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnnouncementMinePageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    AnnouncementController_unreadCount: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementUnreadCountDto"];
                 };
             };
             default: {

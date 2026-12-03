@@ -7,12 +7,18 @@ import 'antd/dist/reset.css';
 import './styles/global.css';
 
 const queryClient = new QueryClient();
-enableNativeDatePicker();
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
-  </StrictMode>,
-);
+function mountApp() {
+  enableNativeDatePicker();
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <App />
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+}
+
+const stylesheet = document.querySelector<HTMLLinkElement>('[data-qms-app-styles]');
+if (stylesheet && stylesheet.media !== 'all') stylesheet.addEventListener('load', mountApp, { once: true });
+else mountApp();

@@ -11,7 +11,8 @@ import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { SecurityDialog } from '../auth/SecurityDialog';
 import { AccountAvatar } from './AccountAvatar';
 import { AccountSettingsDialog } from './AccountSettingsDialog';
-import { accountAvatarEpoch, publishAccountAvatar, useAccountAvatar } from './account-avatar-state';
+import { accountAvatarEpoch, publishAccountAvatar, useAccountAvatarEpoch } from './account-avatar-state';
+import { acquireAccountProfile } from './account-profile-read';
 import { AccountSessionHistory } from './AccountSessionHistory';
 import { ConsoleEntry } from '../../console/ConsoleEntry';
 import './account.css';
@@ -19,8 +20,8 @@ import './account.css';
 type Overview = components['schemas']['AccountOverviewDto'];
 export function AccountCenterPage() {
   const scope = useWorkTabsStore(state => state.sessionScope);
-  useAccountAvatar();
-  return <AccountCenterContent key={`${scope}:${accountAvatarEpoch()}`} />;
+  const epoch = useAccountAvatarEpoch();
+  return <AccountCenterContent key={`${scope}:${epoch}`} />;
 }
 function AccountCenterContent() {
   const { t } = useLanguage();
@@ -34,6 +35,7 @@ function AccountCenterContent() {
   const alive = useRef(false);
   const epoch = useRef(accountAvatarEpoch());
   const loadId = useRef(0);
+  const profileRead = useRef<ReturnType<typeof acquireAccountProfile> | undefined>(undefined);
   const overviewId = useRef(0);
   const securityVersion = useRef(0);
   const securityTrigger = useRef<HTMLButtonElement>(null);
@@ -42,13 +44,16 @@ function AccountCenterContent() {
   async function load() {
     const request = ++loadId.current;
     const securityRequest = securityVersion.current;
+    profileRead.current?.release();
+    const read = profileRead.current = acquireAccountProfile();
     setError(undefined);
     try {
-      const next = await getAccountProfile();
+      const next = await read.result;
       if (!current() || request !== loadId.current) return;
       publishAccountAvatar(next, epoch.current);
       setProfile(previous => previous && securityRequest !== securityVersion.current ? { ...next, mfaEnabled: previous.mfaEnabled, emailVerifiedAt: previous.emailVerifiedAt } : next);
     } catch (cause) { if (current() && request === loadId.current) setError(cause); }
+    finally { if (profileRead.current === read) { profileRead.current = undefined; read.release(); } }
   }
   async function loadOverview() {
     const request = ++overviewId.current;
@@ -57,8 +62,9 @@ function AccountCenterContent() {
     catch (cause) { if (current() && request === overviewId.current) setOverviewError(cause); }
   }
   useEffect(() => {
-    alive.current = true; void load(); void loadOverview();
-    return () => { alive.current = false; loadId.current += 1; overviewId.current += 1; securityVersion.current += 1; };
+    alive.current = true;
+    void load(); void loadOverview();
+    return () => { alive.current = false; loadId.current += 1; overviewId.current += 1; securityVersion.current += 1; profileRead.current?.release(); profileRead.current = undefined; };
   }, []);
   async function refreshSecurity() {
     const request = ++securityVersion.current;

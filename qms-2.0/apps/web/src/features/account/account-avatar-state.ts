@@ -7,6 +7,14 @@ let state: AvatarState | null = null;
 let epoch = 0;
 const listeners = new Set<() => void>();
 export const accountAvatarEpoch = () => epoch;
+export const accountAvatarSnapshot = () => state;
+export function subscribeAccountAvatar(notify: () => void) {
+  listeners.add(notify);
+  return () => { listeners.delete(notify); };
+}
+export function useAccountAvatarEpoch() {
+  return useSyncExternalStore(subscribeAccountAvatar, accountAvatarEpoch);
+}
 export function clearAccountAvatar() {
   epoch += 1;
   state = null;
@@ -19,7 +27,7 @@ export function publishAccountAvatar(profile: AccountProfile, expectedEpoch: num
   listeners.forEach((notify) => notify());
 }
 export function useAccountAvatar() {
-  return useSyncExternalStore((notify) => { listeners.add(notify); return () => { listeners.delete(notify); }; }, () => state);
+  return useSyncExternalStore(subscribeAccountAvatar, accountAvatarSnapshot);
 }
 useWorkTabsStore.subscribe((next, previous) => {
   if (next.sessionScope !== previous.sessionScope) clearAccountAvatar();

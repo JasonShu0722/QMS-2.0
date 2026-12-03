@@ -29,7 +29,7 @@ describe('portal navigation', () => {
     expect(internalDomains.find((domain) => domain.label === '制程质量')?.children.map((entry) => entry.path)).toEqual(['/app/process-quality', '/app/process-quality/problems', '/app/process-quality/shipment-reports']);
   });
 
-  it('shows the internal workbench with full domain navigation', () => {
+  it('shows the internal workbench with full domain navigation', async () => {
     render(
       <MemoryRouter initialEntries={['/app/workbench']}>
         <InternalLayout />
@@ -43,7 +43,7 @@ describe('portal navigation', () => {
     for (const label of ['问题与改进', '流程设计', '供应商 PPAP', '供应商 ASN', '审计管理', '体系文件', '知识与公告', '知识与文件', '个人账号', '风险看板']) {
       expect(navigation.queryByRole('link', { name: label })).not.toBeInTheDocument();
     }
-    expect(screen.getByText('个人待办')).toBeInTheDocument();
+    expect(await screen.findByText('个人待办')).toBeInTheDocument();
     expect(screen.getByText('待审批')).toBeInTheDocument();
     expect(screen.getByText('即将逾期')).toBeInTheDocument();
     expect(screen.getByText('高风险')).toBeInTheDocument();
@@ -54,7 +54,7 @@ describe('portal navigation', () => {
     expect(screen.queryByText('98.6%')).not.toBeInTheDocument();
   });
 
-  it('expands the active domain inline and exposes its context menu', () => {
+  it('expands the active domain inline and exposes its context menu', async () => {
     render(
       <MemoryRouter initialEntries={['/app/problem-center']}>
         <InternalLayout />
@@ -67,7 +67,7 @@ describe('portal navigation', () => {
     expect(context.getByRole('link', { name: '我的待办' })).toHaveAttribute('href', '/app/my-tasks');
     expect(context.queryByRole('link', { name: '流程设计' })).not.toBeInTheDocument();
     expect(context.getByRole('link', { name: '问题管理面板' })).toBeVisible();
-    expect(screen.getByRole('heading', { name: '问题管理面板' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '问题管理面板' })).toBeInTheDocument();
   });
 
   it('retains the hidden documents deep link and its unimplemented state', () => {
@@ -87,7 +87,7 @@ describe('portal navigation', () => {
     expect(useWorkTabsStore.getState().tabs.find(tab => tab.id === '/app/site-scanning')).toMatchObject({ title: '关键件条码校验' });
   });
 
-  it.each([['zh-CN', '制程质量', '不良品台账', '上下文菜单'], ['en-US', 'Process quality', 'Defect ledger', 'Context menu']])('names the process ledger consistently in %s', (locale, domain, ledger, context) => {
+  it.each([['zh-CN', '制程质量', '不良品台账', '上下文菜单'], ['en-US', 'Process quality', 'Defect ledger', 'Context menu']])('names the process ledger consistently in %s', async (locale, domain, ledger, context) => {
     localStorage.setItem('qms:locale:v1', locale);
     render(<MemoryRouter initialEntries={['/app/process-quality']}><LanguageProvider><InternalLayout /></LanguageProvider></MemoryRouter>);
     const menu = within(screen.getByRole('navigation', { name: `${domain} ${context}` }));
@@ -97,7 +97,7 @@ describe('portal navigation', () => {
     expect(menu.queryByRole('link', { name: '关键件条码校验' })).not.toBeInTheDocument();
     expect(document.querySelector('.qms-topbar-location')).not.toBeInTheDocument();
     expect(document.querySelector('.qms-topbar .qms-work-tab-manager')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '不良品台账' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '不良品台账' })).toBeInTheDocument();
     expect(useWorkTabsStore.getState().tabs.find(tab => tab.id === '/app/process-quality')).toMatchObject({ title: '不良品台账' });
   });
 

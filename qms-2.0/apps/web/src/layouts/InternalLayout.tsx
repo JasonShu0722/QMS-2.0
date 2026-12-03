@@ -4,38 +4,40 @@ import { useLocation } from 'react-router-dom';
 import { activeInternalDomain, internalDomains } from '../features/navigation/navigation';
 import { FeedbackButton } from '../features/feedback/FeedbackButton';
 import { useWorkTabsStore } from '../work-tabs/workTabsStore';
-import { Workbench } from '../workbench/Workbench';
-import { ProblemCenterPage } from '../features/problem-center/ProblemCenterPage';
-import { MyTasksPage } from '../features/tasks/MyTasksPage';
-import { ProblemWorkspacePage } from '../features/problem-workspace/ProblemWorkspacePage';
+import { lazyRoute as lazy, RouteContent } from '../components/RouteContent';
 import { AccountCenterPage } from '../features/account/AccountCenterPage';
-import { SupplierQualityPage } from '../features/supplier-quality/SupplierQualityPage';
-import { CustomerQualityPage } from '../features/customer-quality/CustomerQualityPage';
-import { AuditManagementPage } from '../features/audit-management/AuditManagementPage';
-import { NewProductQualityPage } from '../features/new-product-quality/NewProductQualityPage';
-import { ProcessDefectLedgerPage } from '../features/process-quality/ProcessDefectLedgerPage';
-import { ProcessShipmentReportPage } from '../features/process-quality/ProcessShipmentReportPage';
-import { QualityDataPage } from '../features/quality-data/QualityDataPage';
-import { SupplierIncomingPage } from '../features/supplier-incoming/SupplierIncomingPage';
-import { TaskStatisticsPage } from '../features/tasks/TaskStatisticsPage';
-import { CoordinateInspectionPage } from '../features/coordinate-inspection/CoordinateInspectionPage';
-import { SupplierPerformancePage } from '../features/supplier-performance/SupplierPerformancePage';
-import { SupplierConcessionPage } from '../features/supplier-concession/SupplierConcessionPage';
-import { AnnouncementsPage } from '../features/announcements/AnnouncementsPage';
-import { AuditStandardsPage } from '../features/audit-standards/AuditStandardsPage';
-import { SupplierAdmissionPage } from '../features/supplier-admission/SupplierAdmissionPage';
-import { SupplierPcnPage } from '../features/supplier-pcn/SupplierPcnPage';
-import { SiteScanningPage } from '../features/site-scanning/SiteScanningPage';
-import { SupplierAuditPage } from '../features/supplier-audit/SupplierAuditPage';
-import { SupplierQualityTargetsPage } from '../features/supplier-quality-targets/SupplierQualityTargetsPage';
-import { SupplierPpapPage } from '../features/supplier-ppap/SupplierPpapPage';
-import { SupplierAsnPage } from '../features/supplier-asn/SupplierAsnPage';
 import { useLanguage } from '../i18n/Language';
 import { ShellHeader } from './ShellHeader';
 import { UnsavedChangesProvider } from './UnsavedChanges';
 import { InternalNavigation, InternalNavigationHeading } from './InternalNavigation';
 import { useSidebarState } from './sidebarState';
 import './shell.css';
+
+const Workbench = lazy(() => import('../workbench/Workbench').then(module => ({ default: module.Workbench })));
+const ProblemCenterPage = lazy(() => import('../features/problem-center/ProblemCenterPage').then(module => ({ default: module.ProblemCenterPage })));
+const MyTasksPage = lazy(() => import('../features/tasks/MyTasksPage').then(module => ({ default: module.MyTasksPage })));
+const ProblemWorkspacePage = lazy(() => import('../features/problem-workspace/ProblemWorkspacePage').then(module => ({ default: module.ProblemWorkspacePage })));
+const SupplierQualityPage = lazy(() => import('../features/supplier-quality/SupplierQualityPage').then(module => ({ default: module.SupplierQualityPage })));
+const CustomerQualityPage = lazy(() => import('../features/customer-quality/CustomerQualityPage').then(module => ({ default: module.CustomerQualityPage })));
+const AuditManagementPage = lazy(() => import('../features/audit-management/AuditManagementPage').then(module => ({ default: module.AuditManagementPage })));
+const NewProductQualityPage = lazy(() => import('../features/new-product-quality/NewProductQualityPage').then(module => ({ default: module.NewProductQualityPage })));
+const ProcessDefectLedgerPage = lazy(() => import('../features/process-quality/ProcessDefectLedgerPage').then(module => ({ default: module.ProcessDefectLedgerPage })));
+const ProcessShipmentReportPage = lazy(() => import('../features/process-quality/ProcessShipmentReportPage').then(module => ({ default: module.ProcessShipmentReportPage })));
+const QualityDataPage = lazy(() => import('../features/quality-data/QualityDataPage').then(module => ({ default: module.QualityDataPage })));
+const SupplierIncomingPage = lazy(() => import('../features/supplier-incoming/SupplierIncomingPage').then(module => ({ default: module.SupplierIncomingPage })));
+const TaskStatisticsPage = lazy(() => import('../features/tasks/TaskStatisticsPage').then(module => ({ default: module.TaskStatisticsPage })));
+const CoordinateInspectionPage = lazy(() => import('../features/coordinate-inspection/CoordinateInspectionPage').then(module => ({ default: module.CoordinateInspectionPage })));
+const SupplierPerformancePage = lazy(() => import('../features/supplier-performance/SupplierPerformancePage').then(module => ({ default: module.SupplierPerformancePage })));
+const SupplierConcessionPage = lazy(() => import('../features/supplier-concession/SupplierConcessionPage').then(module => ({ default: module.SupplierConcessionPage })));
+const AnnouncementsPage = lazy(() => import('../features/announcements/AnnouncementsPage').then(module => ({ default: module.AnnouncementsPage })));
+const AuditStandardsPage = lazy(() => import('../features/audit-standards/AuditStandardsPage').then(module => ({ default: module.AuditStandardsPage })));
+const SupplierAdmissionPage = lazy(() => import('../features/supplier-admission/SupplierAdmissionPage').then(module => ({ default: module.SupplierAdmissionPage })));
+const SupplierPcnPage = lazy(() => import('../features/supplier-pcn/SupplierPcnPage').then(module => ({ default: module.SupplierPcnPage })));
+const SiteScanningPage = lazy(() => import('../features/site-scanning/SiteScanningPage').then(module => ({ default: module.SiteScanningPage })));
+const SupplierAuditPage = lazy(() => import('../features/supplier-audit/SupplierAuditPage').then(module => ({ default: module.SupplierAuditPage })));
+const SupplierQualityTargetsPage = lazy(() => import('../features/supplier-quality-targets/SupplierQualityTargetsPage').then(module => ({ default: module.SupplierQualityTargetsPage })));
+const SupplierPpapPage = lazy(() => import('../features/supplier-ppap/SupplierPpapPage').then(module => ({ default: module.SupplierPpapPage })));
+const SupplierAsnPage = lazy(() => import('../features/supplier-asn/SupplierAsnPage').then(module => ({ default: module.SupplierAsnPage })));
 
 function EmptyDomain({ title }: { title: string }) {
   const { t } = useLanguage();
@@ -98,6 +100,7 @@ function InternalShell() {
     <div className="qms-main">
       <ShellHeader onOpenNavigation={() => setMobileOpen(true)} />
       <main className="qms-content" id="main-content" tabIndex={-1}>
+        <RouteContent key={location.pathname}>
         {isWorkbench ? <Workbench /> : null}
         {!isWorkbench && active && !implemented ? <EmptyDomain title={t(active.label)} /> : null}
         {location.pathname.startsWith('/app/problem-center') ? <ProblemCenterPage /> : null}
@@ -128,6 +131,7 @@ function InternalShell() {
         {location.pathname.startsWith('/app/announcements') ? <AnnouncementsPage /> : null}
         {location.pathname.startsWith('/app/coordinate-inspection') ? <CoordinateInspectionPage /> : null}
         {location.pathname.startsWith('/app/site-scanning') ? <SiteScanningPage /> : null}
+        </RouteContent>
       </main>
     </div>
     <Drawer title={t('业务导航')} open={mobileOpen} placement="left" size={280} className="qms-business-mobile-drawer" onClose={() => setMobileOpen(false)}><div className="qms-mobile-navigation"><InternalNavigationHeading />{navigation(true)}</div></Drawer>
