@@ -70,18 +70,21 @@ it('keeps interface maintenance unavailable to receipt-only or configuration rea
 
 it('offers receipt-linked ingestion only with the matching organization capability', async () => {
   const receiptId = '44444444-4444-4444-8444-444444444444';
-  mocks.context.modules.push({ key: 'api-ingestion', scope: 'TARGET', coverage: 'ORGANIZATION', organizationId: targetId, permissions: ['ingestion:read'] });
+  const receiptContext = context(['integration:receipts:read']);
+  mocks.context = { ...receiptContext, modules: [...receiptContext.modules, { key: 'api-ingestion', scope: 'TARGET', coverage: 'ORGANIZATION', organizationId: targetId, permissions: ['ingestion:read'] }] };
   read.mockImplementation(async path => path.includes('/status') ? { usedBodyBytes: 0, capacityBytes: 1073741824 } : path.includes('/receipts?')
     ? { items: [{ ...endpoint(), id: receiptId, endpointId, messageId: 'message-linked', receivedAt: '2026-11-14T00:00:00Z', bodyAvailable: true }], total: 1, page: 1, limit: 20 }
     : { items: [endpoint()], total: 1, page: 1, limit: 20 });
-  const mounted = view(); await screen.findByText('MES质量推送');
-  fireEvent.click(screen.getByRole('tab', { name: '接收记录' }));
-  expect(await screen.findByRole('button', { name: '查看消息message-linked入库结果' })).toBeEnabled();
-  fireEvent.click(screen.getByRole('button', { name: '查看消息message-linked入库结果' }));
+  const mounted = view();
+  const receiptRow = (await screen.findByText('message-linked')).closest('tr')!;
+  const ingestionAction = within(receiptRow).getByRole('button', { name: '查看消息message-linked入库结果' });
+  expect(ingestionAction).toBeEnabled();
+  fireEvent.click(ingestionAction);
   expect(screen.getByLabelText('当前路径')).toHaveTextContent(`/console/api-ingestion?receiptId=${receiptId}`);
-  mocks.context = { ...mocks.context, modules: mocks.context.modules.filter(module => module.key !== 'api-ingestion') };
+  mocks.context = receiptContext;
   mounted.update();
-  await waitFor(() => expect(screen.queryByRole('button', { name: '查看消息message-linked入库结果' })).not.toBeInTheDocument());
+  const remainingReceiptRow = (await screen.findByText('message-linked')).closest('tr')!;
+  expect(within(remainingReceiptRow).queryByRole('button', { name: '查看消息message-linked入库结果' })).not.toBeInTheDocument();
 });
 
 it('refuses endpoint results attributed to another organization', async () => {
