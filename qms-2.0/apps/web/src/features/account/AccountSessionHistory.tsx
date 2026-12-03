@@ -10,6 +10,7 @@ type HistoryItem = components['schemas']['AccountSessionHistoryItemDto'];
 
 export function AccountSessionHistory() {
   const { t, locale } = useLanguage();
+  const section = useRef<HTMLElement>(null);
   const page = useRef(1);
   const [data, setData] = useState<components['schemas']['AccountSessionHistoryPageDto']>();
   const [error, setError] = useState<unknown>();
@@ -41,12 +42,28 @@ export function AccountSessionHistory() {
   }
 
   useEffect(() => {
-    alive.current = true; void load();
-    const refresh = () => { void load(); };
-    window.addEventListener('qms:account-sessions-changed', refresh);
+    alive.current = true;
+    let started = false;
+    let observer: IntersectionObserver | undefined;
+    const refresh = () => {
+      started = true;
+      observer?.disconnect();
+      observer = undefined;
+      void load();
+    };
+    const refreshIfStarted = () => { if (started) refresh(); };
+    if (typeof IntersectionObserver === 'function' && section.current) {
+      observer = new IntersectionObserver(entries => {
+        if (!started && entries.some(entry => entry.isIntersecting)) refresh();
+      }, { rootMargin: '160px 0px' });
+      observer.observe(section.current);
+    } else refresh();
+    window.addEventListener('qms:account-sessions-changed', refreshIfStarted);
     return () => {
+      started = true;
+      observer?.disconnect();
       alive.current = false; loadId.current += 1; readable.current = false;
-      window.removeEventListener('qms:account-sessions-changed', refresh);
+      window.removeEventListener('qms:account-sessions-changed', refreshIfStarted);
     };
   }, []);
 
@@ -66,7 +83,7 @@ export function AccountSessionHistory() {
   const lifetime = { STANDARD: '标准会话', REMEMBERED_ADMIN: '管理员记住登录', REMEMBERED_USER: '用户记住登录' };
   const status = { ACTIVE: '有效', REVOKED: '已撤销', EXPIRED: '已过期' };
   const loadingLabel = t('正在加载登录会话');
-  return <section aria-label={t('登录会话')}><Card title={t('登录会话')} className="qms-account-history">
+  return <section ref={section} aria-label={t('登录会话')}><Card title={t('登录会话')} className="qms-account-history">
     <GovernanceFeedback error={error} retry={() => void load()} />
     {success ? <Alert type="success" showIcon title={t('会话已撤销')} role="status" /> : null}
     <span className="sr-only" role="status">{loading ? loadingLabel : ''}</span>

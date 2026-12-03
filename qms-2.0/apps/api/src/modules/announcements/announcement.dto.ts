@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
@@ -56,6 +56,8 @@ export class AnnouncementMinePageDto {
   @ApiProperty({ type: [AnnouncementMineItemDto] }) items!: AnnouncementMineItemDto[];
   @ApiProperty() unreadMustReadCount!: number;
 }
+
+export class AnnouncementUnreadCountDto extends PickType(AnnouncementMinePageDto, ['unreadMustReadCount'] as const) {}
 
 export class AnnouncementManageItemDto extends AnnouncementResponseDto {
   @ApiProperty() readCount!: number;

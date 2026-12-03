@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Result } from 'antd';
 import { createBrowserRouter, Navigate, Route, RouterProvider, Routes } from 'react-router-dom';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { QmsLoading } from './components/QmsLoading';
+import { lazyRoute as lazy } from './components/RouteContent';
 import { LoginPage } from './features/auth/LoginPage';
 import { AuthenticatedRoute } from './features/auth/AuthenticatedRoute';
 import { InternalLayout } from './layouts/InternalLayout';
@@ -15,15 +16,17 @@ import { PasswordRecoveryPage } from './features/auth/PasswordRecoveryPage';
 import { AuthToolbar } from './features/auth/AuthToolbar';
 import { RequiredPasswordChangePage } from './features/auth/RequiredPasswordChangePage';
 import { ConsoleLayout } from './console/ConsoleLayout';
-import { ConsoleManagementPage } from './console/ConsoleManagementPage';
-import { ConsoleEightDBindingsPage, ConsoleWorkflowPage } from './console/ConsoleWorkflowPage';
-import { ConsoleHome } from './console/ConsoleHome';
-import { ApiMonitoringPage } from './console/ApiMonitoringPage';
-import { DataExchangePage } from './console/DataExchangePage';
-import { ServiceOperationsPage } from './console/ServiceOperationsPage';
-import { ApiIntegrationsPage } from './console/api-integrations/ApiIntegrationsPage';
-import { ApiIngestionPage } from './console/api-ingestion/ApiIngestionPage';
 import { LegacyConsoleRedirect } from './features/navigation/LegacyConsoleRedirect';
+
+const ConsoleManagementPage = lazy(() => import('./console/ConsoleManagementPage').then(module => ({ default: module.ConsoleManagementPage })));
+const ConsoleEightDBindingsPage = lazy(() => import('./console/ConsoleWorkflowPage').then(module => ({ default: module.ConsoleEightDBindingsPage })));
+const ConsoleWorkflowPage = lazy(() => import('./console/ConsoleWorkflowPage').then(module => ({ default: module.ConsoleWorkflowPage })));
+const ConsoleHome = lazy(() => import('./console/ConsoleHome').then(module => ({ default: module.ConsoleHome })));
+const ApiMonitoringPage = lazy(() => import('./console/ApiMonitoringPage').then(module => ({ default: module.ApiMonitoringPage })));
+const DataExchangePage = lazy(() => import('./console/DataExchangePage').then(module => ({ default: module.DataExchangePage })));
+const ServiceOperationsPage = lazy(() => import('./console/ServiceOperationsPage').then(module => ({ default: module.ServiceOperationsPage })));
+const ApiIntegrationsPage = lazy(() => import('./console/api-integrations/ApiIntegrationsPage').then(module => ({ default: module.ApiIntegrationsPage })));
+const ApiIngestionPage = lazy(() => import('./console/api-ingestion/ApiIngestionPage').then(module => ({ default: module.ApiIngestionPage })));
 
 export function App() {
   const [router, setRouter] = useState<ReturnType<typeof createBrowserRouter>>();
@@ -45,6 +48,7 @@ function AppRoutes() {
   return (
     <>
       <AuthToolbar />
+      <Suspense fallback={<AppLoading />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/mfa" element={<SecurityPage />} />
@@ -82,6 +86,7 @@ function AppRoutes() {
         />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
+      </Suspense>
     </>
   );
 }

@@ -46,10 +46,11 @@ it.each([
   render(<MemoryRouter initialEntries={[path]}><LanguageProvider><InternalLayout /></LanguageProvider></MemoryRouter>);
   const header = within(screen.getByRole('banner'));
   expect(header.getByRole('link', { name: '问题处理' })).toHaveAttribute('href', path);
+  await act(async () => { await vi.dynamicImportSettled(); });
   await header.findByRole('link', { name: label });
 
   await userEvent.click(screen.getByRole('link', { name: '综合工作台' }));
-  expect(header.getByText('综合工作台')).toBeVisible();
+  expect(await header.findByText('综合工作台')).toBeVisible();
   expect(header.getByRole('link', { name: label })).not.toHaveAttribute('aria-current');
   await userEvent.click(header.getByRole('button', { name: '全部标签' }));
   expect(within(screen.getByRole('dialog')).getByRole('button', { name: label })).toBeVisible();

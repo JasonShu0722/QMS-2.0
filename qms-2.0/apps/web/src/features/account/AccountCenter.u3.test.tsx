@@ -227,13 +227,13 @@ it('confirms closing a draft, preserves it on cancel and restores the settings t
   await waitFor(() => expect(screen.getByRole('button', { name: '个人信息设置' })).toHaveFocus());
 }, 30000);
 
-it('discards the first StrictMode profile generation', async () => {
+it('keeps one pending profile read usable after StrictMode effect replay', async () => {
   let finish!: (value: AccountProfile) => void;
   api.getAccountProfile.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   render(<StrictMode><MemoryRouter><AccountCenterPage /></MemoryRouter></StrictMode>);
-  await screen.findByText('alice');
-  await act(async () => finish({ ...profile, username: 'stale-user' }));
-  expect(screen.queryByText('stale-user')).not.toBeInTheDocument();
+  expect(api.getAccountProfile).toHaveBeenCalledOnce();
+  await act(async () => finish(profile));
+  expect(await screen.findByText('alice')).toBeVisible();
 });
 
 it('keeps a pending profile write open, blocks repeat submits and drops the late response after account change', async () => {

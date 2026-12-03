@@ -38,6 +38,7 @@ it.each(['/login', '/mfa', '/change-password', '/password-recovery', '/reset-pas
 it.each([['/app/workbench', 'INTERNAL'], ['/supplier/inbox', 'SUPPLIER']] as const)('provides native blocking inside %s with its existing account boundary under StrictMode', async (path, accountType) => {
   window.history.replaceState({}, '', path);
   render(<StrictMode><App /></StrictMode>);
+  expect(await screen.findByLabelText('portal path')).toHaveTextContent(path);
   expect(screen.getByTestId('auth-boundary')).toHaveAttribute('data-account-type', accountType);
   const next = `${path}?scope=another`;
   await act(async () => { await navigate(next); });

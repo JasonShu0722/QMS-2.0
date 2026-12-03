@@ -4,9 +4,50 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>QMS 2.0</title>
+    <style>
+      #qms-startup { --qms-accent-action: #176ba8; font: 16px system-ui, sans-serif; color: #172b45; }
+      @media (prefers-color-scheme: dark) {
+        #qms-startup { --qms-accent-action: #70b9ef; color: #e6edf6; color-scheme: dark; }
+        body:has(#qms-startup) { background: #112031; }
+      }
+    </style>
+    <script>
+      document.addEventListener('load', ({ target }) => {
+        if (target instanceof HTMLLinkElement && target.hasAttribute('data-qms-app-styles')) target.media = 'all';
+      }, true);
+      window.addEventListener('error', (event) => {
+        const { target } = event;
+        const moduleFailed = target instanceof HTMLScriptElement && target.type === 'module' && target.src && new URL(target.src).pathname !== '/@vite/client';
+        const stylesheetFailed = target instanceof HTMLLinkElement && target.hasAttribute('data-qms-app-styles');
+        const startupThrew = event instanceof ErrorEvent && typeof event.filename === 'string' &&
+          (event.filename.startsWith(location.origin + '/assets/') || event.filename.startsWith(location.origin + '/src/'));
+        if (!moduleFailed && !stylesheetFailed && !startupThrew) return;
+        const showStartupError = () => {
+          const startup = document.getElementById('qms-startup');
+          if (!startup) return;
+          startup.querySelector('[role="status"]').hidden = true;
+          const error = startup.querySelector('[data-qms-startup-error]');
+          error.hidden = false;
+          error.querySelector('button').onclick = () => window.location.reload();
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showStartupError, { once: true });
+        else showStartupError();
+      }, true);
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main id="qms-startup" class="qms-loading-page">
+        <div role="status" aria-label="正在加载 QMS">
+          <span class="qms-loading-matrix" aria-hidden="true" data-qms-loading-mark><!--qms-loading-matrix--></span>
+          <p>正在加载 QMS</p>
+        </div>
+        <div data-qms-startup-error hidden>
+          <p role="alert">系统资源加载失败，请检查网络后刷新页面。</p>
+          <button type="button">刷新页面</button>
+        </div>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -38,11 +38,47 @@ it('does not publish a pending image, sets only after CLEAN, then shares and rem
   await userEvent.click(await screen.findByRole('button', { name: '设为头像' }));
   await waitFor(() => expect(api.updateAccountAvatar).toHaveBeenCalledWith({ fileId: 'file-a', expectedVersion: 1 }, expect.any(String), expect.any(AbortSignal)));
   await waitFor(() => expect(document.querySelectorAll('img[src="blob:avatar-test"]')).toHaveLength(2));
+  expect(api.attachmentDownload).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledOnce();
   api.updateAccountAvatar.mockResolvedValueOnce({ ...profile, avatarVersion: 3 });
   await userEvent.click(screen.getByRole('button', { name: '移除头像' }));
   await waitFor(() => expect(api.updateAccountAvatar).toHaveBeenLastCalledWith({ fileId: null, expectedVersion: 2 }, expect.any(String), expect.any(AbortSignal)));
   await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2));
-  expect(api.attachmentDownload).toHaveBeenCalledWith('file-a');
+  expect(api.attachmentDownload).toHaveBeenCalledWith('file-a', expect.any(AbortSignal));
+});
+
+it('shares a pending avatar download across remount and refetches after avatar version changes', async () => {
+  let complete!: (url: string) => void;
+  api.attachmentDownload.mockImplementationOnce(() => new Promise<string>(resolve => { complete = resolve; }));
+  const selected = { ...profile, avatarFileId: 'file-a' };
+  publishAccountAvatar(selected, accountAvatarEpoch());
+  const first = render(<AccountAvatar profile={selected} />);
+  first.unmount();
+  render(<AccountAvatar profile={selected} />);
+  expect(api.attachmentDownload).toHaveBeenCalledOnce();
+  await act(async () => complete('https://storage.test/private?signature=temporary'));
+  expect(await screen.findByRole('img', { name: '本人头像' })).toBeVisible();
+  expect(fetch).toHaveBeenCalledOnce();
+  act(() => publishAccountAvatar({ ...selected, avatarVersion: 2 }, accountAvatarEpoch()));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
+});
+
+it('cancels a pending avatar download when the last consumer leaves', async () => {
+  let complete!: (url: string) => void;
+  api.attachmentDownload.mockImplementationOnce(() => new Promise<string>(resolve => { complete = resolve; }));
+  const selected = { ...profile, avatarFileId: 'file-a' };
+  publishAccountAvatar(selected, accountAvatarEpoch());
+  const first = render(<AccountAvatar profile={selected} />);
+  const last = render(<AccountAvatar profile={selected} />);
+  const signal = api.attachmentDownload.mock.calls[0]![1] as AbortSignal;
+  first.unmount();
+  await act(async () => {});
+  expect(signal.aborted).toBe(false);
+  last.unmount();
+  await act(async () => complete('https://storage.test/private?signature=temporary'));
+  expect(signal.aborted).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('rejects wrong type and oversized photos before creating any upload', async () => {

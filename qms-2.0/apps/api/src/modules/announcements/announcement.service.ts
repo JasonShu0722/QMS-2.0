@@ -20,6 +20,7 @@ type AnnouncementRow = {
   published_at: Date | null; created_at: Date; updated_at: Date;
 };
 type ReceiptRow = { user_id: string; read_at: Date | null; read_session_id: string | null; read_trace_id: string | null };
+const mineAudience = "FROM announcements a JOIN announcement_recipients r ON r.organization_id=a.organization_id AND r.announcement_id=a.id WHERE a.organization_id=$1::uuid AND a.status='PUBLISHED' AND r.user_id=$2::uuid";
 
 function fail(code: string, status: number): never { throw new HttpException({ code, message: code }, status); }
 function query<Row>(transaction: AdminTransaction, sql: string, ...params: unknown[]) { return transaction.$queryRawUnsafe<Row[]>(sql, ...params); }
@@ -142,8 +143,17 @@ export class AnnouncementService {
     const organizationId = this.scope(actor);
     return this.prisma.$transaction(async (transaction) => {
       await assertAdminAccess(transaction, actor, organizationId, 'announcement:read');
-      const rows = await query<AnnouncementRow & ReceiptRow>(transaction, "SELECT a.*, r.user_id, r.read_at, r.read_session_id, r.read_trace_id FROM announcements a JOIN announcement_recipients r ON r.organization_id=a.organization_id AND r.announcement_id=a.id WHERE a.organization_id=$1::uuid AND a.status='PUBLISHED' AND r.user_id=$2::uuid ORDER BY a.published_at DESC, a.id DESC", organizationId, actor.id);
+      const rows = await query<AnnouncementRow & ReceiptRow>(transaction, `SELECT a.*, r.user_id, r.read_at, r.read_session_id, r.read_trace_id ${mineAudience} ORDER BY a.published_at DESC, a.id DESC`, organizationId, actor.id);
       return { items: rows.filter((row) => !unreadOnly || !row.read_at).map((row) => ({ ...project(row), readAt: row.read_at })), unreadMustReadCount: rows.filter((row) => row.must_read && !row.read_at).length };
+    });
+  }
+
+  async unreadCount(actor: AdminActor) {
+    const organizationId = this.scope(actor);
+    return this.prisma.$transaction(async (transaction) => {
+      await assertAdminAccess(transaction, actor, organizationId, 'announcement:read');
+      const [row] = await query<{ count: bigint }>(transaction, `SELECT COUNT(*) AS count ${mineAudience} AND a.must_read AND r.read_at IS NULL`, organizationId, actor.id);
+      return { unreadMustReadCount: Number(row!.count) };
     });
   }
 

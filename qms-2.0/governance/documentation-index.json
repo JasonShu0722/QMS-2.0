@@ -414,7 +414,7 @@
           },
           {
             "path": "../docs/superpowers/specs/2026-09-21-qms-frontend-design-standard.md",
-            "sha256": "0fada4affef42a3839bcd26cf03154f96c009d4ae0dc1734fcb801372ec52eae"
+            "sha256": "055e22fcc112afbec118439d972531ff9b1cf9a8fa009f3dff2478dc672e1fee"
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
@@ -714,7 +714,7 @@
           },
           {
             "path": "apps/web/src/console/ConsoleLayout.tsx",
-            "sha256": "263d6f9ddeb5d8a806f13db12a8b5908f744ec9960b4cc3832d724d0edb33443"
+            "sha256": "d4e5c259d5730f96ceccb5c74cbf46b75c5bc5c4ff8c0486dbe9d9e0315d23ab"
           },
           {
             "path": "apps/web/src/styles/global.css",
@@ -726,7 +726,7 @@
           },
           {
             "path": "apps/web/src/layouts/InternalLayout.tsx",
-            "sha256": "7a6a967c812a9b2b95a4fa26bb1bb77d0a222e2eba5542c025f2efdebf77721e"
+            "sha256": "7a5f5bad4fd081ef890718ea4bf221fd0822df9821a703c97d91b717c180d50e"
           },
           {
             "path": "apps/web/src/layouts/sidebarState.ts",
