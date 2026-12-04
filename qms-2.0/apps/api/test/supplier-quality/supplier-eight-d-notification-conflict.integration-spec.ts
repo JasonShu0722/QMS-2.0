@@ -43,8 +43,10 @@ describe('supplier notification real conflict recovery', () => {
   }
   async function drain() {
     const db = app.get(PrismaService), handler = app.get<AtomicOutboxHandler>(APPLICATION_OUTBOX_HANDLER);
-    const count = await db.outboxEvent.count({ where: { eventType: { in: [...handler.eventTypes] }, status: 'PENDING', availableAt: { lte: new Date() } } });
-    for (let i = 0; i <= Math.ceil(count / 100); i++) await app.get(OutboxWorkerService).processAtomicDue(100, handler);
+    const cutoff = new Date();
+    const worker = new OutboxWorkerService(db, () => cutoff);
+    const count = await db.outboxEvent.count({ where: { eventType: { in: [...handler.eventTypes] }, status: 'PENDING', availableAt: { lte: cutoff } } });
+    for (let batch = 0; batch < Math.ceil(count / 100); batch++) await worker.processAtomicDue(100, handler);
   }
   const pending = (f: Fixture) => f.db.$transaction(tx => app.get(SupplierEightDDeadlineService).notificationPending(tx, f.f.org.id, f.draft.id));
   const notices = (f: Fixture, eventKey: string) => f.db.$queryRaw<{ id: string }[]>`SELECT id FROM supplier_eight_d_notifications WHERE supplier_problem_id = ${f.draft.id}::uuid AND event_key = ${eventKey}`;

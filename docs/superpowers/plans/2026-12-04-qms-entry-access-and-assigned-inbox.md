@@ -15,6 +15,7 @@
 - 首批证据：Web 定向四套件 46/46 PASS；扩大到导航、布局、工作台和质量数据共 18 个文件，160/160 PASS，Web 类型检查 PASS。图谱目录旧分组断言红灯后 4/4 PASS；治理初查发现前端来源摘要未同步，复核并同步后 `check:governance` 和 `git diff --check` PASS。主代理独立运行 `corepack pnpm --filter @qms/api test test/workflow/process-eight-d-workflow-bypass.spec.ts` 82/82 PASS。一次性 PostgreSQL 新增本人读取两项 PASS；相邻三套件合计 132 PASS / 1 FAIL，失败为现有多组织积压用例超出 5 秒，未以新增两项通过覆盖整组失败。仓库外原始日志 `D:/WorkSpace/QMS-2.0-local/qms239-task-final-green-71e33.log`。
 - 本轮定向增量：通用内部运行时与能力投影拦截未分配（红灯 2 项，整文件绿灯 84/84）；转派比较锁后当前版本（红灯 2 项，整文件绿灯 22/22）；问题工作区移除领取/释放按钮（红灯 1 项，整文件绿灯 23/23）。独立的一次性 PostgreSQL 覆盖未分配拒绝、分配到本人、转派后旧人消失和拒绝、新人办理成功（定向 1 项 PASS）；首轮 seed 前置不全，补开发环境和随机独立密码后成功；没有复用保留预览库。
 - 本地放行：最终权限与离开保护 20/20 PASS，真实网关浏览器 3/3 PASS（包含权限复验期间尝试离开提示及恢复草稿），治理、归档隔离与差异检查通过。进入 PR 检查；合并、部署、最终验收和 Issue 关闭未完成，飞书无指定记录，不回填。
+- [PR #240](https://github.com/JasonShu0722/QMS-2.0/pull/240) 首轮候选 `f906b4f1` 的 [Foundation #462](https://github.com/JasonShu0722/QMS-2.0/actions/runs/47343562582) 未通过：三组直接失败为旧布局断言、旧待办投影／退役操作断言、供应商通知集成夹具在同一轮重复取到退避事件；总门禁随之失败。`V0.0.88-fix1` 只同步测试并固定真实 Worker 测试夹具的每轮时间，不扩大生产改动。按新候选重新执行完整必需检查。
 
 ## 开发与验证顺序
 

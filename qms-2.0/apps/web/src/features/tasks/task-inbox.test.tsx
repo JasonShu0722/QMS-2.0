@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ConfigProvider } from 'antd';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Link, MemoryRouter } from 'react-router-dom';
 import { MyTasksPage } from './MyTasksPage';
@@ -16,7 +17,7 @@ const fae = { ...task, id: 'fae-one', kind: 'CUSTOMER_FAE', title: 'FAE-123', st
 const endpoint = '/api/v1/my-inbox/tasks';
 
 function mount(path = '/app/my-tasks?organizationId=url-only') {
-  return render(<LanguageProvider><MemoryRouter initialEntries={[path]}><UnsavedChangesProvider><LanguageSwitcher /><Link to="/app/my-tasks?organizationId=other">切换范围</Link><MyTasksPage /></UnsavedChangesProvider></MemoryRouter></LanguageProvider>);
+  return render(<ConfigProvider theme={{ token: { motion: false } }}><LanguageProvider><MemoryRouter initialEntries={[path]}><UnsavedChangesProvider><LanguageSwitcher /><Link to="/app/my-tasks?organizationId=other">切换范围</Link><MyTasksPage /></UnsavedChangesProvider></MemoryRouter></LanguageProvider></ConfigProvider>);
 }
 
 beforeEach(() => { useWorkTabsStore.getState().bindSession('INTERNAL:org:user'); });
@@ -121,7 +122,7 @@ it('translates controls and leaves authoritative task content unchanged', async 
   mount();
   await screen.findByRole('link', { name: task.title });
   await userEvent.click(screen.getByRole('button', { name: 'Language / 语言' }));
-  await userEvent.click(screen.getByRole('menuitemradio', { name: 'English' }));
+  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'English' }));
   expect(screen.getByRole('combobox', { name: 'Task type' })).toBeVisible();
   expect(screen.getByRole('combobox', { name: 'Task status' })).toBeVisible();
   expect(screen.getByRole('link', { name: task.title })).toBeVisible();

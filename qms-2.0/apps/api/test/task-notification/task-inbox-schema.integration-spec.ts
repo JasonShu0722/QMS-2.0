@@ -340,9 +340,8 @@ describe('authorized task inbox on PostgreSQL', () => {
     const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'problem-index:read' } });
     await prisma.rolePermission.create({ data: { roleId: context.role.id, permissionId: permission.id } });
     const page = await read();
-    expect(page).toEqual({ total: 1, items: [{ id: context.task.id, version: 1, isBrief: false,
-      instanceId: context.started.instanceId, fixedVersion: context.started.workflowVersionId, entryInstanceVersion: 1, nodeId: node.id,
-      name: node.name, type: node.type, problemId: context.problem.id, reportNumber: context.problem.reportNumber,
+    expect(page).toEqual({ total: 1, items: [{ id: context.task.id, isBrief: false, retryVersion: null, supplierSourceId: null,
+      name: node.name, reportNumber: context.problem.reportNumber,
       dueAt: expect.any(String), status: 'PENDING' }] });
     expect(new Date(page.items[0]!.dueAt!)).toEqual(context.task.dueAt);
     await expect(read(context.peer)).resolves.toEqual(empty);
@@ -351,9 +350,10 @@ describe('authorized task inbox on PostgreSQL', () => {
     await prisma.workflowTask.update({ where: { id: context.task.id }, data: { assigneeUserId: context.actor.id } });
     await expect(read()).resolves.toMatchObject({ total: 1 });
     await prisma.session.update({ where: { id: context.actor.sessionId }, data: { reauthenticatedAt: new Date() } });
-    await transfers.transfer(context.actor, context.organization.id, { assigneeUserId: context.peer.id, items: [{ id: context.task.id, expectedVersion: 1 }] }, randomUUID(), randomUUID());
+    await expect(transfers.transfer(context.actor, context.organization.id, { assigneeUserId: context.peer.id, items: [{ id: context.task.id, expectedVersion: 1 }] }, randomUUID(), randomUUID()))
+      .resolves.toMatchObject([{ id: context.task.id, version: 2 }]);
     await expect(read()).resolves.toEqual(empty);
-    await expect(read(context.peer)).resolves.toMatchObject({ total: 1, items: [{ id: context.task.id, version: 2 }] });
+    await expect(read(context.peer)).resolves.toMatchObject({ total: 1, items: [{ id: context.task.id, retryVersion: null }] });
     await prisma.userRole.deleteMany({ where: { userId: context.peer.id } });
     await expect(read(context.peer)).resolves.toEqual(empty);
     await expect(read()).resolves.toEqual(empty);
