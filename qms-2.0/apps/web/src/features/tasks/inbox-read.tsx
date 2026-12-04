@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Alert } from 'antd';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert, ConfigProvider } from 'antd';
 import { useLocation } from 'react-router-dom';
 import { ApiError, apiRequest, safeAccountError } from '../../api/client';
 import { useLanguage } from '../../i18n/Language';
@@ -68,4 +68,23 @@ export function useInboxRead<Page>(path: string, revision: number, { preserveDur
 export function InboxError({ cause }: { cause: unknown }) {
   const { t } = useLanguage();
   return <Alert type="error" showIcon title={t(safeAccountError(cause))} description={cause instanceof ApiError && cause.traceId ? <span>{t('追踪标识')}：<code>{cause.traceId}</code></span> : undefined} />;
+}
+
+export function AssignedEditorBoundary({ verifying, children }: { verifying: boolean; children: ReactNode }) {
+  const editorElement = useRef<HTMLDivElement>(null);
+  const popupContainer = useCallback(() => editorElement.current ?? document.body, []);
+  useEffect(() => {
+    if (!verifying) return;
+    const ignoreHiddenDialogEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !editorElement.current?.querySelector('[aria-modal="true"]')) return;
+      const visibleDialog = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"]'))
+        .some(dialog => !dialog.closest('[inert], [hidden], [aria-hidden="true"]') && dialog.getClientRects().length > 0);
+      if (!visibleDialog) event.stopImmediatePropagation();
+    };
+    window.addEventListener('keydown', ignoreHiddenDialogEscape, true);
+    return () => window.removeEventListener('keydown', ignoreHiddenDialogEscape, true);
+  }, [verifying]);
+  return <div ref={editorElement} hidden={verifying} inert={verifying}>
+    <ConfigProvider getPopupContainer={popupContainer}>{children}</ConfigProvider>
+  </div>;
 }

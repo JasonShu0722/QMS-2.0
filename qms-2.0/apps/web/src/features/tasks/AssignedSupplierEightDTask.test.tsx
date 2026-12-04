@@ -8,7 +8,7 @@ import { AssignedSupplierEightDTask } from './AssignedSupplierEightDTask';
 
 vi.mock('../supplier-eight-d/SupplierEightDWorkspace', () => ({
   SupplierEightDWorkspace: ({ supplierProblemId, portal, assignedTask }: { supplierProblemId: string; portal: boolean; assignedTask: { requestId: string | null; revalidate: () => void } }) =>
-    <div>workspace:{supplierProblemId}:{String(portal)}:{assignedTask.requestId ?? 'handling'}<button onClick={assignedTask.revalidate}>Refresh assignment</button></div>,
+    <div>workspace:{supplierProblemId}:{String(portal)}:{assignedTask.requestId ?? 'handling'}<input aria-label="Supplier draft" defaultValue="" /><button onClick={assignedTask.revalidate}>Refresh assignment</button></div>,
 }));
 
 const supplierProblemId = '84c449e4-5a89-4eeb-9679-f520028f04b1';
@@ -43,7 +43,7 @@ it.each([json({ code: 'TASK_NOT_FOUND' }, 404), json({ ...handling, supplierProb
   },
 );
 
-it.each(['session signal', 'workspace refresh'])('unmounts while revalidating after %s and does not restore a revoked assignment', async trigger => {
+it.each(['session signal', 'workspace refresh'])('hides while revalidating after %s and clears a revoked assignment', async trigger => {
   let resolve!: (value: Response) => void;
   const fetchMock = vi.fn().mockResolvedValueOnce(json(handling)).mockImplementationOnce(() => new Promise<Response>(continuation => { resolve = continuation; }));
   vi.stubGlobal('fetch', fetchMock);
@@ -52,11 +52,31 @@ it.each(['session signal', 'workspace refresh'])('unmounts while revalidating af
   if (trigger === 'session signal') act(() => publishSessionSignal('revalidate'));
   else fireEvent.click(screen.getByRole('button', { name: 'Refresh assignment' }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-  expect(screen.queryByText(/workspace:/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/workspace:/)?.isConnected ?? false).toBe(trigger === 'session signal');
+  if (trigger === 'session signal') expect(screen.getByText(/workspace:/)).not.toBeVisible();
   resolve(json({ code: 'TASK_NOT_FOUND' }, 404));
   expect(await screen.findByRole('alert')).toBeVisible();
   expect(screen.queryByText(/workspace:/)).not.toBeInTheDocument();
 });
+
+it.each([['handling', handlingKey, handling], ['extension', `SUPPLIER_EIGHT_D:extension:${requestId}`, { ...handling, kind: 'EXTENSION', requestId }]])(
+  'preserves the supplier %s draft during passive revalidation', async (_kind, key, assigned) => {
+    let resolve!: (value: Response) => void;
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(assigned)).mockImplementationOnce(() => new Promise<Response>(continuation => { resolve = continuation; }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(mount(key));
+    const draft = await screen.findByRole('textbox', { name: 'Supplier draft' });
+    fireEvent.change(draft, { target: { value: 'Unsaved supplier report' } });
+    act(() => publishSessionSignal('revalidate'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(draft).toBeInTheDocument();
+    expect(draft).not.toBeVisible();
+    expect(draft.closest('[inert]')).not.toBeNull();
+    resolve(json(assigned));
+    await waitFor(() => expect(draft).toBeVisible());
+    expect(draft).toHaveValue('Unsaved supplier report');
+  },
+);
 
 it('clears a mounted workspace on an internal principal change until the new principal is checked', async () => {
   let resolve!: (value: Response) => void;

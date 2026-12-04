@@ -23,8 +23,15 @@ export function AssignedWorkflowTask({ taskId }: { taskId: string }) {
   const writing = useRef<AbortController | undefined>(undefined);
   const mutate = useRef(createAdminMutation({ replayAfterReauthentication: false }));
   const path = `/api/v1/my-inbox/tasks/workflow/${encodeURIComponent(taskId)}`;
-  const { data, loading, error } = useInboxRead<Task>(path, revision);
+  const { data, loading, error, retry } = useInboxRead<Task>(path, revision);
+  const permissionRefused = error instanceof ApiError && (error.status === 401 || error.status === 403);
+  const replayAvailable = data?.id === taskId || error instanceof ApiError && error.status === 404;
   useEffect(() => () => writing.current?.abort(), []);
+  useEffect(() => {
+    if (!permissionRefused) return;
+    writing.current?.abort(); writing.current = undefined;
+    setWorking(false); setPending(undefined); setFailure(undefined);
+  }, [permissionRefused]);
   useNavigationBusy(working);
   useUnsavedChanges(!!pending);
   async function submit(action: Action) {
@@ -50,8 +57,9 @@ export function AssignedWorkflowTask({ taskId }: { taskId: string }) {
     <Link to="/app/my-tasks">{t('返回我的待办')}</Link>
     {completed ? <Alert type="success" showIcon title={english ? 'Task action confirmed' : '办理操作已确认'} />
       : <>{(error ?? failure) !== undefined && <InboxError cause={error ?? failure} />}
-        {pending ? <Button loading={working} onClick={() => void submit(pending)}>{t('重试原请求')}</Button>
-          : loading ? <Spin aria-label={t('正在加载待办')} />
+        {loading ? <Spin aria-label={t('正在加载待办')} />
+          : pending && replayAvailable ? <Button loading={working} onClick={() => void submit(pending)}>{t('重试原请求')}</Button>
+          : pending && error && !permissionRefused ? <Button onClick={retry}>{t('重试')}</Button>
           : data && data.id === taskId && <><h2>{data.reportNumber}</h2><p>{data.nodeName}</p>
             {data.actions.length > 0 ? <Space wrap>{data.actions.map(action => <Button key={action} disabled={working} onClick={() => void submit({ action,
               expectedTaskVersion: data.expectedTaskVersion, expectedProblemVersion: data.expectedProblemVersion })}>{actionLabels[action][english ? 1 : 0]}</Button>)}</Space>

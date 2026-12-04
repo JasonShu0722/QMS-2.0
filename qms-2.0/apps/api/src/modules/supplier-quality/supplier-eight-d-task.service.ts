@@ -64,7 +64,8 @@ export class SupplierEightDTaskService {
     if (!match || !isUUID(match[2]) || match[1] === 'handling' && match[2] !== supplierProblemId) workflowError('TASK_NOT_FOUND', 404);
     const [task] = await this.readTasks(actor, [{ supplierProblemId }], true, { kind: match[1], id: match[2] });
     if (!task || task.kind === 'CLOSURE') workflowError('TASK_NOT_FOUND', 404);
-    return { supplierProblemId: task.supplierProblemId, kind: task.kind, requestId: task.requestId };
+    return { supplierProblemId: task.supplierProblemId, kind: task.kind, requestId: task.requestId,
+      rowVersion: task.rowVersion, contentVersion: task.contentVersion, instanceVersion: task.instanceVersion, requestVersion: task.requestVersion };
   }
 
   private async readTasks(actor: SupplierEightDActor, candidates: { supplierProblemId: string }[], assignedOnly: boolean, selected?: { kind: string; id: string }) {

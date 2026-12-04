@@ -3,44 +3,17 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
-import { assertWorkflowFeature, featurePredicate, workflowAccessPredicate, type WorkflowActor } from '../workflow/workflow-access-policy.js';
+import { assertWorkflowFeature, featurePredicate, type WorkflowActor } from '../workflow/workflow-access-policy.js';
 import { isDomainControlledNode, isControlledEightDVersion, workflowError } from '../workflow/workflow-runtime-policy.js';
-import { briefReadPermissionSql, supplierReplyNodeSql, workflowTaskDenial, workflowTaskOwnerSql } from '../workflow/workflow-task-assignment.js';
+import { briefReadPermissionSql, workflowTaskDenial, workflowTaskOwnerSql } from '../workflow/workflow-task-assignment.js';
+import { readAssignedWorkflowTasks, taskScope } from '../workflow/workflow-task-inbox.read-model.js';
 import { TaskDto, TaskPageDto, TaskQueryDto, TaskStatisticsDto } from './task-inbox.dto.js';
-
-export type AssignedTask = Pick<TaskDto, 'id' | 'name' | 'reportNumber' | 'dueAt'> & {
-  isBrief: boolean;
-  supplierSourceId: string | null;
-  retryVersion: number | null;
-  status: 'PENDING' | 'IN_PROGRESS' | 'OVERDUE' | 'FAILED';
-};
-
-const assignedStatuses = ['PENDING', 'IN_PROGRESS', 'OVERDUE', 'FAILED'] as const;
 
 export function inboxPage(query: { pageSize?: number; offset?: number }) {
   const pageSize = query.pageSize ?? 25;
   const offset = query.offset ?? 0;
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100 || !Number.isInteger(offset) || offset < 0 || offset > 10000) throw new BadRequestException();
   return { pageSize, offset };
-}
-
-// Bind the fixed target organization to avoid repeated correlated role scans without weakening per-task authorization.
-function taskScope(actor: WorkflowActor, organizationId: string, statuses: readonly string[] = ['PENDING', 'IN_PROGRESS', 'OVERDUE']): Prisma.Sql {
-  const statusList = Prisma.join(statuses.map((status) => Prisma.sql`${status}`));
-  const organization = Prisma.sql`${organizationId}::uuid`;
-  return Prisma.sql`FROM workflow_tasks task
-    JOIN workflow_instances instance ON instance.id = task.workflow_instance_id AND instance.organization_id = task.organization_id AND instance.workflow_version_id = task.workflow_version_id
-    JOIN workflow_definitions definition ON definition.id = instance.workflow_definition_id AND definition.organization_id = task.organization_id
-    JOIN workflow_nodes node ON node.id = task.workflow_node_id AND node.organization_id = task.organization_id AND node.workflow_version_id = task.workflow_version_id
-    JOIN problem_indexes problem ON problem.workflow_instance_id = instance.id AND problem.id = instance.problem_index_id AND problem.organization_id = task.organization_id
-    WHERE task.organization_id = ${organization} AND task.status::text IN (${statusList})
-      AND instance.status = 'RUNNING' AND instance.current_node_id = task.workflow_node_id AND instance.version = task.entry_instance_version
-      AND problem.archived_at IS NULL AND problem.status NOT IN ('CLOSED', 'ARCHIVED')
-      AND NOT (node.config ? 'closureReview' OR node.config ? 'processEightD' OR node.config ? 'supplierEightD')
-      AND NOT EXISTS (SELECT 1 FROM workflow_nodes controlled
-        WHERE controlled.organization_id = task.organization_id AND controlled.workflow_version_id = task.workflow_version_id
-          AND (controlled.config ? 'processEightD' OR controlled.config ? 'supplierEightD'))
-      AND ${workflowAccessPredicate(Prisma.sql`${actor.id}::uuid`, organization, Prisma.sql`node.config->'assignment'`)}`;
 }
 
 function taskSummaryFields(): Prisma.Sql {
@@ -61,30 +34,12 @@ function taskFields(actor: WorkflowActor, organizationId: string): Prisma.Sql {
 export class TaskService {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditLogService) {}
 
-  async listAssignedToMe(actor: WorkflowActor, query: { pageSize?: number; offset?: number } = {}): Promise<{ total: number; items: AssignedTask[] }> {
+  async listAssignedToMe(actor: WorkflowActor, query: { pageSize?: number; offset?: number } = {}) {
     const { pageSize, offset } = inboxPage(query);
-    const userId = Prisma.sql`${actor.id}::uuid`;
-    const organization = Prisma.sql`${actor.organizationId}::uuid`;
-    const supplier = Prisma.sql`(problem.domain_code = 'supplier-quality' AND problem.source_type = 'supplier-quality')`;
     return this.prisma.$transaction(async (tx) => {
       const { user } = await assertActiveAuthentication(tx, actor);
       if (user.accountType !== 'INTERNAL' || actor.accountType !== 'INTERNAL' || user.organizationId !== actor.organizationId) workflowError('ORGANIZATION_SCOPE_DENIED', 403);
-      const [page] = await tx.$queryRaw<{ total: number; items: AssignedTask[] }[]>(Prisma.sql`
-        WITH eligible AS MATERIALIZED (SELECT task.id, node.name, problem.report_number AS "reportNumber", task.due_at AS "dueAt", task.status,
-          (${briefReadPermissionSql} IS NOT NULL) AS "isBrief",
-          CASE WHEN task.status = 'FAILED' AND ${featurePredicate(userId, organization, Prisma.sql`'task:claim'`)} THEN task.version ELSE NULL END AS "retryVersion",
-          CASE WHEN ${supplier}
-            AND ${featurePredicate(userId, organization, Prisma.sql`'supplier-quality:problems:read'`)}
-            AND ${featurePredicate(userId, organization, Prisma.sql`'supplier-quality:problems:write'`)}
-            THEN problem.source_id ELSE NULL END AS "supplierSourceId"
-          ${taskScope(actor, actor.organizationId, assignedStatuses)}
-          AND problem.source_type NOT IN ('audit-nc', 'supplier-pcn') AND NOT ${supplierReplyNodeSql}
-          AND ${featurePredicate(userId, organization, Prisma.sql`CASE WHEN ${supplier} THEN 'supplier-quality:problems:read'
-            ELSE COALESCE(${briefReadPermissionSql}, 'problem-index:read') END`)}
-          AND ${workflowTaskOwnerSql} = ${userId}::text),
-        selected AS (SELECT * FROM eligible ORDER BY "dueAt" ASC NULLS LAST, id ASC LIMIT ${pageSize} OFFSET ${offset})
-        SELECT (SELECT count(*)::int FROM eligible) AS total, COALESCE((SELECT jsonb_agg(selected ORDER BY "dueAt" ASC NULLS LAST, id ASC) FROM selected), '[]'::jsonb) AS items`);
-      return page!;
+      return readAssignedWorkflowTasks(tx, actor, pageSize, offset);
     }, { isolationLevel: 'ReadCommitted' });
   }
 

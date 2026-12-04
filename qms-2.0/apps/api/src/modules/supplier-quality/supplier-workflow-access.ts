@@ -3,13 +3,10 @@ import { isUUID } from 'class-validator';
 import type { Prisma, WorkflowNode } from '../../generated/prisma/client.js';
 import { assertWorkflowFeature } from '../workflow/workflow-access-policy.js';
 import { jsonObject, workflowError } from '../workflow/workflow-runtime-policy.js';
+import { isSupplierReplyNode } from '../workflow/workflow-task-assignment.js';
 import type { WorkflowActionInput, WorkflowCommand, WorkflowParticipantAccess } from '../workflow/workflow-runtime.service.js';
 import { assertReplyActor } from './supplier-quality.rules.js';
 import { SupplierRuleError } from './supplier-quality.types.js';
-
-export function isSupplierReplyNode(node: Pick<WorkflowNode, 'type' | 'config'>) {
-  return node.type === 'ACTION' && jsonObject(jsonObject(node.config).assignment).permission === 'supplier-quality:responses:write';
-}
 
 @Injectable()
 export class SupplierWorkflowAccess implements WorkflowParticipantAccess {

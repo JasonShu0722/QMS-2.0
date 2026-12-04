@@ -104,7 +104,9 @@ describe('supplier 8D tasks and atomic reminder worker / real HTTP and PostgreSQ
     const path = assignedPath(key, f.draft.id);
     const read = (person: Fixture['sqe'], target = path) => f.http(person.cookie, 'get', target);
     const assigned = await read(f.outsider).expect(200).expect('Cache-Control', 'no-store');
-    expect(assigned.body).toEqual({ supplierProblemId: f.draft.id, kind: 'HANDLING', requestId: null });
+    const { rowVersion, contentVersion, instanceVersion } = await f.read();
+    expect(assigned.body).toEqual({ supplierProblemId: f.draft.id, kind: 'HANDLING', requestId: null,
+      rowVersion, contentVersion, instanceVersion, requestVersion: null });
     await read(f.sqe).expect(404);
     await read(f.outsider, assignedPath(key, randomUUID())).expect(404);
     await read(f.outsider, assignedPath(key, 'invalid')).expect(400);
@@ -112,7 +114,10 @@ describe('supplier 8D tasks and atomic reminder worker / real HTTP and PostgreSQ
     await read(f.vendor, path.replace('supplier-quality/', 'supplier-portal/')).expect(404);
     await f.http(f.sqe.cookie, 'get', f.prefix).expect(200);
 
-    await f.http(f.outsider.cookie, 'put', f.prefix, { ...f.version(f.issued), document: supplierEightDDocument() }).expect(200);
+    const updated = (await f.http(f.outsider.cookie, 'put', f.prefix, { ...f.version(f.issued), document: supplierEightDDocument() }).expect(200)).body;
+    expect(updated.rowVersion).toBeGreaterThan(rowVersion);
+    expect((await read(f.outsider).expect(200)).body).toMatchObject({ rowVersion: updated.rowVersion,
+      contentVersion: updated.contentVersion, instanceVersion: updated.instanceVersion, requestVersion: null });
     await f.db.userPosition.update({ where: { id: f.f.professional.assignment.id }, data: { endedAt: new Date() } });
     await read(f.outsider).expect(404);
     await f.http(f.outsider.cookie, 'get', f.prefix).expect(200);
@@ -250,7 +255,9 @@ describe('supplier 8D tasks and atomic reminder worker / real HTTP and PostgreSQ
     expect((await tasks.list(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toMatchObject([{ kind: 'EXTENSION', duty: 'SQE', status: 'QUALITY_PENDING' }]);
     const extensionPath = assignedPath(`SUPPLIER_EIGHT_D:extension:${pending.id}`, f.draft.id);
     const assigned = await f.http(f.sqe.cookie, 'get', extensionPath).expect(200).expect('Cache-Control', 'no-store');
-    expect(assigned.body).toEqual({ supplierProblemId: f.draft.id, kind: 'EXTENSION', requestId: pending.id });
+    const { rowVersion, contentVersion, instanceVersion } = await f.read();
+    expect(assigned.body).toEqual({ supplierProblemId: f.draft.id, kind: 'EXTENSION', requestId: pending.id,
+      rowVersion, contentVersion, instanceVersion, requestVersion: pending.version });
     await f.http(f.minister.cookie, 'get', extensionPath).expect(404);
     await deliver();
     expect((await tasks.notifications(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toMatchObject([{ kind: 'EXTENSION_PENDING' }]);
@@ -259,7 +266,7 @@ describe('supplier 8D tasks and atomic reminder worker / real HTTP and PostgreSQ
     const quality = (await f.http(f.sqe.cookie, 'post', `${f.prefix}/deadline-extensions/${pending.id}/decide`, { expectedVersion: pending.version, duty: 'SQE', decision: 'APPROVE', comment: 'First actual duty' }).expect(200)).body;
     expect((await f.read()).analysisDueAt).toBe(dueAt);
     expect((await tasks.list(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toMatchObject([{ kind: 'EXTENSION', duty: 'MANAGER', status: 'MANAGER_PENDING', requestVersion: quality.version }]);
-    await f.http(f.sqe.cookie, 'get', extensionPath).expect(200);
+    expect((await f.http(f.sqe.cookie, 'get', extensionPath).expect(200)).body).toMatchObject({ requestVersion: quality.version });
     expect((await tasks.list(f.minister.actor, { supplierProblemId: f.draft.id })).items).toEqual([]);
     await deliver();
     expect((await tasks.notifications(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toMatchObject([{ kind: 'EXTENSION_PENDING' }]);

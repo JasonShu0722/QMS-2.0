@@ -15913,6 +15913,10 @@ export interface components {
             kind: "HANDLING" | "EXTENSION";
             /** Format: uuid */
             requestId: string | null;
+            rowVersion: number;
+            contentVersion: number;
+            instanceVersion: number;
+            requestVersion: number | null;
         };
         SupplierEightDTaskDto: {
             id: string;

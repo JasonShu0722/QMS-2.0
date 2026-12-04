@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { WorkflowClosureRoundService } from '../workflow/workflow-closure-round.service.js';
+import { readWorkflowClosureProblem } from '../workflow/workflow-task-inbox.read-model.js';
 import { assertWorkflowFeature, featurePredicate, type WorkflowActor } from '../workflow/workflow-access-policy.js';
 import { workflowError } from '../workflow/workflow-runtime-policy.js';
 import type { ClosureInboxQueryDto, ClosureNotificationDto, ClosureNotificationPageDto, ClosureTaskDto, ClosureTaskPageDto } from './closure-inbox.dto.js';
@@ -78,8 +79,7 @@ export class ClosureInboxService {
       if (!round || round.id !== projection.roundId || round.version !== projection.roundVersion || round.status !== 'PENDING') continue;
       const duty = round.duties.find(item => item.duty === projection.duty && item.userId === actor.id && item.status === 'PENDING');
       if (!duty) continue;
-      const problem = await tx.problemIndex.findFirstOrThrow({ where: { id: projection.problemId, organizationId: actor.organizationId },
-        select: { reportNumber: true, dueAt: true, domainCode: true, problemType: true, sourceType: true, sourceId: true } });
+      const problem = await readWorkflowClosureProblem(tx, actor.organizationId, projection.problemId);
       items.push({ task: { id: duty.id, roundId: round.id, roundVersion: round.version, problemId: round.problemId,
         reportNumber: problem.reportNumber, workflowVersionId: round.workflowVersionId, duty: duty.duty, status: 'PENDING',
         contentVersion: round.contentVersion, createdAt: round.createdAt, userId: duty.userId, canAct: true,

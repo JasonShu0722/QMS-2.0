@@ -43,6 +43,10 @@ export class AssignedSupplierEightDTaskDto {
   @ApiProperty({ format: 'uuid' }) supplierProblemId!: string;
   @ApiProperty({ enum: ['HANDLING', 'EXTENSION'] }) kind!: 'HANDLING' | 'EXTENSION';
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) requestId!: string | null;
+  @ApiProperty() rowVersion!: number;
+  @ApiProperty() contentVersion!: number;
+  @ApiProperty() instanceVersion!: number;
+  @ApiProperty({ type: Number, nullable: true }) requestVersion!: number | null;
 }
 
 export class SupplierEightDNotificationDto {

@@ -172,6 +172,12 @@ describe('supplier participation in the real platform runtime', () => {
     await expect(list()).resolves.toEqual([{ id: task.id, sourceId: context.record.id, reportNumber: context.index.reportNumber,
       name: 'Reply', status: 'PENDING', dueAt: null }]);
     await expect(inbox.listAssignedBriefReplies(context.owner.actor)).resolves.toEqual([]);
+    await prisma.problemIndex.update({ where: { id: context.index.id }, data: { sourceId: randomUUID() } });
+    await expect(list()).resolves.toEqual([]);
+    await prisma.problemIndex.update({ where: { id: context.index.id }, data: { sourceId: context.record.id } });
+    await prisma.workflowInstance.update({ where: { id: instance.instanceId }, data: { version: { increment: 1 } } });
+    await expect(list()).resolves.toEqual([]);
+    await prisma.workflowInstance.update({ where: { id: instance.instanceId }, data: { version: instance.version } });
     await prisma.workflowTask.update({ where: { id: task.id }, data: { claimedByUserId: context.owner.actor.id, claimedAt: new Date() } });
     await expect(list()).resolves.toEqual([]);
     await prisma.workflowTask.update({ where: { id: task.id }, data: { claimedByUserId: null, claimedAt: null } });

@@ -9,10 +9,12 @@ import { ProblemIndexService } from '../problem-index/problem-index.service.js';
 import { WorkflowRuntimeService } from '../workflow/workflow-runtime.service.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { SupplierWorkflowBindingService } from './supplier-workflow-binding.service.js';
-import { isSupplierReplyNode, SupplierWorkflowAccess } from './supplier-workflow-access.js';
+import { SupplierWorkflowAccess } from './supplier-workflow-access.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
 import { assertWorkflowFeature, canProcessWorkflowNode } from '../workflow/workflow-access-policy.js';
 import { workflowCapabilities } from '../workflow/workflow-capabilities.js';
+import { isSupplierReplyNode } from '../workflow/workflow-task-assignment.js';
+import { readSupplierReplyTasks } from '../workflow/workflow-task-inbox.read-model.js';
 import { actionAllowed, matchesCondition } from '../workflow/workflow-runtime-policy.js';
 import type { WorkflowAction } from '../workflow/workflow.types.js';
 import type { WorkflowActionInput } from '../workflow/workflow-runtime.service.js';
@@ -68,27 +70,7 @@ export class SupplierQualityService {
       const controlledIds = new Set(controlled.map(record => record.id));
       const legacy = records.filter(record => !controlledIds.has(record.id));
       if (!legacy.length) return [];
-      const indexes = await tx.problemIndex.findMany({ where: { id: { in: legacy.map(record => record.problemIndexId!) },
-        organizationId: actor.organizationId, domainCode: 'supplier-quality', sourceType: 'supplier-quality', archivedAt: null,
-        status: { in: ['OPEN', 'IN_PROGRESS', 'PENDING'] }, workflowInstanceId: { not: null } } });
-      const byInstance = new Map(indexes.map(problem => [problem.workflowInstanceId, problem]));
-      const bySource = new Map(legacy.map(record => [record.id, record.problemIndexId]));
-      const projected = await tx.workflowTask.findMany({ where: { organizationId: actor.organizationId,
-        workflowInstanceId: { in: indexes.map(problem => problem.workflowInstanceId!) }, status: { in: ['PENDING', 'IN_PROGRESS', 'OVERDUE'] },
-        workflowInstance: { status: 'RUNNING' }, workflowNode: { type: 'ACTION' } }, include: { workflowNode: true, workflowInstance: true } });
-      const items: { id: string; sourceId: string; reportNumber: string; name: string; dueAt: string | null; status: 'PENDING' | 'IN_PROGRESS' | 'OVERDUE' }[] = [];
-      for (const task of projected) {
-        const problem = byInstance.get(task.workflowInstanceId);
-        if (!problem?.sourceId || bySource.get(problem.sourceId) !== problem.id
-          || task.workflowInstance.problemIndexId !== problem.id || task.workflowInstance.workflowVersionId !== task.workflowVersionId
-          || task.workflowInstance.currentNodeId !== task.workflowNodeId || task.workflowInstance.version !== task.entryInstanceVersion
-          || !isSupplierReplyNode(task.workflowNode)) continue;
-        const capabilities = await workflowCapabilities(tx, actor, problem, task.workflowInstance);
-        if (capabilities.taskId !== task.id || !capabilities.allowedActions.includes('SUBMIT')) continue;
-        if (task.status === 'PENDING' || task.status === 'IN_PROGRESS' || task.status === 'OVERDUE') items.push({ id: task.id,
-          sourceId: problem.sourceId, reportNumber: problem.reportNumber, name: task.workflowNode.name, dueAt: task.dueAt?.toISOString() ?? null, status: task.status });
-      }
-      return items;
+      return readSupplierReplyTasks(tx, actor, legacy.map(({ id, problemIndexId }) => ({ id, problemIndexId: problemIndexId! })));
     }, { isolationLevel: 'ReadCommitted' });
   }
 

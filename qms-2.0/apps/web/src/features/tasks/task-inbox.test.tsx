@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConfigProvider } from 'antd';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -9,7 +9,19 @@ import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { publishSessionSignal } from '../auth/session-invalidation';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 
-vi.mock('../process-eight-d/ProcessEightDWorkspace', () => ({ ProcessEightDWorkspace: ({ problemId }: { problemId: string }) => <p>8D workspace: {problemId}</p> }));
+vi.mock('../process-eight-d/ProcessEightDWorkspace', async () => {
+  const { Modal } = await import('antd');
+  const { useState } = await import('react');
+  const { useUnsavedChanges } = await import('../../layouts/UnsavedChanges');
+  return { ProcessEightDWorkspace: ({ problemId }: { problemId: string }) => {
+    const [draft, setDraft] = useState('');
+    const [dialog, setDialog] = useState(false);
+    useUnsavedChanges(!!draft);
+    return <><p>8D workspace: {problemId}</p><button onClick={() => setDialog(true)}>Open 8D draft</button>
+      <Modal title="8D draft" open={dialog} footer={null} onCancel={() => setDialog(false)}><input aria-label="8D draft" value={draft} onChange={event => setDraft(event.target.value)} /></Modal>
+    </>;
+  } };
+});
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const task = { id: 'task-one', kind: 'WORKFLOW', title: '验证问题 ZXPR-QA-2609-001', stage: '节点名称', dueAt: null, status: 'PENDING', href: '/app/problem-workspace/problem-one?instanceId=instance-one' };
@@ -56,6 +68,78 @@ it('opens an assigned 8D directly and drops its workspace when revalidation reje
   act(() => publishSessionSignal('revalidate'));
   expect(await screen.findByText('assignment-changed')).toBeVisible();
   expect(screen.queryByText(`8D workspace: ${problemId}`)).not.toBeInTheDocument();
+});
+
+it('preserves the assigned 8D draft and leave guard while hiding its open dialog during passive revalidation', async () => {
+  const problemId = '633f8cf7-10fc-4fe6-8f86-f44cfa14438c';
+  const key = `PROCESS_EIGHT_D:handling:${problemId}`;
+  const assigned = { id: `handling:${problemId}`, problemId, kind: 'HANDLING', reportNumber: '8D-1' };
+  let resolve!: (value: Response) => void;
+  const fetchMock = vi.fn().mockResolvedValueOnce(json(assigned)).mockImplementationOnce(() => new Promise<Response>(continuation => { resolve = continuation; }));
+  vi.stubGlobal('fetch', fetchMock);
+  mount(`/app/my-tasks?eightD=${encodeURIComponent(key)}&problemId=${problemId}`);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open 8D draft' }));
+  const draft = await screen.findByRole('textbox', { name: '8D draft' });
+  fireEvent.change(draft, { target: { value: 'Unsaved 8D draft' } });
+  act(() => publishSessionSignal('revalidate'));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  expect(draft).toBeInTheDocument();
+  expect(draft).not.toBeVisible();
+  expect(draft.closest('[inert]')).not.toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: '返回我的待办' }));
+  await waitFor(() => expect(screen.getByRole('dialog', { name: '当前草稿尚未保存，继续将放弃修改。' })).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: '继续编辑' }));
+  resolve(json(assigned));
+  await waitFor(() => expect(draft).toBeVisible());
+  expect(draft).toHaveValue('Unsaved 8D draft');
+});
+
+it('preserves the assigned extension review on the same version and resets it when the version advances', async () => {
+  const problemId = '633f8cf7-10fc-4fe6-8f86-f44cfa14438c';
+  const requestId = '347b831b-b9c7-4c40-9b19-51c647148ca5';
+  const key = `CUSTOMER_EIGHT_D:extension:${requestId}`;
+  let assigned = { id: `extension:${requestId}`, userId: 'user', problemId, kind: 'EXTENSION', reportNumber: '8D-1', actions: ['DECIDE_EXTENSION'],
+    extensionRequestId: requestId, extensionRequestVersion: 2, extensionReason: 'Pending measurements', dueAt: '2026-12-05T00:00:00Z', requestedDueAt: '2026-12-10T00:00:00Z' };
+  let resolve!: (value: Response) => void;
+  const fetchMock = vi.fn(async () => json(assigned));
+  vi.stubGlobal('fetch', fetchMock);
+  mount(`/app/my-tasks?eightD=${encodeURIComponent(key)}&problemId=${problemId}`);
+  await waitFor(() => expect(screen.getByText('Pending measurements')).toBeVisible());
+  const comment = screen.getByRole('textbox', { name: '延期审核意见' });
+  fireEvent.change(comment, { target: { value: 'Unsaved review' } });
+  fetchMock.mockImplementationOnce(() => new Promise<Response>(continuation => { resolve = continuation; }));
+  act(() => publishSessionSignal('revalidate'));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  expect(comment).toBeInTheDocument();
+  expect(comment).not.toBeVisible();
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.queryByRole('dialog', { name: '当前草稿尚未保存，继续将放弃修改。' })).not.toBeInTheDocument();
+  resolve(json(assigned));
+  await waitFor(() => expect(comment).toBeVisible());
+  expect(comment).toHaveValue('Unsaved review');
+  assigned = { ...assigned, extensionRequestVersion: 3, extensionReason: 'Updated measurements' };
+  act(() => publishSessionSignal('revalidate'));
+  await waitFor(() => expect(screen.getByText('Updated measurements')).toBeVisible());
+  expect(screen.getByRole('textbox', { name: '延期审核意见' })).toHaveValue('');
+});
+
+it('pauses a frozen workflow retry during verification and removes it after permission refusal', async () => {
+  const taskId = '633f8cf7-10fc-4fe6-8f86-f44cfa14438c';
+  let resolve!: (value: Response) => void;
+  const fetchMock = vi.fn().mockResolvedValueOnce(json({ id: taskId, reportNumber: 'BRIEF-1', nodeName: '核对数据', expectedTaskVersion: 2,
+    expectedProblemVersion: 4, dueAt: null, actions: ['SUBMIT'] }))
+    .mockResolvedValueOnce(json({ csrfToken: 'csrf-test' })).mockResolvedValueOnce(json({ code: 'HTTP_503' }, 503))
+    .mockImplementationOnce(() => new Promise<Response>(continuation => { resolve = continuation; }));
+  vi.stubGlobal('fetch', fetchMock);
+  mount(`/app/my-tasks?workflow=${taskId}`);
+  fireEvent.click(await screen.findByRole('button', { name: /^提\s*交$/ }));
+  expect(await screen.findByRole('button', { name: '重试原请求' })).toBeEnabled();
+  act(() => publishSessionSignal('revalidate'));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+  expect(screen.queryByRole('button', { name: '重试原请求' })).not.toBeInTheDocument();
+  resolve(json({ code: 'FEATURE_PERMISSION_DENIED', traceId: 'revoked-brief' }, 403));
+  expect(await screen.findByText('revoked-brief')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '重试原请求' })).not.toBeInTheDocument();
 });
 
 it('opens a workflow task in place and only shows the task-specific authorized actions', async () => {

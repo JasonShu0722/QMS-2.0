@@ -192,6 +192,7 @@ describe('assigned inbox with real HTTP sessions and PostgreSQL', () => {
     const worker = app.get(OutboxWorkerService);
     await worker.processAtomicDue(100, app.get<AtomicOutboxHandler>(OUTBOX_HANDLER));
     const task = await prisma.workflowTask.findUniqueOrThrow({ where: { workflowInstanceId_entryInstanceVersion: { workflowInstanceId: context.started.instanceId, entryInstanceVersion: 1 } } });
+    expect(task.assigneeUserId).toBe(context.user.id);
     const ownerToken = await token(context.user.id);
     const otherToken = await token(context.manager.id);
     const detailPath = `${path}/workflow/${task.id}`;

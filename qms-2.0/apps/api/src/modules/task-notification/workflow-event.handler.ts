@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { isActiveInternalAccount } from '../../common/security/session-security.js';
 import type { AtomicOutboxHandler, OutboxEvent } from './outbox-worker.service.js';
 import { MAX_WORKFLOW_SLA_MINUTES } from '../workflow/workflow.types.js';
 import { eligibleWorkflowRecipients, workflowObject as object } from './workflow-recipients.js';
@@ -62,13 +63,13 @@ export class WorkflowEventHandler implements AtomicOutboxHandler {
       const slaMinutes = config.slaMinutes;
       if (slaMinutes !== undefined && (!Number.isSafeInteger(slaMinutes) || Number(slaMinutes) < 1 || Number(slaMinutes) > MAX_WORKFLOW_SLA_MINUTES)) invalidEvent();
       const explicitAssignee = object(config.assignment).assigneeUserId;
-      const assignee = typeof explicitAssignee === 'string' && isUUID(explicitAssignee)
-        ? await tx.user.findFirst({ where: { id: explicitAssignee, organizationId: payload.organizationId, accountType: 'INTERNAL', status: 'ACTIVE' }, select: { id: true } })
+      const assignee = typeof explicitAssignee === 'string' && isUUID(explicitAssignee) && await isActiveInternalAccount(tx, payload.organizationId, explicitAssignee)
+        ? explicitAssignee
         : null;
       const task = await tx.workflowTask.create({ data: {
         organizationId: payload.organizationId, workflowInstanceId: instance.id, workflowVersionId: payload.workflowVersionId,
         workflowNodeId: node.id, entryInstanceVersion: payload.instanceVersion, enteredAt: event.createdAt,
-        assigneeUserId: assignee?.id ?? null,
+        assigneeUserId: assignee,
         dueAt: slaMinutes === undefined ? null : new Date(event.createdAt.getTime() + Number(slaMinutes) * 60_000),
       } });
       const activeProblem = problem.archivedAt === null && !['ARCHIVED', 'CLOSED'].includes(problem.status);

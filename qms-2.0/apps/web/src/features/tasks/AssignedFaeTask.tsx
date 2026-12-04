@@ -1,6 +1,6 @@
-import { Alert, Button, ConfigProvider, Form, Input, Select, Space, Spin } from 'antd';
+import { Alert, Button, Form, Input, Select, Space, Spin } from 'antd';
 import type { components } from '@qms/contracts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, apiRequest } from '../../api/client';
 import { useLanguage } from '../../i18n/Language';
@@ -8,7 +8,7 @@ import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { createCustomerAnalysisWrite, customerAnalysisBase as base, customerAnalysisDenied, type CustomerAnalysisCandidate, type CustomerFaeDraft } from '../customer-quality/customer-analysis';
-import { InboxError, useInboxRead, useInboxScope } from './inbox-read';
+import { AssignedEditorBoundary, InboxError, useInboxRead, useInboxScope } from './inbox-read';
 
 type Task = components['schemas']['AssignedCustomerFaeTaskDto'];
 
@@ -36,8 +36,6 @@ function TaskContent({ taskId, session }: { taskId: string; session: string }) {
   const [revision, setRevision] = useState(0);
   const [outcome, setOutcome] = useState<'completed' | 'transferred'>();
   const [denied, setDenied] = useState<unknown>();
-  const editorElement = useRef<HTMLDivElement>(null);
-  const popupContainer = useCallback(() => editorElement.current ?? document.body, []);
   const { data, previousData, loading, error, retry } = useInboxRead<Task>(`${base}/fae-tasks/${encodeURIComponent(taskId)}`, revision, { preserveDuringRevalidation: true });
   const editorData = data ?? previousData;
   if (outcome) return <Alert type="success" showIcon title={outcome === 'completed'
@@ -47,11 +45,9 @@ function TaskContent({ taskId, session }: { taskId: string; session: string }) {
   return <>
     {error ? <><InboxError cause={error} /><Button onClick={retry}>{t('重试')}</Button></>
       : (loading || !editorData) && <Spin aria-label={t('正在加载待办')} />}
-    {editorData && <div ref={editorElement} hidden={!data} inert={!data}>
-      <ConfigProvider getPopupContainer={popupContainer}>
-        <TaskEditor key={editorData.analysis.version} data={editorData} session={session} onDenied={setDenied} onOutcome={setOutcome} reload={() => setRevision(value => value + 1)} />
-      </ConfigProvider>
-    </div>}
+    {editorData && <AssignedEditorBoundary verifying={!data}>
+      <TaskEditor key={editorData.analysis.version} data={editorData} session={session} onDenied={setDenied} onOutcome={setOutcome} reload={() => setRevision(value => value + 1)} />
+    </AssignedEditorBoundary>}
   </>;
 }
 

@@ -1,4 +1,4 @@
-import { Prisma } from '../../generated/prisma/client.js';
+import { Prisma, type WorkflowNode } from '../../generated/prisma/client.js';
 import { jsonObject } from './workflow-runtime-policy.js';
 
 type TaskAssignment = { claimedByUserId?: string | null; assigneeUserId?: string | null };
@@ -10,8 +10,14 @@ export function workflowTaskOwner(task: TaskAssignment | null | undefined, confi
 
 export const workflowTaskOwnerSql = Prisma.sql`COALESCE(task.claimed_by_user_id::text, task.assignee_user_id::text, node.config->'assignment'->>'assigneeUserId')`;
 
+const supplierReplyPermission = 'supplier-quality:responses:write';
+
+export function isSupplierReplyNode(node: Pick<WorkflowNode, 'type' | 'config'>) {
+  return node.type === 'ACTION' && jsonObject(jsonObject(node.config).assignment).permission === supplierReplyPermission;
+}
+
 export const supplierReplyNodeSql = Prisma.sql`COALESCE(problem.domain_code = 'supplier-quality' AND problem.source_type = 'supplier-quality'
-  AND node.type = 'ACTION' AND node.config->'assignment'->>'permission' = 'supplier-quality:responses:write', FALSE)`;
+  AND node.type = 'ACTION' AND node.config->'assignment'->>'permission' = ${supplierReplyPermission}, FALSE)`;
 
 const briefRules = [
   { domain: 'process-quality', source: 'process-defect', code: 'PROCESS_BRIEF', permission: 'process-quality:defects:read' },

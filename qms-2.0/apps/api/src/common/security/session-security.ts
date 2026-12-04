@@ -6,6 +6,10 @@ import { effectiveRoleGrants } from './effective-role-grants.js';
 
 export const RECENT_AUTHENTICATION_MS = 5 * 60 * 1000;
 
+export async function isActiveInternalAccount(transaction: Prisma.TransactionClient, organizationId: string, id: string): Promise<boolean> {
+  return !!await transaction.user.findFirst({ where: { id, organizationId, accountType: 'INTERNAL', status: 'ACTIVE' }, select: { id: true } });
+}
+
 export function isSecurityConcurrencyConflict(error: unknown): boolean {
   const failure = error as { code?: string; meta?: { code?: string; driverAdapterError?: { cause?: { originalCode?: string } } } };
   const databaseCode = failure.meta?.code ?? failure.meta?.driverAdapterError?.cause?.originalCode;
