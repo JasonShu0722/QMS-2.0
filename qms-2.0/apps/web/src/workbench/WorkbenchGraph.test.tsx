@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../i18n/Language';
+import { InternalAccessProvider } from '../features/navigation/InternalAccess';
 import { useWorkTabsStore } from '../work-tabs/workTabsStore';
 import { Workbench } from './Workbench';
 import { WorkbenchGraphDetail } from './WorkbenchGraphDetail';
@@ -28,6 +29,8 @@ const graph: components['schemas']['WorkbenchGraphDto'] = {
     { id: 'supplier-draft', name: '创建问题草稿', domain: '供应商质量', entry: '/app/supplier-quality/new', aliases: [], status: 'development', ...statusDate, summary: '创建内部草稿', plan: '维护供应商问题', guide },
     { id: 'supplier', name: '供应商资料', domain: '供应商门户', entry: '/supplier/documents', aliases: [], status: 'idea', ...statusDate, summary: '提交质量资料', plan: '待接入', guide },
     { id: 'record', name: '问题对象', domain: '问题中心', entry: '/app/problem-workspace/09c22e13-6d58-494a-8b44-672ed155c2f7', aliases: [], status: 'development', ...statusDate, summary: '问题详情', plan: '规划', guide },
+    { id: 'problem-ledger', name: '问题管理面板', domain: '质量数据', entry: '/app/problem-center', aliases: [], status: 'live', ...statusDate, summary: '追踪质量问题', plan: '完善汇总', guide },
+    { id: 'management-report', name: '质量管理报告', domain: '质量数据', entry: '/app/quality-data', aliases: [], status: 'live', ...statusDate, summary: '导出质量指标', plan: '完善汇总', guide },
   ],
   relations: [
     { id: 'ingestion-ledger', from: 'ingestion', to: 'ledger', name: '不良事实直接入库', kind: 'data', status: 'configuration', trigger: '已启用制程入库规则', content: '传递不良事实', result: '直接写入不良品台账', exceptions: '失败时检查入库回执' },
@@ -60,7 +63,7 @@ function mount(path = '/app/workbench', scope = 'INTERNAL:home:staff', permissio
   });
   vi.stubGlobal('fetch', fetchMock);
   const user = userEvent.setup();
-  const view = render(<MemoryRouter initialEntries={[path]}><LanguageProvider><Workbench /><CurrentURL /></LanguageProvider></MemoryRouter>);
+  const view = render(<MemoryRouter initialEntries={[path]}><LanguageProvider><InternalAccessProvider sessionScope={scope}><Workbench /><CurrentURL /></InternalAccessProvider></LanguageProvider></MemoryRouter>);
   return { user, fetchMock, ...view };
 }
 
@@ -72,9 +75,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('keeps protected graph metadata but withholds the problem ledger link without the route grant', async () => {
+  mount('/app/workbench?graphNode=problem-ledger');
+  const detail = within(await screen.findByRole('complementary', { name: '问题管理面板' }));
+  expect(detail.getByText('追踪质量问题')).toBeVisible();
+  expect(detail.getByText('使用指南')).toBeVisible();
+  expect(detail.queryByRole('link')).not.toBeInTheDocument();
+});
+
+it.each([false, true])('exposes the graph report destination only when metrics access is confirmed: %s', async allowed => {
+  mount('/app/workbench?graphNode=management-report', 'INTERNAL:home:staff', allowed ? ['quality-data:metrics:read'] : []);
+  const detail = within(await screen.findByRole('complementary', { name: '质量管理报告' }));
+  expect(detail.getByText('导出质量指标')).toBeVisible();
+  expect(screen.getByRole('link', { name: '质量数据统计' })).toHaveAttribute('href', '/app/quality-data');
+  if (allowed) expect(await detail.findByRole('link', { name: '打开入口' })).toHaveAttribute('href', '/app/quality-data');
+  else {
+    expect(await detail.findByText('当前账号无此入口权限')).toBeVisible();
+    expect(detail.queryByRole('link')).not.toBeInTheDocument();
+  }
+});
+
 it('opens and requests the graph only when the signed-in internal user expands it', async () => {
   const { user, fetchMock } = mount();
-  expect(fetchMock).not.toHaveBeenCalled();
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(['/api/v1/system/my-permissions']);
   await user.click(screen.getByRole('button', { name: '功能图谱' }));
   const browse = await screen.findByRole('button', { name: '浏览功能与联动' });
   expect(screen.queryByRole('region', { name: '图谱目录' })).not.toBeInTheDocument();
@@ -83,7 +106,7 @@ it('opens and requests the graph only when the signed-in internal user expands i
   expect(within(screen.getByRole('list', { name: '搜索结果' })).getByRole('button', { name: '不良品台账' })).toBeVisible();
   const legend = within(screen.getByRole('list', { name: '功能状态图例' }));
   expect(legend.getAllByRole('listitem').map(item => item.textContent)).toEqual(['构想中', '开发中', '已上线']);
-  expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/v1/workbench/graph', expect.objectContaining({ credentials: 'include', signal: expect.any(AbortSignal) }));
+  expect(fetchMock.mock.calls.filter(([path]) => path === '/api/v1/workbench/graph')).toEqual([['/api/v1/workbench/graph', expect.objectContaining({ credentials: 'include', signal: expect.any(AbortSignal) })]]);
 });
 
 it.each(['', 'SUPPLIER:home:staff'])('does not mount or request the graph for scope %s', (scope) => {

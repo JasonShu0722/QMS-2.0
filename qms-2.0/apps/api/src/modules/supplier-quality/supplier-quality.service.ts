@@ -13,6 +13,8 @@ import { SupplierWorkflowAccess } from './supplier-workflow-access.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
 import { assertWorkflowFeature, canProcessWorkflowNode } from '../workflow/workflow-access-policy.js';
 import { workflowCapabilities } from '../workflow/workflow-capabilities.js';
+import { isSupplierReplyNode } from '../workflow/workflow-task-assignment.js';
+import { readSupplierReplyTasks } from '../workflow/workflow-task-inbox.read-model.js';
 import { actionAllowed, matchesCondition } from '../workflow/workflow-runtime-policy.js';
 import type { WorkflowAction } from '../workflow/workflow.types.js';
 import type { WorkflowActionInput } from '../workflow/workflow-runtime.service.js';
@@ -51,6 +53,26 @@ export class SupplierQualityService {
   ) {}
 
   private scope(actor: AdminActor) { return actor.scopeOrganizationId ?? actor.organizationId; }
+
+  async listAssignedBriefReplies(actor: AdminActor) {
+    this.internal(actor);
+    return this.prisma.$transaction(async tx => {
+      const { user } = await assertActiveAuthentication(tx, actor, 'SHARE');
+      if (user.accountType !== 'INTERNAL' || user.organizationId !== actor.organizationId || user.organization.type !== 'INTERNAL') return [];
+      const records = await tx.supplierQualityProblem.findMany({ where: { ownerOrganizationId: actor.organizationId,
+        internalResponderId: actor.id, responseForm: { in: ['BRIEF', 'EIGHT_D'] }, replyMode: 'INTERNAL', problemIndexId: { not: null } },
+        select: { id: true, problemIndexId: true } });
+      if (!records.length) return [];
+      try { await assertAdminAccess(tx, actor, actor.organizationId, ['supplier-quality:problems:read', 'supplier-quality:responses:write']); }
+      catch (error) { if (error instanceof HttpException && error.getStatus() === 403) return []; throw error; }
+      const controlled = await tx.$queryRaw<{ id: string }[]>`SELECT supplier_problem_id AS id
+        FROM supplier_eight_d_controls WHERE supplier_problem_id = ANY(${records.map(record => record.id)}::uuid[])`;
+      const controlledIds = new Set(controlled.map(record => record.id));
+      const legacy = records.filter(record => !controlledIds.has(record.id));
+      if (!legacy.length) return [];
+      return readSupplierReplyTasks(tx, actor, legacy.map(({ id, problemIndexId }) => ({ id, problemIndexId: problemIndexId! })));
+    }, { isolationLevel: 'ReadCommitted' });
+  }
 
   private internal(actor: AdminActor) {
     if (actor.accountType !== 'INTERNAL') adminError('ORGANIZATION_SCOPE_DENIED', 403);
@@ -510,7 +532,7 @@ export class SupplierQualityService {
     const instance = await transaction.workflowInstance.findFirst({ where: { id: index.workflowInstanceId, organizationId: record.ownerOrganizationId }, select: { currentNodeId: true, workflowVersionId: true } });
     if (!instance?.currentNodeId) return false;
     const node = await transaction.workflowNode.findFirst({ where: { id: instance.currentNodeId, organizationId: record.ownerOrganizationId, workflowVersionId: instance.workflowVersionId }, select: { type: true, config: true } });
-    return node?.type === 'ACTION' && jsonObject(jsonObject(node.config).assignment).permission === 'supplier-quality:responses:write';
+    return !!node && isSupplierReplyNode(node);
   }
 
   private async controlled(transaction: AdminTransaction, id: string): Promise<boolean> {

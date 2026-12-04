@@ -10,7 +10,7 @@ import { WorkflowRuntimeService } from '../../src/modules/workflow/workflow-runt
 import { ProblemIndexService } from '../../src/modules/problem-index/problem-index.service.js';
 import { NumberingService } from '../../src/modules/problem-index/numbering.service.js';
 import { OutboxService } from '../../src/modules/task-notification/outbox.service.js';
-import { canProcessWorkflowNode, type WorkflowActor } from '../../src/modules/workflow/workflow-access-policy.js';
+import { canProcessWorkflowNode } from '../../src/modules/workflow/workflow-access-policy.js';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { DatabaseModule } from '../../src/database/database.module.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
@@ -144,8 +144,8 @@ describe('authorized task inbox on PostgreSQL', () => {
     const session = await prisma.session.create({ data: { userId: user.id, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 3600000), reauthenticatedAt: new Date(Date.now() - 600000) } });
     return { id: user.id, organizationId: user.organizationId, accountType: user.accountType, sessionId: session.id };
   }
-  async function fixture() {
-    const context = await timingFixture(prisma, organizations);
+  async function fixture(exactAssignment: 'none' | 'start' | 'close' = 'none') {
+    const context = await timingFixture(prisma, organizations, {}, exactAssignment);
     for (const code of ['task:read', 'task:claim', 'task:transfer', 'notification:read']) {
       const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
       await prisma.rolePermission.create({ data: { roleId: context.role.id, permissionId: permission.id } });
@@ -222,10 +222,9 @@ describe('authorized task inbox on PostgreSQL', () => {
     expect(await prisma.workflowTask.count({ where: { workflowInstanceId: foreign.started.instanceId } })).toBe(0);
   });
 
-  it('lists eligible role tasks and retains the total on an empty page', async () => {
+  it('keeps unassigned work out of the list while retaining statistics and assigned paging totals', async () => {
     const context = await fixture();
-    expect(await tasks.list(context.actor, { pageSize: 1 })).toMatchObject({ total: 1, items: [{ id: context.task.id, canAct: true, canClaim: true, canRelease: false }] });
-    expect(await tasks.list(context.actor, { offset: 5 })).toEqual({ total: 1, items: [] });
+    expect(await tasks.list(context.actor, { pageSize: 1 })).toEqual({ total: 0, items: [] });
     // The fixture SLA can cross midnight; use PostgreSQL's calendar, not the machine's local date.
     const { calendar, statistics } = await sampleTaskStatistics(async () => {
       const [calendar] = await prisma.$queryRaw<(TaskFixtureCalendar & { timezone: string })[]>`
@@ -238,6 +237,10 @@ describe('authorized task inbox on PostgreSQL', () => {
     const expectedDates = pendingTaskDateCounts(context.task.dueAt, calendar);
     console.info('Task inbox calendar fixture', JSON.stringify({ enteredAt: context.task.enteredAt, dueAt: context.task.dueAt, calendar, expectedDates, statistics }));
     expect(statistics).toMatchObject({ total: 1, pending: 1, inProgress: 0, overdue: expectedDates.overdue, unclaimed: 1, mine: 0, dueToday: expectedDates.dueToday, dueThisWeek: expectedDates.dueThisWeek });
+    await prisma.workflowTask.update({ where: { id: context.task.id }, data: { assigneeUserId: context.actor.id } });
+    expect(await tasks.list(context.actor, { pageSize: 1 })).toMatchObject({ total: 1, items: [{ id: context.task.id, canAct: true, canClaim: false, canRelease: false }] });
+    expect(await tasks.list(context.actor, { offset: 5 })).toEqual({ total: 1, items: [] });
+    expect(await tasks.list(context.actor, { claim: 'UNCLAIMED' })).toEqual({ total: 0, items: [] });
   });
 
   describe('with a real multi-organization event backlog', () => {
@@ -259,7 +262,7 @@ describe('authorized task inbox on PostgreSQL', () => {
       backlogEvents = await prisma.outboxEvent.findMany({ where: {
         aggregateId: { in: backlogTasks.map((task) => task.id) }, eventType: { in: [...handler.eventTypes] }, status: 'PENDING', availableAt: { lte: new Date() },
       }, select: { id: true } });
-    });
+    }, 30_000);
 
     it('projects the fixture task behind more than one batch of valid events from other organizations', async () => {
       expect(backlogTasks).toHaveLength(5);
@@ -268,24 +271,23 @@ describe('authorized task inbox on PostgreSQL', () => {
       const context = await fixture();
       expect(context.task).toMatchObject({ organizationId: context.organization.id, entryInstanceVersion: 1, status: 'PENDING' });
       expect(await prisma.outboxEvent.count({ where: { id: { in: backlogEvents.map((event) => event.id) }, status: 'PROCESSED', attempts: 0, lastError: null } })).toBe(110);
-      expect(await tasks.list(context.actor, {})).toMatchObject({ total: 1, items: [{ id: context.task.id, canAct: true, canClaim: true }] });
-      expect(await notifications.list(context.actor, {})).toMatchObject({ total: 1, items: [{ instanceId: context.started.instanceId }] });
-    });
+      expect(await tasks.list(context.actor, {})).toEqual({ total: 0, items: [] });
+    }, 30_000);
   });
 
   it('lists failed tasks and retries them with authorization, CAS and audit', async () => {
     const context = await fixture();
-    await prisma.workflowTask.update({ where: { id: context.task.id }, data: { status: 'FAILED', claimedByUserId: context.peer.id, claimedAt: new Date() } });
+    await prisma.workflowTask.update({ where: { id: context.task.id }, data: { status: 'FAILED', assigneeUserId: context.actor.id } });
     await expect(tasks.list(context.actor, { status: 'FAILED' })).resolves.toMatchObject({ total: 1, items: [{ id: context.task.id, status: 'FAILED', canRetry: true }] });
     await expect(tasks.retry(context.actor, context.task.id, context.organization.id, 1, randomUUID())).resolves.toMatchObject({ id: context.task.id, status: 'PENDING', version: 2, canRetry: false });
-    expect(await prisma.workflowTask.findUniqueOrThrow({ where: { id: context.task.id } })).toMatchObject({ status: 'PENDING', claimedByUserId: null, claimedAt: null, version: 2 });
+    expect(await prisma.workflowTask.findUniqueOrThrow({ where: { id: context.task.id } })).toMatchObject({ status: 'PENDING', assigneeUserId: context.actor.id, claimedByUserId: null, claimedAt: null, version: 2 });
     expect(await prisma.auditEvent.count({ where: { resourceId: context.task.id, action: 'TASK_RETRIED' } })).toBe(1);
     await expect(tasks.retry(context.actor, context.task.id, context.organization.id, 1, randomUUID())).rejects.toMatchObject({ response: { code: 'CONCURRENCY_CONFLICT' } });
   });
 
   it('exposes failed task recovery through the guarded HTTP contract', async () => {
     const context = await fixture();
-    await prisma.workflowTask.update({ where: { id: context.task.id }, data: { status: 'FAILED' } });
+    await prisma.workflowTask.update({ where: { id: context.task.id }, data: { status: 'FAILED', assigneeUserId: context.actor.id } });
     const application = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(PrismaService).useValue(prisma).compile();
     const app = application.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -303,38 +305,77 @@ describe('authorized task inbox on PostgreSQL', () => {
     } finally { await app.close(); }
   });
 
-  it('transfers a task with workflow eligibility, idempotency and CAS', async () => {
+  it('lets only one concurrent transfer win and replays the winning request', async () => {
     const context = await fixture();
     await prisma.session.update({ where: { id: context.actor.sessionId }, data: { reauthenticatedAt: new Date() } });
-    const key = randomUUID();
-    const input = { assigneeUserId: context.peer.id, items: [{ id: context.task.id, expectedVersion: 1 }] };
-    await expect(transfers.transfer(context.actor, context.organization.id, input, randomUUID(), key)).resolves.toMatchObject([{ id: context.task.id, version: 2, assigneeUserId: context.peer.id, status: 'IN_PROGRESS' }]);
-    await expect(transfers.transfer(context.actor, context.organization.id, input, randomUUID(), key)).resolves.toMatchObject([{ id: context.task.id, version: 2, assigneeUserId: context.peer.id }]);
-    await expect(transfers.transfer(context.actor, context.organization.id, { ...input, items: [{ id: context.task.id, expectedVersion: 1 }] }, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CONCURRENCY_CONFLICT' } });
-    expect(await prisma.workflowTask.findUniqueOrThrow({ where: { id: context.task.id } })).toMatchObject({ version: 2, claimedByUserId: context.peer.id });
+    const dispatches = [context.actor.id, context.peer.id].map((assigneeUserId) => ({
+      key: randomUUID(), input: { assigneeUserId, items: [{ id: context.task.id, expectedVersion: 1 }] },
+    }));
+    const dispatch = ({ input, key }: typeof dispatches[number]) => transfers.transfer(context.actor, context.organization.id, input, randomUUID(), key);
+    const results = await Promise.allSettled(dispatches.map(dispatch));
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: { response: { code: 'CONCURRENCY_CONFLICT' } } });
+    const winnerIndex = results.findIndex((result) => result.status === 'fulfilled');
+    const winner = dispatches[winnerIndex]!;
+    const result = [{ id: context.task.id, version: 2, assigneeUserId: winner.input.assigneeUserId, status: 'IN_PROGRESS' }];
+    expect(results[winnerIndex]).toEqual({ status: 'fulfilled', value: result });
+    expect(await dispatch(winner)).toEqual(result);
+    expect(await prisma.workflowTask.findUniqueOrThrow({ where: { id: context.task.id } })).toMatchObject({ version: 2, claimedByUserId: winner.input.assigneeUserId });
     expect(await prisma.auditEvent.count({ where: { resourceId: context.task.id, action: 'TASK_TRANSFERRED' } })).toBe(1);
   });
 
-  it('serializes claims, preserves visibility, blocks another actor, and releases with CAS', async () => {
+  it('lists only current personal assignments with the source permission but without generic task read', async () => {
     const context = await fixture();
-    const results = await Promise.allSettled([context.actor, context.peer].map((who) => tasks.claim(who, context.task.id, context.organization.id, 1, randomUUID())));
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    const updated = await prisma.workflowTask.findUniqueOrThrow({ where: { id: context.task.id } });
-    const owner = updated.claimedByUserId === context.actor.id ? context.actor : context.peer;
-    const other = owner.id === context.actor.id ? context.peer : context.actor;
-    expect(await tasks.list(other, {})).toMatchObject({ total: 1, items: [{ canAct: false, canClaim: false }] });
-    await expect(tasks.release(other, context.task.id, context.organization.id, 2, randomUUID())).rejects.toMatchObject({ response: { code: 'TASK_CLAIM_OWNER_REQUIRED' } });
-    await expect(tasks.claim(owner, context.task.id, context.organization.id, 1, randomUUID())).rejects.toMatchObject({ response: { code: 'CONCURRENCY_CONFLICT' } });
-    await tasks.release(owner, context.task.id, context.organization.id, 2, randomUUID());
-    await tasks.claim(other, context.task.id, context.organization.id, 3, randomUUID());
-    expect(await prisma.workflowTask.findUnique({ where: { id: context.task.id } })).toMatchObject({ version: 4, claimedByUserId: other.id, assigneeUserId: null, entryInstanceVersion: 1 });
+    const read = (who = context.actor, query = {}) => tasks.listAssignedToMe(who, query);
+    const empty = { total: 0, items: [] };
+    await expect(read()).resolves.toEqual(empty);
+    const node = await prisma.workflowNode.findUniqueOrThrow({ where: { id: context.task.workflowNodeId } });
+    const setAssignment = (assignment: Prisma.InputJsonValue) => prisma.workflowNode.update({
+      where: { id: node.id }, data: { config: { ...node.config as Prisma.JsonObject, assignment } },
+    });
+    await setAssignment({ roleCode: 'HANDLER', assigneeUserId: context.actor.id });
+    await prisma.rolePermission.deleteMany({ where: { roleId: context.role.id, permission: { code: 'task:read' } } });
+    await expect(tasks.list(context.actor, {})).rejects.toMatchObject({ response: { code: 'FEATURE_PERMISSION_DENIED' } });
+    await expect(read()).resolves.toEqual(empty);
+    const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'problem-index:read' } });
+    await prisma.rolePermission.create({ data: { roleId: context.role.id, permissionId: permission.id } });
+    const page = await read();
+    expect(page).toEqual({ total: 1, items: [{ id: context.task.id, isBrief: false, retryVersion: null, supplierSourceId: null,
+      name: node.name, reportNumber: context.problem.reportNumber,
+      dueAt: expect.any(String), status: 'PENDING' }] });
+    expect(new Date(page.items[0]!.dueAt!)).toEqual(context.task.dueAt);
+    await expect(read(context.peer)).resolves.toEqual(empty);
+    await expect(read(context.actor, { pageSize: 1, offset: 1 })).resolves.toEqual({ total: 1, items: [] });
+    await setAssignment({ roleCode: 'HANDLER' });
+    await prisma.workflowTask.update({ where: { id: context.task.id }, data: { assigneeUserId: context.actor.id } });
+    await expect(read()).resolves.toMatchObject({ total: 1 });
+    await prisma.session.update({ where: { id: context.actor.sessionId }, data: { reauthenticatedAt: new Date() } });
+    await expect(transfers.transfer(context.actor, context.organization.id, { assigneeUserId: context.peer.id, items: [{ id: context.task.id, expectedVersion: 1 }] }, randomUUID(), randomUUID()))
+      .resolves.toMatchObject([{ id: context.task.id, version: 2 }]);
+    await expect(read()).resolves.toEqual(empty);
+    await expect(read(context.peer)).resolves.toMatchObject({ total: 1, items: [{ id: context.task.id, retryVersion: null }] });
+    await prisma.userRole.deleteMany({ where: { userId: context.peer.id } });
+    await expect(read(context.peer)).resolves.toEqual(empty);
+    await expect(read()).resolves.toEqual(empty);
+  });
+
+  it('denies personal reads for supplier actors and revoked sessions, and filters stale projections', async () => {
+    const context = await fixture();
+    await prisma.workflowTask.update({ where: { id: context.task.id }, data: { assigneeUserId: context.actor.id } });
+    await prisma.userRole.create({ data: { userId: context.actor.id, roleId: context.managerRole.id, organizationId: context.organization.id } });
+    await expect(tasks.listAssignedToMe(context.actor)).resolves.toMatchObject({ total: 1, items: [{ id: context.task.id }] });
+    const supplier = await prisma.user.create({ data: { organizationId: context.organization.id, username: randomUUID(), passwordHash: 'fixture', accountType: 'SUPPLIER' } });
+    await expect(tasks.listAssignedToMe(await actor(supplier), {})).rejects.toMatchObject({ response: { code: 'ORGANIZATION_SCOPE_DENIED' } });
+    await context.action(context.started, 'SUBMIT');
+    await expect(tasks.listAssignedToMe(context.actor, {})).resolves.toEqual({ total: 0, items: [] });
+    await prisma.session.update({ where: { id: context.actor.sessionId }, data: { revokedAt: new Date() } });
+    await expect(tasks.listAssignedToMe(context.actor, {})).rejects.toMatchObject({ response: { code: 'AUTH_SESSION_REQUIRED' } });
   });
 
   it('hides stale projection tasks after runtime advances while retaining history notifications', async () => {
-    const context = await fixture();
+    const context = await fixture('start');
     await context.action(context.started, 'SUBMIT');
     expect(await tasks.list(context.actor, {})).toEqual({ total: 0, items: [] });
-    await expect(tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID())).rejects.toMatchObject({ response: { code: 'TASK_NOT_FOUND' } });
     const page = await notifications.list(context.actor, {});
     expect(page).toMatchObject({ total: 1, items: [{ kind: 'TASK_ASSIGNED', readAt: null, organizationId: context.organization.id, problemId: context.problem.id, instanceId: context.started.instanceId }] });
     const result = await notifications.read(context.actor, page.items[0]!.id, context.organization.id, 1, randomUUID());
@@ -342,22 +383,40 @@ describe('authorized task inbox on PostgreSQL', () => {
     await expect(notifications.read(context.peer, page.items[0]!.id, context.organization.id, 2, randomUUID())).rejects.toMatchObject({ response: { code: 'NOTIFICATION_NOT_FOUND' } });
   });
 
-  it('requires an active authenticated session after the business locks', async () => {
+  it('allows native submission on an unassigned role-only node without listing it', async () => {
     const context = await fixture();
-    await prisma.session.update({ where: { id: context.actor.sessionId }, data: { revokedAt: new Date() } });
-    await expect(tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID())).rejects.toMatchObject({ response: { code: 'AUTH_SESSION_REQUIRED' } });
+    await prisma.userRole.create({ data: { userId: context.peer.id, roleId: context.managerRole.id, organizationId: context.organization.id } });
+    expect(context.task).toMatchObject({ assigneeUserId: null, claimedByUserId: null });
+    await expect(tasks.list(context.peer, {})).resolves.toEqual({ total: 0, items: [] });
+    await expect(tasks.listAssignedToMe(context.peer)).resolves.toEqual({ total: 0, items: [] });
+    await expect(runtime.submitAction(action(context, context.peer))).resolves.toMatchObject({ version: 2 });
   });
 
-  it('runtime refuses an eligible actor when someone else owns the current task', async () => {
+  it('lists dispatched tasks only for the current owner and denies the former owner native submission', async () => {
     const context = await fixture();
-    await tasks.claim(context.peer, context.task.id, context.organization.id, 1, randomUUID());
-    await expect(context.action(context.started, 'SUBMIT')).rejects.toMatchObject({ response: { code: 'TASK_CLAIM_OWNER_REQUIRED' } });
+    await prisma.session.update({ where: { id: context.actor.sessionId }, data: { reauthenticatedAt: new Date() } });
+    const organizationId = context.organization.id;
+    const item = (expectedVersion: number) => [{ id: context.task.id, expectedVersion }];
+    const dispatch = (assigneeUserId: string, expectedVersion: number) => transfers.transfer(context.actor, organizationId,
+      { assigneeUserId, items: item(expectedVersion) }, randomUUID(), randomUUID());
+    const empty = { total: 0, items: [] };
+    await expect(tasks.list(context.actor, {})).resolves.toEqual(empty);
+    await expect(tasks.list(context.peer, {})).resolves.toEqual(empty);
+    await dispatch(context.actor.id, 1);
+    await expect(tasks.list(context.actor, {})).resolves.toMatchObject({ total: 1, items: [{ id: context.task.id, version: 2 }] });
+    await expect(tasks.list(context.peer, {})).resolves.toEqual(empty);
+    await dispatch(context.peer.id, 2);
+    await expect(tasks.list(context.actor, {})).resolves.toEqual(empty);
+    await expect(tasks.list(context.peer, {})).resolves.toMatchObject({ total: 1, items: [{ id: context.task.id, version: 3 }] });
+    await expect(runtime.submitAction(action(context))).rejects.toMatchObject({ response: { code: 'TASK_CLAIM_OWNER_REQUIRED' } });
+    await expect(runtime.submitAction(action(context, context.peer))).resolves.toMatchObject({ version: 2 });
   });
 
-  it.each(['role', 'user', 'session'] as const)('rechecks %s after waiting for the task lock', async (revocation) => {
+  it.each(['role', 'user', 'session'] as const)('rechecks failed-task retry %s after waiting for the task lock', async (revocation) => {
     const context = await fixture();
+    await prisma.workflowTask.update({ where: { id: context.task.id }, data: { status: 'FAILED', assigneeUserId: context.actor.id } });
     const held = await holdLock(Prisma.sql`SELECT id FROM workflow_tasks WHERE id = ${context.task.id}::uuid FOR UPDATE`);
-    const pending = tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID()).then((value) => ({ value }), (error: unknown) => ({ error }));
+    const pending = tasks.retry(context.actor, context.task.id, context.organization.id, 1, randomUUID()).then((value) => ({ value }), (error: unknown) => ({ error }));
     try {
       await waitForBlocked(held.pid);
       if (revocation === 'role') await prisma.userRole.deleteMany({ where: { userId: context.actor.id } });
@@ -398,52 +457,40 @@ describe('authorized task inbox on PostgreSQL', () => {
     const user = await prisma.user.create({ data: { organizationId: home.id, username: randomUUID(), passwordHash: 'fixture', accountType: 'INTERNAL' } });
     await prisma.userRole.create({ data: { userId: user.id, roleId: context.role.id, organizationId: context.organization.id } });
     const internal = await actor(user);
-    expect(await tasks.list(internal, { organizationId: context.organization.id })).toMatchObject({ total: 1 });
-    await tasks.claim(internal, context.task.id, context.organization.id, 1, randomUUID());
+    expect(await tasks.list(internal, { organizationId: context.organization.id })).toEqual({ total: 0, items: [] });
     await prisma.user.update({ where: { id: user.id }, data: { accountType: 'SUPPLIER' } });
     await expect(tasks.list({ ...internal, accountType: 'SUPPLIER' }, { organizationId: context.organization.id })).rejects.toMatchObject({ response: { code: 'ORGANIZATION_SCOPE_DENIED' } });
   });
 
-  it('reclaims a disabled owner but still requires explicit reclaim before action', async () => {
-    const context = await fixture();
-    await tasks.claim(context.peer, context.task.id, context.organization.id, 1, randomUUID());
-    await prisma.user.update({ where: { id: context.peer.id }, data: { status: 'DISABLED' } });
-    expect(await tasks.list(context.actor, {})).toMatchObject({ items: [{ canAct: false, canClaim: true }] });
-    await expect(runtime.submitAction(action(context))).rejects.toMatchObject({ response: { code: 'TASK_CLAIM_OWNER_REQUIRED' } });
-    await tasks.claim(context.actor, context.task.id, context.organization.id, 2, randomUUID());
-    await runtime.submitAction(action(context));
-    expect(await prisma.auditEvent.findFirst({ where: { resourceId: context.task.id, action: 'TASK_RECLAIMED' } })).toMatchObject({ metadata: { previousClaimedByUserId: context.peer.id, claimedByUserId: context.actor.id, resourceVersion: 3 } });
-  });
-
-  it('does not invalidate an existing claim when only task:claim is revoked', async () => {
-    const context = await fixture();
-    await tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID());
+  it('does not invalidate an existing assignment when only task:claim is revoked', async () => {
+    const context = await fixture('start');
     await prisma.rolePermission.deleteMany({ where: { roleId: context.role.id, permission: { code: 'task:claim' } } });
     expect(await tasks.list(context.actor, {})).toMatchObject({ items: [{ canAct: true, canClaim: false, canRelease: false }] });
     await runtime.submitAction(action(context));
   });
 
-  it('rolls back claims and read receipts when audit fails', async () => {
-    const context = await fixture();
+  it('rolls back failed-task retry and read receipts when audit fails', async () => {
+    const context = await fixture('start');
     const audit = { record: async () => { throw new Error('audit unavailable'); } } as unknown as AuditLogService;
-    await expect(new TaskService(prisma, audit).claim(context.actor, context.task.id, context.organization.id, 1, randomUUID())).rejects.toThrow('audit unavailable');
-    expect(await prisma.workflowTask.findUnique({ where: { id: context.task.id } })).toMatchObject({ version: 1, claimedByUserId: null });
+    await prisma.workflowTask.update({ where: { id: context.task.id }, data: { status: 'FAILED' } });
+    await expect(new TaskService(prisma, audit).retry(context.actor, context.task.id, context.organization.id, 1, randomUUID())).rejects.toThrow('audit unavailable');
+    expect(await prisma.workflowTask.findUnique({ where: { id: context.task.id } })).toMatchObject({ status: 'FAILED', version: 1, claimedByUserId: null });
     const notification = await prisma.notification.findFirstOrThrow({ where: { workflowTaskId: context.task.id, recipientUserId: context.actor.id } });
     await expect(new NotificationService(prisma, audit).read(context.actor, notification.id, context.organization.id, 1, randomUUID())).rejects.toThrow('audit unavailable');
     expect(await prisma.notification.findUnique({ where: { id: notification.id } })).toMatchObject({ version: 1, readAt: null });
   });
 
   it('requires MFA when configured and permits complete sessions older than five minutes', async () => {
-    const context = await fixture();
+    const context = await fixture('start');
+    await prisma.workflowTask.update({ where: { id: context.task.id }, data: { status: 'FAILED' } });
     await prisma.role.update({ where: { id: context.role.id }, data: { mfaRequired: true } });
-    await expect(tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID())).rejects.toMatchObject({ response: { code: 'AUTH_MFA_REQUIRED' } });
+    await expect(tasks.retry(context.actor, context.task.id, context.organization.id, 1, randomUUID())).rejects.toMatchObject({ response: { code: 'AUTH_MFA_REQUIRED' } });
     await prisma.session.update({ where: { id: context.actor.sessionId }, data: { mfaVerifiedAt: new Date(Date.now() - 600000) } });
-    await tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID());
-    await tasks.release(context.actor, context.task.id, context.organization.id, 2, randomUUID());
+    await expect(tasks.retry(context.actor, context.task.id, context.organization.id, 1, randomUUID())).resolves.toMatchObject({ version: 2 });
   });
 
   it('enforces real cookie/CSRF guards and rejects forged actor fields or generic completion', async () => {
-    const context = await fixture();
+    const context = await fixture('start');
     const application = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(PrismaService).useValue(prisma).compile();
     const app = application.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -452,65 +499,41 @@ describe('authorized task inbox on PostgreSQL', () => {
     try {
       const token = await app.get(SessionService).create(context.actor.id, prisma, { mfaVerified: true, reauthenticated: true });
       const cookie = `qms_session=${token}; qms_csrf=inbox-csrf`;
+      const peerToken = await app.get(SessionService).create(context.peer.id, prisma, { mfaVerified: true, reauthenticated: true });
       const path = `/api/v1/tasks/${context.task.id}`;
       await request(app.getHttpServer()).get('/api/v1/tasks').expect(401);
-      await request(app.getHttpServer()).get('/api/v1/tasks').set('Cookie', cookie).expect(200);
+      await request(app.getHttpServer()).get('/api/v1/tasks').set('Cookie', cookie).expect(200).expect(({ body }) => {
+        expect(body).toMatchObject({ total: 1, items: [{ id: context.task.id }] });
+      });
+      await request(app.getHttpServer()).get('/api/v1/tasks').set('Cookie', `qms_session=${peerToken}`).expect(200, { total: 0, items: [] });
       await request(app.getHttpServer()).get('/api/v1/tasks?pageSize=101').set('Cookie', cookie).expect(400);
-      await request(app.getHttpServer()).post(`${path}/claim`).set('Cookie', cookie).send({ expectedVersion: 1 }).expect(403);
+      const transferPermission = await prisma.permission.findUniqueOrThrow({ where: { code: 'task:transfer' } });
+      const readPermission = await prisma.permission.findUniqueOrThrow({ where: { code: 'task:read' } });
+      const readGrant = { roleId: context.role.id, permissionId: readPermission.id };
+      const transferGrant = { roleId: context.role.id, permissionId: transferPermission.id };
+      await prisma.rolePermission.delete({ where: { roleId_permissionId: transferGrant } });
+      await request(app.getHttpServer()).get('/api/v1/tasks').set('Cookie', cookie).expect(200);
+      await prisma.rolePermission.create({ data: transferGrant });
+      await prisma.rolePermission.delete({ where: { roleId_permissionId: readGrant } });
+      await request(app.getHttpServer()).get('/api/v1/tasks').set('Cookie', cookie).expect(403);
+      await prisma.rolePermission.create({ data: readGrant });
+      const transfer = () => request(app.getHttpServer()).post('/api/v1/tasks/transfer').set('Cookie', cookie).set('Idempotency-Key', randomUUID());
+      const dispatch = { assigneeUserId: context.actor.id, items: [{ id: context.task.id, expectedVersion: 1 }] };
+      await transfer().send(dispatch).expect(403);
       for (const body of [{ expectedVersion: 0 }, { expectedVersion: 1.5 }, { expectedVersion: 1, actor: context.peer.id }, { expectedVersion: 1, claimedByUserId: context.peer.id }]) {
-        await request(app.getHttpServer()).post(`${path}/claim`).set('Cookie', cookie).set('x-csrf-token', 'inbox-csrf').send(body).expect(400);
+        await transfer().set('x-csrf-token', 'inbox-csrf').send({ ...dispatch, items: [{ id: context.task.id, ...body }] }).expect(400);
       }
-      await request(app.getHttpServer()).post(`${path}/complete`).set('Cookie', cookie).set('x-csrf-token', 'inbox-csrf').send({ expectedVersion: 1 }).expect(404);
-      await request(app.getHttpServer()).post(`${path}/claim`).set('Cookie', cookie).set('x-csrf-token', 'inbox-csrf').send({ expectedVersion: 1 }).expect(201);
-      await request(app.getHttpServer()).post(`${path}/release`).set('Cookie', cookie).set('x-csrf-token', 'inbox-csrf').send({ expectedVersion: 2 }).expect(201);
+      for (const action of ['claim', 'release', 'complete']) {
+        await request(app.getHttpServer()).post(`${path}/${action}`).set('Cookie', cookie).set('x-csrf-token', 'inbox-csrf').send({ expectedVersion: 1 }).expect(404);
+      }
+      await transfer().set('x-csrf-token', 'inbox-csrf').send(dispatch).expect(201);
       const page = await request(app.getHttpServer()).get('/api/v1/notifications').set('Cookie', cookie).expect(200);
       await request(app.getHttpServer()).post(`/api/v1/notifications/${page.body.items[0].id}/read`).set('Cookie', cookie).set('x-csrf-token', 'inbox-csrf').send({ expectedVersion: 1 }).expect(201);
     } finally { await app.close(); }
   });
 
-  it.each(['claim-first', 'action-first'] as const)('serializes claim and runtime in both directions: %s', async (order) => {
-    const context = await fixture();
-    const held = await holdLock(Prisma.sql`SELECT id FROM workflow_tasks WHERE id = ${context.task.id}::uuid FOR UPDATE`);
-    const claim = () => tasks.claim(context.peer, context.task.id, context.organization.id, 1, randomUUID());
-    const submit = () => runtime.submitAction(action(context));
-    const first = (order === 'claim-first' ? claim() : submit()).then((value) => ({ value }), (error: unknown) => ({ error }));
-    let second!: Promise<unknown>;
-    try {
-      await waitForBlocked(held.pid);
-      second = (order === 'claim-first' ? submit() : claim()).then((value) => ({ value }), (error: unknown) => ({ error }));
-    } finally { await held.release(); }
-    expect(await first).toHaveProperty('value');
-    expect(await second).toMatchObject({ error: { response: { code: order === 'claim-first' ? 'TASK_CLAIM_OWNER_REQUIRED' : 'TASK_NOT_FOUND' } } });
-  });
-
-  it('serializes reclaim with the old owner action and rechecks the old owner permission', async () => {
-    const context = await fixture();
-    await tasks.claim(context.peer, context.task.id, context.organization.id, 1, randomUUID());
-    const held = await holdLock(Prisma.sql`SELECT id FROM workflow_tasks WHERE id = ${context.task.id}::uuid FOR UPDATE`);
-    const reclaim = tasks.claim(context.actor, context.task.id, context.organization.id, 2, randomUUID());
-    let submit!: Promise<unknown>;
-    try {
-      await waitForBlocked(held.pid);
-      submit = runtime.submitAction(action(context, context.peer)).then((value) => ({ value }), (error: unknown) => ({ error }));
-      await prisma.userRole.deleteMany({ where: { userId: context.peer.id } });
-    } finally { await held.release(); }
-    await expect(reclaim).resolves.toMatchObject({ claimedByUserId: context.actor.id });
-    expect(await submit).toMatchObject({ error: { response: { code: 'FEATURE_PERMISSION_DENIED' } } });
-  });
-
-  it('keeps fixed assignment unchanged across release and rejects an otherwise eligible peer', async () => {
-    const context = await fixture();
-    const node = await prisma.workflowNode.findUniqueOrThrow({ where: { id: context.task.workflowNodeId } });
-    await prisma.workflowNode.update({ where: { id: node.id }, data: { config: { ...node.config as Prisma.JsonObject, assignment: { roleCode: 'HANDLER', assigneeUserId: context.actor.id } } } });
-    await prisma.workflowTask.update({ where: { id: context.task.id }, data: { assigneeUserId: context.actor.id } });
-    await tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID());
-    await tasks.release(context.actor, context.task.id, context.organization.id, 2, randomUUID());
-    await expect(tasks.claim(context.peer, context.task.id, context.organization.id, 3, randomUUID())).rejects.toMatchObject({ response: { code: 'TASK_NOT_FOUND' } });
-    expect(await prisma.workflowTask.findUnique({ where: { id: context.task.id } })).toMatchObject({ assigneeUserId: context.actor.id, claimedByUserId: null, version: 3 });
-  });
-
   it('authorizes before pagination with many unauthorized tasks in the same organization', async () => {
-    const context = await fixture();
+    const context = await fixture('start');
     const instance = await prisma.workflowInstance.findUniqueOrThrow({ where: { id: context.started.instanceId } });
     const hiddenNode = await prisma.workflowNode.create({ data: { organizationId: context.organization.id, workflowVersionId: instance.workflowVersionId, nodeKey: randomUUID(), name: 'Private node', type: 'ACTION', config: { assignment: 'OTHER' } } });
     for (let index = 0; index < 35; index += 1) {
@@ -518,7 +541,7 @@ describe('authorized task inbox on PostgreSQL', () => {
       const problem = await prisma.problemIndex.create({ data: { organizationId: context.organization.id, reportNumber: randomUUID(), domainCode: 'neutral-test', problemType: 'test', sourceType: 'neutral', severity: 'LOW' } });
       const cloned = await prisma.workflowInstance.create({ data: { organizationId: instance.organizationId, problemIndexId: problem.id, workflowDefinitionId: instance.workflowDefinitionId, workflowVersionId: instance.workflowVersionId, currentNodeId: nodeId, instanceKey: randomUUID() } });
       await prisma.problemIndex.update({ where: { id: problem.id }, data: { workflowInstanceId: cloned.id } });
-      await prisma.workflowTask.create({ data: { organizationId: context.organization.id, workflowInstanceId: cloned.id, workflowVersionId: instance.workflowVersionId, workflowNodeId: nodeId, entryInstanceVersion: 1, dueAt: new Date(1000 + index) } });
+      await prisma.workflowTask.create({ data: { organizationId: context.organization.id, workflowInstanceId: cloned.id, workflowVersionId: instance.workflowVersionId, workflowNodeId: nodeId, entryInstanceVersion: 1, dueAt: new Date(1000 + index), assigneeUserId: context.actor.id } });
     }
     const first = await tasks.list(context.actor, { pageSize: 4 });
     const second = await tasks.list(context.actor, { pageSize: 4, offset: 4 });
@@ -531,7 +554,7 @@ describe('authorized task inbox on PostgreSQL', () => {
   });
 
   it('allows all three notification kinds by their own historical node policies and denies untrusted kinds', async () => {
-    const context = await fixture();
+    const context = await fixture('start');
     const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'notification:read' } });
     await prisma.rolePermission.create({ data: { roleId: context.managerRole.id, permissionId: permission.id } });
     const manager = await actor(context.manager);
@@ -551,7 +574,7 @@ describe('authorized task inbox on PostgreSQL', () => {
   });
 
   it('rechecks notification authorization after waiting for its row lock', async () => {
-    const context = await fixture();
+    const context = await fixture('start');
     const notification = await prisma.notification.findFirstOrThrow({ where: { workflowTaskId: context.task.id, recipientUserId: context.actor.id } });
     const held = await holdLock(Prisma.sql`SELECT id FROM notifications WHERE id = ${notification.id}::uuid FOR UPDATE`);
     const pending = notifications.read(context.actor, notification.id, context.organization.id, 1, randomUUID()).then((value) => ({ value }), (error: unknown) => ({ error }));
@@ -563,44 +586,51 @@ describe('authorized task inbox on PostgreSQL', () => {
     expect(await prisma.notification.findUnique({ where: { id: notification.id } })).toMatchObject({ readAt: null, version: 1 });
   });
 
-  it('leaves old claims in history while a returned round starts unclaimed and replay ignores its owner', async () => {
-    const context = await fixture();
-    await tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID());
+  it('keeps a returned round off the list until dispatch and replays without changing the new owner', async () => {
+    const context = await fixture('close');
+    await prisma.session.update({ where: { id: context.actor.sessionId }, data: { reauthenticatedAt: new Date() } });
+    const dispatch = (id: string, assigneeUserId: string) => transfers.transfer(context.actor, context.organization.id,
+      { assigneeUserId, items: [{ id, expectedVersion: 1 }] }, randomUUID(), randomUUID());
+    await dispatch(context.task.id, context.actor.id);
     const command = action(context);
     const submitted = await runtime.submitAction(command);
     await worker.processAtomicDue(100, handler);
     const returned = await context.action(submitted, 'RETURN');
     await worker.processAtomicDue(100, handler);
     const current = await prisma.workflowTask.findFirstOrThrow({ where: { workflowInstanceId: returned.instanceId, entryInstanceVersion: returned.version } });
-    expect(current.claimedByUserId).toBeNull();
-    await tasks.claim(context.peer, current.id, context.organization.id, 1, randomUUID());
+    expect(current).toMatchObject({ claimedByUserId: null, assigneeUserId: null });
+    await expect(tasks.list(context.actor, {})).resolves.toEqual({ total: 0, items: [] });
+    await expect(tasks.list(context.peer, {})).resolves.toEqual({ total: 0, items: [] });
+    await dispatch(current.id, context.peer.id);
     expect(await runtime.submitAction(command)).toEqual(submitted);
-    expect(await tasks.list(context.actor, {})).toMatchObject({ total: 1, items: [{ id: current.id, canAct: false }] });
+    expect(await tasks.list(context.actor, {})).toEqual({ total: 0, items: [] });
+    expect(await tasks.list(context.peer, {})).toMatchObject({ total: 1, items: [{ id: current.id }] });
   });
 
-  it('preserves overdue status and schedule while claims race the timeout worker', async () => {
+  it('preserves overdue status and schedule while dispatch races the timeout worker', async () => {
     const context = await fixture();
+    await prisma.session.update({ where: { id: context.actor.sessionId }, data: { reauthenticatedAt: new Date() } });
     const dueAt = context.task.dueAt!;
     const timedWorker = new OutboxWorkerService(prisma, () => dueAt);
-    const results = await Promise.allSettled([tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID()), timedWorker.processAtomicDue(100, handler)]);
+    const dispatch = (expectedVersion: number) => transfers.transfer(context.actor, context.organization.id,
+      { assigneeUserId: context.actor.id, items: [{ id: context.task.id, expectedVersion }] }, randomUUID(), randomUUID());
+    const results = await Promise.allSettled([dispatch(1), timedWorker.processAtomicDue(100, handler)]);
     expect(results[1]!.status).toBe('fulfilled');
     let current = await prisma.workflowTask.findUniqueOrThrow({ where: { id: context.task.id } });
     if (results[0]!.status === 'rejected') {
       expect(results[0]).toMatchObject({ reason: { response: { code: 'CONCURRENCY_CONFLICT' } } });
-      await tasks.claim(context.actor, current.id, context.organization.id, current.version, randomUUID());
+      await dispatch(current.version);
       current = await prisma.workflowTask.findUniqueOrThrow({ where: { id: context.task.id } });
     }
-    expect(current).toMatchObject({ status: 'OVERDUE', dueAt, enteredAt: context.task.enteredAt, entryInstanceVersion: 1 });
-    await tasks.release(context.actor, current.id, context.organization.id, current.version, randomUUID());
-    expect(await prisma.workflowTask.findUnique({ where: { id: current.id } })).toMatchObject({ status: 'OVERDUE', dueAt });
+    expect(current).toMatchObject({ status: 'OVERDUE', dueAt, enteredAt: context.task.enteredAt, entryInstanceVersion: 1, claimedByUserId: context.actor.id });
     expect(await prisma.workflowInstance.findUnique({ where: { id: context.started.instanceId } })).toMatchObject({ version: 1, taskProjectionVersion: 1 });
   });
 
   it.each(['task:read', 'task:claim', 'workflow:act', 'notification:read'] as const)('denies access when required permission %s is revoked', async (permission) => {
-    const context = await fixture();
+    const context = await fixture('start');
     await prisma.rolePermission.deleteMany({ where: { roleId: context.role.id, permission: { code: permission } } });
     if (permission === 'task:read') await expect(tasks.list(context.actor, {})).rejects.toMatchObject({ response: { code: 'FEATURE_PERMISSION_DENIED' } });
-    if (permission === 'task:claim') await expect(tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID())).rejects.toMatchObject({ response: { code: 'FEATURE_PERMISSION_DENIED' } });
+    if (permission === 'task:claim') await expect(tasks.retry(context.actor, context.task.id, context.organization.id, 1, randomUUID())).rejects.toMatchObject({ response: { code: 'FEATURE_PERMISSION_DENIED' } });
     if (permission === 'workflow:act') {
       expect(await tasks.list(context.actor, {})).toEqual({ total: 0, items: [] });
       expect(await notifications.list(context.actor, {})).toEqual({ total: 0, items: [] });
@@ -627,7 +657,7 @@ describe('authorized task inbox on PostgreSQL', () => {
   });
 
   it('permits action before the Worker creates a task and serializes late projection through the instance lock', async () => {
-    const context = await timingFixture(prisma, organizations);
+    const context = await timingFixture(prisma, organizations, {}, 'start');
     const who = await actor(context.user);
     let continueAction!: () => void;
     let acquired!: (pid: number) => void;
@@ -654,7 +684,7 @@ describe('authorized task inbox on PostgreSQL', () => {
   });
 
   it('replays a successful command from a new valid session for the same actor', async () => {
-    const context = await timingFixture(prisma, organizations);
+    const context = await timingFixture(prisma, organizations, {}, 'start');
     const command = { organizationId: context.organization.id, actor: await actor(context.user), problemIndexId: context.problem.id, workflowVersionId: context.started.workflowVersionId,
       idempotencyKey: randomUUID(), traceId: randomUUID(), instanceId: context.started.instanceId, currentNodeId: context.started.currentNodeId,
       expectedVersion: context.started.version, expectedProblemVersion: context.started.problemVersion, action: 'SUBMIT' as const };

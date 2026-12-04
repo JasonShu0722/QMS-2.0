@@ -23,7 +23,7 @@ export type { InternalEightDDomain } from '../internal-eight-d/domain';
 export type { InternalEightDSourcePickerProps, RenderInternalEightDSourcePicker } from '../internal-eight-d/source-picker';
 
 type Attempt = { path: string; method: 'POST' | 'PUT'; body: EightDWriteBody; key: string };
-type WorkspaceProps = { problemId: string; domain?: InternalEightDDomain; title?: string; back?: ReactNode; renderSourcePicker?: RenderInternalEightDSourcePicker; onRefresh?: () => void; onAccessDenied?: (cause: unknown) => void };
+type WorkspaceProps = { problemId: string; domain?: InternalEightDDomain; title?: string; back?: ReactNode; renderSourcePicker?: RenderInternalEightDSourcePicker; onRefresh?: () => void; onAccessDenied?: (cause: unknown) => void; fromAssignedTask?: boolean };
 export function ProcessEightDWorkspace({ problemId, domain = 'process', ...props }: WorkspaceProps) {
   eightDDomain(domain);
   const session = useWorkTabsStore(state => state.sessionScope);
@@ -34,7 +34,7 @@ export function ProcessEightDWorkspace({ problemId, domain = 'process', ...props
   return <Workspace key={JSON.stringify([domain, problemId, session, organizationId])} problemId={problemId} domain={domain} session={session} organizationId={organizationId} initialView={view} {...props} />;
 }
 
-function Workspace({ problemId, domain = 'process', title, back, renderSourcePicker, session, organizationId, initialView, onRefresh, onAccessDenied }: WorkspaceProps & { session?: string; organizationId?: string; initialView: string }) {
+function Workspace({ problemId, domain = 'process', title, back, renderSourcePicker, session, organizationId, initialView, onRefresh, onAccessDenied, fromAssignedTask }: WorkspaceProps & { session?: string; organizationId?: string; initialView: string }) {
   const config = eightDDomain(domain);
   const text = useEightDText();
   const css = useEightDStyle();
@@ -325,8 +325,8 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
       ]} />
       {flowLogOpen && <Modal open title={text('流程日志', 'Workflow log')} width={860} footer={null} onCancel={() => setFlowLogOpen(false)}>
         {isProcess ? <ProcessEightDFlowRecords report={report} read={read} /> : <EightDHistory report={report} read={read} />}
-        {isProcess ? <EightDClosureInbox blocked={locked || dirty || !!action} onClosed={() => void load()} />
-          : <EightDRounds problemId={problemId} read={read} revision={report.version} blocked={locked || dirty || !!action} onInboxClosed={() => void load()} />}
+        {!fromAssignedTask && (isProcess ? <EightDClosureInbox blocked={locked || dirty || !!action} onClosed={() => void load()} />
+          : <EightDRounds problemId={problemId} read={read} revision={report.version} blocked={locked || dirty || !!action} onInboxClosed={() => void load()} />)}
       </Modal>}
       {action && <EightDActionDialog domain={domain} renderSourcePicker={renderSourcePicker} key={action} open={actionVisible} afterClose={focusField} action={action} report={report} read={read} write={write} frozen={!!pending || conflict || loading} busy={busy} recovery={recovery} onClose={close} onDirty={onModalDirty} />}
     </>}

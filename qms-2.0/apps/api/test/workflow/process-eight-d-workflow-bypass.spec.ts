@@ -45,13 +45,13 @@ function fixture(config: Record<string, unknown> = { assignment, [marker]: polic
     if (sql.includes('SELECT DISTINCT node_id')) return [{ nodeId: ownerId }];
     if (sql.includes(' AS total')) return [{ total: 0, items: [] }];
     if (sql.includes(' AS item')) return [{ item: task }];
-    return [{ id: task.id, claimed_by_user_id: null }];
+    return [{ id: task.id, claimedByUserId: task.claimedByUserId, assigneeUserId: null }];
   });
   const user = { id: userId, organizationId: org, accountType: 'INTERNAL', status: 'ACTIVE', organization: { status: 'ACTIVE' },
     mfaEnabled: false, mfaPreference: 'DISABLED', mfaRequirementOverride: null, securityVersion: 1, mustChangePassword: false };
   const tx = {
     $queryRaw: query,
-    user: { findUnique: async () => user }, organization: { findUnique: async () => ({ status: 'ACTIVE' }) },
+    user: { findUnique: async () => user, findFirst: jest.fn(async () => ({ id: userId }) as { id: string } | null) }, organization: { findUnique: async () => ({ status: 'ACTIVE' }) },
     userRole: { findMany: async () => [] }, userPosition: { findMany: async () => [] }, session: { findFirst: async () => ({ mfaVerifiedAt: new Date() }) },
     workflowVersion: { findFirst: async () => version },
     workflowNode: { findFirst: async () => node, findUnique: async () => node },
@@ -60,10 +60,11 @@ function fixture(config: Record<string, unknown> = { assignment, [marker]: polic
     workflowMutation: { findUnique: jest.fn(async (..._args: unknown[]): Promise<unknown> => null), count: async () => 1, create: jest.fn(async () => ({})) },
     problemIndex: { findFirst: async () => problem },
     workflowTask: { findFirst: async () => task, findUnique: async () => task, findUniqueOrThrow: async () => task,
-      create: jest.fn(async () => task), update: jest.fn(async () => task), updateMany: jest.fn(async () => ({ count: 1 })) },
+      create: jest.fn(async (_request: unknown) => task), update: jest.fn(async () => task), updateMany: jest.fn(async () => ({ count: 1 })) },
     workflowTransition: { findMany: async () => [{ action: 'SUBMIT', toNodeId: ownerId, toNode: owner, condition: {} }, { action: 'REOPEN', toNodeId: ownerId, toNode: owner, condition: {} }] },
     workflowUpgrade: { findUnique: jest.fn(async (..._args: unknown[]): Promise<unknown> => null) },
     outboxEvent: { createMany: jest.fn(async () => ({ count: 0 })) }, notification: { createMany: jest.fn(async () => ({ count: 0 })) },
+    platformSettings: { findUnique: async () => null }, notificationRule: { findUnique: async () => null },
   };
   const transaction = tx as unknown as Prisma.TransactionClient;
   const prisma = { $transaction: async (work: (tx: Prisma.TransactionClient) => unknown) => work(transaction) } as PrismaService;
@@ -106,13 +107,31 @@ describe('controlled 8D generic runtime bypass boundary (unit)', () => {
     await expect(f.runtime.submitAction(f.command, f.transaction)).rejects.toMatchObject(invalidAction);
   });
 
-  it('keeps ordinary legacy actions working', async () => {
+  it('keeps an assigned ordinary workflow action working', async () => {
     const f = fixture({ assignment }, false);
+    f.task.claimedByUserId = actor.id;
     await expect(f.runtime.submitAction(f.command, f.transaction)).resolves.toMatchObject({ status: 'RUNNING', version: 2 });
+  });
+
+  it('preserves the existing action of a role-only node without treating it as assigned work', async () => {
+    const f = fixture({ assignment }, false);
+    const result = await workflowCapabilities(f.transaction, actor, f.problem as unknown as ProblemIndex, f.instance as unknown as WorkflowInstance);
+    expect(result).toMatchObject({ canAct: true, claimedByUserId: null });
+    await expect(f.runtime.submitAction(f.command, f.transaction)).resolves.toMatchObject({ status: 'RUNNING', version: 2 });
+  });
+
+  it('does not allow an eligible colleague to act on another person’s assigned task', async () => {
+    const f = fixture({ assignment }, false);
+    f.task.claimedByUserId = ownerId;
+    await expect(f.runtime.submitAction(f.command, f.transaction)).rejects.toMatchObject({ response: expect.objectContaining({ code: 'TASK_CLAIM_OWNER_REQUIRED' }) });
+    expect(f.tx.workflowInstance.updateMany).not.toHaveBeenCalled();
+    const result = await workflowCapabilities(f.transaction, actor, f.problem as unknown as ProblemIndex, f.instance as unknown as WorkflowInstance);
+    expect(result).toMatchObject({ canAct: false, allowedActions: [], reasonCode: 'TASK_CLAIM_OWNER_REQUIRED' });
   });
 
   it('rejects a controlled target even in an otherwise legacy version', async () => {
     const f = fixture({ assignment }, false); f.owner.config = { ...f.owner.config, [marker]: policy };
+    f.task.claimedByUserId = actor.id;
     await expect(f.runtime.submitAction(f.command, f.transaction)).rejects.toMatchObject(invalidAction);
   });
 });
@@ -166,25 +185,22 @@ describe('controlled 8D start and capability boundary (unit)', () => {
 });
 
 describe('controlled 8D old-task and projection boundary (unit)', () => {
-  it.each(['claim', 'release', 'retry'] as const)('blocks manually seeded old tasks from %s', async operation => {
-    const f = fixture(); if (operation === 'release') f.task.claimedByUserId = userId;
-    if (operation === 'retry') f.task.status = 'FAILED';
-    await expect(new TaskService(f.prisma, f.audit)[operation](actor, f.task.id, org, 1, 'test')).rejects.toMatchObject({ response: expect.objectContaining({ code: 'TASK_NOT_FOUND' }) });
+  it('blocks retry of a manually seeded old task', async () => {
+    const f = fixture(); f.task.status = 'FAILED';
+    await expect(new TaskService(f.prisma, f.audit).retry(actor, f.task.id, org, 1, 'test')).rejects.toMatchObject({ response: expect.objectContaining({ code: 'TASK_NOT_FOUND' }) });
     expect(f.tx.workflowTask.update).not.toHaveBeenCalled();
     expect(f.audit.record).not.toHaveBeenCalled();
   });
 
-  it.each(['claim', 'release', 'retry'] as const)('blocks old tasks on an unmarked node in the same process version from %s', async operation => {
-    const f = fixture({ assignment }); if (operation === 'release') f.task.claimedByUserId = userId;
-    if (operation === 'retry') f.task.status = 'FAILED';
-    await expect(new TaskService(f.prisma, f.audit)[operation](actor, f.task.id, org, 1, 'test')).rejects.toMatchObject({ response: expect.objectContaining({ code: 'TASK_NOT_FOUND' }) });
+  it('blocks retry of an old task on an unmarked node in the same process version', async () => {
+    const f = fixture({ assignment }); f.task.status = 'FAILED';
+    await expect(new TaskService(f.prisma, f.audit).retry(actor, f.task.id, org, 1, 'test')).rejects.toMatchObject({ response: expect.objectContaining({ code: 'TASK_NOT_FOUND' }) });
     expect(f.tx.workflowTask.update).not.toHaveBeenCalled();
   });
 
-  it.each(['claim', 'release', 'retry'] as const)('preserves legacy task %s outside controlled versions', async operation => {
-    const f = fixture({ assignment }, false); if (operation === 'release') f.task.claimedByUserId = userId;
-    if (operation === 'retry') f.task.status = 'FAILED';
-    await expect(new TaskService(f.prisma, f.audit)[operation](actor, f.task.id, org, 1, 'test')).resolves.toMatchObject({ id: f.task.id });
+  it('preserves legacy task retry outside controlled versions', async () => {
+    const f = fixture({ assignment }, false); f.task.status = 'FAILED'; f.task.claimedByUserId = userId;
+    await expect(new TaskService(f.prisma, f.audit).retry(actor, f.task.id, org, 1, 'test')).resolves.toMatchObject({ id: f.task.id });
     expect(f.tx.workflowTask.update).toHaveBeenCalledTimes(1);
     expect(f.audit.record).toHaveBeenCalledTimes(1);
   });
@@ -207,6 +223,28 @@ describe('controlled 8D old-task and projection boundary (unit)', () => {
         instanceId, workflowVersionId: versionId, instanceVersion: 1, currentNodeId: nodeId, previousNodeId: null, action: 'START', status: 'RUNNING' } };
     return { ...f, event };
   }
+
+  it('persists an explicit internal node assignee as a task fact, not a claim', async () => {
+    const f = eventFixture({ assignment: { ...assignment, assigneeUserId: userId } }, false);
+    await new WorkflowEventHandler().handle(f.transaction, f.event);
+    expect(f.tx.workflowTask.create).toHaveBeenCalledWith({ data: expect.objectContaining({ assigneeUserId: userId }) });
+    expect(f.tx.workflowTask.create.mock.calls[0]?.[0]).not.toMatchObject({ data: expect.objectContaining({ claimedByUserId: userId }) });
+  });
+
+  it('does not infer a task assignee from a role or permission constraint', async () => {
+    const f = eventFixture({ assignment: { ...assignment, roleCode: 'HANDLER' } }, false);
+    await new WorkflowEventHandler().handle(f.transaction, f.event);
+    expect(f.tx.workflowTask.create).toHaveBeenCalledWith({ data: expect.objectContaining({ assigneeUserId: null }) });
+    expect(f.tx.user.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('does not persist an assignee outside the internal owning organization', async () => {
+    const f = eventFixture({ assignment: { ...assignment, assigneeUserId: ownerId } }, false);
+    f.tx.user.findFirst.mockResolvedValue(null);
+    await new WorkflowEventHandler().handle(f.transaction, f.event);
+    expect(f.tx.user.findFirst).toHaveBeenCalledWith({ where: { id: ownerId, organizationId: org, accountType: 'INTERNAL', status: 'ACTIVE' }, select: { id: true } });
+    expect(f.tx.workflowTask.create).toHaveBeenCalledWith({ data: expect.objectContaining({ assigneeUserId: null }) });
+  });
 
   it.each([true, false])('does not project a generic task or notification for a marked/unmarked process node: %p', async marked => {
     const f = eventFixture(marked ? { assignment, [marker]: policy } : { assignment });

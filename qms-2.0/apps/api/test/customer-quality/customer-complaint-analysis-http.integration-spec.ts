@@ -101,6 +101,35 @@ describe('registered analysis HTTP controllers, guards and file adapter on real 
     expect(await prisma.workflowTask.count({ where: { organizationId } })).toBe(0);
   });
 
+  it('opens only the current pending FAE assignment and leaves ordinary ledger access independent', async () => {
+    const complaintId = await complaint();
+    await prisma.customerQualityComplaint.update({ where: { id: complaintId }, data: { defectDescription: 'Intermittent start' } });
+    const assigned = await post(qe, `/complaints/${complaintId}/assign/FAE`, target(fae)).expect(201);
+    const supplier = await post(qe, `/complaints/${complaintId}/assign/SUPPLIER`, target(sqe)).expect(201);
+    const analysisId = assigned.body.id;
+    const detailPath = `/fae-tasks/${analysisId}`;
+    await request(app.getHttpServer()).get(`${path}${detailPath}`).expect(401);
+    const opened = await get(fae, detailPath).expect(200).expect('Cache-Control', 'no-store');
+    expect(opened.body).toEqual({ complaintNumber: `D-HTTP-${complaintId}`, defectDescription: 'Intermittent start', analysis: {
+      id: analysisId, complaintId, version: 1, text: null, completedOn: null, failedPart: null, failedMaterialCode: null, supplierAnalysisRequired: null, fileIds: [],
+    } });
+    await get(reader, detailPath).expect(403);
+    await get(nextFae, detailPath).expect(404);
+    await get(fae, `/fae-tasks/${supplier.body.id}`).expect(404);
+    await post(fae, `/${analysisId}/transfer`, target(nextFae, 1)).expect(201);
+    await get(fae, detailPath).expect(404);
+    await get(fae, `/complaints/${complaintId}`).expect(200);
+    await get(nextFae, detailPath).expect(200);
+    await put(nextFae, `/${analysisId}/fae`, { expectedVersion: 2, text: 'Observed failure', failedPart: 'Motor', supplierAnalysisRequired: false }).expect(200);
+    await get(nextFae, detailPath).expect(404);
+    const stale = await person([read, write, 'customer-quality:analyses:fae']);
+    const anotherComplaintId = await complaint();
+    const another = await post(qe, `/complaints/${anotherComplaintId}/assign/FAE`, target(stale)).expect(201);
+    await get(stale, `/fae-tasks/${another.body.id}`).expect(200);
+    await prisma.userPosition.update({ where: { id: stale.assignmentId }, data: { endedAt: new Date() } });
+    await get(stale, `/fae-tasks/${another.body.id}`).expect(403);
+  });
+
   it('validates explicit stale recovery through the real candidates and assignment HTTP routes', async () => {
     const recoveringQe = await person([read, write, 'customer-quality:complaints:reassign']);
     const old = await person([read, write, 'customer-quality:analyses:fae']);

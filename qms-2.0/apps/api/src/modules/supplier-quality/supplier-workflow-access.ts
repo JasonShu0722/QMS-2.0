@@ -3,6 +3,7 @@ import { isUUID } from 'class-validator';
 import type { Prisma, WorkflowNode } from '../../generated/prisma/client.js';
 import { assertWorkflowFeature } from '../workflow/workflow-access-policy.js';
 import { jsonObject, workflowError } from '../workflow/workflow-runtime-policy.js';
+import { isSupplierReplyNode } from '../workflow/workflow-task-assignment.js';
 import type { WorkflowActionInput, WorkflowCommand, WorkflowParticipantAccess } from '../workflow/workflow-runtime.service.js';
 import { assertReplyActor } from './supplier-quality.rules.js';
 import { SupplierRuleError } from './supplier-quality.types.js';
@@ -30,8 +31,7 @@ export class SupplierWorkflowAccess implements WorkflowParticipantAccess {
     // Authorize the command's original fixed-version node, including replay after the current node moved.
     const node = selectedNode ?? await tx.workflowNode.findFirst({ where: { id: command.currentNodeId, organizationId: input.organizationId, workflowVersionId: instance.workflowVersionId } });
     if (!node || node.id !== command.currentNodeId || node.organizationId !== input.organizationId || node.workflowVersionId !== instance.workflowVersionId) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
-    const reply = node.type === 'ACTION' && jsonObject(jsonObject(node.config).assignment).permission === 'supplier-quality:responses:write';
-    if (reply) {
+    if (isSupplierReplyNode(node)) {
       if (command.action !== 'SUBMIT') workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
       try {
         assertReplyActor(input.actor, { ...record, replyMode: record.replyMode as 'INTERNAL' | 'SUPPLIER', contentVersion: record.version, releasedToSupplier: record.releasedToSupplierAt !== null }, input.actor.accountType === 'INTERNAL' ? input.organizationId : undefined);

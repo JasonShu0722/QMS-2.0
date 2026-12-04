@@ -26,6 +26,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [], permissions: [] })));
 });
 it.each(['customer-quality', 'new-product-quality'])('routes %s follow-up exclusively without mounting its editable ledger', async domain => {
+  useWorkTabsStore.getState().bindSession('INTERNAL:org:user');
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ organizationId: 'org', permissions: ['problem-index:read'] })));
   render(<MemoryRouter initialEntries={[`/app/${domain}/problems`]}><LanguageProvider><InternalLayout /></LanguageProvider></MemoryRouter>);
   expect(await screen.findByText(`followup:${domain}`)).toBeVisible();
   expect(screen.queryByText('customer-ledger')).not.toBeInTheDocument();

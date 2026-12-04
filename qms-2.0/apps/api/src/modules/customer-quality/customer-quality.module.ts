@@ -33,5 +33,5 @@ const CustomerEightDDeliveryController = internalEightDDeliveryController(INTERN
     CustomerComplaintLedgerService, CustomerComplaintAnalysisService, CustomerComplaintAnalysisFileAdapter,
     internalEightDRuntimeProvider(CUSTOMER_EIGHT_D_RUNTIME, CustomerComplaintLedgerService, INTERNAL_EIGHT_D_DOMAINS.CUSTOMER),
     { provide: CustomerEightDService, inject: [CUSTOMER_EIGHT_D_RUNTIME], useFactory: (runtime: InternalEightDRuntime) => new CustomerEightDService(runtime.core) }],
-  exports: [CustomerQualityService, CustomerIssueService, CustomerComplaintLedgerService, CustomerEightDService, CUSTOMER_EIGHT_D_RUNTIME, CustomerMasterIngestionAdapter] })
+  exports: [CustomerQualityService, CustomerIssueService, CustomerComplaintLedgerService, CustomerComplaintAnalysisService, CustomerEightDService, CUSTOMER_EIGHT_D_RUNTIME, CustomerMasterIngestionAdapter] })
 export class CustomerQualityModule {}

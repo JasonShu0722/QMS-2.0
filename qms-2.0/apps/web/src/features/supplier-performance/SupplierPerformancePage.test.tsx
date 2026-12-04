@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { apiRequest, csrfToken } from '../../api/client';
+import { ApiError, apiRequest, csrfToken } from '../../api/client';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
+import { useInternalAccess } from '../navigation/InternalAccess';
 import { SupplierPerformancePage } from './SupplierPerformancePage';
 
 vi.mock('../../api/client', async () => {
@@ -10,7 +11,31 @@ vi.mock('../../api/client', async () => {
   return { ...actual, apiRequest: vi.fn(), csrfToken: vi.fn() };
 });
 
-beforeEach(() => { vi.mocked(apiRequest).mockReset(); vi.mocked(csrfToken).mockReset(); vi.mocked(csrfToken).mockResolvedValue('csrf-test'); });
+vi.mock('../navigation/InternalAccess', () => ({ useInternalAccess: vi.fn() }));
+
+function grant(...permissions: string[]) {
+  vi.mocked(useInternalAccess).mockReturnValue({ snapshot: { status: 'ready', grants: new Set(permissions) }, retry: vi.fn() });
+}
+
+beforeEach(() => {
+  vi.mocked(apiRequest).mockReset(); vi.mocked(csrfToken).mockReset(); vi.mocked(csrfToken).mockResolvedValue('csrf-test');
+  grant('supplier-performance:cards:read', 'supplier-performance:cards:write', 'supplier-performance:cards:publish',
+    'supplier-performance:appeals:read', 'supplier-performance:appeals:review', 'supplier-quality:profiles:read');
+});
+
+it.each([
+  ['supplier-performance:cards:read', '/api/v1/supplier-performance/cards?page=1&pageSize=20', '暂无月度绩效卡'],
+  ['supplier-performance:appeals:read', '/api/v1/supplier-performance/appeals', '暂无绩效申诉'],
+])('only requests the authorized resource with %s', async (permission, endpoint, emptyText) => {
+  grant(permission);
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path !== endpoint) throw new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: 'Forbidden' }, 403);
+    return { items: [], total: 0 } as never;
+  });
+  render(<SupplierPerformancePage />);
+  expect(await screen.findByText(emptyText)).toBeVisible();
+  expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).toEqual([endpoint]);
+});
 
 it('preserves the internal appeal review note when closing is declined', async () => {
   vi.mocked(apiRequest).mockImplementation(async (path) => path === '/api/v1/supplier-performance/appeals'

@@ -1,15 +1,14 @@
-import { useCallback, useRef, useState } from 'react';
-import { Alert, Button, Space, Tabs, Tag } from 'antd';
+import { useCallback, useState } from 'react';
+import { Alert, Button, Tabs, Tag } from 'antd';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useLanguage } from '../../i18n/Language';
-import { mutateInbox } from '../tasks/task-inbox';
 import { problemScope, readWorkspace } from './problem-workspace-api';
 import { ProblemError, ProblemEvidence, ProblemNodes, ProblemSections, useProblemRead } from './problem-read';
 import { ProblemReportPanel } from './ProblemReportPanel';
 import { ProblemAuditPanel } from './ProblemAuditPanel';
 import { ProblemUpgradePanel } from './ProblemUpgradePanel';
 import { useProblemDomainUi } from './problem-ui';
-import { useNavigationBusy, useNavigationGuard } from '../../layouts/UnsavedChanges';
+import { useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { ProcessEightDWorkspace } from '../process-eight-d/ProcessEightDWorkspace';
 import { SupplierEightDWorkspace } from '../supplier-eight-d/SupplierEightDWorkspace';
@@ -51,12 +50,8 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
   const [tab, setTab] = useState(params.get('view') === 'report' ? 'report' : 'overview');
   const [focused, setFocused] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<unknown>();
   const [denied, setDenied] = useState(false);
-  const writing = useRef(false);
   const requestLeave = useNavigationGuard();
-  useNavigationBusy(pending);
   const workspace = denied ? undefined : state.data;
   const returnScope = location.state?.processFollowupReturnScope;
   const returnToProcessFollowup = workspace?.problem.domainCode === 'process-quality' && (returnScope === 'primary' || returnScope === 'explicit');
@@ -64,7 +59,7 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
   const revokeRead = state.revoke;
   const revoke = useCallback(() => {
     updateTabTitle(undefined, useWorkTabsStore.getState().authorizationGeneration);
-    revokeRead(); setDenied(true); setError(undefined); setUpgrading(false); setPending(false); setFocused(false);
+    revokeRead(); setDenied(true); setUpgrading(false); setFocused(false);
   }, [revokeRead, updateTabTitle]);
   const DomainUi = useProblemDomainUi(workspace?.domain?.summary.domainUiKey);
   const selected = workspace?.selectedInstance;
@@ -74,13 +69,6 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
   const eightDDomain = processEightD ? 'process'
     : workspace?.problem.domainCode === 'customer-quality' && workspace.domain?.summary.domainUiKey === 'customer-eight-d' ? 'customer'
     : workspace?.problem.domainCode === 'new-product-quality' && workspace.domain?.summary.domainUiKey === 'new-product-eight-d' ? 'new-product' : undefined;
-  async function claim(action: 'claim' | 'release') {
-    if (writing.current || !workspace?.task || !current || eightDDomain || supplierEightD) return;
-    writing.current = true; setPending(true); setError(undefined);
-    try { await mutateInbox(`/api/v1/tasks/${workspace.task.id}/${action}?${problemScope(workspace.problem.organizationId)}`, workspace.task.version); }
-    catch (cause) { setError(cause); }
-    finally { writing.current = false; setPending(false); state.refresh(); }
-  }
   const choose = (value?: string) => setParams(problemScope(workspace?.problem.organizationId ?? organizationId, value), { state: followupState });
   const problemTitle = workspace?.problem.summary.title?.trim() || undefined;
   const instanceSelector = workspace && <label>{t('流程实例')} <select aria-label={t('流程实例')} value={selected?.id ?? ''} onChange={(event) => { const id = event.target.value; requestLeave(() => choose(id)); }}>
@@ -92,9 +80,9 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
       back={workspace.instances.some(instance => !instance.current) ? instanceSelector : undefined}
       renderSourcePicker={props => <InternalEightDSourcePicker {...props} />} onRefresh={state.refresh} onAccessDenied={revoke} /></main>;
   }
-  return <main data-eight-d-loading-shell className={`problem-workspace${focused ? ' is-focused' : ''}`}><h1 className="sr-only">{t('问题处理工作空间')}</h1><div className="problem-workspace__heading"><Button disabled={denied} aria-pressed={focused} onClick={() => setFocused((value) => !value)}>{t(focused ? '退出专注' : '专注处理')}</Button></div><ProblemError cause={state.error ?? error} />
+  return <main data-eight-d-loading-shell className={`problem-workspace${focused ? ' is-focused' : ''}`}><h1 className="sr-only">{t('问题处理工作空间')}</h1><div className="problem-workspace__heading"><Button disabled={denied} aria-pressed={focused} onClick={() => setFocused((value) => !value)}>{t(focused ? '退出专注' : '专注处理')}</Button></div><ProblemError cause={state.error} />
     {denied && <Alert role="alert" type="error" title={t('当前会话失效或无权访问，敏感内容已清除，请重新登录或联系授权人员。')} />}
-    <Button disabled={denied || state.loading || pending} onClick={() => { setError(undefined); requestLeave(() => { setUpgrading(false); state.refresh(); }); }}>{t('刷新工作空间')}</Button>
+    <Button disabled={denied || state.loading} onClick={() => { requestLeave(() => { setUpgrading(false); state.refresh(); }); }}>{t('刷新工作空间')}</Button>
     {workspace ? <>
       <header className="problem-header"><div><Tag>{workspace.problem.reportNumber}</Tag>{tab === 'overview' ? <h2>{current ? workspace.problem.summary.title : workspace.domain?.summary.title ?? t('历史数据不可用')}</h2> : null}</div>
         <Link to={returnToProcessFollowup ? { pathname: '/app/process-quality/problems', search: returnScope === 'explicit' ? problemScope(workspace.problem.organizationId).toString() : '' } : `/app/problem-center?${problemScope(workspace.problem.organizationId)}`}>{t(returnToProcessFollowup ? '返回制程问题跟进' : '返回问题中心')}</Link></header>
@@ -105,9 +93,7 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
         <p>{workspace.domain?.summary.description ?? t('领域数据不可用')}</p>
         {selected ? <p>{t('固定流程版本')}：<code>{selected.workflowVersionId}</code> · {t('实例版本')} {selected.version}</p> : null}
         {workspace.capabilities.projectionPending ? <Alert type="info" title={t('任务正在同步，请稍后刷新。')} /> : null}
-        <Space wrap>{current && !eightDDomain && !supplierEightD && workspace.task?.canClaim ? <Button loading={pending} onClick={() => { void claim('claim'); }}>{t(workspace.task.claimedByUserId ? '重新领取任务' : '领取任务')}</Button> : null}
-          {current && !eightDDomain && !supplierEightD && workspace.task?.canRelease ? <Button loading={pending} onClick={() => { void claim('release'); }}>{t('释放任务')}</Button> : null}
-          {current && !eightDDomain && !supplierEightD && workspace.actions.some((action) => action.actionKey === 'platform.upgrade') ? <Button disabled={pending || !workspace.actions.some((action) => action.actionKey === 'platform.upgrade' && action.enabled)} onClick={() => setUpgrading(true)}>{t('升级预览')}</Button> : null}</Space>
+        {current && !eightDDomain && !supplierEightD && workspace.actions.some((action) => action.actionKey === 'platform.upgrade') ? <Button disabled={!workspace.actions.some((action) => action.actionKey === 'platform.upgrade' && action.enabled)} onClick={() => setUpgrading(true)}>{t('升级预览')}</Button> : null}
         {upgrading ? <ProblemUpgradePanel problemId={problemId} organizationId={workspace.problem.organizationId} onClose={() => requestLeave(() => setUpgrading(false), true)} onSuccess={() => { setUpgrading(false); choose(); state.refresh(); }} /> : null}
         <div className="problem-workspace__body">
           <aside className="problem-workspace__nodes"><ProblemNodes nodes={workspace.nodes} /></aside>

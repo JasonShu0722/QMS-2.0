@@ -10,9 +10,9 @@ import { FileLifecycleService } from '../file-management/file-lifecycle.service.
 import type { FileResourceAction } from '../file-management/file-resource-access.js';
 import { OrganizationService } from '../organization/organization.service.js';
 import { CustomerComplaintLedgerService } from './customer-complaint-ledger.service.js';
-import { LEDGER_PERMISSIONS, type CustomerLedgerCase } from './customer-complaint-ledger.types.js';
+import { LEDGER_PERMISSIONS, ledgerDisplayStatus, type CustomerLedgerCase } from './customer-complaint-ledger.types.js';
 import { ANALYSIS_PERMISSIONS, ANALYSIS_RESOURCE_TYPE, analysisContent, analysisFail, assertAnalysisTransfer, assertAnalysisWriter, faeAnalysisStatus, type AnalysisAssignmentInput, type AnalysisContent, type AnalysisSaveInput, type AnalysisSection, type AnalysisSnapshot } from './customer-complaint-analysis.types.js';
-import type { CustomerAnalysisCandidatesQueryDto } from './customer-complaint-analysis.dto.js';
+import type { AssignedCustomerFaeTaskDto, CustomerAnalysisCandidatesQueryDto } from './customer-complaint-analysis.dto.js';
 
 type StoredAnalysis = Omit<AnalysisSnapshot, keyof AnalysisContent | 'faeStatus' | 'updatedAt'> & { content: AnalysisContent; updatedAt: Date };
 const columns = Prisma.sql`id, organization_id AS "organizationId", complaint_id AS "complaintId", section,
@@ -60,7 +60,7 @@ export class CustomerComplaintAnalysisService {
     return { userId, username: user.username, fullName: user.fullName, assignmentId, departmentId: assignment.department.id, departmentName: assignment.department.name, positionName: assignment.position.name };
   }
 
-  private async writer(tx: AdminTransaction, actor: AdminActor, row: StoredAnalysis, source: CustomerLedgerCase) {
+  private async writer(tx: AdminTransaction, actor: AdminActor, row: StoredAnalysis, source: Pick<CustomerLedgerCase, 'organizationId' | 'status'>) {
     if (actor.id !== row.assigneeUserId) analysisFail('CUSTOMER_ANALYSIS_ASSIGNEE_REQUIRED', 403);
     await assertAdminAccess(tx, actor, source.organizationId, [LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write, ANALYSIS_PERMISSIONS[row.section]]);
     const current = await this.candidate(tx, source.organizationId, actor.id, row.assigneeAssignmentId, row.section);
@@ -181,6 +181,65 @@ export class CustomerComplaintAnalysisService {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
+  async listAssignedFAETasks(actor: AdminActor) {
+    const organizationId = this.scope(actor);
+    return this.prisma.$transaction(async tx => {
+      const { user } = await assertActiveAuthentication(tx, actor);
+      if (user.organizationId !== organizationId || user.accountType !== 'INTERNAL' || user.organization.type !== 'INTERNAL') analysisFail('ORGANIZATION_SCOPE_DENIED', 403);
+      const required = [LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write, ANALYSIS_PERMISSIONS.FAE];
+      const granted = await adminPermissions(tx, actor.id, organizationId);
+      if (required.some(code => !granted.includes(code))) return [];
+      const rows = await tx.$queryRaw<StoredAnalysis[]>(Prisma.sql`SELECT ${columns} FROM customer_complaint_analyses
+        WHERE organization_id = ${organizationId}::uuid AND assignee_user_id = ${actor.id}::uuid AND section = 'FAE' ORDER BY complaint_id, id`);
+      const tasks = [];
+      for (const entry of rows) {
+        const source = await this.lockComplaintFacts(tx, organizationId, entry.complaintId);
+        if (!source || source.archivedAt || source.status === 'ARCHIVED' || ledgerDisplayStatus(source.ledgerStatus, source.status) !== 'FOLLOWING') continue;
+        const [row] = await tx.$queryRaw<StoredAnalysis[]>(Prisma.sql`SELECT ${columns} FROM customer_complaint_analyses
+          WHERE id = ${entry.id}::uuid AND organization_id = ${organizationId}::uuid AND assignee_user_id = ${actor.id}::uuid FOR SHARE`);
+        if (!row) continue;
+        const appointments = await this.organizations.currentAssignments(actor.id, organizationId, new Date(), tx);
+        if (!appointments.some(item => item.id === row.assigneeAssignmentId && item.department?.id === row.departmentId)) continue;
+        if ((await this.project(tx, actor, row)).faeStatus !== 'NOT_ANALYSED') continue;
+        tasks.push({ id: row.id, complaintId: row.complaintId, complaintNumber: source.complaintNumber });
+      }
+      await assertAdminAccess(tx, actor, organizationId, required);
+      return tasks;
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  async readAssignedFAETask(actor: AdminActor, id: string): Promise<AssignedCustomerFaeTaskDto> {
+    const organizationId = this.scope(actor); uuid(id);
+    return this.prisma.$transaction(async tx => {
+      const { user } = await assertActiveAuthentication(tx, actor);
+      if (user.organizationId !== organizationId || user.accountType !== 'INTERNAL' || user.organization.type !== 'INTERNAL') analysisFail('ORGANIZATION_SCOPE_DENIED', 403);
+      await assertAdminAccess(tx, actor, organizationId, [LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write, ANALYSIS_PERMISSIONS.FAE]);
+      const [located] = await tx.$queryRaw<{ complaintId: string }[]>`SELECT complaint_id AS "complaintId" FROM customer_complaint_analyses
+        WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid AND section = 'FAE' AND assignee_user_id = ${actor.id}::uuid`;
+      if (!located) analysisFail('CUSTOMER_ANALYSIS_NOT_FOUND', 404);
+      const source = await this.lockComplaintFacts(tx, organizationId, located.complaintId);
+      const status = source && ledgerDisplayStatus(source.ledgerStatus, source.status);
+      if (!source || source.archivedAt || source.status === 'ARCHIVED' || status !== 'FOLLOWING') analysisFail('CUSTOMER_ANALYSIS_NOT_FOUND', 404);
+      const [row] = await tx.$queryRaw<StoredAnalysis[]>(Prisma.sql`SELECT ${columns} FROM customer_complaint_analyses
+        WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid AND complaint_id = ${located.complaintId}::uuid
+          AND section = 'FAE' AND assignee_user_id = ${actor.id}::uuid FOR SHARE`);
+      if (!row) analysisFail('CUSTOMER_ANALYSIS_NOT_FOUND', 404);
+      await this.writer(tx, actor, row, { organizationId, status });
+      const { faeStatus, complaintId, version, text, completedOn, failedPart, failedMaterialCode, supplierAnalysisRequired, fileIds } = await this.project(tx, actor, row);
+      if (faeStatus !== 'NOT_ANALYSED') analysisFail('CUSTOMER_ANALYSIS_NOT_FOUND', 404);
+      await this.writer(tx, actor, row, { organizationId, status });
+      return { complaintNumber: source.complaintNumber, defectDescription: source.defectDescription,
+        analysis: { id: row.id, complaintId, version, text, completedOn, failedPart, failedMaterialCode, supplierAnalysisRequired, fileIds } };
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  private async lockComplaintFacts(tx: AdminTransaction, organizationId: string, complaintId: string) {
+    const [source] = await tx.$queryRaw<{ complaintNumber: string; defectDescription: string | null; status: string; ledgerStatus: string | null; archivedAt: Date | null }[]>`
+      SELECT complaint_number AS "complaintNumber", defect_description AS "defectDescription", status, ledger_status AS "ledgerStatus", archived_at AS "archivedAt"
+      FROM customer_quality_complaints WHERE organization_id = ${organizationId}::uuid AND id = ${complaintId}::uuid FOR SHARE`;
+    return source;
+  }
+
   async assign(actor: AdminActor, complaintId: string, rawSection: string, input: AnalysisAssignmentInput, traceId: string, key?: string) {
     const section = sectionValue(rawSection); const organizationId = this.scope(actor); uuid(complaintId); version(input.expectedVersion, 0);
     uuid(input.assigneeUserId); uuid(input.assigneeAssignmentId);
@@ -267,9 +326,20 @@ export class CustomerComplaintAnalysisService {
   }
 
   async authorizeFile(tx: AdminTransaction, actor: AdminActor, id: string, action: FileResourceAction) {
-    const reader = action === 'read' ? { ...actor, scopeOrganizationId: (await this.locate(tx, id)).organizationId } : actor;
-    const { row, source } = await this.lock(tx, reader, id, action !== 'read');
-    if (action !== 'read') await this.writer(tx, actor, row, source);
+    if (action === 'read') {
+      await assertActiveAuthentication(tx, actor);
+      const located = await this.locate(tx, id);
+      const organizationId = this.scope({ ...actor, scopeOrganizationId: located.organizationId }, false);
+      await assertAdminAccess(tx, actor, organizationId, LEDGER_PERMISSIONS.read);
+      if ((await this.organizations.lookup(organizationId, tx))?.type !== 'INTERNAL') analysisFail('ORGANIZATION_SCOPE_DENIED', 403);
+      if (!await this.lockComplaintFacts(tx, organizationId, located.complaintId)) analysisFail('CUSTOMER_ANALYSIS_NOT_FOUND', 404);
+      const [row] = await tx.$queryRaw<StoredAnalysis[]>(Prisma.sql`SELECT ${columns} FROM customer_complaint_analyses
+        WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid AND complaint_id = ${located.complaintId}::uuid FOR SHARE`);
+      if (!row) analysisFail('CUSTOMER_ANALYSIS_NOT_FOUND', 404);
+      return { organizationId, version: row.version };
+    }
+    const { row, source } = await this.lock(tx, actor, id, true);
+    await this.writer(tx, actor, row, source);
     return { organizationId: row.organizationId, version: row.version };
   }
 }

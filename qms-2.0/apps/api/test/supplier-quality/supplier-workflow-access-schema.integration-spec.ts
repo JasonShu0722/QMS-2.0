@@ -4,20 +4,17 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
-import type { Prisma, WorkflowNode } from '../../src/generated/prisma/client.js';
+import type { Prisma } from '../../src/generated/prisma/client.js';
 import { SessionService } from '../../src/modules/identity/session.service.js';
-import { WorkflowRuntimeService, type WorkflowActionInput, type WorkflowActionResult, type WorkflowCommand } from '../../src/modules/workflow/workflow-runtime.service.js';
+import { WorkflowRuntimeService, type WorkflowActionInput, type WorkflowParticipantAccess } from '../../src/modules/workflow/workflow-runtime.service.js';
 import { WorkflowDefinitionService } from '../../src/modules/workflow/workflow-definition.service.js';
 import { SupplierWorkflowAccess } from '../../src/modules/supplier-quality/supplier-workflow-access.js';
 import { OutboxService } from '../../src/modules/task-notification/outbox.service.js';
+import { SupplierQualityService } from '../../src/modules/supplier-quality/supplier-quality.service.js';
 import { jest } from '@jest/globals';
 
 if (!process.env.DATABASE_URL) throw new Error('Supplier workflow access requires real PostgreSQL; no skipping.');
 
-interface Participant {
-  authorize(tx: Prisma.TransactionClient, input: WorkflowCommand, node?: WorkflowNode): Promise<void>;
-  lock(tx: Prisma.TransactionClient, input: WorkflowCommand): Promise<void>;
-}
 type Mutation = (tx: Prisma.TransactionClient) => Promise<void>;
 
 describe('supplier participation in the real platform runtime', () => {
@@ -36,7 +33,7 @@ describe('supplier participation in the real platform runtime', () => {
     finally { await app?.close(); }
   });
 
-  function participant(): Participant {
+  function participant(): WorkflowParticipantAccess {
     return app.get(SupplierWorkflowAccess);
   }
 
@@ -44,7 +41,7 @@ describe('supplier participation in the real platform runtime', () => {
     organizationId ??= (await prisma.organization.create({ data: { code: randomUUID(), name: 'Participation fixture', type } })).id;
     const user = await prisma.user.create({ data: { organizationId, username: randomUUID(), accountType: type, passwordHash: 'unused-fixture' } });
     const role = await prisma.role.create({ data: { organizationId, code: `ROLE-${randomUUID()}`, name: 'Participant fixture' } });
-    for (const code of ['workflow:start', 'workflow:act', 'supplier-quality:problems:write', 'supplier-quality:responses:write']) {
+    for (const code of ['workflow:start', 'workflow:act', 'supplier-quality:problems:read', 'supplier-quality:problems:write', 'supplier-quality:responses:write']) {
       const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
       await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: permission.id } });
     }
@@ -79,7 +76,7 @@ describe('supplier participation in the real platform runtime', () => {
     return { owner, supplier, responder, record, index, started, startInput, action };
   }
 
-  function submit(input: WorkflowActionInput, mutate?: Mutation, access: Participant | undefined = participant()) {
+  function submit(input: WorkflowActionInput, mutate?: Mutation, access: WorkflowParticipantAccess | undefined = participant()) {
     return runtime.submitAction(input, undefined, mutate, undefined, access);
   }
 
@@ -161,6 +158,39 @@ describe('supplier participation in the real platform runtime', () => {
     await expect(submit(context.action(context.started, context.owner.actor))).rejects.toMatchObject({ status: 403 });
     await expect(submit(context.action(context.started, context.supplier.actor))).rejects.toMatchObject({ status: 403 });
     expect((await submit(context.action())).version).toBe(2);
+  });
+
+  it.each(['BRIEF', 'EIGHT_D'] as const)('projects only the eligible named internal responder for legacy %s', async responseForm => {
+    const context = await fixture('INTERNAL');
+    if (responseForm === 'EIGHT_D') await prisma.supplierQualityProblem.update({ where: { id: context.record.id }, data: { responseForm } });
+    const instance = context.started;
+    const task = await prisma.workflowTask.create({ data: { organizationId: context.owner.actor.organizationId,
+      workflowInstanceId: instance.instanceId, workflowVersionId: instance.workflowVersionId, workflowNodeId: instance.currentNodeId!,
+      entryInstanceVersion: instance.version, enteredAt: new Date() } });
+    const inbox = app.get(SupplierQualityService);
+    const list = () => inbox.listAssignedBriefReplies(context.responder.actor);
+    await expect(list()).resolves.toEqual([{ id: task.id, sourceId: context.record.id, reportNumber: context.index.reportNumber,
+      name: 'Reply', status: 'PENDING', dueAt: null }]);
+    await expect(inbox.listAssignedBriefReplies(context.owner.actor)).resolves.toEqual([]);
+    await prisma.problemIndex.update({ where: { id: context.index.id }, data: { sourceId: randomUUID() } });
+    await expect(list()).resolves.toEqual([]);
+    await prisma.problemIndex.update({ where: { id: context.index.id }, data: { sourceId: context.record.id } });
+    await prisma.workflowInstance.update({ where: { id: instance.instanceId }, data: { version: { increment: 1 } } });
+    await expect(list()).resolves.toEqual([]);
+    await prisma.workflowInstance.update({ where: { id: instance.instanceId }, data: { version: instance.version } });
+    await prisma.workflowTask.update({ where: { id: task.id }, data: { claimedByUserId: context.owner.actor.id, claimedAt: new Date() } });
+    await expect(list()).resolves.toEqual([]);
+    await prisma.workflowTask.update({ where: { id: task.id }, data: { claimedByUserId: null, claimedAt: null } });
+    for (const code of ['supplier-quality:problems:read', 'supplier-quality:responses:write', 'workflow:act']) {
+      const permission = await prisma.permission.findUniqueOrThrow({ where: { code } });
+      const grant = { roleId: context.responder.role.id, permissionId: permission.id };
+      await prisma.rolePermission.deleteMany({ where: grant });
+      await expect(list()).resolves.toEqual([]);
+      await prisma.rolePermission.create({ data: grant });
+    }
+    await prisma.workflowTransition.updateMany({ where: { workflowVersionId: instance.workflowVersionId, fromNodeId: instance.currentNodeId! },
+      data: { condition: { field: 'severity', operator: 'eq', value: 'LOW' } } });
+    await expect(list()).resolves.toEqual([]);
   });
 
   it('rolls back domain and workflow changes on failure, then supports a same-key retry', async () => {

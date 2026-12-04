@@ -43,7 +43,7 @@ export function registerReauthentication(handler: () => Promise<void>) {
   return () => { if (reauthenticate === handler) reauthenticate = undefined; };
 }
 
-async function request<T>(path: string, init: RequestInit = {}, options: { replayAfterReauthentication?: boolean } = {}, canReauthenticate = true): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, options: { replayAfterReauthentication?: boolean; handleForbiddenLocally?: boolean } = {}, canReauthenticate = true): Promise<T> {
   init.signal?.throwIfAborted();
   const version = sessionSignalVersion();
   const response = await fetch(path, {
@@ -86,7 +86,7 @@ async function request<T>(path: string, init: RequestInit = {}, options: { repla
       const inputRejected = path === '/api/v1/me/password' && code === 'AUTH_CURRENT_PASSWORD_INVALID'
         || ['/api/v1/me/reauthenticate', '/api/v1/me/mfa/enrollment/confirm'].includes(path) && code === 'AUTH_MFA_CODE_INVALID';
       if (response.status === 401) publishSessionSignal(inputRejected ? 'revalidate' : 'invalidate');
-      else if (response.status === 403) publishSessionSignal('revalidate');
+      else if (response.status === 403 && !options.handleForbiddenLocally) publishSessionSignal('revalidate');
     }
     const fallback: ApiErrorPayload = {
       code: `HTTP_${response.status}`,
@@ -127,7 +127,8 @@ type AdminBody = components['schemas']['CreateAdminUserDto'] | components['schem
   components['schemas']['CreateAdminUserBatchDto'] | components['schemas']['ResetTemporaryPasswordDto'] |
   components['schemas']['ResetAdminUserPasswordDto'] | components['schemas']['CreateAdminRoleDto'] |
   components['schemas']['UpdateAdminRoleDto'] | components['schemas']['CopyAdminRoleDto'] | components['schemas']['AssignAdminRolesDto'] |
-  components['schemas']['DecideWorkflowClosureRoundDto'] | components['schemas']['CreateWorkflowClosureTemplateDto'] | GovernanceBody;
+  components['schemas']['DecideWorkflowClosureRoundDto'] | components['schemas']['CreateWorkflowClosureTemplateDto'] |
+  components['schemas']['AssignedWorkflowActionDto'] | GovernanceBody;
 
 export function createAdminMutation(options: { replayAfterReauthentication?: boolean } = {}) {
   let pending: { signature: string; key: string } | undefined;

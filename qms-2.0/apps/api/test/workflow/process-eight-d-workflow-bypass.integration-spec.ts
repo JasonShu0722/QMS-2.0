@@ -97,20 +97,16 @@ describe('process 8D generic bypass boundary on disposable PostgreSQL', () => {
     expect(await prisma.problemIndex.findUniqueOrThrow({ where: { id: problem.id } })).toEqual(problem);
   });
 
-  it('filters manually inserted old tasks from inbox/statistics and rejects claim/release/retry without mutations', async () => {
+  it('filters manually inserted old tasks from inbox/statistics and rejects retry without mutations', async () => {
     const f = await fixture(); const started = await f.start();
     const task = await prisma.workflowTask.create({ data: { organizationId: f.org.id, workflowInstanceId: started.instanceId, workflowVersionId: f.version.id,
       workflowNodeId: f.owner.id, entryInstanceVersion: started.version } });
-    for (const operation of ['claim', 'release', 'retry'] as const) {
-      const before = await prisma.workflowTask.update({ where: { id: task.id }, data: {
-        status: operation === 'retry' ? 'FAILED' : 'PENDING', claimedByUserId: operation === 'release' ? f.actor.id : null,
-        claimedAt: operation === 'release' ? new Date() : null,
-      } });
-      expect(await tasks.list(f.actor, operation === 'retry' ? { status: 'FAILED' } : {})).toEqual({ total: 0, items: [] });
-      expect(await tasks.statistics(f.actor)).toMatchObject({ total: 0, failed: 0, mine: 0 });
-      await expect(tasks[operation](f.actor, task.id, f.org.id, before.version, randomUUID())).rejects.toMatchObject({ status: 404, response: { code: 'TASK_NOT_FOUND' } });
-      expect(await prisma.workflowTask.findUniqueOrThrow({ where: { id: task.id } })).toEqual(before);
-    }
+    expect(await tasks.list(f.actor, {})).toEqual({ total: 0, items: [] });
+    const failed = await prisma.workflowTask.update({ where: { id: task.id }, data: { status: 'FAILED' } });
+    expect(await tasks.list(f.actor, { status: 'FAILED' })).toEqual({ total: 0, items: [] });
+    expect(await tasks.statistics(f.actor)).toMatchObject({ total: 0, failed: 0, mine: 0 });
+    await expect(tasks.retry(f.actor, task.id, f.org.id, failed.version, randomUUID())).rejects.toMatchObject({ status: 404, response: { code: 'TASK_NOT_FOUND' } });
+    expect(await prisma.workflowTask.findUniqueOrThrow({ where: { id: task.id } })).toEqual(failed);
     expect(await prisma.auditEvent.count({ where: { resourceId: task.id } })).toBe(0);
   });
 

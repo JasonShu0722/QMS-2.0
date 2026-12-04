@@ -2,6 +2,9 @@ import type { components } from '@qms/contracts';
 import { Alert, Button, Descriptions, Drawer, Empty, Select, Spin, Table, Tag, Typography } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError, apiRequest, safeAccountError } from '../../api/client';
+import { QmsLoading } from '../../components/QmsLoading';
+import { useLanguage } from '../../i18n/Language';
+import type { EntryAccess } from '../navigation/internal-route-access';
 import './quality-data.css';
 
 type Metric = components['schemas']['MetricDefinitionDto'];
@@ -55,7 +58,18 @@ function TrendChart({ facts }: { facts: Fact[] }) {
   </figure>;
 }
 
-export function QualityDataPage() {
+export function QualityDataPage({ access = 'allowed', retry }: { access?: EntryAccess; retry?: () => void }) {
+  const { t } = useLanguage();
+  return <section className="quality-data-page">
+    <h1 className="sr-only">{t('质量数据统计')}</h1>
+    {access === 'allowed' ? <QualityDataContent />
+      : access === 'loading' ? <QmsLoading size="region" label={t('正在核验页面权限')} />
+      : access === 'unavailable' ? <Alert type="error" showIcon title={t('无法核验页面权限')} action={retry && <Button onClick={retry}>{t('重试')}</Button>} />
+      : <Alert type="warning" showIcon title={t('暂无质量指标访问权限')} />}
+  </section>;
+}
+
+function QualityDataContent() {
   const [metrics, setMetrics] = useState<Metric[]>([]);
   const [selectedId, setSelectedId] = useState<string>();
   const [facts, setFacts] = useState<Fact[]>([]);
@@ -160,9 +174,8 @@ export function QualityDataPage() {
     } catch (cause) { setDashboardError(cause); } finally { setExporting(undefined); }
   }
 
-  return <section className="quality-data-page">
+  return <>
     <header className="quality-data-heading">
-      <h1 className="sr-only">质量指标趋势</h1>
       <Button onClick={() => setRevision((value) => value + 1)} loading={loadingMetrics || loadingFacts}>刷新</Button>
     </header>
     {metricError ? <Alert type={isDenied(metricError) ? 'warning' : 'error'} showIcon title={isDenied(metricError) ? '暂无质量指标访问权限' : metricError instanceof ApiError ? safeAccountError(metricError) : '指标定义加载失败，请重试。'} description={metricError instanceof ApiError ? metricError.traceId : undefined} action={isDenied(metricError) ? undefined : <Button onClick={() => setRevision((value) => value + 1)}>重试</Button>} /> : null}
@@ -214,5 +227,5 @@ export function QualityDataPage() {
         {typeof drilldown.reason === 'string' && drilldown.reason === 'NO_SOURCE_REFERENCE' ? <Empty description="尚无可核实的来源关联" /> : null}
       </> : null}
     </Drawer>
-  </section>;
+  </>;
 }

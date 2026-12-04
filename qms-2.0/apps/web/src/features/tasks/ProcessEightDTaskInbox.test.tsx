@@ -7,7 +7,6 @@ import { ApiError, apiRequest, csrfToken } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { UnsavedChangesProvider, useUnsavedChanges } from '../../layouts/UnsavedChanges';
-import { MyTasksPage } from './MyTasksPage';
 import { ProcessEightDTaskInbox } from './ProcessEightDTaskInbox';
 
 vi.mock('../../api/client', async original => ({ ...await original<typeof import('../../api/client')>(), apiRequest: vi.fn(), csrfToken: vi.fn() }));
@@ -31,21 +30,19 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.unstubAllGlobals());
-it.each([['客户8D', 'customer-quality'], ['新品8D', 'new-product-quality']])('connects %s to its own task endpoints and workspace links', async (label, domain) => {
-  render(<MemoryRouter><LanguageProvider><UnsavedChangesProvider><MyTasksPage /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
-  fireEvent.click(screen.getByRole('tab', { name: label }));
+it.each(['customer-quality', 'new-product-quality'] as const)('connects %s to its own task endpoints and workspace links', async domain => {
+  render(<MemoryRouter><LanguageProvider><UnsavedChangesProvider><ProcessEightDTaskInbox domain={domain} /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
   expect(await screen.findByText('8D-123')).toBeVisible();
   expect(apiRequest).toHaveBeenCalledWith(`/api/v1/${domain}/eight-d/tasks?pageSize=20&offset=0`, expect.anything());
   expect(apiRequest).toHaveBeenCalledWith(`/api/v1/${domain}/eight-d/notifications?pageSize=20&offset=0`, expect.anything());
   expect(screen.getByRole('link', { name: '打开8D报告' })).toHaveAttribute('href', '/app/problem-workspace/problem?view=report');
 });
-async function mount(page = false) {
-  const view = render(<MemoryRouter><LanguageProvider><UnsavedChangesProvider>{page ? <MyTasksPage /> : <ProcessEightDTaskInbox />}</UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
-  if (page) fireEvent.click(screen.getByRole('tab', { name: '过程8D' }));
+async function mount() {
+  const view = render(<MemoryRouter><LanguageProvider><UnsavedChangesProvider><ProcessEightDTaskInbox /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
   await screen.findByText('8D-123'); return view;
 }
 it('loads independent real projections and never exposes generic claim or arbitrary completion', async () => {
-  await mount(true);
+  await mount();
   expect(await screen.findByText('真实延期通知')).toBeVisible();
   expect(screen.getByRole('link', { name: '打开8D报告' })).toHaveAttribute('href', '/app/problem-workspace/problem?view=report');
   expect(screen.queryByRole('button', { name: '领取' })).not.toBeInTheDocument();
@@ -188,14 +185,6 @@ it('aborts a decision awaiting CSRF when the organization changes', async () => 
   act(() => useWorkTabsStore.getState().bindSession('INTERNAL:user:new-org'));
   await act(async () => finish('csrf'));
   expect(vi.mocked(apiRequest).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
-});
-it('guards a dirty extension review when changing task tabs', async () => {
-  await mount(true); fireEvent.click(screen.getByRole('button', { name: '审核延期' })); await screen.findByText('等待真实验证');
-  fireEvent.change(screen.getByLabelText('延期审核意见'), { target: { value: '不可丢失的意见' } });
-  fireEvent.click(screen.getByText('关闭审核', { selector: '[role=tab]' }));
-  expect(await screen.findByText('当前草稿尚未保存，继续将放弃修改。')).toBeInTheDocument();
-  fireEvent.click(screen.getByText('继续编辑', { selector: 'button span' }));
-  expect(screen.getByLabelText('延期审核意见')).toHaveValue('不可丢失的意见');
 });
 it('guards a dirty review on modal close without discarding the comment', async () => {
   await mount(); fireEvent.click(screen.getByText('审核延期', { selector: 'button span' })); await screen.findByText('等待真实验证');

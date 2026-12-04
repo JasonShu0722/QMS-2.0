@@ -103,7 +103,7 @@ describe('shared appearance', () => {
   });
   it('uses six-pixel gaps for explicit business block Spaces and Rows', () => {
     for (const file of [
-      'tasks/MyTasksPage', 'attachments/AttachmentPanel', 'audit-standards/AuditStandardsPage',
+      'attachments/AttachmentPanel', 'audit-standards/AuditStandardsPage',
       'site-scanning/SiteScanningPage', 'announcements/AnnouncementsPage',
       'process-quality/ProcessShipmentReportPanel', 'supplier-pcn/SupplierPcnPage',
     ]) {

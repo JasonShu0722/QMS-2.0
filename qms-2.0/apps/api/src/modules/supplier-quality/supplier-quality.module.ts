@@ -47,6 +47,6 @@ import { SupplierProfileIngestionAdapter } from './supplier-profile-ingestion.ad
   providers: [SupplierQualityService, SupplierWorkflowAccess, SupplierWorkflowBindingService, SupplierQualityFileResourceAdapter, SupplierQualityUpgradeAdapter, SupplierAccountService, SupplierProfileImportService, SupplierProfileIngestionAdapter,
     SupplierEightDService, SupplierEightDClosureAdapter, SupplierEightDSupplementFileAdapter, SupplierEightDDisclosureService, SupplierEightDDisclosureFileAdapter,
     SupplierEightDDeadlineService, SupplierEightDReportService, SupplierEightDTaskService, SupplierEightDReminderService, SupplierEightDAssignmentService, SupplierEightDRevisionService, SupplierEightDReadAdapter],
-  exports: [SupplierQualityService, SupplierWorkflowAccess, SupplierWorkflowBindingService, SupplierEightDService, SupplierEightDReminderService, SupplierProfileIngestionAdapter],
+  exports: [SupplierQualityService, SupplierWorkflowAccess, SupplierWorkflowBindingService, SupplierEightDService, SupplierEightDTaskService, SupplierEightDReminderService, SupplierProfileIngestionAdapter],
 })
 export class SupplierQualityModule {}

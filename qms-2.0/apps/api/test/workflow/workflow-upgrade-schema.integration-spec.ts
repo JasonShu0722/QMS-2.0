@@ -14,6 +14,8 @@ import { OutboxAdministrationService } from '../../src/modules/task-notification
 import { workflowCapabilities } from '../../src/modules/workflow/workflow-capabilities.js';
 import { Prisma } from '../../src/generated/prisma/client.js';
 import { TaskService } from '../../src/modules/task-notification/task.service.js';
+import { TaskTransferService } from '../../src/modules/task-notification/task-transfer.service.js';
+import { AdminMutationService } from '../../src/common/security/admin-mutation.service.js';
 import { NotificationService } from '../../src/modules/task-notification/notification.service.js';
 import { WorkflowRuntimeService } from '../../src/modules/workflow/workflow-runtime.service.js';
 import { FileLifecycleService } from '../../src/modules/file-management/file-lifecycle.service.js';
@@ -43,6 +45,7 @@ describe('workflow upgrade and immutable problem history', () => {
   const service = new WorkflowUpgradeService(prisma, audit, outbox, problems, new WorkflowUpgradeRegistry([new NeutralUpgradeAdapter()]));
   const runtime = new WorkflowRuntimeService(prisma, audit, outbox, problems);
   const tasks = new TaskService(prisma, audit);
+  const transfers = new TaskTransferService(prisma, new AdminMutationService(prisma, audit), audit);
   const notifications = new NotificationService(prisma, audit);
   const worker = () => new OutboxWorkerService(prisma, () => new Date(Date.now() + 1000));
   const handler = new WorkflowEventHandler();
@@ -56,9 +59,15 @@ describe('workflow upgrade and immutable problem history', () => {
 
   async function projected() {
     const context = await upgradeFixture(prisma, organizations);
+    const permission = await prisma.permission.upsert({ where: { code: 'task:transfer' }, create: { code: 'task:transfer', name: 'task:transfer' }, update: {} });
+    await prisma.rolePermission.create({ data: { roleId: context.role.id, permissionId: permission.id } });
     await worker().processAtomicDue(100, handler);
     const task = await prisma.workflowTask.findFirstOrThrow({ where: { workflowInstanceId: context.started.instanceId } });
     return { ...context, task };
+  }
+
+  function transfer(context: Awaited<ReturnType<typeof projected>>, assigneeUserId: string, expectedVersion = 1) {
+    return transfers.transfer(context.actor, context.organization.id, { items: [{ id: context.task.id, expectedVersion }], assigneeUserId }, randomUUID(), randomUUID());
   }
 
   async function drainEvents(eventKeys: string[]) {
@@ -288,15 +297,15 @@ describe('workflow upgrade and immutable problem history', () => {
     expect(await prisma.$queryRaw<{ count: bigint }[]>`SELECT count(*) AS count FROM workflow_upgrade_test.revisions WHERE source_id = ${context.sourceId}::uuid`).toEqual([{ count: 1n }]);
   });
 
-  it('preserves delivered historical notifications and cancelled claims without inheriting the claim', async () => {
+  it('preserves delivered historical notifications and cancelled assignments without inheriting the assignment', async () => {
     const context = await projected();
-    await tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID());
+    await transfer(context, context.actor.id);
     const original = await notifications.list(context.actor, {});
     const upgraded = await service.upgrade(context.actor, context.problem.id, context.input, randomUUID(), randomUUID());
     expect(await prisma.workflowTask.findUnique({ where: { id: context.task.id } })).toMatchObject({ status: 'CANCELLED', claimedByUserId: context.actor.id, version: 3 });
     await worker().processAtomicDue(100, handler);
     expect(await prisma.workflowTask.findFirst({ where: { workflowInstanceId: upgraded.afterInstanceId } })).toMatchObject({ status: 'PENDING', claimedByUserId: null });
-    expect((await tasks.list(context.actor, {})).items.map((task) => task.instanceId)).toEqual([upgraded.afterInstanceId]);
+    expect((await tasks.list(context.actor, {})).items).toEqual([]);
     expect((await notifications.list(context.actor, {})).items.map((notification) => notification.id)).toContain(original.items[0]!.id);
     await expect(notifications.read(context.actor, original.items[0]!.id, context.organization.id, 1, randomUUID())).resolves.toMatchObject({ instanceId: context.started.instanceId, version: 2 });
     const old = await prisma.workflowInstance.findUniqueOrThrow({ where: { id: context.started.instanceId } });
@@ -313,38 +322,39 @@ describe('workflow upgrade and immutable problem history', () => {
     await expect(prisma.$transaction((tx) => handler.handle(tx, { ...event, processingAt: new Date(Date.now() + 3600000) }))).rejects.toThrow('WORKFLOW_TIMING_EVENT_INVALID');
   });
 
-  it.each(['claim-first', 'upgrade-first'] as const)('serializes upgrade against exclusive claim: %s', async (order) => {
+  it.each(['transfer-first', 'upgrade-first'] as const)('serializes upgrade against assignment: %s', async (order) => {
     const context = await projected();
     const peer = await prisma.user.create({ data: { organizationId: context.organization.id, username: randomUUID(), passwordHash: 'fixture', accountType: 'INTERNAL' } });
     await prisma.userRole.create({ data: { userId: peer.id, roleId: context.role.id, organizationId: context.organization.id } });
-    const session = await prisma.session.create({ data: { userId: peer.id, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 3600000) } });
-    const actor = { id: peer.id, organizationId: context.organization.id, accountType: 'INTERNAL' as const, sessionId: session.id };
-    const claim = () => tasks.claim(actor, context.task.id, context.organization.id, 1, randomUUID());
+    const dispatcher = await prisma.session.create({ data: { userId: peer.id, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 3600000) } });
+    const assign = () => transfers.transfer({ ...context.actor, id: peer.id, sessionId: dispatcher.id }, context.organization.id,
+      { items: [{ id: context.task.id, expectedVersion: 1 }], assigneeUserId: peer.id }, randomUUID(), randomUUID());
     const upgrade = () => service.upgrade(context.actor, context.problem.id, context.input, randomUUID(), randomUUID());
     const held = await holdLock(Prisma.sql`SELECT id FROM workflow_tasks WHERE id = ${context.task.id}::uuid FOR UPDATE`);
-    const first = (order === 'claim-first' ? claim() : upgrade()).then((value) => ({ value }), (error: unknown) => ({ error }));
+    const first = (order === 'transfer-first' ? assign() : upgrade()).then((value) => ({ value }), (error: unknown) => ({ error }));
     let second!: Promise<unknown>;
-    try { await waitForBlocked(held.pid); second = (order === 'claim-first' ? upgrade() : claim()).then((value) => ({ value }), (error: unknown) => ({ error })); }
+    try { await waitForBlocked(held.pid); second = (order === 'transfer-first' ? upgrade() : assign()).then((value) => ({ value }), (error: unknown) => ({ error })); }
     finally { await held.release(); }
     expect(await first).toHaveProperty('value');
-    expect(await second).toMatchObject({ error: { response: { code: order === 'claim-first' ? 'TASK_CLAIM_OWNER_REQUIRED' : 'CONCURRENCY_CONFLICT' } } });
-    expect(await prisma.workflowUpgrade.count({ where: { problemIndexId: context.problem.id } })).toBe(order === 'claim-first' ? 0 : 1);
+    expect(await second).toMatchObject({ error: { response: { code: order === 'transfer-first' ? 'TASK_CLAIM_OWNER_REQUIRED' : 'CONCURRENCY_CONFLICT' } } });
+    expect(await prisma.workflowUpgrade.count({ where: { problemIndexId: context.problem.id } })).toBe(order === 'transfer-first' ? 0 : 1);
   });
 
-  it.each(['release-first', 'upgrade-first'] as const)('serializes owner release with upgrade: %s', async (order) => {
+  it('reports a conflict rather than a server error when the same session transfers during upgrade', async () => {
     const context = await projected();
-    await tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID());
-    const release = () => tasks.release(context.actor, context.task.id, context.organization.id, 2, randomUUID());
-    const upgrade = () => service.upgrade(context.actor, context.problem.id, context.input, randomUUID(), randomUUID());
     const held = await holdLock(Prisma.sql`SELECT id FROM workflow_tasks WHERE id = ${context.task.id}::uuid FOR UPDATE`);
-    const first = (order === 'release-first' ? release() : upgrade()).then((value) => ({ value }), (error: unknown) => ({ error }));
-    let second!: Promise<unknown>;
-    try { await waitForBlocked(held.pid); second = (order === 'release-first' ? upgrade() : release()).then((value) => ({ value }), (error: unknown) => ({ error })); }
-    finally { await held.release(); }
-    expect(await first).toHaveProperty('value');
-    if (order === 'release-first') expect(await second).toHaveProperty('value');
-    else expect(await second).toMatchObject({ error: { response: { code: 'CONCURRENCY_CONFLICT' } } });
-    expect(await prisma.workflowTask.findUnique({ where: { id: context.task.id } })).toMatchObject({ status: 'CANCELLED' });
+    const upgrade = service.upgrade(context.actor, context.problem.id, context.input, randomUUID(), randomUUID())
+      .then(value => ({ value }), (error: unknown) => ({ error }));
+    let assignment!: Promise<unknown>;
+    try {
+      await waitForBlocked(held.pid);
+      assignment = transfer(context, context.actor.id).then(value => ({ value }), (error: unknown) => ({ error }));
+    } finally { await held.release(); }
+    const results = await Promise.all([upgrade, assignment]);
+    expect(results.filter(result => Object.hasOwn(result as object, 'value'))).toHaveLength(1);
+    expect(results.filter(result => Object.hasOwn(result as object, 'error'))).toEqual([
+      expect.objectContaining({ error: expect.objectContaining({ response: expect.objectContaining({ code: 'CONCURRENCY_CONFLICT' }) }) }),
+    ]);
   });
 
   it.each([['submit', 'action-first'], ['submit', 'upgrade-first'], ['close', 'action-first'], ['close', 'upgrade-first']] as const)('serializes %s with upgrade: %s', async (kind, order) => {
@@ -518,13 +528,13 @@ describe('workflow upgrade and immutable problem history', () => {
     } finally { await app.close(); }
   });
 
-  it('keeps the exclusive owner requirement until explicit reclaim even after the owner becomes inactive', async () => {
+  it('keeps the exclusive owner requirement until formal transfer even after the owner becomes inactive', async () => {
     const context = await projected();
     await prisma.workflowTask.update({ where: { id: context.task.id }, data: { claimedByUserId: context.manager.id, claimedAt: new Date(), status: 'IN_PROGRESS' } });
     await prisma.user.update({ where: { id: context.manager.id }, data: { status: 'DISABLED' } });
     expect(await service.preview(context.actor, context.problem.id)).toMatchObject({ canUpgrade: false, reasonCode: 'TASK_CLAIM_OWNER_REQUIRED' });
     await expect(service.upgrade(context.actor, context.problem.id, context.input, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'TASK_CLAIM_OWNER_REQUIRED' } });
-    await tasks.claim(context.actor, context.task.id, context.organization.id, 1, randomUUID());
+    await transfer(context, context.actor.id);
     await prisma.rolePermission.deleteMany({ where: { roleId: context.role.id, permission: { code: 'task:claim' } } });
     await expect(service.upgrade(context.actor, context.problem.id, context.input, randomUUID(), randomUUID())).resolves.toHaveProperty('afterInstanceId');
   });

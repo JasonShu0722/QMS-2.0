@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
 import { ApiError, apiRequest, csrfToken, safeAccountError } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
+import { useInternalAccess } from '../navigation/InternalAccess';
 import './supplier-performance.css';
 
 type Card = components['schemas']['SupplierPerformanceCardDto'];
@@ -25,6 +26,13 @@ function errorText(cause: unknown, fallback: string) {
 }
 
 export function SupplierPerformancePage() {
+  const { snapshot } = useInternalAccess();
+  const can = (permission: string) => snapshot.status === 'ready' && snapshot.grants.has(permission);
+  const canReadCards = can('supplier-performance:cards:read');
+  const canReadAppeals = can('supplier-performance:appeals:read');
+  const canCreateCard = can('supplier-performance:cards:write') && can('supplier-quality:profiles:read');
+  const canPublishCard = can('supplier-performance:cards:publish');
+  const canReviewAppeal = canReadAppeals && can('supplier-performance:appeals:review');
   const [pageSize, setPageSize] = useLedgerPageSize('supplier-performance');
   const [form] = Form.useForm<CreateCard>();
   const [cards, setCards] = useState<Card[]>([]);
@@ -59,6 +67,7 @@ export function SupplierPerformancePage() {
   }
 
   useEffect(() => {
+    if (!canReadCards) return;
     let active = true;
     setLoading(true);
     setError(undefined);
@@ -67,9 +76,10 @@ export function SupplierPerformancePage() {
     }).catch((cause) => { if (active) { setCards([]); setError(errorText(cause, '绩效卡加载失败，请重试')); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [page, pageSize, revision]);
+  }, [canReadCards, page, pageSize, revision]);
 
   useEffect(() => {
+    if (!canCreateCard) return;
     let active = true;
     setProfileLoading(true);
     void apiRequest<ProfilePage>('/api/v1/supplier-quality/profiles?page=1&pageSize=100').then((result) => {
@@ -77,15 +87,16 @@ export function SupplierPerformancePage() {
     }).catch((cause) => { if (active) setProfileError(errorText(cause, '供应商资料加载失败，请重试')); })
       .finally(() => { if (active) setProfileLoading(false); });
     return () => { active = false; };
-  }, [revision]);
+  }, [canCreateCard, revision]);
 
   useEffect(() => {
+    if (!canReadAppeals) return;
     let active = true;
     void apiRequest<AppealPage>('/api/v1/supplier-performance/appeals').then((page) => {
       if (active) { setAppeals(page.items); setAppealsError(undefined); }
     }).catch((cause) => { if (active) { setAppeals([]); setAppealsError(errorText(cause, '申诉记录加载失败，请重试')); } });
     return () => { active = false; };
-  }, [revision]);
+  }, [canReadAppeals, revision]);
 
   async function create(values: CreateCard) {
     setSaving(true); setSaveError(undefined); setNotice(undefined);
@@ -142,7 +153,7 @@ export function SupplierPerformancePage() {
     <h1 className="sr-only">月度绩效卡</h1>
     {notice ? <Alert type="success" showIcon title={notice} /> : null}
     {publishError ? <Alert type="error" showIcon title={publishError} /> : null}
-    <section className="supplier-performance-card" aria-label="月度绩效卡台账">
+    {canReadCards && <section className="supplier-performance-card" aria-label="月度绩效卡台账">
       <Typography.Title level={2}>绩效卡台账</Typography.Title>
       <LedgerTable<Card> ledgerId="supplier-performance" requiredColumnKeys={['supplierName', 'month', 'actions']} rowKey="id" dataSource={cards} scroll={{ x: 850 }} actionBar={<Button onClick={() => setRevision((current) => current + 1)} loading={loading}>刷新</Button>}
         bodyFallback={loading ? <div className="supplier-performance-loading"><Spin /></div> : error ? <Alert type="error" showIcon title={error} action={<Button onClick={() => setRevision((current) => current + 1)}>重试</Button>} /> : undefined}
@@ -152,19 +163,19 @@ export function SupplierPerformancePage() {
         { key: 'incomingScore', title: '来料分', dataIndex: 'incomingScore' }, { key: 'cooperationScore', title: '配合度', dataIndex: 'cooperationScore' },
         { key: 'totalScore', title: '总分', dataIndex: 'totalScore' },
         { title: '状态', key: 'status', render: (_, card) => card.status === 'PUBLISHED' ? '已发布' : '草稿' },
-        { title: '操作', key: 'actions', render: (_, card) => card.status === 'DRAFT' ? <Button type="primary" loading={publishingId === card.id} disabled={!!publishingId} onClick={() => void publish(card)}>发布绩效卡</Button> : null },
+        { title: '操作', key: 'actions', render: (_, card) => canPublishCard && card.status === 'DRAFT' ? <Button type="primary" loading={publishingId === card.id} disabled={!!publishingId} onClick={() => void publish(card)}>发布绩效卡</Button> : null },
       ]} expandable={{ expandedRowRender: (card) => <div className="supplier-performance-source"><p>计分：来料 {card.incomingScore} × {card.incomingWeight}% + 配合度 {card.cooperationScore} × {card.cooperationWeight}% = {card.totalScore}</p><p>配合度说明：{card.cooperationNote}</p><p>来源检验：{card.sourceInspections.map((source) => `${source.id}（第 ${source.version} 版，${source.conclusion}）`).join('、')}</p></div> }} />
-    </section>
-    <section className="supplier-performance-card" aria-label="供应商绩效申诉"><Typography.Title level={2}>供应商绩效申诉</Typography.Title>
+    </section>}
+    {canReadAppeals && <section className="supplier-performance-card" aria-label="供应商绩效申诉"><Typography.Title level={2}>供应商绩效申诉</Typography.Title>
       {appealsError ? <Alert type="warning" showIcon title={appealsError} action={<Button onClick={() => setRevision((value) => value + 1)}>重试</Button>} /> : null}
       {!appealsError && <LedgerTable<Appeal> ledgerId="supplier-performance-internal-appeals" requiredColumnKeys={['reason', 'actions']} rowKey="id" dataSource={appeals} scroll={{ x: 700 }} locale={{ emptyText: <Empty description="暂无绩效申诉" /> }} pagination={false} columns={[
         { key: 'reason', title: '申诉原因', dataIndex: 'reason' },
         { key: 'status', title: '状态', render: (_, appeal) => <Tag>{({ DRAFT: '草稿', SUBMITTED: '待复核', ACCEPTED: '已采纳', REJECTED: '未采纳' } as Record<string, string>)[appeal.status] ?? appeal.status}</Tag> },
         { key: 'decisionNote', title: '复核说明', dataIndex: 'decisionNote' },
-        { key: 'actions', title: '操作', render: (_, appeal) => appeal.status === 'SUBMITTED' ? <Button onClick={() => { setReviewAppeal(appeal); setReviewNote(''); setReviewError(undefined); }}>复核申诉</Button> : null },
+        { key: 'actions', title: '操作', render: (_, appeal) => canReviewAppeal && appeal.status === 'SUBMITTED' ? <Button onClick={() => { setReviewAppeal(appeal); setReviewNote(''); setReviewError(undefined); }}>复核申诉</Button> : null },
       ]} />}
-    </section>
-    <section className="supplier-performance-card" aria-label="新建月度绩效卡">
+    </section>}
+    {canCreateCard && <section className="supplier-performance-card" aria-label="新建月度绩效卡">
       <Typography.Title level={2}>记录本月绩效</Typography.Title>
 
       {profileError ? <Alert type="warning" showIcon title={profileError} /> : null}
@@ -181,8 +192,8 @@ export function SupplierPerformancePage() {
         <Form.Item name="cooperationNote" label="配合度校核说明" rules={[{ required: true, whitespace: true, message: '请说明评分依据' }]}><Input.TextArea rows={3} maxLength={2000} showCount /></Form.Item>
         <Space><Button type="primary" htmlType="submit" loading={saving}>保存绩效卡</Button>{dirty ? <Typography.Text type="secondary">有未保存内容</Typography.Text> : null}</Space>
       </Form>
-    </section>
-    <Modal title="绩效申诉复核" open={Boolean(reviewAppeal)} onCancel={closeReview} closable={!reviewBusy} keyboard={!reviewBusy} mask={{ closable: !reviewBusy }} footer={null} destroyOnHidden>
+    </section>}
+    <Modal title="绩效申诉复核" open={canReviewAppeal && Boolean(reviewAppeal)} onCancel={closeReview} closable={!reviewBusy} keyboard={!reviewBusy} mask={{ closable: !reviewBusy }} footer={null} destroyOnHidden>
       <Typography.Paragraph>{reviewAppeal?.reason}</Typography.Paragraph>
       {reviewError ? <Alert type="error" showIcon title={reviewError} /> : null}
       <Space orientation="vertical" className="supplier-performance-appeal-form"><label htmlFor="supplier-performance-review-note">复核说明</label><Input.TextArea id="supplier-performance-review-note" aria-label="复核说明" rows={4} maxLength={4000} value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} disabled={reviewBusy} /><Space><Button type="primary" disabled={!reviewNote.trim()} loading={reviewBusy} onClick={() => void decideAppeal('ACCEPTED')}>采纳申诉</Button><Button danger disabled={!reviewNote.trim()} loading={reviewBusy} onClick={() => void decideAppeal('REJECTED')}>驳回申诉</Button></Space></Space>

@@ -10,7 +10,7 @@ import { requestTraceId } from '../../common/contracts/request-trace.js';
 import type { AccountProfileDto, UpdateAccountProfileDto } from './dto/account.dto.js';
 import { adminError, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { MfaService } from './mfa.service.js';
-import { assertRecentAuthentication } from '../../common/security/session-security.js';
+import { assertRecentAuthentication, isActiveInternalAccount } from '../../common/security/session-security.js';
 import { rethrowSecurityRejection } from '../../common/security/security-rejection.js';
 import { PasswordChangeChallengeService } from './password-change-challenge.service.js';
 import { replacePassword } from './password-credentials.js';
@@ -31,7 +31,7 @@ export class IdentityService {
   }
 
   async isInternalResponder(userId: string, organizationId: string, transaction: AdminTransaction) {
-    return (await transaction.user.count({ where: { id: userId, organizationId, accountType: 'INTERNAL', status: 'ACTIVE' } })) === 1;
+    return isActiveInternalAccount(transaction, organizationId, userId);
   }
   constructor(
     private readonly prisma: PrismaService,

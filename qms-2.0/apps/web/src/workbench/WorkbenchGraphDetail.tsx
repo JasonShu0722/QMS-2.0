@@ -1,61 +1,63 @@
 import { Button, Tag } from 'antd';
-import type { components } from '@qms/contracts';
 import { ArrowRight, ExternalLink, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router-dom';
-import { ApiError, apiRequest } from '../api/client';
+import { ApiError } from '../api/client';
 import { QmsLoading } from '../components/QmsLoading';
 import { getConsoleContext } from '../console/console-api';
 import { consoleRoute } from '../console/console-navigation';
-import { subscribeSessionSignals } from '../features/auth/session-invalidation';
-import { internalNavigation, supplierNavigation } from '../features/navigation/navigation';
+import { subscribeSessionSignals, subscribeWindowResume } from '../features/auth/session-invalidation';
+import { supplierNavigation } from '../features/navigation/navigation';
+import { useInternalAccess } from '../features/navigation/InternalAccess';
+import { internalEntryAccess, type EntryAccess } from '../features/navigation/internal-route-access';
 import { nodeStatuses, relationKinds, relationStatuses, type GraphNode, type GraphRelation, type GraphSelection, type GraphText } from './workbench-graph';
 
-const pagePermissions: Readonly<Record<string, readonly string[] | undefined>> = {
-  '/app/process-quality': ['process-quality:defects:read'],
-  '/app/customer-quality': ['customer-quality:complaints:read'],
-  '/app/site-scanning': ['supplier-barcode:read', 'supplier-barcode:scan'],
-  '/app/supplier-quality/new': ['supplier-quality:problems:write'],
-};
+function useConsoleEntryAccess(entry: string, sessionScope: string, enabled: boolean): EntryAccess {
+  const [access, setAccess] = useState<EntryAccess>('loading');
+  useEffect(() => {
+    if (!enabled) return;
+    let request: AbortController | undefined;
+    let invalidated = false;
+    function check() {
+      if (invalidated) return;
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      setAccess('loading');
+      void getConsoleContext(undefined, controller.signal).then(context => {
+        if (controller.signal.aborted) return;
+        const route = consoleRoute(entry, context);
+        const sameSession = sessionScope === `INTERNAL:${context.actor.homeOrganization.id}:${context.actor.id}`;
+        setAccess(sameSession && route.status === 'allowed' && route.item?.path === entry ? 'allowed' : 'denied');
+      }).catch(error => {
+        if (!controller.signal.aborted) setAccess(error instanceof ApiError && [401, 403].includes(error.status ?? 0) ? 'denied' : 'unavailable');
+      });
+    }
+    const unsubscribe = subscribeSessionSignals(signal => {
+      if (signal === 'revalidate') check();
+      else { invalidated = true; request?.abort(); setAccess('unavailable'); }
+    });
+    const stopResume = subscribeWindowResume(check);
+    check();
+    return () => { unsubscribe(); stopResume(); request?.abort(); };
+  }, [entry, enabled, sessionScope]);
+  return access;
+}
 
 function GraphEntry({ node, sessionScope, text }: { node: GraphNode; sessionScope: string; text: GraphText }) {
   const { entry } = node;
   const isConsole = /^\/console(?:\/[a-z-]+)*$/.test(entry);
-  const requiredPermissions = pagePermissions[entry];
-  const isBusiness = entry === '/app/workbench' || entry === '/app' || Boolean(requiredPermissions) || internalNavigation.some(item => item.path === entry);
   const isSupplier = supplierNavigation.some(item => item.path === entry);
-  const isPlaceholder = entry === '/app/documents' || entry === '/app/risk-dashboard';
-  const verifiesAccess = isConsole || Boolean(requiredPermissions);
-  const accessCheckedByDestination = isBusiness && !isPlaceholder && !requiredPermissions
-    && entry !== '/app' && entry !== '/app/workbench' && entry !== '/app/account';
-  const [access, setAccess] = useState<'loading' | 'allowed' | 'denied' | 'unavailable'>('loading');
-  useEffect(() => {
-    if (!verifiesAccess) return;
-    const controller = new AbortController();
-    const unsubscribe = subscribeSessionSignals(() => { controller.abort(); setAccess('unavailable'); });
-    const check = isConsole ? getConsoleContext(undefined, controller.signal).then(context => {
-      const route = consoleRoute(entry, context);
-      const sameSession = sessionScope === `INTERNAL:${context.actor.homeOrganization.id}:${context.actor.id}`;
-      return sameSession && route.status === 'allowed' && route.item?.path === entry;
-    }) : apiRequest<components['schemas']['PermissionsResponseDto']>('/api/v1/system/my-permissions', { signal: controller.signal }).then(granted =>
-      !!requiredPermissions && granted.organizationId === sessionScope.split(':')[1]
-        && requiredPermissions.every(permission => granted.permissions.includes(permission)));
-    void check.then(allowed => {
-      if (!controller.signal.aborted) setAccess(allowed ? 'allowed' : 'denied');
-    }).catch(error => {
-      if (!controller.signal.aborted) setAccess(error instanceof ApiError && (error.status === 401 || error.status === 403) ? 'denied' : 'unavailable');
-    });
-    return () => { unsubscribe(); controller.abort(); };
-  }, [entry, isConsole, requiredPermissions, sessionScope, verifiesAccess]);
-
-  const allowed = verifiesAccess ? access === 'allowed' : isBusiness && !isPlaceholder;
+  const { snapshot } = useInternalAccess();
+  const consoleAccess = useConsoleEntryAccess(entry, sessionScope, isConsole);
+  const access = isConsole ? consoleAccess : internalEntryAccess(entry, snapshot, 'graph');
   const explanation = isSupplier ? text('供应商门户入口，须使用供应商账号', 'Supplier portal entry; a supplier account is required')
-    : verifiesAccess && access === 'denied' ? text('当前账号无此入口权限', 'Your account cannot access this entry')
-    : verifiesAccess && access === 'unavailable' ? text('暂时无法核验入口权限', 'Entry access could not be verified')
+    : access === 'denied' ? text('当前账号无此入口权限', 'Your account cannot access this entry')
+    : access === 'unavailable' ? text('暂时无法核验入口权限', 'Entry access could not be verified')
     : text('暂无可打开的入口', 'No entry is available');
   return <div className="qms-workbench-graph__entry">
-    {allowed ? <Link to={entry}>{accessCheckedByDestination ? text('前往业务页', 'Go to business page') : text('打开入口', 'Open entry')} <ExternalLink size={14} aria-hidden="true" /></Link>
-      : !isSupplier && verifiesAccess && access === 'loading' ? <QmsLoading label={text('正在核验入口权限…', 'Checking entry access…')} />
+    {access === 'allowed' ? <Link to={entry}>{text('打开入口', 'Open entry')} <ExternalLink size={14} aria-hidden="true" /></Link>
+      : access === 'loading' ? <QmsLoading label={text('正在核验入口权限…', 'Checking entry access…')} />
       : <span>{explanation}</span>}
   </div>;
 }

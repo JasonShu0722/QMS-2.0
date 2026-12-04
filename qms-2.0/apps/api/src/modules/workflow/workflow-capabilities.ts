@@ -1,8 +1,10 @@
 import type { Prisma, ProblemIndex, WorkflowInstance } from '../../generated/prisma/client.js';
 import { HttpException } from '@nestjs/common';
+import { readWorkflowProblem } from '../problem-index/workflow-problem-read.js';
 import { assertWorkflowFeature, canProcessWorkflowNode, type WorkflowActor } from './workflow-access-policy.js';
 import type { WorkflowAction } from './workflow.types.js';
 import { actionAllowed, forwardAction, isDomainControlledNode, isControlledEightDVersion, jsonObject, matchesCondition } from './workflow-runtime-policy.js';
+import { workflowTaskDenial, workflowTaskOwner } from './workflow-task-assignment.js';
 
 export interface WorkflowCapabilities {
   canAct: boolean;
@@ -17,7 +19,7 @@ export interface WorkflowCapabilities {
 export async function workflowCapabilities(tx: Prisma.TransactionClient, actor: WorkflowActor, problem: ProblemIndex, instance: WorkflowInstance): Promise<WorkflowCapabilities> {
   const result: WorkflowCapabilities = { canAct: false, allowedActions: [], reasonCode: null, currentNodeId: instance.currentNodeId,
     taskId: null, claimedByUserId: null, projectionPending: false };
-  const currentProblem = await tx.problemIndex.findFirst({ where: { id: problem.id, organizationId: problem.organizationId } });
+  const currentProblem = await readWorkflowProblem(tx, problem.organizationId, problem.id);
   const currentInstance = await tx.workflowInstance.findFirst({ where: { id: instance.id, organizationId: problem.organizationId, problemIndexId: problem.id } });
   if (!currentProblem || !currentInstance) return { ...result, reasonCode: 'WORKFLOW_INSTANCE_NOT_FOUND' };
   problem = currentProblem;
@@ -35,15 +37,16 @@ export async function workflowCapabilities(tx: Prisma.TransactionClient, actor: 
   if ((node && isDomainControlledNode(node)) || await isControlledEightDVersion(tx, problem.organizationId, instance.workflowVersionId)) return { ...result, reasonCode: 'WORKFLOW_ACTION_INVALID' };
   if (!node || !await canProcessWorkflowNode(tx, actor.id, problem.organizationId, jsonObject(node.config).assignment)) return { ...result, reasonCode: 'WORKFLOW_NODE_FORBIDDEN' };
   const task = await tx.workflowTask.findFirst({ where: { workflowInstanceId: instance.id, organizationId: problem.organizationId, workflowVersionId: instance.workflowVersionId,
-    workflowNodeId: node.id, entryInstanceVersion: instance.version, status: { in: ['PENDING', 'IN_PROGRESS', 'OVERDUE'] } } });
+    workflowNodeId: node.id, entryInstanceVersion: instance.version, status: { in: actor.accountType === 'INTERNAL' ? ['PENDING', 'IN_PROGRESS', 'OVERDUE', 'FAILED'] : ['PENDING', 'IN_PROGRESS', 'OVERDUE'] } } });
   result.taskId = task?.id ?? null;
-  result.claimedByUserId = task?.claimedByUserId ?? null;
+  result.claimedByUserId = workflowTaskOwner(task, node.config);
   result.projectionPending = !task && instance.status === 'RUNNING';
+  const denial = instance.status === 'RUNNING' ? workflowTaskDenial(actor, task, node.config) : null;
+  if (denial) return { ...result, reasonCode: denial };
   const transitions = await tx.workflowTransition.findMany({ where: { organizationId: problem.organizationId, workflowVersionId: instance.workflowVersionId, fromNodeId: node.id }, include: { toNode: true } });
   const visited = await tx.$queryRaw<{ nodeId: string }[]>`SELECT DISTINCT node_id AS "nodeId" FROM workflow_mutations WHERE organization_id = ${problem.organizationId}::uuid AND instance_id = ${instance.id}::uuid`;
   for (const action of ['SUBMIT', 'APPROVE', 'VERIFY', 'REJECT', 'RETURN', 'REOPEN', 'CLOSE'] as const) {
     if (!actionAllowed(node.type, action) || (action === 'REOPEN' ? instance.status !== 'COMPLETED' : instance.status !== 'RUNNING')) continue;
-    if (action !== 'REOPEN' && task?.claimedByUserId && task.claimedByUserId !== actor.id) { result.reasonCode = 'TASK_CLAIM_OWNER_REQUIRED'; continue; }
     if (action === 'CLOSE') {
       if (node.type !== 'CLOSE' || jsonObject(node.config).isEnd !== true) continue;
       if (jsonObject(node.config).requireIndependentVerification === true) {

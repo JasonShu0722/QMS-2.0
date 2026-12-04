@@ -9,13 +9,13 @@ afterEach(() => localStorage.clear());
 const locales = [
   {
     locale: 'zh-CN', workbench: '综合工作台', tasks: '我的待办',
-    problems: '问题中心', account: '个人账号', duplicate: '处理我的待办',
+    statistics: '质量数据统计', account: '个人账号', duplicate: '处理我的待办',
     overview: '质量概览', planned: '待接入',
     slogan: '从待办开始，推进每一项质量改进。',
   },
   {
     locale: 'en-US', workbench: 'Workbench', tasks: 'My tasks',
-    problems: 'Problem center', account: 'My account', duplicate: 'Open my tasks',
+    statistics: 'Quality data statistics', account: 'My account', duplicate: 'Open my tasks',
     overview: 'Quality overview', planned: 'Planned',
     slogan: 'Start with your tasks and move quality improvements forward.',
   },
@@ -29,7 +29,7 @@ it.each(locales)('keeps one task card linking to My tasks in $locale', (copy) =>
 
   expect(taskLinks).toHaveLength(1);
   expect(taskLinks[0]).toHaveAccessibleName(copy.tasks);
-  expect(workbench.getByRole('link', { name: copy.problems })).toHaveAttribute('href', '/app/problem-center');
+  expect(workbench.getByRole('link', { name: copy.statistics })).toHaveAttribute('href', '/app/quality-data');
   expect(workbench.getByRole('link', { name: copy.account })).toHaveAttribute('href', '/app/account');
   expect(workbench.getByRole('heading', { level: 1, name: copy.workbench })).toHaveClass('sr-only');
   expect(within(taskLinks[0]!).getByText(copy.tasks)).toBeVisible();

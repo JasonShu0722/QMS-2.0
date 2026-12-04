@@ -45,7 +45,7 @@ export function TaskStatisticsPage() {
         <Col xs={24} sm={12} lg={6}><Card className={statistics.failed ? 'qms-display-card task-statistics-card--danger' : 'qms-display-card'}><Statistic title="失败待恢复" value={statistics.failed} /></Card></Col>
       </Row>
       <Row gutter={[6, 6]} className="task-statistics-secondary">
-        <Col xs={24} sm={8}><Card className="qms-display-card"><Statistic title="未领取" value={statistics.unclaimed} /></Card></Col>
+        <Col xs={24} sm={8}><Card className="qms-display-card"><Statistic title="未分配" value={statistics.unclaimed} /></Card></Col>
         <Col xs={24} sm={8}><Card className="qms-display-card"><Statistic title="我负责" value={statistics.mine} /></Card></Col>
         <Col xs={24} sm={8}><Card className="qms-display-card"><Statistic title="7 天内到期" value={statistics.dueThisWeek} /></Card></Col>
       </Row>

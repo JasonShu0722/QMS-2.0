@@ -45,6 +45,6 @@ import { ProcessEightDWorkflowConfigurationService } from './process-eight-d-wor
     ProcessEightDReadAdapter, ProcessEightDFileAdapter, ProcessEightDTaskService, ProcessEightDReminderService, ProcessEightDReportService,
     ProcessDefectCompletionService, ProcessDefectIngestionAdapter, ProcessOperationSectorService, ProcessLedgerWorkflowConfigurationService, ProcessEightDWorkflowConfigurationService],
   exports: [ProcessDefectLedgerService, ProcessIssueService, ProcessProductionService, ProcessShipmentReportService,
-    ProcessEightDService, ProcessEightDReminderService, ProcessDefectCompletionService, ProcessDefectIngestionAdapter, ProcessOperationSectorService, ProcessEightDWorkflowConfigurationService],
+    ProcessEightDService, ProcessEightDTaskService, ProcessEightDReminderService, ProcessDefectCompletionService, ProcessDefectIngestionAdapter, ProcessOperationSectorService, ProcessEightDWorkflowConfigurationService],
 })
 export class ProcessQualityModule {}

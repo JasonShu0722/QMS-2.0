@@ -30,21 +30,22 @@ function LocationProbe() { return <output aria-label="current path">{useLocation
 function mountBusiness() { return render(<MemoryRouter initialEntries={['/app/announcements']}><LanguageProvider><InternalLayout /><LocationProbe /></LanguageProvider></MemoryRouter>); }
 function mountConsole(destination = path) { window.history.replaceState({}, '', destination); return render(<App />); }
 function preserveBusiness() { useWorkTabsStore.getState().openTab({ id: 'business', path: '/app/announcements', title: '旧公告' }); return useWorkTabsStore.getState().tabs; }
+const businessPermissions = { organizationId: id, permissions: ['announcement:read'] };
 beforeEach(() => {
   vi.resetAllMocks(); localStorage.clear(); sessionStorage.clear(); useWorkTabsStore.getState().reset();
   useWorkTabsStore.getState().bindSession(`INTERNAL:${id}:actor`);
   vi.stubGlobal('AbortController', function () { return transferableAbortController(); });
   vi.mocked(getSession).mockResolvedValue({ accountType: 'INTERNAL', landingPath: '/app/workbench', userId: 'actor', organizationId: id });
   vi.mocked(getAdminOrganizations).mockResolvedValue([]);
-  vi.mocked(apiRequest).mockResolvedValue(context());
+  vi.mocked(apiRequest).mockImplementation(async url => url === '/api/v1/system/my-permissions' ? businessPermissions : context());
 });
 afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState({}, '', '/'); });
 
 it.each([[false, false], [true, false], [false, true], [true, true]])('keeps workflow and platform management outside business menus regardless of grants: workflow=%s platform=%s', async (workflow, platform) => {
-  vi.mocked(apiRequest).mockResolvedValue(context(workflow, platform));
+  vi.mocked(apiRequest).mockImplementation(async url => url === '/api/v1/system/my-permissions' ? businessPermissions : context(workflow, platform));
   vi.mocked(getAdminOrganizations).mockResolvedValue(platform ? [{ ...organization, permissions: ['account:users:read'] }] : []);
   mountBusiness();
-  const menu = within(screen.getByRole('navigation', { name: '系统服务 上下文菜单' }));
+  const menu = within(await screen.findByRole('navigation', { name: '系统服务 上下文菜单' }));
   expect(menu.queryByRole('link', { name: '流程设计' })).not.toBeInTheDocument();
   expect(menu.queryByRole('link', { name: '平台管理' })).not.toBeInTheDocument();
   expect(menu.getByRole('link', { name: '公告' })).toHaveAttribute('href', '/app/announcements');
@@ -54,7 +55,7 @@ it.each([[false, false], [true, false], [false, true], [true, true]])('keeps wor
   expect(mobile.queryByRole('link', { name: '流程设计' })).not.toBeInTheDocument();
   expect(mobile.queryByRole('link', { name: '平台管理' })).not.toBeInTheDocument();
   expect(getAdminOrganizations).not.toHaveBeenCalled();
-  expect(apiRequest).not.toHaveBeenCalled();
+  expect(apiRequest).toHaveBeenCalledExactlyOnceWith('/api/v1/system/my-permissions', expect.anything(), { handleForbiddenLocally: true });
 });
 
 it('keeps console context read failure explicit and retryable without reading workflow data or losing business tabs', async () => {
@@ -91,7 +92,7 @@ it('clears old console grants on identity change and ignores a late old response
 it('updates the business menu, header and work tab when language changes', async () => {
   mountBusiness();
   fireEvent.click(screen.getByRole('radio', { name: 'EN' }));
-  expect(screen.getByRole('navigation', { name: 'System services Context menu' })).toBeVisible();
+  expect(await screen.findByRole('navigation', { name: 'System services Context menu' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'All tabs' }));
   expect(await screen.findByRole('button', { name: 'Announcements' })).toBeVisible();
 });
