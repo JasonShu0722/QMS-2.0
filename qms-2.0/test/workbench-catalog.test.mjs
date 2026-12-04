@@ -18,6 +18,25 @@ test('detects business and supplier dispatch with either quote style', () => {
   assert.deepEqual(pathnameDispatch(`processPath === '/app/other' || location.pathname.startsWith("/supplier/other/")`), ['/app/other', '/supplier/other']);
 });
 
+test('describes the consolidated quality data navigation without changing page addresses', async () => {
+  const { nodes } = JSON.parse(await read(catalogPath));
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  for (const [id, entry, name] of [
+    ['quality-data', '/app/quality-data', '质量数据统计'],
+    ['problem-center', '/app/problem-center', '问题管理面板'],
+    ['task-statistics', '/app/task-statistics', '任务统计'],
+    ['risk-dashboard', '/app/risk-dashboard', '风险看板'],
+  ]) {
+    const node = byId.get(id);
+    assert.equal(node.domain, '质量数据');
+    assert.equal(node.entry, entry);
+    assert.equal(node.name, name);
+  }
+  assert.ok(byId.get('quality-data').aliases.includes('质量数据'));
+  assert.equal(byId.get('my-tasks').domain, '我的待办');
+  assert.ok(byId.get('workbench').guide.steps.some(step => step.includes('质量数据统计')));
+});
+
 test('renders each supported API ingestion target as a distinct, directed data relationship', async () => {
   const catalog = JSON.parse(await read(catalogPath));
   const source = await read('apps/api/src/common/integration-master-data.ts');

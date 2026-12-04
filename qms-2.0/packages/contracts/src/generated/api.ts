@@ -1927,38 +1927,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/tasks/{id}/claim": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["TaskInboxController_claim"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/tasks/{id}/release": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["TaskInboxController_release"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/tasks/{id}/retry": {
         parameters: {
             query?: never;
@@ -2039,14 +2007,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/console/home": {
+    "/api/v1/my-inbox/tasks": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["SystemManagementController_home"];
+        get: operations["MyInboxController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2055,14 +2023,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/console/api-observations": {
+    "/api/v1/my-inbox/tasks/eight-d/{key}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["ApiObservationController_query"];
+        get: operations["MyInboxController_readEightD"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2071,14 +2039,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/console/data-exchanges": {
+    "/api/v1/my-inbox/tasks/workflow/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["DataExchangeObservationController_list"];
+        get: operations["MyInboxController_readWorkflow"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2087,103 +2055,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/console/data-exchanges/attempts/{attemptId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["DataExchangeObservationController_detail"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/console/services": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ServiceOperationsController_read"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/endpoints": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IntegrationAdminController_list"];
-        put?: never;
-        post: operations["IntegrationAdminController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/endpoints/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IntegrationAdminController_get"];
-        put?: never;
-        post?: never;
-        delete: operations["IntegrationAdminController_remove"];
-        options?: never;
-        head?: never;
-        patch: operations["IntegrationAdminController_update"];
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/endpoints/{id}/connection": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IntegrationAdminController_connection"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/endpoints/{id}/credentials": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IntegrationAdminController_listCredentials"];
-        put?: never;
-        post: operations["IntegrationAdminController_createCredential"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/endpoints/{id}/credentials/{credentialId}/revoke": {
+    "/api/v1/my-inbox/tasks/workflow/{id}/action": {
         parameters: {
             query?: never;
             header?: never;
@@ -2192,1783 +2064,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["IntegrationAdminController_revokeCredential"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/integrations/inbound/{endpointId}/messages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["InboundController_receive"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/receipts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IntegrationReceiptController_receipts"];
-        put?: never;
-        post?: never;
-        delete: operations["IntegrationReceiptController_remove"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/receipt-endpoints": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IntegrationReceiptController_endpoints"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/attempts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IntegrationReceiptController_attempts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IntegrationReceiptController_status"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["IntegrationReceiptController_updateStatus"];
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/receipts/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IntegrationReceiptController_receipt"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/receipts/{id}/payload": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IntegrationReceiptController_payload"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/endpoints": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IngestionController_endpoints"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/rules": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IngestionController_rules"];
-        put?: never;
-        post: operations["IngestionController_createRule"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/rules/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["IngestionController_deleteRule"];
-        options?: never;
-        head?: never;
-        patch: operations["IngestionController_updateRule"];
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["IngestionController_preview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/preview/ai": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["IngestionController_previewAi"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/imports/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["IngestionController_previewHistory"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/imports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["IngestionController_submit"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IngestionController_jobs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/jobs/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IngestionController_job"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/jobs/{id}/items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IngestionController_items"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/jobs/{id}/control": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["IngestionController_control"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/items/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["IngestionController_item"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/items/{id}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["IngestionController_confirm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/items/{id}/skip": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["IngestionController_skip"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/ai-tasks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AiDescriptionController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/ai-tasks/{id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AiDescriptionController_retry"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/ai-tasks/{id}/regenerate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AiDescriptionController_regenerate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/integrations/ingestion/ai-tasks/{id}/adopt": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AiDescriptionController_adopt"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/material-masters/bulk-delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["MaterialMasterController_bulkDeleteMaterials"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/material-masters": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["MaterialMasterController_list"];
-        put?: never;
-        post: operations["MaterialMasterController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/material-masters/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["MaterialMasterController_update"];
-        trace?: never;
-    };
-    "/api/v1/material-masters/import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["MaterialMasterController_import"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/profiles/bulk-delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierQualityController_bulkDeleteProfiles"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/profiles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierQualityController_profiles"];
-        put?: never;
-        post: operations["SupplierQualityController_createProfile"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/profiles/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierQualityController_profile"];
-        put: operations["SupplierQualityController_updateProfile"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/supplier-options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierQualityController_supplierOptions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/reference-options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierQualityController_options"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/problems": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierQualityController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/problems/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierQualityController_detail"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/drafts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierQualityController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/drafts/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["SupplierQualityController_update"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/drafts/{id}/issue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierQualityController_issue"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/problems/{id}/response-draft": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["SupplierQualityController_response"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/problems/{id}/actions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierQualityController_action"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/problems/{id}/workflow-actions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierQualityController_workflowAction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/problems": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/problems/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalController_detail"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/problems/{id}/response-draft": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["SupplierPortalController_response"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/problems/{id}/actions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierPortalController_action"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/workflow-bindings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierWorkflowBindingController_list"];
-        put: operations["SupplierWorkflowBindingController_set"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/workflow-bindings/activation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["SupplierWorkflowBindingController_activate"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/profiles/import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierMasterController_import"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/profiles/{id}/accounts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierMasterController_list"];
-        put?: never;
-        post: operations["SupplierMasterController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/profiles/{id}/accounts/{userId}/temporary-password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierMasterController_temporaryPassword"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/profiles/{id}/accounts/{userId}/temporary-password/reset": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierMasterController_reset"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/profiles/{id}/accounts/{userId}/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["SupplierMasterController_setStatus"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/profiles/{id}/accounts/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["SupplierMasterController_deleteAccount"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/assignment-options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierEightDAssignmentController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/tasks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierEightDTaskController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/notifications": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierEightDTaskController_notifications"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/tasks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalEightDTaskController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/notifications": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalEightDTaskController_notifications"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/drafts/{id}/issue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierEightDController_issue"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierEightDController_read"];
-        put: operations["SupplierEightDController_save"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/team-options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierEightDController_teamOptions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/closure-check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierEightDController_closureCheck"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/analysis-complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierEightDController_analysisComplete"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/submit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierEightDController_submit"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/deadlines": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["SupplierEightDController_deadlines"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalEightDController_read"];
-        put: operations["SupplierPortalEightDController_save"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}/approval-history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalEightDController_approvalHistory"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}/team-options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalEightDController_teamOptions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}/closure-check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierPortalEightDController_closureCheck"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}/analysis-complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierPortalEightDController_analysisComplete"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}/submit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierPortalEightDController_submit"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/disclosure-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierEightDDisclosureController_preview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/release": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierEightDDisclosureController_release"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}/disclosure-attachments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalEightDDisclosureController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/deadline-extensions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierEightDDeadlineController_history"];
-        put?: never;
-        post: operations["SupplierEightDDeadlineController_request"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/deadline-extensions/{requestId}/decide": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierEightDDeadlineController_decide"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/deadline-extensions/{requestId}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierEightDDeadlineController_cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}/deadline-extensions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalEightDDeadlineController_history"];
-        put?: never;
-        post: operations["SupplierPortalEightDDeadlineController_request"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}/deadline-extensions/{requestId}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierPortalEightDDeadlineController_cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/report": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierEightDReportController_read"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/report/pdf": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierEightDReportController_pdf"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}/report": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalEightDReportController_read"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}/report/pdf": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalEightDReportController_pdf"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/eight-d/{id}/revisions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierEightDRevisionController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-portal/eight-d/{id}/revisions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierPortalEightDRevisionController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/problem-index": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProblemIndexController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/problem-index/process-followup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProblemIndexController_processFollowup"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/problem-index/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProblemIndexController_find"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/problem-index/{id}/workspace": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProblemIndexController_workspace"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/closure-options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WorkflowClosurePreviewController_options"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/closure-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WorkflowClosurePreviewController_resolve"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/closure-templates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WorkflowClosureTemplateController_list"];
-        put?: never;
-        post: operations["WorkflowClosureTemplateController_initialize"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflow-closure/problems/{problemId}/rounds": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WorkflowClosureRoundController_history"];
-        put?: never;
-        post: operations["WorkflowClosureRoundController_start"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflow-closure/rounds/{roundId}/decide": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WorkflowClosureRoundController_decide"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflow-closure/rounds/{roundId}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WorkflowClosureRoundController_cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/tasks/closure": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClosureInboxController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/notifications/closure": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClosureNotificationController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WorkflowController_list"];
-        put?: never;
-        post: operations["WorkflowController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WorkflowController_options"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WorkflowController_detail"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{id}/versions/{versionId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WorkflowController_version"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WorkflowController_validateGraph"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{id}/draft": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["WorkflowController_updateDraft"];
-        trace?: never;
-    };
-    "/api/v1/workflows/{id}/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WorkflowController_validate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{id}/publish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WorkflowController_publish"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{id}/copy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WorkflowController_copy"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/problem-index/{id}/upgrade-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WorkflowUpgradeController_preview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/problem-index/{id}/upgrade": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WorkflowUpgradeController_upgrade"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflow-deadline-extensions/problems/{problemId}/requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WorkflowDeadlineExtensionController_history"];
-        put?: never;
-        post: operations["WorkflowDeadlineExtensionController_request"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflow-deadline-extensions/requests/{requestId}/decide": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WorkflowDeadlineExtensionController_decide"];
+        post: operations["MyInboxController_actWorkflow"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4631,6 +2727,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-quality/analysis/fae-tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerComplaintAnalysisController_assignedTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-quality/analysis/complaints/{id}": {
         parameters: {
             query?: never;
@@ -5047,30 +3159,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/production-batches": {
+    "/api/v1/problem-index": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["ProcessQualityController_productionBatches"];
-        put?: never;
-        post: operations["ProcessQualityController_createProduction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/production-batches/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessQualityController_productionSummary"];
+        get: operations["ProblemIndexController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5079,14 +3175,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/production-batches/{id}": {
+    "/api/v1/problem-index/process-followup": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["ProcessQualityController_productionDetail"];
+        get: operations["ProblemIndexController_processFollowup"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5095,46 +3191,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/production-batches/{id}/correct": {
+    "/api/v1/problem-index/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put: operations["ProcessQualityController_correctProduction"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/shipment-reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessQualityController_shipmentReportList"];
-        put?: never;
-        post: operations["ProcessQualityController_createShipmentReport"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/shipment-reports/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessQualityController_shipmentReportDetail"];
+        get: operations["ProblemIndexController_find"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5143,15 +3207,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/shipment-reports/{id}/archive": {
+    "/api/v1/problem-index/{id}/workspace": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put: operations["ProcessQualityController_archiveShipmentReport"];
+        get: operations["ProblemIndexController_workspace"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5159,15 +3223,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/shipment-reports/{id}/evidence": {
+    "/api/v1/workflows/closure-options": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put: operations["ProcessQualityController_updateShipmentReportEvidence"];
+        get: operations["WorkflowClosurePreviewController_options"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5175,23 +3239,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/shipment-reports/{id}/customer": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessQualityController_associateShipmentReportCustomer"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/shipment-reports/{id}/issues": {
+    "/api/v1/workflows/closure-preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -5200,78 +3248,46 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["ProcessQualityController_linkShipmentReportIssue"];
+        post: operations["WorkflowClosurePreviewController_resolve"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/defect-types": {
+    "/api/v1/workflows/closure-templates": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["ProcessQualityController_types"];
+        get: operations["WorkflowClosureTemplateController_list"];
         put?: never;
-        post: operations["ProcessQualityController_createType"];
+        post: operations["WorkflowClosureTemplateController_initialize"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/defect-types/{id}": {
+    "/api/v1/workflow-closure/problems/{problemId}/rounds": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put: operations["ProcessQualityController_updateType"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/defects": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessQualityController_list"];
+        get: operations["WorkflowClosureRoundController_history"];
         put?: never;
-        post: operations["ProcessQualityController_create"];
+        post: operations["WorkflowClosureRoundController_start"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/defects/material-sqes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessQualityController_materialSqes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/defects/deletion-preview": {
+    "/api/v1/workflow-closure/rounds/{roundId}/decide": {
         parameters: {
             query?: never;
             header?: never;
@@ -5280,14 +3296,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["ProcessQualityController_deletionPreview"];
+        post: operations["WorkflowClosureRoundController_decide"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/defects/deletion": {
+    "/api/v1/workflow-closure/rounds/{roundId}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -5296,165 +3312,21 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["ProcessQualityController_deleteDefects"];
+        post: operations["WorkflowClosureRoundController_cancel"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/defects/bulk-maintenance": {
+    "/api/v1/tasks/closure": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["ProcessQualityController_bulkMaintenance"];
-        trace?: never;
-    };
-    "/api/v1/process-quality/defects/classification": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessQualityController_classifyMany"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/defects/{id}/classification": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessQualityController_classifyOne"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/defects/{id}/close": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessQualityController_close"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/defects/{id}/reopen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessQualityController_reopen"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/defects/{id}/materials/{materialId}/verification": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessQualityController_verifyMaterial"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/defects/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessQualityController_detail"];
-        put: operations["ProcessQualityController_update"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/defects/{id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessQualityController_archive"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/issues": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ProcessQualityController_issue"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/defects/{id}/issues": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessQualityController_linkedIssues"];
+        get: operations["ClosureInboxController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5463,23 +3335,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/operation-sectors": {
+    "/api/v1/notifications/closure": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["ProcessOperationSectorController_list"];
+        get: operations["ClosureNotificationController_list"];
         put?: never;
-        post: operations["ProcessOperationSectorController_create"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/operation-sectors/bulk-create": {
+    "/api/v1/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WorkflowController_list"];
+        put?: never;
+        post: operations["WorkflowController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WorkflowController_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WorkflowController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{id}/versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WorkflowController_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/validate": {
         parameters: {
             query?: never;
             header?: never;
@@ -5488,430 +3424,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["ProcessOperationSectorController_bulkCreate"];
+        post: operations["WorkflowController_validateGraph"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/process-quality/operation-sectors/bulk-sector": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ProcessOperationSectorController_bulkUpdateSector"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/operation-sectors/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessOperationSectorController_update"];
-        post?: never;
-        delete: operations["ProcessOperationSectorController_remove"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/ledger-workflow-configuration": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessLedgerWorkflowConfigurationController_get"];
-        put: operations["ProcessLedgerWorkflowConfigurationController_update"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/ledger-workflow-configuration/capabilities": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessLedgerWorkflowConfigurationController_capabilities"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d-workflow-configuration": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessEightDWorkflowConfigurationController_get"];
-        put: operations["ProcessEightDWorkflowConfigurationController_update"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/tasks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessEightDTaskController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/notifications": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessEightDTaskController_notifications"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{problemId}/report": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessEightDReportController_read"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{problemId}/report/pdf": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessEightDReportController_pdf"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/binding": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessEightDController_binding"];
-        put: operations["ProcessEightDController_bind"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/activation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessEightDController_activate"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ProcessEightDController_issue"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/sources/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ProcessEightDController_previewSources"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/assignment-options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessEightDController_assignmentOptions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessEightDController_read"];
-        put: operations["ProcessEightDController_save"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{id}/team-options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessEightDController_teamOptions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{id}/flow-records": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProcessEightDController_flowRecords"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{id}/closure-check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ProcessEightDController_closureCheck"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{id}/analysis-complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ProcessEightDController_analysis"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{id}/submit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ProcessEightDController_submit"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{id}/collaborators": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessEightDController_collaborators"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{id}/reassign": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessEightDController_reassign"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{id}/risk": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessEightDController_risk"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{id}/sources": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessEightDController_sources"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/process-quality/eight-d/{id}/deadlines": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ProcessEightDController_deadlines"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/ai-connections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AiConnectionController_list"];
-        put?: never;
-        post: operations["AiConnectionController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/ai-connections/{id}": {
+    "/api/v1/workflows/{id}/draft": {
         parameters: {
             query?: never;
             header?: never;
@@ -5924,10 +3444,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch: operations["AiConnectionController_update"];
+        patch: operations["WorkflowController_updateDraft"];
         trace?: never;
     };
-    "/api/v1/admin/ai-connections/{id}/clear-key": {
+    "/api/v1/workflows/{id}/validate": {
         parameters: {
             query?: never;
             header?: never;
@@ -5936,14 +3456,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["AiConnectionController_clear"];
+        post: operations["WorkflowController_validate"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/ai-connections/{id}/test": {
+    "/api/v1/workflows/{id}/publish": {
         parameters: {
             query?: never;
             header?: never;
@@ -5952,78 +3472,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["AiConnectionController_test"];
+        post: operations["WorkflowController_publish"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/ai-applications": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AiApplicationController_list"];
-        put?: never;
-        post: operations["AiApplicationController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/ai-applications/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AiApplicationController_read"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["AiApplicationController_update"];
-        trace?: never;
-    };
-    "/api/v1/admin/ai-applications/{id}/revisions/{publishedVersion}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AiApplicationController_readRevision"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/ai-applications/{id}/invocations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AiApplicationController_listInvocations"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/ai-applications/{id}/publish": {
+    "/api/v1/workflows/{id}/copy": {
         parameters: {
             query?: never;
             header?: never;
@@ -6032,14 +3488,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["AiApplicationController_publish"];
+        post: operations["WorkflowController_copy"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/ai-applications/{id}/test": {
+    "/api/v1/problem-index/{id}/upgrade-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WorkflowUpgradeController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/problem-index/{id}/upgrade": {
         parameters: {
             query?: never;
             header?: never;
@@ -6048,78 +3520,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["AiApplicationController_test"];
+        post: operations["WorkflowUpgradeController_upgrade"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/problem-center": {
+    "/api/v1/workflow-deadline-extensions/problems/{problemId}/requests": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["ReportingController_list"];
+        get: operations["WorkflowDeadlineExtensionController_history"];
         put?: never;
-        post?: never;
+        post: operations["WorkflowDeadlineExtensionController_request"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/reports/problems/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ReportingController_report"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/problems/{id}/audit-trail": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ReportingController_audit"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/problem-views": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProblemSavedViewController_list"];
-        put?: never;
-        post: operations["ProblemSavedViewController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/problem-views/{id}": {
+    "/api/v1/workflow-deadline-extensions/requests/{requestId}/decide": {
         parameters: {
             query?: never;
             header?: never;
@@ -6128,55 +3552,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
-        delete: operations["ProblemSavedViewController_remove"];
-        options?: never;
-        head?: never;
-        patch: operations["ProblemSavedViewController_update"];
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/source-copies/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierEightDSourceController_preview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/source-copies/drafts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierEightDSourceController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/source-collaboration/tasks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierSourceCollaborationController_tasks"];
-        put?: never;
-        post?: never;
+        post: operations["WorkflowDeadlineExtensionController_decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7056,6 +4432,2694 @@ export interface paths {
         };
         get?: never;
         put: operations["NewProductEightDController_deadlines"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/production-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessQualityController_productionBatches"];
+        put?: never;
+        post: operations["ProcessQualityController_createProduction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/production-batches/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessQualityController_productionSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/production-batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessQualityController_productionDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/production-batches/{id}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessQualityController_correctProduction"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/shipment-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessQualityController_shipmentReportList"];
+        put?: never;
+        post: operations["ProcessQualityController_createShipmentReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/shipment-reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessQualityController_shipmentReportDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/shipment-reports/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessQualityController_archiveShipmentReport"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/shipment-reports/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessQualityController_updateShipmentReportEvidence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/shipment-reports/{id}/customer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessQualityController_associateShipmentReportCustomer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/shipment-reports/{id}/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProcessQualityController_linkShipmentReportIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defect-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessQualityController_types"];
+        put?: never;
+        post: operations["ProcessQualityController_createType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defect-types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessQualityController_updateType"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessQualityController_list"];
+        put?: never;
+        post: operations["ProcessQualityController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/material-sqes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessQualityController_materialSqes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/deletion-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProcessQualityController_deletionPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProcessQualityController_deleteDefects"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/bulk-maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ProcessQualityController_bulkMaintenance"];
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/classification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessQualityController_classifyMany"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/{id}/classification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessQualityController_classifyOne"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessQualityController_close"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessQualityController_reopen"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/{id}/materials/{materialId}/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessQualityController_verifyMaterial"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessQualityController_detail"];
+        put: operations["ProcessQualityController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessQualityController_archive"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProcessQualityController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/defects/{id}/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessQualityController_linkedIssues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/operation-sectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessOperationSectorController_list"];
+        put?: never;
+        post: operations["ProcessOperationSectorController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/operation-sectors/bulk-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProcessOperationSectorController_bulkCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/operation-sectors/bulk-sector": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProcessOperationSectorController_bulkUpdateSector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/operation-sectors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessOperationSectorController_update"];
+        post?: never;
+        delete: operations["ProcessOperationSectorController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/ledger-workflow-configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessLedgerWorkflowConfigurationController_get"];
+        put: operations["ProcessLedgerWorkflowConfigurationController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/ledger-workflow-configuration/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessLedgerWorkflowConfigurationController_capabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d-workflow-configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessEightDWorkflowConfigurationController_get"];
+        put: operations["ProcessEightDWorkflowConfigurationController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessEightDTaskController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessEightDTaskController_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{problemId}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessEightDReportController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{problemId}/report/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessEightDReportController_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/binding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessEightDController_binding"];
+        put: operations["ProcessEightDController_bind"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessEightDController_activate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProcessEightDController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/sources/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProcessEightDController_previewSources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/assignment-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessEightDController_assignmentOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessEightDController_read"];
+        put: operations["ProcessEightDController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{id}/team-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessEightDController_teamOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{id}/flow-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProcessEightDController_flowRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{id}/closure-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProcessEightDController_closureCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{id}/analysis-complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProcessEightDController_analysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProcessEightDController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{id}/collaborators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessEightDController_collaborators"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{id}/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessEightDController_reassign"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{id}/risk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessEightDController_risk"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{id}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessEightDController_sources"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/process-quality/eight-d/{id}/deadlines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProcessEightDController_deadlines"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/material-masters/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialMasterController_bulkDeleteMaterials"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/material-masters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MaterialMasterController_list"];
+        put?: never;
+        post: operations["MaterialMasterController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/material-masters/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MaterialMasterController_update"];
+        trace?: never;
+    };
+    "/api/v1/material-masters/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialMasterController_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/profiles/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierQualityController_bulkDeleteProfiles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierQualityController_profiles"];
+        put?: never;
+        post: operations["SupplierQualityController_createProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/profiles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierQualityController_profile"];
+        put: operations["SupplierQualityController_updateProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/supplier-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierQualityController_supplierOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/reference-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierQualityController_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/problems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierQualityController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/problems/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierQualityController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierQualityController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/drafts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SupplierQualityController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/drafts/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierQualityController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/problems/{id}/response-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SupplierQualityController_response"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/problems/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierQualityController_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/problems/{id}/workflow-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierQualityController_workflowAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/problems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/problems/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/problems/{id}/response-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SupplierPortalController_response"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/problems/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierPortalController_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/workflow-bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierWorkflowBindingController_list"];
+        put: operations["SupplierWorkflowBindingController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/workflow-bindings/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SupplierWorkflowBindingController_activate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/profiles/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierMasterController_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/profiles/{id}/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierMasterController_list"];
+        put?: never;
+        post: operations["SupplierMasterController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/profiles/{id}/accounts/{userId}/temporary-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierMasterController_temporaryPassword"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/profiles/{id}/accounts/{userId}/temporary-password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierMasterController_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/profiles/{id}/accounts/{userId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SupplierMasterController_setStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/profiles/{id}/accounts/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["SupplierMasterController_deleteAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/assignment-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDAssignmentController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/tasks/assigned/{taskKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDTaskController_assigned"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDTaskController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDTaskController_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalEightDTaskController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalEightDTaskController_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/drafts/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierEightDController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDController_read"];
+        put: operations["SupplierEightDController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/team-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDController_teamOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/closure-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierEightDController_closureCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/analysis-complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierEightDController_analysisComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierEightDController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/deadlines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SupplierEightDController_deadlines"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalEightDController_read"];
+        put: operations["SupplierPortalEightDController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/approval-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalEightDController_approvalHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/team-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalEightDController_teamOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/closure-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierPortalEightDController_closureCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/analysis-complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierPortalEightDController_analysisComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierPortalEightDController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/disclosure-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierEightDDisclosureController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierEightDDisclosureController_release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/disclosure-attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalEightDDisclosureController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/deadline-extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDDeadlineController_history"];
+        put?: never;
+        post: operations["SupplierEightDDeadlineController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/deadline-extensions/{requestId}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierEightDDeadlineController_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/deadline-extensions/{requestId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierEightDDeadlineController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/deadline-extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalEightDDeadlineController_history"];
+        put?: never;
+        post: operations["SupplierPortalEightDDeadlineController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/deadline-extensions/{requestId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierPortalEightDDeadlineController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDReportController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/report/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDReportController_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalEightDReportController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/report/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalEightDReportController_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDRevisionController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalEightDRevisionController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/console/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SystemManagementController_home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/console/api-observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ApiObservationController_query"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/console/data-exchanges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataExchangeObservationController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/console/data-exchanges/attempts/{attemptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataExchangeObservationController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/console/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ServiceOperationsController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationAdminController_list"];
+        put?: never;
+        post: operations["IntegrationAdminController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/endpoints/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationAdminController_get"];
+        put?: never;
+        post?: never;
+        delete: operations["IntegrationAdminController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["IntegrationAdminController_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/endpoints/{id}/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationAdminController_connection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/endpoints/{id}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationAdminController_listCredentials"];
+        put?: never;
+        post: operations["IntegrationAdminController_createCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/endpoints/{id}/credentials/{credentialId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IntegrationAdminController_revokeCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/inbound/{endpointId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InboundController_receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationReceiptController_receipts"];
+        put?: never;
+        post?: never;
+        delete: operations["IntegrationReceiptController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/receipt-endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationReceiptController_endpoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationReceiptController_attempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationReceiptController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["IntegrationReceiptController_updateStatus"];
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/receipts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationReceiptController_receipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/receipts/{id}/payload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationReceiptController_payload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IngestionController_endpoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IngestionController_rules"];
+        put?: never;
+        post: operations["IngestionController_createRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["IngestionController_deleteRule"];
+        options?: never;
+        head?: never;
+        patch: operations["IngestionController_updateRule"];
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IngestionController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/preview/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IngestionController_previewAi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IngestionController_previewHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IngestionController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IngestionController_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IngestionController_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/jobs/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IngestionController_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/jobs/{id}/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IngestionController_control"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IngestionController_item"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/items/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IngestionController_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/items/{id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IngestionController_skip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/ai-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AiDescriptionController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/ai-tasks/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AiDescriptionController_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/ai-tasks/{id}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AiDescriptionController_regenerate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/ingestion/ai-tasks/{id}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AiDescriptionController_adopt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AiConnectionController_list"];
+        put?: never;
+        post: operations["AiConnectionController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AiConnectionController_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/ai-connections/{id}/clear-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AiConnectionController_clear"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-connections/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AiConnectionController_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AiApplicationController_list"];
+        put?: never;
+        post: operations["AiApplicationController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-applications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AiApplicationController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AiApplicationController_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/ai-applications/{id}/revisions/{publishedVersion}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AiApplicationController_readRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-applications/{id}/invocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AiApplicationController_listInvocations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-applications/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AiApplicationController_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-applications/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AiApplicationController_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/problem-center": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportingController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/problems/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportingController_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/problems/{id}/audit-trail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportingController_audit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/problem-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProblemSavedViewController_list"];
+        put?: never;
+        post: operations["ProblemSavedViewController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/problem-views/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["ProblemSavedViewController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["ProblemSavedViewController_update"];
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/source-copies/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierEightDSourceController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/source-copies/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierEightDSourceController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/source-collaboration/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierSourceCollaborationController_tasks"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -11355,1326 +11419,38 @@ export interface components {
             items: components["schemas"]["SupplierPortalNotificationDto"][];
             total: number;
         };
-        ConsoleHomeSourceDto: {
-            /** @enum {string} */
-            key: "outbox" | "audit" | "reconfiguration-organizations" | "reconfiguration-departments" | "reconfiguration-positions" | "reconfiguration-users";
-            /** @enum {string} */
-            scope: "TARGET" | "SESSION_HOME";
-            /**
-             * @description 平台目录的 organizationId 是授权来源，不是全部资源归属。
-             * @enum {string}
-             */
-            coverage: "ORGANIZATION" | "PLATFORM";
-            /** Format: uuid */
-            organizationId: string;
-            /** @enum {string} */
-            status: "AVAILABLE" | "UNAVAILABLE";
-            /**
-             * Format: date-time
-             * @description 该来源本次查询结束时间，不表示各来源属于同一原子快照或实时观测。
-             */
-            completedAt: string;
-            /** @description 仅成功的事项来源提供拥有者统计总量；不可用或无权时不返回零值。 */
-            total?: number;
-            /** @description 仅成功的审计来源提供最近获授权事件，最多五条。 */
-            items?: components["schemas"]["AuditEventDto"][];
-            /**
-             * @description 授权变化需重新核验；不披露底层错误。
-             * @enum {string}
-             */
-            reasonCode?: "SOURCE_UNAVAILABLE" | "AUTHORIZATION_CHANGED";
-        };
-        ConsoleHomeDto: {
-            context: components["schemas"]["ConsoleContextDto"];
-            /**
-             * Format: date-time
-             * @description 服务器本次组合查询结束时间；不代表系统整体健康或实时状态。
-             */
-            asOf: string;
-            /** @description 仅包含当前有权且有公开汇总来源的事项；空数组不等于全部管理事项为零。 */
-            sources: components["schemas"]["ConsoleHomeSourceDto"][];
-        };
-        ApiObservationBucketDto: {
-            /** Format: date-time */
-            minute: string;
-            /** @description 可信组织 UUID，或平台未归属桶 UNSCOPED。 */
-            scopeKey: string;
-            /** @enum {string} */
-            method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "OTHER";
-            route: string;
-            statusClass: number;
-            count: number;
-            durationTotal: number;
-            durationMax: number;
-            le50: number;
-            le200: number;
-            le1000: number;
-            le5000: number;
-            gt5000: number;
-        };
-        ApiObservationSummaryDto: {
-            requests: number;
-            errors: number;
-            /** @description 各请求耗时之和，毫秒。 */
-            durationTotal: number;
-            durationMax: number;
-            le50: number;
-            le200: number;
-            le1000: number;
-            le5000: number;
-            gt5000: number;
-        };
-        ApiObservationProducerDto: {
-            /** Format: uuid */
-            producerId: string;
-            /** Format: date-time */
-            startedAt: string;
-            /** Format: date-time */
-            lastFlushedAt?: Record<string, never> | null;
-            /** Format: date-time */
-            lastFailureAt?: Record<string, never> | null;
-            dropped: number;
-            failures: number;
-        };
-        ApiObservationCollectorDto: {
-            /**
-             * @description 仅表示采集回执，不代表业务或全系统健康。组织视图保守返回 UNKNOWN。
-             * @enum {string}
-             */
-            status: "UNKNOWN" | "CURRENT" | "PARTIAL" | "STALE";
-            /** @description 仅真实平台权限且显式 PLATFORM 时返回。 */
-            producers?: components["schemas"]["ApiObservationProducerDto"][];
-            /** @description 仅平台返回当前进程尚未持久化的累计丢弃数。 */
-            liveDropped?: number;
-            liveFailures?: number;
-        };
-        ApiObservationPageDto: {
-            /** @enum {string} */
-            scope: "ORGANIZATION" | "PLATFORM";
-            /** Format: uuid */
-            organizationId: string;
-            /** Format: date-time */
-            from: string;
-            /** Format: date-time */
-            to: string;
-            /** Format: date-time */
-            asOf: string;
-            page: number;
-            limit: number;
-            total: number;
-            items: components["schemas"]["ApiObservationBucketDto"][];
-            summary: components["schemas"]["ApiObservationSummaryDto"];
-            collector: components["schemas"]["ApiObservationCollectorDto"];
-        };
-        DataExchangeSourceDto: {
-            key: string;
-            label: string;
-            directions: ("INBOUND" | "OUTBOUND")[];
-            objectTypes: string[];
-        };
-        DataExchangeStageDto: {
-            /** @enum {string} */
-            outcome: "NOT_REPORTED" | "PENDING" | "UNKNOWN" | "SUCCEEDED" | "FAILED";
-            observedCount?: number;
-            /** @enum {string} */
-            errorCode?: "TRANSFER_FAILED" | "VALIDATION_REJECTED" | "PROCESSING_FAILED" | "RECONCILIATION_FAILED" | "UNKNOWN_FAILURE";
-            /** Format: date-time */
-            observedAt?: string;
-        };
-        DataExchangeStagesDto: {
-            transfer: components["schemas"]["DataExchangeStageDto"];
-            validation: components["schemas"]["DataExchangeStageDto"];
-            processing: components["schemas"]["DataExchangeStageDto"];
-            reconciliation: components["schemas"]["DataExchangeStageDto"];
-        };
-        DataExchangeAttemptDto: {
-            /** Format: uuid */
+        MyAssignedTaskDto: {
             id: string;
-            /** Format: uuid */
-            organizationId: string;
-            sourceKey: string;
             /** @enum {string} */
-            direction: "INBOUND" | "OUTBOUND";
-            objectType: string;
-            /** @enum {string} */
-            level: "BATCH" | "RECORD";
-            correlationId: string;
-            batchId?: string;
-            recordId?: string;
-            attemptNumber: number;
-            stages: components["schemas"]["DataExchangeStagesDto"];
-            /** Format: date-time */
-            startedAt: string;
-            /** Format: date-time */
-            observedAt: string;
-            /**
-             * Format: date-time
-             * @description 仅全部四阶段都有终态时存在，传输成功不代表整个尝试完成。
-             */
-            finishedAt?: string | null;
-        };
-        DataExchangeSummaryDto: {
-            batchAttempts: number;
-            recordAttempts: number;
-            /** @description 仅批次尝试，不与记录层级相加。 */
-            transferSucceededBatches: number;
-            processingFailedBatches: number;
-            reconciliationSucceededBatches: number;
-        };
-        DataExchangeCollectionDto: {
-            /**
-             * @description 观测状态不等于外部连接或业务健康；进程丢失前未持久窗口保持未知。
-             * @enum {string}
-             */
-            status: "UNKNOWN" | "UNAVAILABLE";
-        };
-        DataExchangePageDto: {
-            /** @enum {string} */
-            scope: "ORGANIZATION" | "PLATFORM";
-            /** Format: uuid */
-            organizationId: string;
-            /**
-             * @description 仅内部来源注册状态，不证明真实业务联调或在线。
-             * @enum {string}
-             */
-            connectionStatus: "NOT_CONNECTED" | "REGISTERED";
-            sources: components["schemas"]["DataExchangeSourceDto"][];
-            items: components["schemas"]["DataExchangeAttemptDto"][];
-            total: number;
-            page: number;
-            limit: number;
-            /** Format: date-time */
-            from: string;
-            /** Format: date-time */
-            to: string;
-            /** Format: date-time */
-            asOf: string;
-            summary: components["schemas"]["DataExchangeSummaryDto"];
-            collection: components["schemas"]["DataExchangeCollectionDto"];
-        };
-        ServiceOperationsCountsDto: {
-            waiting?: number;
-            pending?: number;
-            processing?: number;
-            failed?: number;
-            succeeded?: number;
-            processed?: number;
-            retried?: number;
-        };
-        ServiceOperationsResultDto: {
-            /** @enum {string} */
-            status: "STARTED" | "SUCCEEDED" | "FAILED" | "STOPPED";
-            /** Format: date-time */
-            observedAt: string;
-            /** Format: date-time */
-            startedAt?: string;
-            /** Format: date-time */
-            completedAt?: string | null;
-            durationMs?: number | null;
-            /** @enum {string} */
-            domainCode?: "process-quality" | "customer-quality" | "new-product-quality" | "supplier-quality";
-            /** @enum {string} */
-            reasonCode?: "PDF_RENDER_FAILED" | "WORKER_EXECUTION_FAILED";
-            counts?: components["schemas"]["ServiceOperationsCountsDto"];
-        };
-        ServiceOperationsSourceDto: {
-            /** @enum {string} */
-            key: "worker" | "outbox" | "files" | "mail" | "pdf";
-            /** @enum {string} */
-            coverage: "ORGANIZATION" | "PLATFORM";
-            /**
-             * Format: uuid
-             * @description 授权来源及被查询的组织，不代表平台回执属于该组织。
-             */
-            organizationId: string;
-            /**
-             * @description 仅最后事实或采集状态，不表示实时在线或系统整体健康。
-             * @enum {string}
-             */
-            status: "UNKNOWN" | "STALE" | "UNAVAILABLE" | "RECENT_RESULT";
-            /** Format: date-time */
-            asOf: string;
-            /** @description 配置可用不等于实际服务在线。 */
-            configured?: boolean;
-            scannerConfigured?: boolean;
-            storageConfigured?: boolean;
-            counts?: components["schemas"]["ServiceOperationsCountsDto"];
-            /** @description 固定上限的最近执行回执，不是日志或报文。PDF 为每请求线程，不是常驻队列。 */
-            results?: components["schemas"]["ServiceOperationsResultDto"][];
-            /** @enum {string} */
-            reasonCode?: "NO_RECEIPT" | "GLOBAL_SCOPE_REQUIRED" | "NOT_CONFIGURED" | "SOURCE_UNAVAILABLE" | "RECEIPT_EXPIRED";
-        };
-        ServiceOperationsPageDto: {
-            /** @enum {string} */
-            scope: "ORGANIZATION" | "PLATFORM";
-            /** Format: uuid */
-            organizationId: string;
-            /** Format: date-time */
-            asOf: string;
-            sources: components["schemas"]["ServiceOperationsSourceDto"][];
-        };
-        IntegrationEndpointDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            code: string;
-            name: string;
-            description: string;
-            sourceCode: string;
-            sourceName: string;
-            /** @enum {string} */
-            status: "DRAFT" | "ENABLED" | "DISABLED";
-            version: number;
-            returnReceipt: boolean;
-            maxBodyBytes: number;
-            ratePerMinute: number;
-            bodyRetentionDays: number;
-            capacityBytes: number;
-            usedBodyBytes: number;
-            allowedIps: string[];
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            publicUrl: string;
-        };
-        IntegrationEndpointPageDto: {
-            items: components["schemas"]["IntegrationEndpointDto"][];
-            total: number;
-            page: number;
-            limit: number;
-        };
-        CreateIntegrationEndpointDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            code: string;
-            name: string;
-            sourceCode: string;
-            sourceName: string;
-            description?: string;
-            /** @default true */
-            returnReceipt: boolean;
-            /** @default 1048576 */
-            maxBodyBytes: number;
-            /** @default 60 */
-            ratePerMinute: number;
-            /** @default 7 */
-            bodyRetentionDays: number;
-            /** @default 268435456 */
-            capacityBytes: number;
-            allowedIps?: string[];
-        };
-        UpdateIntegrationEndpointDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            name?: string;
-            description?: string;
-            /** @enum {string} */
-            status?: "DRAFT" | "ENABLED" | "DISABLED";
-            returnReceipt?: boolean;
-            maxBodyBytes?: number;
-            ratePerMinute?: number;
-            bodyRetentionDays?: number;
-            capacityBytes?: number;
-            allowedIps?: string[];
-        };
-        DeleteIntegrationEndpointDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-        };
-        IntegrationConnectionDto: {
-            endpoint: components["schemas"]["IntegrationEndpointDto"];
-            /** Format: uuid */
-            credentialId: string;
-            credentialName: string;
-            authorization: string;
-            /** Format: date-time */
-            expiresAt: string | null;
-        };
-        IntegrationCredentialDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            /** Format: uuid */
-            endpointId: string;
-            /** Format: uuid */
-            createdById: string | null;
-            name: string;
-            /** Format: date-time */
-            expiresAt: string | null;
-            /** Format: date-time */
-            revokedAt: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** @description 首次创建响应中的凭据值，幂等回放不包含此字段。 */
-            secret?: string;
-        };
-        IntegrationCredentialPageDto: {
-            items: components["schemas"]["IntegrationCredentialDto"][];
-            total: number;
-            page: number;
-            limit: number;
-        };
-        CreateIntegrationCredentialDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            name: string;
-            /**
-             * @description null 表示永久有效。
-             * @default 90
-             */
-            validityDays: number | null;
-        };
-        IntegrationScopeDto: {
-            /** Format: uuid */
-            organizationId?: string;
-        };
-        IntegrationReceiptDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            /** Format: uuid */
-            endpointId: string;
-            endpointName: string;
-            endpointCode: string;
-            /** Format: uuid */
-            credentialId: string;
-            messageId: string;
-            sourceCode: string;
-            sourceName: string;
-            configurationVersion: number;
-            /** Format: date-time */
-            receivedAt: string;
-            /** Format: date-time */
-            bodyExpiresAt: string;
-            /** Format: date-time */
-            metadataExpiresAt: string;
-            bodyAvailable: boolean;
-            payloadBytes: number;
-        };
-        IntegrationReceiptPageDto: {
-            items: components["schemas"]["IntegrationReceiptDto"][];
-            total: number;
-            page: number;
-            limit: number;
-            /** Format: date-time */
-            from: string;
-            /** Format: date-time */
-            to: string;
-        };
-        DeleteIntegrationReceiptsDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            receiptIds: string[];
-        };
-        IntegrationReceiptDeleteResultDto: {
-            deletedCount: number;
-            receiptIds: string[];
-        };
-        IntegrationReceiptEndpointDto: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            code: string;
-        };
-        IntegrationReceiptEndpointPageDto: {
-            items: components["schemas"]["IntegrationReceiptEndpointDto"][];
-            total: number;
-            page: number;
-            limit: number;
-        };
-        IntegrationAttemptDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            traceId: string;
-            /** Format: uuid */
-            organizationId: string;
-            /** Format: uuid */
-            endpointId: string;
-            endpointName: string;
-            endpointCode: string;
-            /** Format: uuid */
-            credentialId: string;
-            messageId?: string;
-            /** Format: uuid */
-            receiptId?: string;
-            configurationVersion: number;
-            returnReceipt: boolean;
-            statusCode: number;
-            /** @enum {string} */
-            outcome: "RECEIVED" | "DUPLICATE" | "REJECTED" | "FAILED" | "UNKNOWN";
-            reasonCode?: string;
-            durationMs: number;
-            /** Format: date-time */
-            observedAt: string;
-        };
-        IntegrationAttemptPageDto: {
-            items: components["schemas"]["IntegrationAttemptDto"][];
-            total: number;
-            page: number;
-            limit: number;
-            /** Format: date-time */
-            from: string;
-            /** Format: date-time */
-            to: string;
-            /** @enum {string} */
-            collectionStatus: "UNKNOWN" | "UNAVAILABLE";
-        };
-        IntegrationOperationDto: {
-            usedBodyBytes: number;
-            capacityBytes: number;
-            receiptCount: number;
-            receiptLimit: number;
-            /** @enum {string} */
-            requestCollection: "UNKNOWN" | "UNAVAILABLE";
-            /** Format: date-time */
-            lastCleanupSucceededAt?: string;
-            /** Format: date-time */
-            lastCleanupFailedAt?: string;
-        };
-        UpdateIntegrationCapacityDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            capacityBytes: number;
-        };
-        IntegrationPayloadDto: {
-            /** Format: uuid */
-            id: string;
-            text: string;
-            /** Format: date-time */
-            bodyExpiresAt: string;
-        };
-        IngestionEndpointDto: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            code: string;
-            status: string;
-        };
-        IngestionEndpointPageDto: {
-            items: components["schemas"]["IngestionEndpointDto"][];
-            total: number;
-            page: number;
-            limit: number;
-        };
-        IngestionConditionDto: {
-            path: string;
-            /** @enum {string} */
-            operator: "EQ" | "NE" | "IN" | "NOT_IN" | "EMPTY" | "NOT_EMPTY";
-            value?: (string | number | boolean | (string | number | boolean)[]) | null;
-        };
-        ComponentNameLookupDto: {
-            /** @enum {string} */
-            source: "MATERIAL";
-            /** @enum {string} */
-            field: "materialName";
-        };
-        IngestionDescriptionFieldDto: {
-            path: string;
-            label?: string;
-            variable?: string;
-        };
-        IngestionDescriptionCompositionDto: {
-            fields: components["schemas"]["IngestionDescriptionFieldDto"][];
-            separator: string;
-        };
-        IngestionAiInputFieldDto: {
-            path: string;
-            label?: string;
-            variable: string;
-        };
-        IngestionAiOutputDto: {
-            /** @enum {string} */
-            mode: "TEXT" | "JSON";
-            field: string;
-            /** @enum {string} */
-            target: "description";
-        };
-        IngestionAiDescriptionDto: {
-            /** Format: uuid */
-            connectionId: string;
-            model: string;
-            prompt: string;
-            inputFields: components["schemas"]["IngestionAiInputFieldDto"][];
-            output: components["schemas"]["IngestionAiOutputDto"];
-        };
-        IngestionAiApplicationBindingDto: {
-            /** Format: uuid */
-            applicationId: string;
-            publishedVersion: number;
-            inputFields: components["schemas"]["IngestionAiInputFieldDto"][];
-        };
-        IngestionRuleDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            name: string;
-            /** Format: uuid */
-            endpointId: string;
-            /** @enum {string} */
-            target: "SUPPLIER" | "CUSTOMER" | "MATERIAL" | "COMPONENT" | "OPERATION" | "PROCESS_DEFECT";
-            enabled: boolean;
-            /** @enum {string} */
-            match: "ALL" | "ANY";
-            conditions: components["schemas"]["IngestionConditionDto"][];
-            /** @description 目标专用字段的受限点路径；保存制程规则必填 factoryCode 来源路径，不允许派生字段、数量或接收定位。 */
-            mapping: {
-                [key: string]: string;
-            };
-            componentNameLookup?: components["schemas"]["ComponentNameLookupDto"];
-            /** @enum {string} */
-            mode: "INSERT_ONLY" | "UPDATE" | "CONFIRM";
-            updateFields: string[];
-            sourceUpdatedAtField?: string;
-            /** @description 制程无时区时间的来源时区，默认Asia/Shanghai。 */
-            sourceTimezone?: string;
-            descriptionComposition?: components["schemas"]["IngestionDescriptionCompositionDto"];
-            aiDescription?: components["schemas"]["IngestionAiDescriptionDto"];
-            aiApplication?: components["schemas"]["IngestionAiApplicationBindingDto"];
-            /** @description 可查看配置的账号可见，保存指定发布版本后才切换。 */
-            aiApplicationLatestVersion?: number | null;
-            /** Format: uuid */
-            id: string;
-            version: number;
-            /** Format: uuid */
-            creatorId: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        IngestionRulePageDto: {
-            items: components["schemas"]["IngestionRuleDto"][];
-            total: number;
-            page: number;
-            limit: number;
-        };
-        SaveIngestionRuleDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            name: string;
-            /** Format: uuid */
-            endpointId: string;
-            /** @enum {string} */
-            target: "SUPPLIER" | "CUSTOMER" | "MATERIAL" | "COMPONENT" | "OPERATION" | "PROCESS_DEFECT";
-            enabled: boolean;
-            /** @enum {string} */
-            match: "ALL" | "ANY";
-            conditions: components["schemas"]["IngestionConditionDto"][];
-            /** @description 目标专用字段的受限点路径；保存制程规则必填 factoryCode 来源路径，不允许派生字段、数量或接收定位。 */
-            mapping: {
-                [key: string]: string;
-            };
-            componentNameLookup?: components["schemas"]["ComponentNameLookupDto"];
-            /** @enum {string} */
-            mode: "INSERT_ONLY" | "UPDATE" | "CONFIRM";
-            updateFields: string[];
-            sourceUpdatedAtField?: string;
-            /** @description 制程无时区时间的来源时区，默认Asia/Shanghai。 */
-            sourceTimezone?: string;
-            descriptionComposition?: components["schemas"]["IngestionDescriptionCompositionDto"];
-            aiDescription?: components["schemas"]["IngestionAiDescriptionDto"];
-            aiApplication?: components["schemas"]["IngestionAiApplicationBindingDto"];
-        };
-        UpdateIngestionRuleDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            name: string;
-            /** Format: uuid */
-            endpointId: string;
-            /** @enum {string} */
-            target: "SUPPLIER" | "CUSTOMER" | "MATERIAL" | "COMPONENT" | "OPERATION" | "PROCESS_DEFECT";
-            enabled: boolean;
-            /** @enum {string} */
-            match: "ALL" | "ANY";
-            conditions: components["schemas"]["IngestionConditionDto"][];
-            /** @description 目标专用字段的受限点路径；保存制程规则必填 factoryCode 来源路径，不允许派生字段、数量或接收定位。 */
-            mapping: {
-                [key: string]: string;
-            };
-            componentNameLookup?: components["schemas"]["ComponentNameLookupDto"];
-            /** @enum {string} */
-            mode: "INSERT_ONLY" | "UPDATE" | "CONFIRM";
-            updateFields: string[];
-            sourceUpdatedAtField?: string;
-            /** @description 制程无时区时间的来源时区，默认Asia/Shanghai。 */
-            sourceTimezone?: string;
-            descriptionComposition?: components["schemas"]["IngestionDescriptionCompositionDto"];
-            aiDescription?: components["schemas"]["IngestionAiDescriptionDto"];
-            aiApplication?: components["schemas"]["IngestionAiApplicationBindingDto"];
-            expectedVersion: number;
-        };
-        DeleteIngestionRuleDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-        };
-        IngestionPreviewInputDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            ruleId: string;
-            ruleVersion: number;
-            /** Format: uuid */
-            receiptId: string;
-            rowIndex: number;
-        };
-        IngestionDifferenceDto: {
-            field: string;
-            before: string | null;
-            after: string | null;
-        };
-        IngestionPreviewDto: {
-            /** Format: uuid */
-            previewId: string;
-            receiptCount: number;
-            rowCount: number | null;
-            /** Format: date-time */
-            expiresAt: string;
-            /** @enum {string} */
-            action?: "INSERTED" | "UPDATED" | "UNCHANGED" | "FILTERED" | "EXISTING_SKIPPED" | "AWAITING_CONFIRMATION" | "VALIDATION_FAILED";
-            errorCode?: string;
-            /** @description 受控来源路径或target字段标识，不含业务值。 */
-            errorField?: string;
-            /** @description 受控目标字段；制程工厂未映射时省略，映射为空或非法时为 null。 */
-            fields?: {
-                [key: string]: string | null;
-            };
-            differences?: components["schemas"]["IngestionDifferenceDto"][];
-            /** Format: uuid */
-            targetId?: string;
-            pendingCompletion?: boolean;
-            pendingConfiguration?: boolean;
-            registrationIssues?: string[];
-            defectQuantity?: number;
-            materialMatched?: boolean;
-            /** @enum {string} */
-            materialNameSource?: "MATERIAL_MASTER";
-        };
-        AiDescriptionInputSnapshotDto: {
-            path: string;
-            label: string;
-            variable?: string;
-            value: (string | number | boolean) | null;
-        };
-        AiIngestionPreviewDto: {
-            directDescription: string;
-            inputFields: components["schemas"]["AiDescriptionInputSnapshotDto"][];
-            aiDescription: string | null;
-            /** @enum {string} */
-            status: "SUCCEEDED" | "FAILED";
-            errorCode: string | null;
-            /** Format: uuid */
-            traceId?: string;
-        };
-        IngestionHistoryPreviewInputDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            ruleId: string;
-            ruleVersion: number;
-            /** Format: date-time */
-            from: string;
-            /** Format: date-time */
-            to: string;
-        };
-        SubmitIngestionImportDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            previewId: string;
-            confirmed: boolean;
-            /** @description 显式重新处理时填写；保留新处理记录。 */
-            reprocessReason?: string;
-        };
-        IngestionImportResultDto: {
-            jobIds: string[];
-            reused: boolean;
-            receiptCount: number;
-            rowCount: number | null;
-        };
-        IngestionJobDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            endpointId: string;
-            /** Format: uuid */
-            receiptId: string | null;
-            /** Format: uuid */
-            parentJobId: string | null;
-            /** Format: uuid */
-            planningPreviewId: string | null;
-            /** Format: uuid */
-            ruleId: string;
-            ruleVersion: number;
-            /** @enum {string} */
-            target: "SUPPLIER" | "CUSTOMER" | "MATERIAL" | "COMPONENT" | "OPERATION" | "PROCESS_DEFECT";
-            /** @enum {string} */
-            source: "AUTO" | "SINGLE" | "HISTORY";
-            /** @enum {string} */
-            status: "PENDING" | "PAUSED" | "BLOCKED" | "COMPLETED" | "CANCELLED";
-            sequence: number;
-            total: number | null;
-            expansionComplete: boolean;
-            planned: number;
-            receiptCount: number;
-            pending: number;
-            succeeded: number;
-            skipped: number;
-            failed: number;
-            awaitingConfirmation: number;
-            errorCode: string | null;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        IngestionJobPageDto: {
-            items: components["schemas"]["IngestionJobDto"][];
-            total: number;
-            page: number;
-            limit: number;
-        };
-        IngestionItemDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            jobId: string;
-            /** Format: uuid */
-            receiptId: string;
-            rowIndex: number;
-            /** @enum {string} */
-            status: "PENDING" | "INSERTED" | "UPDATED" | "UNCHANGED" | "FILTERED" | "EXISTING_SKIPPED" | "AWAITING_CONFIRMATION" | "VALIDATION_FAILED" | "PROCESSING_FAILED" | "SKIPPED" | "CANCELLED";
-            errorCode: string | null;
-            errorField: string | null;
-            /** Format: uuid */
-            duplicateOfItemId: string | null;
-            /** Format: uuid */
-            targetId: string | null;
-            targetVersion: number | null;
-            version: number;
-            pendingCompletion?: boolean;
-            pendingConfiguration?: boolean;
-            defectQuantity?: number | null;
-        };
-        IngestionItemPageDto: {
-            items: components["schemas"]["IngestionItemDto"][];
-            total: number;
-            page: number;
-            limit: number;
-        };
-        IngestionControlDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** @enum {string} */
-            action: "PAUSE" | "RESUME" | "CANCEL" | "RETRY";
-            reason: string;
-        };
-        IngestionItemDetailDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            jobId: string;
-            /** Format: uuid */
-            receiptId: string;
-            rowIndex: number;
-            /** @enum {string} */
-            status: "PENDING" | "INSERTED" | "UPDATED" | "UNCHANGED" | "FILTERED" | "EXISTING_SKIPPED" | "AWAITING_CONFIRMATION" | "VALIDATION_FAILED" | "PROCESSING_FAILED" | "SKIPPED" | "CANCELLED";
-            errorCode: string | null;
-            errorField: string | null;
-            /** Format: uuid */
-            duplicateOfItemId: string | null;
-            /** Format: uuid */
-            targetId: string | null;
-            targetVersion: number | null;
-            version: number;
-            pendingCompletion?: boolean;
-            pendingConfiguration?: boolean;
-            defectQuantity?: number | null;
-            differences: components["schemas"]["IngestionDifferenceDto"][];
-            /** @description 受控目标字段；制程工厂未映射时省略，映射为空或非法时为 null。 */
-            fields?: {
-                [key: string]: string | null;
-            };
-            stale: boolean;
-            registrationIssues?: string[];
-        };
-        IngestionItemActionDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            reason: string;
-        };
-        AiDescriptionTaskDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            defectId: string;
-            /** Format: uuid */
-            ruleId: string;
-            ruleVersion: number;
-            connectionVersion: number;
-            /** @enum {string} */
-            status: "PENDING" | "PROCESSING" | "RETRY" | "FAILED" | "APPLIED" | "SUGGESTED" | "STALE";
-            attempts: number;
-            version: number;
-            result: string | null;
-            errorCode: string | null;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        AiDescriptionTaskListDto: {
-            items: components["schemas"]["AiDescriptionTaskDto"][];
-        };
-        AiDescriptionTaskActionDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-        };
-        MaterialMasterDto: {
-            /** Format: uuid */
-            id: string;
-            materialCode: string;
-            materialName: string;
-            version: number;
-        };
-        MaterialMasterPageDto: {
-            items: components["schemas"]["MaterialMasterDto"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateMaterialMasterDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            materialCode: string;
-            materialName: string;
-        };
-        UpdateMaterialMasterDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            materialName: string;
-        };
-        MaterialMasterImportRowDto: {
-            rowNumber: number;
-            materialCode: string;
-            materialName: string;
-        };
-        MaterialMasterImportDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            rows: components["schemas"]["MaterialMasterImportRowDto"][];
-        };
-        MaterialMasterImportItemDto: {
-            rowNumber: number;
-            code: string;
-            /** @enum {string} */
-            status: "CREATED" | "SKIPPED_DUPLICATE" | "FAILED";
-            errorCode?: string;
-        };
-        MaterialMasterImportResultDto: {
-            items: components["schemas"]["MaterialMasterImportItemDto"][];
-            created: number;
-            skipped: number;
-            failed: number;
-        };
-        SupplierProfileDto: {
-            id: string;
-            version: number;
-            supplierOrganizationId: string | null;
-            businessCode: string;
-            displayName: string;
-            contactName?: string;
-            contactEmail?: string;
-        };
-        SupplierProfilePageDto: {
-            items: components["schemas"]["SupplierProfileDto"][];
-            total: number;
-            canManage: boolean;
-        };
-        UpdateSupplierProfileDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            businessCode: string;
-            displayName?: string;
-            /** @description 省略或空白表示清除 */
-            contactName?: string;
-            /** @description 省略表示清除 */
-            contactEmail?: string;
-        };
-        SupplierReferenceOptionDto: {
-            id: string;
-            label: string;
-        };
-        SupplierReferenceOptionsDto: {
-            items: components["schemas"]["SupplierReferenceOptionDto"][];
-            total: number;
-        };
-        CreateSupplierProfileDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            supplierOrganizationId?: string;
-            businessCode: string;
-            /** @description 未绑定供应商企业时必填；供应商自有名称 */
-            displayName?: string;
-            contactName?: string;
-            contactEmail?: string;
-        };
-        SupplierResponseContentDto: {
-            problemDescription?: string;
-            containmentAction?: string;
-            interimAction?: string;
-            rootCause?: string;
-            correctiveAction?: string;
-            preventiveAction?: string;
-            verificationResult?: string;
-            /** @description 包含时区的完成时间 */
-            completionTime?: string;
-        };
-        SupplierResponseEvidenceDto: {
-            /** Format: uuid */
-            fileId: string;
-            purpose: string;
-            originalName: string;
-            /** @enum {string} */
-            status: "QUARANTINED" | "AVAILABLE" | "DELETED";
-            /** @enum {string} */
-            scanStatus: "WAITING_UPLOAD" | "PENDING" | "CLEAN" | "REJECTED" | "ERROR" | "EXPIRED";
-            downloadable: boolean;
-        };
-        SupplierResponseRevisionDto: {
-            /** Format: uuid */
-            id: string;
-            revision: number;
-            content: components["schemas"]["SupplierResponseContentDto"];
-            /** Format: date-time */
-            submittedAt: string;
-            evidence: components["schemas"]["SupplierResponseEvidenceDto"][];
-        };
-        SupplierResponseRevisionPageDto: {
-            /** @description 修订号降序；通过 revisionPage 翻页 */
-            items: components["schemas"]["SupplierResponseRevisionDto"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        SupplierCurrentVerificationDto: {
-            /** @enum {string} */
-            status: "NOT_VERIFIED" | "ACCEPTED" | "INVALIDATED";
-            /** Format: uuid */
-            revisionId?: string;
-            /** Format: date-time */
-            verifiedAt?: string;
-            /**
-             * Format: uuid
-             * @description 仅内部详情返回
-             */
-            verifierId?: string;
-        };
-        SupplierWorkflowNodeDto: {
-            /** @enum {string} */
-            type: "ACTION" | "APPROVAL" | "VERIFICATION" | "CC" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
-            /**
-             * Format: uuid
-             * @description 仅内部详情返回
-             */
-            id?: string;
-            /** @description 仅内部详情返回 */
-            name?: string;
-        };
-        SupplierProblemDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            profileId: string;
+            kind: "CUSTOMER_FAE" | "PROCESS_EIGHT_D" | "CUSTOMER_EIGHT_D" | "NEW_PRODUCT_EIGHT_D" | "SUPPLIER_EIGHT_D" | "CLOSURE" | "WORKFLOW";
             title: string;
-            materialCode: string;
+            stage: string;
             /** @enum {string} */
-            materialCategory?: "STRUCTURE" | "ELECTRONIC";
-            defectDescription: string;
-            defectQuantity: number;
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** @enum {string} */
-            responseForm: "BRIEF" | "EIGHT_D";
-            /** @enum {string} */
-            replyMode: "INTERNAL" | "SUPPLIER";
-            /** Format: uuid */
-            internalResponderId?: string;
-            /** @description 使用完整8D工作区；旧详情不返回其正文或内部补充资料 */
-            controlledEightD?: boolean;
-            id: string;
-            supplierOrganizationId: string | null;
-            supplierName: string;
-            version: number;
-            /** @enum {string} */
-            stage: "DRAFT" | "ISSUED";
-            /**
-             * Format: uuid
-             * @description 仅内部详情返回；平台工作台使用的问题索引 ID
-             */
-            problemIndexId?: string;
-            reportNumber?: string;
-            /** @enum {string} */
-            problemStatus?: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
+            status: "PENDING" | "IN_PROGRESS" | "OVERDUE" | "FAILED";
             /** Format: date-time */
-            dueAt?: string;
-            /** Format: date-time */
-            updatedAt: string;
-            canEditFacts: boolean;
-            canEditResponse: boolean;
-            responseDraft: components["schemas"]["SupplierResponseContentDto"];
-            /** @description 详情中的最新已提交修订，草稿阶段省略 */
-            latestResponseRevision?: components["schemas"]["SupplierResponseRevisionDto"];
-            /** @description 详情中的全部修订分页，按修订号降序 */
-            responseHistory?: components["schemas"]["SupplierResponseRevisionPageDto"];
-            /** @description 详情中针对最新修订的当前验证状态 */
-            currentVerification?: components["schemas"]["SupplierCurrentVerificationDto"];
-            /** @description 详情中的当前流程节点，未发单时省略 */
-            currentWorkflowNode?: components["schemas"]["SupplierWorkflowNodeDto"];
-            /** @description 详情中按当前会话、节点和领域规则派生的候选动作；提交时仍由服务端重新授权 */
-            availableActions?: ("SUBMIT" | "VERIFY" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE")[];
-            /** @description 详情中无可执行动作时的原因代码；有动作时为 null */
-            actionUnavailableReason?: string | null;
+            dueAt: string | null;
+            href: string | null;
+            retryVersion?: number;
         };
-        SupplierProblemPageDto: {
-            items: components["schemas"]["SupplierProblemDto"][];
-            total: number;
-            canCreateDraft: boolean;
-        };
-        SupplierProblemDraftDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            profileId: string;
-            title: string;
-            materialCode: string;
-            /** @enum {string} */
-            materialCategory?: "STRUCTURE" | "ELECTRONIC";
-            defectDescription: string;
-            defectQuantity: number;
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** @enum {string} */
-            responseForm: "BRIEF" | "EIGHT_D";
-            /** @enum {string} */
-            replyMode: "INTERNAL" | "SUPPLIER";
-            /** Format: uuid */
-            internalResponderId?: string;
-        };
-        UpdateSupplierProblemDraftDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            profileId: string;
-            title: string;
-            materialCode: string;
-            /** @enum {string} */
-            materialCategory?: "STRUCTURE" | "ELECTRONIC";
-            defectDescription: string;
-            defectQuantity: number;
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** @enum {string} */
-            responseForm: "BRIEF" | "EIGHT_D";
-            /** @enum {string} */
-            replyMode: "INTERNAL" | "SUPPLIER";
-            /** Format: uuid */
-            internalResponderId?: string;
-            expectedVersion: number;
-        };
-        IssueSupplierProblemDto: {
-            expectedVersion: number;
-        };
-        SaveSupplierResponseDraftDto: {
-            expectedVersion: number;
-            content: components["schemas"]["SupplierResponseContentDto"];
-        };
-        SubmitSupplierResponseDto: {
-            expectedContentVersion: number;
-            content: components["schemas"]["SupplierResponseContentDto"];
-            evidenceFileIds?: string[];
-            /** @default RESPONSE */
-            evidencePurpose: string;
-        };
-        SupplierWorkflowActionDto: {
-            /** @enum {string} */
-            action: "VERIFY" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
-            expectedContentVersion: number;
-            /** @default true */
-            accepted: boolean;
-        };
-        SupplierWorkflowBindingDto: {
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** @enum {string} */
-            responseForm: "BRIEF" | "EIGHT_D";
-            /** @enum {string} */
-            replyMode: "INTERNAL" | "SUPPLIER";
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            version: number;
-            /** Format: uuid */
-            workflowVersionId: string;
-            /** Format: uuid */
-            workflowDefinitionId: string;
-            enabled: boolean;
-            /** @enum {string} */
-            workflowStatus: "DRAFT" | "PUBLISHED" | "RETIRED";
-            /** @description 固定流程版本回复节点的分钟数；未配置则为 null */
-            responseSlaMinutes: number | null;
-            /** @description 完整供应商8D；绑定后仍须显式启用，不使用旧节点SLA */
-            controlledEightD?: boolean;
-            /** Format: uuid */
-            createdById: string;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        SupplierWorkflowBindingsDto: {
-            items: components["schemas"]["SupplierWorkflowBindingDto"][];
-        };
-        SetSupplierWorkflowBindingDto: {
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** @enum {string} */
-            responseForm: "BRIEF" | "EIGHT_D";
-            /** @enum {string} */
-            replyMode: "INTERNAL" | "SUPPLIER";
-            expectedVersion: number;
-            /** Format: uuid */
-            workflowVersionId: string;
-            enabled: boolean;
-        };
-        ActivateSupplierWorkflowBindingDto: {
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** @enum {string} */
-            responseForm: "BRIEF" | "EIGHT_D";
-            /** @enum {string} */
-            replyMode: "INTERNAL" | "SUPPLIER";
-            expectedVersion: number;
-            enabled: boolean;
-        };
-        SupplierProfileImportRowDto: {
-            rowNumber: number;
-            businessCode: string;
-            displayName: string;
-            contactName?: string;
-            contactEmail?: string;
-        };
-        SupplierProfileImportDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            rows: components["schemas"]["SupplierProfileImportRowDto"][];
-        };
-        SupplierProfileImportResultRowDto: {
-            rowNumber: number;
-            code: string;
-            /** @enum {string} */
-            status: "CREATED" | "SKIPPED_DUPLICATE" | "FAILED";
-            /** Format: uuid */
-            profileId?: string;
-            errorCode?: string;
-        };
-        SupplierProfileImportResultDto: {
-            items: components["schemas"]["SupplierProfileImportResultRowDto"][];
-            created: number;
-            skipped: number;
-            failed: number;
-        };
-        SupplierAccountDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            username: string;
-            email: string | null;
-            /** @enum {string} */
-            status: "ACTIVE" | "DISABLED";
-            securityVersion: number;
-        };
-        SupplierAccountPageDto: {
-            items: components["schemas"]["SupplierAccountDto"][];
-            canCreate: boolean;
-            canReset: boolean;
-            canSetStatus: boolean;
-            canDelete: boolean;
-        };
-        CreateSupplierAccountDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            username: string;
-            email?: string | null;
-            /**
-             * Format: uuid
-             * @description 仅首次绑定可选，必须具备目标供应商企业的实际账号治理权限
-             */
-            supplierOrganizationId?: string;
-        };
-        CreatedSupplierAccountDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            username: string;
-            email: string | null;
-            /** @enum {string} */
-            status: "ACTIVE" | "DISABLED";
-            securityVersion: number;
-            temporaryPassword: components["schemas"]["TemporaryPasswordDto"];
-        };
-        SupplierAccountScopeDto: {
-            /** Format: uuid */
-            organizationId?: string;
-        };
-        SetSupplierAccountStatusDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** @enum {string} */
-            status: "ACTIVE" | "DISABLED";
-            expectedSecurityVersion: number;
-        };
-        SupplierEightDAssignmentDto: {
-            /** Format: uuid */
-            assignmentId: string;
-            /** Format: uuid */
-            userId: string;
-            username: string;
-            fullName: string | null;
-            positionName: string;
-            /** Format: uuid */
-            departmentId: string;
-            departmentName: string;
-        };
-        SupplierEightDAssignmentPageDto: {
-            items: components["schemas"]["SupplierEightDAssignmentDto"][];
+        MyAssignedTaskPageDto: {
+            items: components["schemas"]["MyAssignedTaskDto"][];
             total: number;
         };
-        SupplierEightDTaskDto: {
+        MyAssignedEightDTaskDto: {
             id: string;
-            /** Format: uuid */
-            supplierProblemId: string;
             /** Format: uuid */
             problemId: string;
             reportNumber: string;
             /** Format: uuid */
             workflowVersionId: string;
-            /** Format: uuid */
-            userId: string;
             /** @enum {string} */
-            kind: "HANDLING" | "CLOSURE" | "EXTENSION";
+            kind: "HANDLING" | "EXTENSION" | "EXTENSION_REQUEST";
             /** @enum {string} */
             stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE";
             /** @enum {string} */
-            status: "HANDLING" | "PENDING" | "QUALITY_PENDING" | "MANAGER_PENDING";
-            /** @enum {string|null} */
-            duty: "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER" | "SQE" | "MANAGER" | null;
+            status: "HANDLING" | "LEADER_PENDING" | "QUALITY_PENDING" | "AVAILABLE";
+            /** Format: uuid */
+            userId: string;
             rowVersion: number;
             contentVersion: number;
             instanceVersion: number;
@@ -12682,1220 +11458,30 @@ export interface components {
             dueAt: string | null;
             overdue: boolean;
             /** Format: uuid */
-            roundId: string | null;
-            roundVersion: number | null;
-            /** Format: uuid */
-            requestId: string | null;
-            requestVersion: number | null;
+            extensionRequestId: string | null;
+            extensionRequestVersion: number | null;
             /** Format: date-time */
             requestedDueAt: string | null;
-            actions: ("OPEN_REPORT" | "ANALYSIS_COMPLETE" | "SUBMIT" | "DECIDE_CLOSURE" | "DECIDE_EXTENSION")[];
+            extensionStages: ("ANALYSIS" | "SUBMISSION" | "CLOSURE")[];
+            actions: ("OPEN_REPORT" | "ANALYSIS_COMPLETE" | "SUBMIT" | "REQUEST_EXTENSION" | "DECIDE_EXTENSION")[];
+            extensionReason?: string;
         };
-        SupplierEightDTaskPageDto: {
-            items: components["schemas"]["SupplierEightDTaskDto"][];
-            examined: number;
-            /** Format: uuid */
-            nextCursor: string | null;
-        };
-        SupplierEightDNotificationDto: {
+        AssignedWorkflowTaskDto: {
             /** Format: uuid */
             id: string;
-            /** Format: uuid */
-            supplierProblemId: string;
-            /** Format: uuid */
-            problemId: string;
-            /** @enum {string} */
-            kind: "HANDLING_REMINDER" | "CLOSURE_REMINDER" | "EXTENSION_PENDING";
-            subject: string;
-            body: string;
-            /** @enum {string} */
-            channel: "IN_APP";
-            /** @enum {string} */
-            status: "DELIVERED";
-            /** Format: date-time */
-            deliveredAt: string;
-        };
-        SupplierEightDNotificationPageDto: {
-            items: components["schemas"]["SupplierEightDNotificationDto"][];
-            examined: number;
-            /** Format: uuid */
-            nextCursor: string | null;
-        };
-        IssueSupplierEightDDto: {
-            expectedVersion: number;
-            /** Format: uuid */
-            sqeAssignmentId: string;
-            /** Format: date-time */
-            analysisDueAt?: string;
-            /** Format: date-time */
-            closureDueAt?: string;
-        };
-        ProcessEightDTeamMemberDto: {
-            id: string;
-            name: string;
-            department: string;
-            responsibility: string;
-            collaborationScope: string;
-            /** Format: uuid */
-            userId?: string;
-            /** Format: uuid */
-            assignmentId?: string | null;
-            jobTitle?: string;
-            isLeader?: boolean;
-        };
-        ProcessEightDTemporaryMeasureDto: {
-            id: string;
-            description: string;
-            departmentOwner: string;
-            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
-            introducedAt: string | null;
-            fileIds: string[];
-        };
-        ProcessEightDContainmentDto: {
-            id: string;
-            group: string;
-            location: string;
-            quantity: number | null;
-            measure: string;
-            owner: string;
-            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
-            plannedAt: string | null;
-            completion: string;
-            ngQuantity: number | null;
-        };
-        ProcessEightDCorrectiveActionDto: {
-            id: string;
-            /** @enum {string} */
-            causeKind: "OCCURRENCE" | "ESCAPE" | "SYSTEM";
-            action: string;
-            owner: string;
-            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
-            plannedAt: string | null;
-            verificationMethod: string;
-            selectionReason?: string;
-            fileIds: string[];
-            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
-            implementationAt: string | null;
-            implementer?: string;
-            verifier?: string;
-            result: string;
-            beforeState: string;
-            afterState: string;
-            firstBatch: string;
-            followUpBatchCount: number | null;
-            followUpDuration: string;
-            verificationRecord: string;
-            verificationFileIds: string[];
-            effective: boolean | null;
-        };
-        ProcessEightDEffectTrackingDto: {
-            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
-            startDate: string | null;
-            startOrderNumber: string;
-            productionQuantity: number | null;
-            defectQuantity: number | null;
-            result: string;
-            judgement: string;
-        };
-        ProcessEightDHorizontalDeploymentDto: {
-            id: string;
-            scope: string;
-            inspectionResult: string;
-            action: string;
-            owner: string;
-            completion: string;
-            completed?: boolean;
-            fileIds: string[];
-        };
-        ProcessEightDStandardizationDto: {
-            id: string;
-            key: string;
-            documentName: string;
-            needsUpdate: boolean | null;
-            departmentOwner: string;
-            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
-            plannedAt: string | null;
-            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
-            completedAt: string | null;
-            /** @description COMPLETED 表示本项完成，NOT_APPLICABLE 表示不适用 */
-            status: string;
-            reason: string;
-            fileIds?: string[];
-        };
-        ProcessEightDDocumentDto: {
-            title?: string;
-            team?: components["schemas"]["ProcessEightDTeamMemberDto"][];
-            riskAssessment?: string;
-            description: string;
-            okDescription?: string;
-            ngDescription?: string;
-            okFileIds: string[];
-            ngFileIds: string[];
-            temporaryMeasures: components["schemas"]["ProcessEightDTemporaryMeasureDto"][];
-            containment: components["schemas"]["ProcessEightDContainmentDto"][];
-            optionalAffectedContainment: components["schemas"]["ProcessEightDContainmentDto"][];
-            optionalAffectedScope?: string;
-            analysisProcess: string;
-            analysisFileIds: string[];
-            occurrenceCause: string;
-            escapeCause: string;
-            systemCause: string;
-            correctiveActions: components["schemas"]["ProcessEightDCorrectiveActionDto"][];
-            effectTracking?: components["schemas"]["ProcessEightDEffectTrackingDto"];
-            horizontalDeployment: components["schemas"]["ProcessEightDHorizontalDeploymentDto"][];
-            standardization: components["schemas"]["ProcessEightDStandardizationDto"][];
-            closureSummary: string;
-            lessonsLearned?: string;
-            lessonsLearnedTitle?: string;
-            lessonsLearnedApplicability?: string;
-            lessonsLearnedFileIds?: string[];
-        };
-        ProcessEightDSubmissionIssueDto: {
-            path: string;
-            message: string;
-        };
-        WorkflowClosureDutyRecordDto: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            duty: "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER";
-            /** @enum {string} */
-            status: "PENDING" | "WAITING" | "APPROVED" | "SKIPPED_SAME_PERSON" | "CANCELLED";
-            /** Format: uuid */
-            userId: string;
-            userDisplayName?: string | null;
-            /** Format: uuid */
-            decidedBy: string | null;
-            comment: string | null;
-            /** Format: date-time */
-            decidedAt: string | null;
-            version: number;
-        };
-        WorkflowClosureRoundDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            problemId: string;
-            /** Format: uuid */
-            instanceId: string;
-            /** Format: uuid */
-            workflowVersionId: string;
-            contentVersion: number;
-            roundNumber: number;
-            /** @enum {string} */
-            status: "PENDING" | "APPROVED" | "RETURNED" | "CANCELLED";
-            version: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            duties: components["schemas"]["WorkflowClosureDutyRecordDto"][];
-        };
-        SupplierEightDReportDto: {
-            /** Format: uuid */
-            supplierProblemId: string;
-            /** Format: uuid */
-            problemId: string;
-            /** Format: uuid */
-            organizationId: string;
-            /** Format: uuid */
-            instanceId: string;
-            /** Format: uuid */
-            workflowVersionId: string;
             reportNumber: string;
-            title: string;
-            severity: string;
-            status: string;
-            rowVersion: number;
-            contentVersion: number;
-            instanceVersion: number;
-            /** Format: uuid */
-            sqeUserId: string;
-            /** Format: uuid */
-            sqeAssignmentId: string;
-            /** Format: uuid */
-            responsibleSectionDepartmentId: string;
-            document: components["schemas"]["ProcessEightDDocumentDto"];
-            /** Format: uuid */
-            submittedRevisionId: string | null;
-            /** Format: uuid */
-            approvedRevisionId: string | null;
-            /** Format: date-time */
-            analysisDueAt: string | null;
-            /** Format: date-time */
-            analysisCompletedAt: string | null;
-            /** Format: date-time */
-            submissionDueAt: string | null;
-            /** Format: date-time */
-            submittedAt: string | null;
-            /** Format: date-time */
-            closureDueAt: string | null;
-            /** Format: date-time */
-            closedAt: string | null;
-            /** Format: date-time */
-            releasedToSupplierAt: string | null;
-            allowedActions: string[];
-            submissionIssues?: components["schemas"]["ProcessEightDSubmissionIssueDto"][];
-            closure: components["schemas"]["WorkflowClosureRoundDto"] | null;
-        };
-        EightDTeamOptionDto: {
-            /** Format: uuid */
-            userId: string;
-            /** Format: uuid */
-            assignmentId: string | null;
-            name: string;
-            username: string;
-            department: string | null;
-            jobTitle: string | null;
-        };
-        EightDTeamOptionsDto: {
-            items: components["schemas"]["EightDTeamOptionDto"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        SaveSupplierEightDDto: {
-            expectedRowVersion: number;
-            expectedInstanceVersion: number;
-            document: components["schemas"]["ProcessEightDDocumentDto"];
-        };
-        ProcessEightDClosureCheckDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            document: components["schemas"]["ProcessEightDDocumentDto"];
-        };
-        SupplierEightDAnalysisCompleteDto: {
-            expectedRowVersion: number;
-            expectedInstanceVersion: number;
-            /** Format: date-time */
-            submissionDueAt: string;
-        };
-        SupplierEightDVersionDto: {
-            expectedRowVersion: number;
-            expectedInstanceVersion: number;
-        };
-        SupplierEightDDeadlinesDto: {
-            expectedRowVersion: number;
-            expectedInstanceVersion: number;
-            /** Format: date-time */
-            analysisDueAt?: string;
-            /** Format: date-time */
-            closureDueAt?: string;
-        };
-        SupplierPortalEightDApprovalDutyDto: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            duty: "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER";
-            /** @enum {string} */
-            status: "PENDING" | "WAITING" | "APPROVED" | "SKIPPED_SAME_PERSON" | "CANCELLED";
-            /** Format: date-time */
-            decidedAt: string | null;
-        };
-        SupplierPortalEightDApprovalRoundDto: {
-            /** Format: uuid */
-            id: string;
-            contentVersion: number;
-            roundNumber: number;
-            /** @enum {string} */
-            status: "PENDING" | "APPROVED" | "RETURNED" | "CANCELLED";
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            duties: components["schemas"]["SupplierPortalEightDApprovalDutyDto"][];
-        };
-        SupplierDisclosurePreviewDto: {
-            expectedRowVersion: number;
-            selectedFileIds: string[];
-        };
-        SupplierDisclosureFactsDto: {
-            title: string;
-            materialCode: string;
-            /** @enum {string} */
-            materialCategory?: "STRUCTURE" | "ELECTRONIC";
-            defectDescription: string;
-            defectQuantity: number;
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            reportNumber: string;
-        };
-        FileEvidenceDto: {
-            resourceType: string;
-            /** Format: uuid */
-            resourceId: string;
-            /** Format: uuid */
-            id: string;
-            originalName: string;
-            contentType: string;
-            sizeBytes: number;
-            sha256: string;
-            /** @enum {string} */
-            status: "QUARANTINED" | "AVAILABLE" | "DELETED";
-            /** @enum {string} */
-            scanStatus: "WAITING_UPLOAD" | "PENDING" | "CLEAN" | "REJECTED" | "ERROR" | "EXPIRED";
-            isCurrentUserUploader?: boolean;
-            scanReason: string | null;
-            version: number;
-            /** Format: date-time */
-            uploadExpiresAt: string;
-            /** Format: date-time */
-            scannedAt: string | null;
-            /** Format: date-time */
-            deletedAt: string | null;
-            /** Format: date-time */
-            retainUntil: string;
-            downloadable: boolean;
-        };
-        SupplierDisclosurePreviewResultDto: {
-            /** Format: uuid */
-            previewToken: string;
-            /** Format: uuid */
-            supplierOrganizationId: string;
-            supplierName: string;
-            rowVersion: number;
-            /** Format: date-time */
-            expiresAt: string;
-            publicFacts: components["schemas"]["SupplierDisclosureFactsDto"];
-            selectedFileIds: string[];
-            attachments: components["schemas"]["FileEvidenceDto"][];
-            warnings: string[];
-        };
-        SupplierDisclosureReleaseDto: {
-            expectedRowVersion: number;
-            selectedFileIds: string[];
-            /** Format: uuid */
-            previewToken: string;
-            /** @enum {number} */
-            confirmed: true;
-        };
-        SupplierDisclosureReleaseResultDto: {
-            /** Format: uuid */
-            publicationId: string;
-            /** Format: date-time */
-            releasedAt: string;
-            rowVersion: number;
-            contentVersion: number;
-            eligibleRecipientCount: number;
-            /**
-             * @description 通知事件已入队，不表示供应商已经收到或签收
-             * @enum {string}
-             */
-            notificationState: "PENDING_PROJECTION";
-        };
-        SupplierEightDDeadlineResultDto: {
-            allowedActions?: ("approve-sqe" | "return-sqe" | "approve-manager" | "return-manager" | "cancel")[];
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            supplierProblemId: string;
-            /** @enum {string} */
-            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE";
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** @enum {string} */
-            status: "QUALITY_PENDING" | "MANAGER_PENDING" | "APPROVED" | "RETURNED" | "CANCELLED";
-            /** Format: date-time */
-            originalDueAt: string;
-            /** Format: date-time */
-            requestedDueAt: string;
-            originallyOverdue: boolean;
-            reason: string;
-            version: number;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        SupplierEightDDeadlineRequestDto: {
-            /** @enum {string} */
-            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE";
-            /** Format: date-time */
-            requestedDueAt: string;
-            reason: string;
-            expectedRowVersion: number;
-            expectedContentVersion: number;
-            expectedInstanceVersion: number;
-        };
-        SupplierEightDDeadlineDecisionDto: {
-            expectedVersion: number;
-            comment: string;
-            /** @enum {string} */
-            duty: "SQE" | "MANAGER";
-            /** @enum {string} */
-            decision: "APPROVE" | "RETURN";
-        };
-        SupplierEightDDeadlineCancelDto: {
-            expectedVersion: number;
-            comment: string;
-        };
-        ProcessEightDReportSourceDto: {
-            sourceDomain: string;
-            sourceType: string;
-            /** Format: uuid */
-            sourceId: string;
-            sourceVersion: number;
-            sourceSnapshot: {
-                [key: string]: unknown;
-            };
-        };
-        ProcessEightDReportSnapshotDto: {
-            document: components["schemas"]["ProcessEightDDocumentDto"];
-            sources: components["schemas"]["ProcessEightDReportSourceDto"][];
-            problem: {
-                [key: string]: unknown;
-            };
-            instance: {
-                [key: string]: unknown;
-            };
-            deadlines: {
-                [key: string]: string | null;
-            };
-            contentVersion: number;
-            rowVersion: number;
-            ownerUserId: string | null;
-            /** @enum {string} */
-            severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            ownerName?: string | null;
-            responsibleSectionName?: string | null;
-            /** Format: uuid */
-            professionalUserId: string;
-            /** Format: uuid */
-            responsibleSectionDepartmentId: string;
-            collaboratorUserIds: string[];
-            analysisCompletedAt: string | null;
-            submittedAt: string | null;
-            approval?: {
-                [key: string]: unknown;
-            };
-            approvalRounds?: {
-                [key: string]: unknown;
-            }[];
-        };
-        ProcessEightDReportAttachmentDto: {
-            /** Format: uuid */
-            id: string;
-            originalName: string;
-            contentType: string;
-            sizeBytes: number;
-            sha256: string;
-            objectVersionId: string;
-            version: number;
-            uses: string[];
-            /** @enum {string} */
-            rendering: "EMBEDDED" | "LISTED";
-            note: string;
-        };
-        SupplierEightDControlledReportDto: {
-            /** Format: uuid */
-            problemId: string;
-            reportNumber: string;
-            /** @enum {string} */
-            view: "CURRENT" | "APPROVED" | "HISTORICAL";
-            /** Format: uuid */
-            revisionId: string | null;
-            /** @enum {string} */
-            status: "DRAFT" | "IN_REVIEW" | "CLOSED_SUPPLEMENT" | "APPROVED" | "HISTORICAL";
-            label: string;
-            contentVersion: number;
-            rowVersion: number;
-            /** Format: date-time */
-            generatedAt: string;
-            /** @description 供 PDF 下载核对当前预览的服务端快照 */
-            previewFingerprint?: string;
-            snapshot: components["schemas"]["ProcessEightDReportSnapshotDto"];
-            attachments: components["schemas"]["ProcessEightDReportAttachmentDto"][];
-            /** Format: uuid */
-            supplierProblemId: string;
-        };
-        SupplierEightDRevisionDto: {
-            /** Format: uuid */
-            id: string;
-            revision: number;
-            /** Format: date-time */
-            createdAt: string;
-            approved: boolean;
-        };
-        SupplierEightDRevisionPageDto: {
-            items: components["schemas"]["SupplierEightDRevisionDto"][];
-            nextBefore: number | null;
-        };
-        ProblemFieldDto: {
-            key: string;
-            label: string;
-            value: string | null;
-        };
-        ProblemDomainSummaryDto: {
-            title: string;
-            description: string;
-            domainUiKey: string;
-            fields?: components["schemas"]["ProblemFieldDto"][];
-        };
-        ProblemIndexResponseDto: {
-            id: string;
-            organizationId: string;
-            reportNumber: string;
-            domainCode: string;
-            problemType: string;
-            sourceType: string;
-            /** Format: uuid */
-            sourceId: string;
-            /** @enum {string} */
-            status: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
-            severity: string;
-            responsibleParty: string | null;
-            /** Format: uuid */
-            ownerId: string | null;
+            nodeName: string;
+            expectedTaskVersion: number;
+            expectedProblemVersion: number;
             /** Format: date-time */
             dueAt: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            version: number;
-            summary: components["schemas"]["ProblemDomainSummaryDto"];
+            actions: ("SUBMIT" | "APPROVE" | "VERIFY" | "REJECT" | "RETURN" | "CLOSE")[];
         };
-        ProblemStatusCountDto: {
+        AssignedWorkflowActionDto: {
             /** @enum {string} */
-            status: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
-            count: number;
-        };
-        ProblemIndexPageResponseDto: {
-            items: components["schemas"]["ProblemIndexResponseDto"][];
-            total: number;
-            page: number;
-            pageSize: number;
-            statusCounts: components["schemas"]["ProblemStatusCountDto"][];
-        };
-        ProcessFollowupItemDto: {
-            id: string;
-            organizationId: string;
-            reportNumber: string;
-            domainCode: string;
-            problemType: string;
-            sourceType: string;
-            /** Format: uuid */
-            sourceId: string;
-            /** @enum {string} */
-            status: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
-            severity: string;
-            responsibleParty: string | null;
-            /** Format: uuid */
-            ownerId: string | null;
-            /**
-             * Format: date-time
-             * @description Effective deadline of the current stage, including approved extensions.
-             */
-            dueAt: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            version: number;
-            summary: components["schemas"]["ProblemDomainSummaryDto"];
-            /** @enum {string} */
-            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE" | "CLOSURE_REVIEW" | "CLOSED" | "ARCHIVED" | "CANCELLED" | "SUSPENDED" | "FAILED" | "COMPLETED";
-            /** Format: uuid */
-            responsibleSectionDepartmentId: string;
-        };
-        ProcessFollowupPageResponseDto: {
-            items: components["schemas"]["ProcessFollowupItemDto"][];
-            total: number;
-            page: number;
-            pageSize: number;
-            statusCounts: components["schemas"]["ProblemStatusCountDto"][];
-        };
-        ProblemInstanceDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            workflowVersionId: string;
-            version: number;
-            /** @enum {string} */
-            status: "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED" | "SUSPENDED";
-            /** Format: uuid */
-            currentNodeId: string | null;
-            current: boolean;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        ProblemUpgradeDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            beforeInstanceId: string;
-            /** Format: uuid */
-            afterInstanceId: string;
-            /** Format: uuid */
-            actorUserId: string;
-            reason: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: uuid */
-            beforeDomainRevisionId: string;
-            /** Format: uuid */
-            afterDomainRevisionId: string;
-            mappingVersion: string;
-        };
-        ProblemSectionDto: {
-            key: string;
-            title: string;
-            fields: components["schemas"]["ProblemFieldDto"][];
-        };
-        ProblemDomainWorkspaceDto: {
-            domainVersion: number;
-            /** Format: uuid */
-            revisionId: string | null;
-            summary: components["schemas"]["ProblemDomainSummaryDto"];
-            sections: components["schemas"]["ProblemSectionDto"][];
-        };
-        ProblemNodeFactDto: {
-            /** Format: uuid */
-            id: string;
-            key: string;
-            name: string;
-            /** @enum {string} */
-            type: "ACTION" | "APPROVAL" | "VERIFICATION" | "CC" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
-            current: boolean;
-            visited: boolean;
-            actionCount: number;
-        };
-        ProblemWorkflowActionDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            nodeId: string;
-            /** @enum {string} */
-            action: "START" | "SUBMIT" | "APPROVE" | "VERIFY" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
-            instanceVersion: number;
-            /** Format: uuid */
-            actorUserId: string;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        ProblemCapabilityDto: {
-            canAct: boolean;
-            allowedActions: ("SUBMIT" | "APPROVE" | "VERIFY" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE")[];
-            reasonCode: string | null;
-            /** Format: uuid */
-            currentNodeId: string | null;
-            /** Format: uuid */
-            taskId: string | null;
-            /** Format: uuid */
-            claimedByUserId: string | null;
-            projectionPending: boolean;
-        };
-        ProblemActionDescriptionDto: {
-            actionKey: string;
-            label: string;
-            enabled: boolean;
-            reasonCode: string | null;
-        };
-        ProblemWorkspaceDto: {
-            problem: components["schemas"]["ProblemIndexResponseDto"];
-            selectedInstance: components["schemas"]["ProblemInstanceDto"] | null;
-            instances: components["schemas"]["ProblemInstanceDto"][];
-            upgrades: components["schemas"]["ProblemUpgradeDto"][];
-            domain: components["schemas"]["ProblemDomainWorkspaceDto"] | null;
-            /** @enum {string} */
-            domainAvailability: "AVAILABLE" | "UNAVAILABLE";
-            readOnly: boolean;
-            nodes: components["schemas"]["ProblemNodeFactDto"][];
-            workflowActions: components["schemas"]["ProblemWorkflowActionDto"][];
-            capabilities: components["schemas"]["ProblemCapabilityDto"];
-            task: components["schemas"]["TaskDto"] | null;
-            actions: components["schemas"]["ProblemActionDescriptionDto"][];
-            evidence: components["schemas"]["FileEvidenceDto"][];
-        };
-        WorkflowClosureDepartmentOptionDto: {
-            /** Format: uuid */
-            id: string;
-            code: string;
-            name: string;
-        };
-        WorkflowClosureUserOptionDto: {
-            /** Format: uuid */
-            id: string;
-            username: string;
-            fullName: string | null;
-            departmentName?: string | null;
-        };
-        WorkflowClosureOptionsDto: {
-            departments: components["schemas"]["WorkflowClosureDepartmentOptionDto"][];
-            users: components["schemas"]["WorkflowClosureUserOptionDto"][];
-            departmentTotal: number;
-            userTotal: number;
-            page: number;
-            pageSize: number;
-        };
-        WorkflowClosurePreviewInputDto: {
-            /** @enum {string} */
-            policy: "INTERNAL" | "SUPPLIER";
-            /** @enum {string} */
-            domainCode?: "process-quality";
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** Format: uuid */
-            responsibleSectionDepartmentId: string;
-            /**
-             * Format: uuid
-             * @description Configuration test identity only, not the issuer of a running problem.
-             */
-            professionalUserId: string;
-            /**
-             * Format: uuid
-             * @description Required only for INTERNAL; supplier owner identity is not accepted.
-             */
-            ownerUserId?: string;
-        };
-        WorkflowClosureParticipantDto: {
-            /** Format: uuid */
-            userId: string;
-            username: string;
-            fullName: string | null;
-            /** Format: uuid */
-            assignmentId: string | null;
-            /** Format: uuid */
-            positionId: string | null;
-            /** Format: uuid */
-            departmentId: string | null;
-            /** Format: uuid */
-            bindingId: string | null;
-            /** Format: uuid */
-            scopeId: string | null;
-            bindingVersion: number | null;
-            scopeVersion: number | null;
-        };
-        WorkflowClosurePreviewDutyDto: {
-            /** @enum {string} */
-            duty: "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER";
-            /** @enum {string} */
-            status: "PENDING" | "WAITING" | "SKIPPED_SAME_PERSON";
-            participant: components["schemas"]["WorkflowClosureParticipantDto"] | null;
-        };
-        WorkflowClosureSamePersonGroupDto: {
-            /** Format: uuid */
-            userId: string;
-            duties: ("SECTION_MANAGER" | "MINISTER")[];
-        };
-        WorkflowClosurePreviewIssueDto: {
-            /** @enum {string} */
-            duty: "OWNER" | "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER";
-            /** @enum {string} */
-            code: "PARTICIPANT_NOT_ELIGIBLE" | "STRUCTURE_INACTIVE" | "BINDING_MISSING" | "BINDING_AMBIGUOUS" | "ASSIGNMENT_MISSING" | "ASSIGNMENT_AMBIGUOUS" | "SCOPE_MISSING" | "SCOPE_AMBIGUOUS";
-        };
-        WorkflowClosurePreviewDto: {
-            /**
-             * @description Always true: read-only configuration preview, never approval or execution authorization.
-             * @example true
-             */
-            readonly previewOnly: boolean;
-            configurationReady: boolean;
-            /** Format: uuid */
-            organizationId: string;
-            /** Format: uuid */
-            sectionDepartmentId: string;
-            /** Format: date-time */
-            at: string;
-            /** @enum {string} */
-            executionMode: "PARALLEL" | "PROFESSIONAL_THEN_MANAGEMENT";
-            duties: components["schemas"]["WorkflowClosurePreviewDutyDto"][];
-            samePersonGroups: components["schemas"]["WorkflowClosureSamePersonGroupDto"][];
-            issues: components["schemas"]["WorkflowClosurePreviewIssueDto"][];
-            managementNote?: string;
-        };
-        WorkflowClosureTemplateCandidateDto: {
-            /** @enum {string} */
-            policy: "INTERNAL" | "SUPPLIER";
-            name: string;
-        };
-        WorkflowClosureTemplatesDto: {
-            items: components["schemas"]["WorkflowClosureTemplateCandidateDto"][];
-        };
-        CreateWorkflowClosureTemplateDto: {
-            /** @enum {string} */
-            policy: "INTERNAL" | "SUPPLIER";
-            domainCode: string;
-            code: string;
-            name: string;
-        };
-        /** @enum {string} */
-        WorkflowVersionStatus: "DRAFT" | "PUBLISHED" | "RETIRED";
-        /** @enum {string} */
-        WorkflowAction: "SUBMIT" | "APPROVE" | "VERIFY" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
-        WorkflowConditionDto: {
-            /** @enum {string} */
-            field: "status" | "severity" | "problemType" | "domainCode" | "sourceType" | "responsibleParty";
-            /** @enum {string} */
-            operator: "eq" | "ne" | "in" | "notIn";
-            value: (string | null) | (string | null)[];
-        };
-        WorkflowTransitionDraftDto: {
-            id: string;
-            from: string;
-            to: string;
-            action?: components["schemas"]["WorkflowAction"];
-            condition?: components["schemas"]["WorkflowConditionDto"];
-        };
-        WorkflowSupplierEightDDto: {
-            /** @enum {number} */
-            schemaVersion: 1;
-            reminderEveryHours: number | null;
-        };
-        WorkflowProcessEightDDto: {
-            /** @enum {number} */
-            schemaVersion: 1;
-            /** @enum {string} */
-            extensionPolicy: "LEADER_THEN_PROFESSIONAL";
-            reminderEveryHours: number | null;
-        };
-        WorkflowClosureReviewDto: {
-            /** @enum {number} */
-            schemaVersion: 1;
-            /** @enum {string} */
-            policy: "INTERNAL" | "SUPPLIER";
-            domainCode: string;
-        };
-        WorkflowAssignmentDto: {
-            roleCode?: string;
-            /** Format: uuid */
-            assigneeUserId?: string;
-            permission?: string;
-        };
-        WorkflowReminderDto: {
-            offsetMinutes: number;
-        };
-        WorkflowEditorPositionDto: {
-            x: number;
-            y: number;
-        };
-        WorkflowNodeConfigDto: {
-            supplierEightD?: components["schemas"]["WorkflowSupplierEightDDto"];
-            processEightD?: components["schemas"]["WorkflowProcessEightDDto"];
-            closureReview?: components["schemas"]["WorkflowClosureReviewDto"];
-            assignment?: components["schemas"]["WorkflowAssignmentDto"];
-            isStart?: boolean;
-            isEnd?: boolean;
-            slaMinutes?: number;
-            reminders?: components["schemas"]["WorkflowReminderDto"][];
-            escalation?: components["schemas"]["WorkflowAssignmentDto"];
-            requireIndependentVerification?: boolean;
-            editorPosition?: components["schemas"]["WorkflowEditorPositionDto"];
-        };
-        /** @enum {string} */
-        WorkflowNodeType: "ACTION" | "APPROVAL" | "VERIFICATION" | "CC" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
-        WorkflowNodeResponseDto: {
-            id: string;
-            name: string;
-            config?: components["schemas"]["WorkflowNodeConfigDto"];
-            type: components["schemas"]["WorkflowNodeType"];
-        };
-        WorkflowGraphResponseDto: {
-            transitions: components["schemas"]["WorkflowTransitionDraftDto"][];
-            nodes: components["schemas"]["WorkflowNodeResponseDto"][];
-        };
-        WorkflowVersionResponseDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            workflowDefinitionId: string;
-            version: number;
-            status: components["schemas"]["WorkflowVersionStatus"];
-            /** Format: date-time */
-            publishedAt: string | null;
-            /** Format: uuid */
-            publishedById: string | null;
-            changeNote: string | null;
-            structureSnapshot: components["schemas"]["WorkflowGraphResponseDto"];
-        };
-        WorkflowDefinitionResponseDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            code: string;
-            name: string;
-            description: string | null;
-            revision: number;
-            version: components["schemas"]["WorkflowVersionResponseDto"];
-        };
-        StartWorkflowClosureRoundDto: {
-            expectedContentVersion: number;
-            expectedInstanceVersion: number;
-        };
-        DecideWorkflowClosureRoundDto: {
-            expectedRoundVersion: number;
-            duties: ("PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER")[];
-            /** @enum {string} */
-            decision: "APPROVE" | "RETURN";
-            comment: string;
-        };
-        CancelWorkflowClosureRoundDto: {
-            expectedRoundVersion: number;
-            reason: string;
-        };
-        ClosureTaskDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            roundId: string;
-            roundVersion: number;
-            /** Format: uuid */
-            problemId: string;
-            reportNumber: string;
-            /** Format: uuid */
-            workflowVersionId: string;
-            /** @enum {string} */
-            duty: "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER";
-            /** @enum {string} */
-            status: "PENDING";
-            contentVersion: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: uuid */
-            userId: string;
-            canAct: boolean;
-            requiresJointConfirmation: boolean;
-            jointDuties: ("PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER")[];
-        };
-        ClosureTaskPageDto: {
-            items: components["schemas"]["ClosureTaskDto"][];
-            total: number;
-        };
-        ClosureNotificationDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            roundId: string;
-            roundVersion: number;
-            /** Format: uuid */
-            problemId: string;
-            reportNumber: string;
-            /** @enum {string} */
-            kind: "CLOSURE_PENDING";
-            subject: string;
-            body: string;
-            /** Format: date-time */
-            deliveredAt: string;
-            duties: ("PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER")[];
-            requiresJointConfirmation: boolean;
-            jointDuties: ("PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER")[];
-        };
-        ClosureNotificationPageDto: {
-            items: components["schemas"]["ClosureNotificationDto"][];
-            total: number;
-        };
-        WorkflowVersionSummaryDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            workflowDefinitionId: string;
-            version: number;
-            status: components["schemas"]["WorkflowVersionStatus"];
-            /** Format: date-time */
-            publishedAt: string | null;
-            /** Format: uuid */
-            publishedById: string | null;
-            changeNote: string | null;
-        };
-        WorkflowDefinitionSummaryDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            code: string;
-            name: string;
-            description: string | null;
-            revision: number;
-            version: components["schemas"]["WorkflowVersionSummaryDto"];
-            /** Format: uuid */
-            draftVersionId: string | null;
-        };
-        WorkflowPageDto: {
-            items: components["schemas"]["WorkflowDefinitionSummaryDto"][];
-            total: number;
-        };
-        WorkflowCodeOptionDto: {
-            code: string;
-            name: string;
-        };
-        WorkflowUserOptionDto: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-        };
-        WorkflowOptionsDto: {
-            roles: components["schemas"]["WorkflowCodeOptionDto"][];
-            users: components["schemas"]["WorkflowUserOptionDto"][];
-            permissions: components["schemas"]["WorkflowCodeOptionDto"][];
-        };
-        WorkflowDefinitionDetailDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            code: string;
-            name: string;
-            description: string | null;
-            revision: number;
-            versions: components["schemas"]["WorkflowVersionSummaryDto"][];
-        };
-        /** @enum {string} */
-        WorkflowEditableNodeType: "ACTION" | "APPROVAL" | "VERIFICATION" | "CC" | "CLOSE";
-        WorkflowNodeDraftDto: {
-            id: string;
-            type: components["schemas"]["WorkflowEditableNodeType"];
-            name: string;
-            config?: components["schemas"]["WorkflowNodeConfigDto"];
-        };
-        CreateWorkflowDto: {
-            nodes: components["schemas"]["WorkflowNodeDraftDto"][];
-            transitions: components["schemas"]["WorkflowTransitionDraftDto"][];
-            code: string;
-            name: string;
-            description?: string;
-        };
-        WorkflowGraphDto: {
-            nodes: components["schemas"]["WorkflowNodeDraftDto"][];
-            transitions: components["schemas"]["WorkflowTransitionDraftDto"][];
-        };
-        WorkflowValidationResponseDto: {
-            valid: boolean;
-            errors: string[];
-        };
-        UpdateWorkflowDraftDto: {
-            nodes: components["schemas"]["WorkflowNodeDraftDto"][];
-            transitions: components["schemas"]["WorkflowTransitionDraftDto"][];
-            /** Format: uuid */
-            draftVersionId: string;
-            expectedRevision: number;
-            description?: string;
-        };
-        PublishWorkflowDto: {
-            /** Format: uuid */
-            draftVersionId: string;
-            expectedRevision: number;
-            changeNote?: string;
-        };
-        CopyWorkflowDto: {
-            /** Format: uuid */
-            sourceVersionId: string;
-            expectedRevision: number;
-            description?: string;
-        };
-        WorkflowMappingOutcomeDto: {
-            fieldId: string;
-            /** @enum {string} */
-            outcome: "COPIED" | "PRESERVED" | "UNMAPPED";
-        };
-        WorkflowUpgradePreviewDto: {
-            /** Format: uuid */
-            problemId: string;
-            reportNumber: string;
-            canUpgrade: boolean;
-            reasonCode: string | null;
-            /** Format: uuid */
-            instanceId: string | null;
-            /** Format: uuid */
-            currentNodeId: string | null;
+            action: "SUBMIT" | "APPROVE" | "VERIFY" | "REJECT" | "RETURN" | "CLOSE";
+            expectedTaskVersion: number;
             expectedProblemVersion: number;
-            expectedInstanceVersion: number | null;
-            expectedDomainVersion: number | null;
-            /** Format: uuid */
-            targetVersionId: string | null;
-            targetProblemType: string | null;
-            mappingVersion: string | null;
-            mappingSummary: components["schemas"]["WorkflowMappingOutcomeDto"][];
-        };
-        WorkflowUpgradeRequestDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            instanceId: string;
-            /** Format: uuid */
-            currentNodeId: string;
-            expectedProblemVersion: number;
-            expectedInstanceVersion: number;
-            expectedDomainVersion: number;
-            reason: string;
-        };
-        WorkflowUpgradeResultDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            problemId: string;
-            reportNumber: string;
-            /** Format: uuid */
-            beforeInstanceId: string;
-            /** Format: uuid */
-            afterInstanceId: string;
-            /** Format: uuid */
-            workflowVersionId: string;
-            /** Format: uuid */
-            currentNodeId: string;
-            problemVersion: number;
-            instanceVersion: number;
-            domainVersion: number;
-            /** Format: uuid */
-            beforeDomainRevisionId: string;
-            /** Format: uuid */
-            afterDomainRevisionId: string;
-            mappingVersion: string;
-            mappingSummary: components["schemas"]["WorkflowMappingOutcomeDto"][];
-            /** Format: date-time */
-            upgradedAt: string;
-        };
-        WorkflowDeadlineHistoryDto: {
-            action: string;
-            /** Format: uuid */
-            userId: string | null;
-            comment: string;
-            /** Format: date-time */
-            at: string;
-        };
-        WorkflowDeadlineExtensionDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            problemId: string;
-            /** Format: uuid */
-            workflowVersionId: string;
-            /** @enum {string} */
-            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE";
-            /** Format: date-time */
-            originalDueAt: string;
-            /** Format: date-time */
-            requestedDueAt: string;
-            originallyOverdue: boolean;
-            reason: string;
-            /** Format: uuid */
-            applicantUserId: string;
-            /** Format: uuid */
-            leaderUserId: string;
-            /** Format: uuid */
-            professionalUserId: string;
-            leaderSkipped: boolean;
-            /** @enum {string} */
-            status: "LEADER_PENDING" | "QUALITY_PENDING" | "APPROVED" | "RETURNED" | "CANCELLED";
-            version: number;
-            history: components["schemas"]["WorkflowDeadlineHistoryDto"][];
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        RequestWorkflowDeadlineExtensionDto: {
-            expectedRowVersion: number;
-            expectedInstanceVersion: number;
-            /** @enum {string} */
-            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE";
-            /** Format: date-time */
-            requestedDueAt: string;
-            reason: string;
-        };
-        DecideWorkflowDeadlineExtensionDto: {
-            expectedVersion: number;
-            /** @enum {string} */
-            decision: "APPROVE" | "RETURN";
-            comment?: string;
         };
         CustomerMasterDto: {
             /** Format: uuid */
@@ -14762,6 +12348,25 @@ export interface components {
             kind: "CUSTOMER_COMPLAINT_FAE";
             analysis: components["schemas"]["CustomerAnalysisDto"];
         };
+        AssignedCustomerFaeAnalysisDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            complaintId: string;
+            version: number;
+            text: string | null;
+            /** Format: date */
+            completedOn: string | null;
+            failedPart: string | null;
+            failedMaterialCode: string | null;
+            supplierAnalysisRequired: boolean | null;
+            fileIds: string[];
+        };
+        AssignedCustomerFaeTaskDto: {
+            complaintNumber: string;
+            defectDescription: string | null;
+            analysis: components["schemas"]["AssignedCustomerFaeAnalysisDto"];
+        };
         CustomerAnalysisSummaryDto: {
             /** Format: uuid */
             complaintId: string;
@@ -14877,6 +12482,183 @@ export interface components {
         ProcessEightDNotificationPageDto: {
             items: components["schemas"]["ProcessEightDNotificationDto"][];
             total: number;
+        };
+        ProcessEightDTeamMemberDto: {
+            id: string;
+            name: string;
+            department: string;
+            responsibility: string;
+            collaborationScope: string;
+            /** Format: uuid */
+            userId?: string;
+            /** Format: uuid */
+            assignmentId?: string | null;
+            jobTitle?: string;
+            isLeader?: boolean;
+        };
+        ProcessEightDTemporaryMeasureDto: {
+            id: string;
+            description: string;
+            departmentOwner: string;
+            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
+            introducedAt: string | null;
+            fileIds: string[];
+        };
+        ProcessEightDContainmentDto: {
+            id: string;
+            group: string;
+            location: string;
+            quantity: number | null;
+            measure: string;
+            owner: string;
+            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
+            plannedAt: string | null;
+            completion: string;
+            ngQuantity: number | null;
+        };
+        ProcessEightDCorrectiveActionDto: {
+            id: string;
+            /** @enum {string} */
+            causeKind: "OCCURRENCE" | "ESCAPE" | "SYSTEM";
+            action: string;
+            owner: string;
+            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
+            plannedAt: string | null;
+            verificationMethod: string;
+            selectionReason?: string;
+            fileIds: string[];
+            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
+            implementationAt: string | null;
+            implementer?: string;
+            verifier?: string;
+            result: string;
+            beforeState: string;
+            afterState: string;
+            firstBatch: string;
+            followUpBatchCount: number | null;
+            followUpDuration: string;
+            verificationRecord: string;
+            verificationFileIds: string[];
+            effective: boolean | null;
+        };
+        ProcessEightDEffectTrackingDto: {
+            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
+            startDate: string | null;
+            startOrderNumber: string;
+            productionQuantity: number | null;
+            defectQuantity: number | null;
+            result: string;
+            judgement: string;
+        };
+        ProcessEightDHorizontalDeploymentDto: {
+            id: string;
+            scope: string;
+            inspectionResult: string;
+            action: string;
+            owner: string;
+            completion: string;
+            completed?: boolean;
+            fileIds: string[];
+        };
+        ProcessEightDStandardizationDto: {
+            id: string;
+            key: string;
+            documentName: string;
+            needsUpdate: boolean | null;
+            departmentOwner: string;
+            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
+            plannedAt: string | null;
+            /** @description 明确选择的 YYYY-MM-DD 日期或带时区的 ISO 8601 时间；未知为 null */
+            completedAt: string | null;
+            /** @description COMPLETED 表示本项完成，NOT_APPLICABLE 表示不适用 */
+            status: string;
+            reason: string;
+            fileIds?: string[];
+        };
+        ProcessEightDDocumentDto: {
+            title?: string;
+            team?: components["schemas"]["ProcessEightDTeamMemberDto"][];
+            riskAssessment?: string;
+            description: string;
+            okDescription?: string;
+            ngDescription?: string;
+            okFileIds: string[];
+            ngFileIds: string[];
+            temporaryMeasures: components["schemas"]["ProcessEightDTemporaryMeasureDto"][];
+            containment: components["schemas"]["ProcessEightDContainmentDto"][];
+            optionalAffectedContainment: components["schemas"]["ProcessEightDContainmentDto"][];
+            optionalAffectedScope?: string;
+            analysisProcess: string;
+            analysisFileIds: string[];
+            occurrenceCause: string;
+            escapeCause: string;
+            systemCause: string;
+            correctiveActions: components["schemas"]["ProcessEightDCorrectiveActionDto"][];
+            effectTracking?: components["schemas"]["ProcessEightDEffectTrackingDto"];
+            horizontalDeployment: components["schemas"]["ProcessEightDHorizontalDeploymentDto"][];
+            standardization: components["schemas"]["ProcessEightDStandardizationDto"][];
+            closureSummary: string;
+            lessonsLearned?: string;
+            lessonsLearnedTitle?: string;
+            lessonsLearnedApplicability?: string;
+            lessonsLearnedFileIds?: string[];
+        };
+        ProcessEightDReportSourceDto: {
+            sourceDomain: string;
+            sourceType: string;
+            /** Format: uuid */
+            sourceId: string;
+            sourceVersion: number;
+            sourceSnapshot: {
+                [key: string]: unknown;
+            };
+        };
+        ProcessEightDReportSnapshotDto: {
+            document: components["schemas"]["ProcessEightDDocumentDto"];
+            sources: components["schemas"]["ProcessEightDReportSourceDto"][];
+            problem: {
+                [key: string]: unknown;
+            };
+            instance: {
+                [key: string]: unknown;
+            };
+            deadlines: {
+                [key: string]: string | null;
+            };
+            contentVersion: number;
+            rowVersion: number;
+            ownerUserId: string | null;
+            /** @enum {string} */
+            severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            ownerName?: string | null;
+            responsibleSectionName?: string | null;
+            /** Format: uuid */
+            professionalUserId: string;
+            /** Format: uuid */
+            responsibleSectionDepartmentId: string;
+            collaboratorUserIds: string[];
+            analysisCompletedAt: string | null;
+            submittedAt: string | null;
+            approval?: {
+                [key: string]: unknown;
+            };
+            approvalRounds?: {
+                [key: string]: unknown;
+            }[];
+        };
+        ProcessEightDReportAttachmentDto: {
+            /** Format: uuid */
+            id: string;
+            originalName: string;
+            contentType: string;
+            sizeBytes: number;
+            sha256: string;
+            objectVersionId: string;
+            version: number;
+            uses: string[];
+            /** @enum {string} */
+            rendering: "EMBEDDED" | "LISTED";
+            note: string;
         };
         ProcessEightDControlledReportDto: {
             /** Format: uuid */
@@ -14996,6 +12778,19 @@ export interface components {
             /** Format: uuid */
             sourceId: string;
         };
+        WorkflowClosureDepartmentOptionDto: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+        };
+        WorkflowClosureUserOptionDto: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            fullName: string | null;
+            departmentName?: string | null;
+        };
         CustomerEightDAssignmentOptionsDto: {
             departments: components["schemas"]["WorkflowClosureDepartmentOptionDto"][];
             users: components["schemas"]["WorkflowClosureUserOptionDto"][];
@@ -15003,6 +12798,10 @@ export interface components {
             userTotal: number;
             page: number;
             pageSize: number;
+        };
+        ProcessEightDSubmissionIssueDto: {
+            path: string;
+            message: string;
         };
         ProcessEightDRevisionSummaryDto: {
             /** Format: uuid */
@@ -15065,10 +12864,31 @@ export interface components {
             revisions: components["schemas"]["ProcessEightDRevisionSummaryDto"][];
             sources: components["schemas"]["InternalEightDHttpSourceSnapshotDto"][];
         };
+        EightDTeamOptionDto: {
+            /** Format: uuid */
+            userId: string;
+            /** Format: uuid */
+            assignmentId: string | null;
+            name: string;
+            username: string;
+            department: string | null;
+            jobTitle: string | null;
+        };
+        EightDTeamOptionsDto: {
+            items: components["schemas"]["EightDTeamOptionDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
         SaveCustomerEightDDto: {
             /** Format: uuid */
             organizationId?: string;
             expectedVersion: number;
+            document: components["schemas"]["ProcessEightDDocumentDto"];
+        };
+        ProcessEightDClosureCheckDto: {
+            /** Format: uuid */
+            organizationId?: string;
             document: components["schemas"]["ProcessEightDDocumentDto"];
         };
         CustomerEightDAnalysisCompleteDto: {
@@ -15121,6 +12941,1442 @@ export interface components {
             sourceConfirmations?: components["schemas"]["InternalEightDHttpSourceConfirmationDto"][];
         };
         CustomerEightDDeadlinesDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** Format: date-time */
+            analysisDueAt?: string;
+            /** Format: date-time */
+            closureDueAt?: string;
+        };
+        ProblemFieldDto: {
+            key: string;
+            label: string;
+            value: string | null;
+        };
+        ProblemDomainSummaryDto: {
+            title: string;
+            description: string;
+            domainUiKey: string;
+            fields?: components["schemas"]["ProblemFieldDto"][];
+        };
+        ProblemIndexResponseDto: {
+            id: string;
+            organizationId: string;
+            reportNumber: string;
+            domainCode: string;
+            problemType: string;
+            sourceType: string;
+            /** Format: uuid */
+            sourceId: string;
+            /** @enum {string} */
+            status: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
+            severity: string;
+            responsibleParty: string | null;
+            /** Format: uuid */
+            ownerId: string | null;
+            /** Format: date-time */
+            dueAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+            summary: components["schemas"]["ProblemDomainSummaryDto"];
+        };
+        ProblemStatusCountDto: {
+            /** @enum {string} */
+            status: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
+            count: number;
+        };
+        ProblemIndexPageResponseDto: {
+            items: components["schemas"]["ProblemIndexResponseDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            statusCounts: components["schemas"]["ProblemStatusCountDto"][];
+        };
+        ProcessFollowupItemDto: {
+            id: string;
+            organizationId: string;
+            reportNumber: string;
+            domainCode: string;
+            problemType: string;
+            sourceType: string;
+            /** Format: uuid */
+            sourceId: string;
+            /** @enum {string} */
+            status: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
+            severity: string;
+            responsibleParty: string | null;
+            /** Format: uuid */
+            ownerId: string | null;
+            /**
+             * Format: date-time
+             * @description Effective deadline of the current stage, including approved extensions.
+             */
+            dueAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+            summary: components["schemas"]["ProblemDomainSummaryDto"];
+            /** @enum {string} */
+            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE" | "CLOSURE_REVIEW" | "CLOSED" | "ARCHIVED" | "CANCELLED" | "SUSPENDED" | "FAILED" | "COMPLETED";
+            /** Format: uuid */
+            responsibleSectionDepartmentId: string;
+        };
+        ProcessFollowupPageResponseDto: {
+            items: components["schemas"]["ProcessFollowupItemDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            statusCounts: components["schemas"]["ProblemStatusCountDto"][];
+        };
+        ProblemInstanceDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workflowVersionId: string;
+            version: number;
+            /** @enum {string} */
+            status: "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED" | "SUSPENDED";
+            /** Format: uuid */
+            currentNodeId: string | null;
+            current: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ProblemUpgradeDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            beforeInstanceId: string;
+            /** Format: uuid */
+            afterInstanceId: string;
+            /** Format: uuid */
+            actorUserId: string;
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            beforeDomainRevisionId: string;
+            /** Format: uuid */
+            afterDomainRevisionId: string;
+            mappingVersion: string;
+        };
+        ProblemSectionDto: {
+            key: string;
+            title: string;
+            fields: components["schemas"]["ProblemFieldDto"][];
+        };
+        ProblemDomainWorkspaceDto: {
+            domainVersion: number;
+            /** Format: uuid */
+            revisionId: string | null;
+            summary: components["schemas"]["ProblemDomainSummaryDto"];
+            sections: components["schemas"]["ProblemSectionDto"][];
+        };
+        ProblemNodeFactDto: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+            /** @enum {string} */
+            type: "ACTION" | "APPROVAL" | "VERIFICATION" | "CC" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
+            current: boolean;
+            visited: boolean;
+            actionCount: number;
+        };
+        ProblemWorkflowActionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            nodeId: string;
+            /** @enum {string} */
+            action: "START" | "SUBMIT" | "APPROVE" | "VERIFY" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
+            instanceVersion: number;
+            /** Format: uuid */
+            actorUserId: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ProblemCapabilityDto: {
+            canAct: boolean;
+            allowedActions: ("SUBMIT" | "APPROVE" | "VERIFY" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE")[];
+            reasonCode: string | null;
+            /** Format: uuid */
+            currentNodeId: string | null;
+            /** Format: uuid */
+            taskId: string | null;
+            /** Format: uuid */
+            claimedByUserId: string | null;
+            projectionPending: boolean;
+        };
+        ProblemActionDescriptionDto: {
+            actionKey: string;
+            label: string;
+            enabled: boolean;
+            reasonCode: string | null;
+        };
+        FileEvidenceDto: {
+            resourceType: string;
+            /** Format: uuid */
+            resourceId: string;
+            /** Format: uuid */
+            id: string;
+            originalName: string;
+            contentType: string;
+            sizeBytes: number;
+            sha256: string;
+            /** @enum {string} */
+            status: "QUARANTINED" | "AVAILABLE" | "DELETED";
+            /** @enum {string} */
+            scanStatus: "WAITING_UPLOAD" | "PENDING" | "CLEAN" | "REJECTED" | "ERROR" | "EXPIRED";
+            isCurrentUserUploader?: boolean;
+            scanReason: string | null;
+            version: number;
+            /** Format: date-time */
+            uploadExpiresAt: string;
+            /** Format: date-time */
+            scannedAt: string | null;
+            /** Format: date-time */
+            deletedAt: string | null;
+            /** Format: date-time */
+            retainUntil: string;
+            downloadable: boolean;
+        };
+        ProblemWorkspaceDto: {
+            problem: components["schemas"]["ProblemIndexResponseDto"];
+            selectedInstance: components["schemas"]["ProblemInstanceDto"] | null;
+            instances: components["schemas"]["ProblemInstanceDto"][];
+            upgrades: components["schemas"]["ProblemUpgradeDto"][];
+            domain: components["schemas"]["ProblemDomainWorkspaceDto"] | null;
+            /** @enum {string} */
+            domainAvailability: "AVAILABLE" | "UNAVAILABLE";
+            readOnly: boolean;
+            nodes: components["schemas"]["ProblemNodeFactDto"][];
+            workflowActions: components["schemas"]["ProblemWorkflowActionDto"][];
+            capabilities: components["schemas"]["ProblemCapabilityDto"];
+            task: components["schemas"]["TaskDto"] | null;
+            actions: components["schemas"]["ProblemActionDescriptionDto"][];
+            evidence: components["schemas"]["FileEvidenceDto"][];
+        };
+        WorkflowClosureOptionsDto: {
+            departments: components["schemas"]["WorkflowClosureDepartmentOptionDto"][];
+            users: components["schemas"]["WorkflowClosureUserOptionDto"][];
+            departmentTotal: number;
+            userTotal: number;
+            page: number;
+            pageSize: number;
+        };
+        WorkflowClosurePreviewInputDto: {
+            /** @enum {string} */
+            policy: "INTERNAL" | "SUPPLIER";
+            /** @enum {string} */
+            domainCode?: "process-quality";
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** Format: uuid */
+            responsibleSectionDepartmentId: string;
+            /**
+             * Format: uuid
+             * @description Configuration test identity only, not the issuer of a running problem.
+             */
+            professionalUserId: string;
+            /**
+             * Format: uuid
+             * @description Required only for INTERNAL; supplier owner identity is not accepted.
+             */
+            ownerUserId?: string;
+        };
+        WorkflowClosureParticipantDto: {
+            /** Format: uuid */
+            userId: string;
+            username: string;
+            fullName: string | null;
+            /** Format: uuid */
+            assignmentId: string | null;
+            /** Format: uuid */
+            positionId: string | null;
+            /** Format: uuid */
+            departmentId: string | null;
+            /** Format: uuid */
+            bindingId: string | null;
+            /** Format: uuid */
+            scopeId: string | null;
+            bindingVersion: number | null;
+            scopeVersion: number | null;
+        };
+        WorkflowClosurePreviewDutyDto: {
+            /** @enum {string} */
+            duty: "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER";
+            /** @enum {string} */
+            status: "PENDING" | "WAITING" | "SKIPPED_SAME_PERSON";
+            participant: components["schemas"]["WorkflowClosureParticipantDto"] | null;
+        };
+        WorkflowClosureSamePersonGroupDto: {
+            /** Format: uuid */
+            userId: string;
+            duties: ("SECTION_MANAGER" | "MINISTER")[];
+        };
+        WorkflowClosurePreviewIssueDto: {
+            /** @enum {string} */
+            duty: "OWNER" | "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER";
+            /** @enum {string} */
+            code: "PARTICIPANT_NOT_ELIGIBLE" | "STRUCTURE_INACTIVE" | "BINDING_MISSING" | "BINDING_AMBIGUOUS" | "ASSIGNMENT_MISSING" | "ASSIGNMENT_AMBIGUOUS" | "SCOPE_MISSING" | "SCOPE_AMBIGUOUS";
+        };
+        WorkflowClosurePreviewDto: {
+            /**
+             * @description Always true: read-only configuration preview, never approval or execution authorization.
+             * @example true
+             */
+            readonly previewOnly: boolean;
+            configurationReady: boolean;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            sectionDepartmentId: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            executionMode: "PARALLEL" | "PROFESSIONAL_THEN_MANAGEMENT";
+            duties: components["schemas"]["WorkflowClosurePreviewDutyDto"][];
+            samePersonGroups: components["schemas"]["WorkflowClosureSamePersonGroupDto"][];
+            issues: components["schemas"]["WorkflowClosurePreviewIssueDto"][];
+            managementNote?: string;
+        };
+        WorkflowClosureTemplateCandidateDto: {
+            /** @enum {string} */
+            policy: "INTERNAL" | "SUPPLIER";
+            name: string;
+        };
+        WorkflowClosureTemplatesDto: {
+            items: components["schemas"]["WorkflowClosureTemplateCandidateDto"][];
+        };
+        CreateWorkflowClosureTemplateDto: {
+            /** @enum {string} */
+            policy: "INTERNAL" | "SUPPLIER";
+            domainCode: string;
+            code: string;
+            name: string;
+        };
+        /** @enum {string} */
+        WorkflowVersionStatus: "DRAFT" | "PUBLISHED" | "RETIRED";
+        /** @enum {string} */
+        WorkflowAction: "SUBMIT" | "APPROVE" | "VERIFY" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
+        WorkflowConditionDto: {
+            /** @enum {string} */
+            field: "status" | "severity" | "problemType" | "domainCode" | "sourceType" | "responsibleParty";
+            /** @enum {string} */
+            operator: "eq" | "ne" | "in" | "notIn";
+            value: (string | null) | (string | null)[];
+        };
+        WorkflowTransitionDraftDto: {
+            id: string;
+            from: string;
+            to: string;
+            action?: components["schemas"]["WorkflowAction"];
+            condition?: components["schemas"]["WorkflowConditionDto"];
+        };
+        WorkflowSupplierEightDDto: {
+            /** @enum {number} */
+            schemaVersion: 1;
+            reminderEveryHours: number | null;
+        };
+        WorkflowProcessEightDDto: {
+            /** @enum {number} */
+            schemaVersion: 1;
+            /** @enum {string} */
+            extensionPolicy: "LEADER_THEN_PROFESSIONAL";
+            reminderEveryHours: number | null;
+        };
+        WorkflowClosureReviewDto: {
+            /** @enum {number} */
+            schemaVersion: 1;
+            /** @enum {string} */
+            policy: "INTERNAL" | "SUPPLIER";
+            domainCode: string;
+        };
+        WorkflowAssignmentDto: {
+            roleCode?: string;
+            /** Format: uuid */
+            assigneeUserId?: string;
+            permission?: string;
+        };
+        WorkflowReminderDto: {
+            offsetMinutes: number;
+        };
+        WorkflowEditorPositionDto: {
+            x: number;
+            y: number;
+        };
+        WorkflowNodeConfigDto: {
+            supplierEightD?: components["schemas"]["WorkflowSupplierEightDDto"];
+            processEightD?: components["schemas"]["WorkflowProcessEightDDto"];
+            closureReview?: components["schemas"]["WorkflowClosureReviewDto"];
+            assignment?: components["schemas"]["WorkflowAssignmentDto"];
+            isStart?: boolean;
+            isEnd?: boolean;
+            slaMinutes?: number;
+            reminders?: components["schemas"]["WorkflowReminderDto"][];
+            escalation?: components["schemas"]["WorkflowAssignmentDto"];
+            requireIndependentVerification?: boolean;
+            editorPosition?: components["schemas"]["WorkflowEditorPositionDto"];
+        };
+        /** @enum {string} */
+        WorkflowNodeType: "ACTION" | "APPROVAL" | "VERIFICATION" | "CC" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
+        WorkflowNodeResponseDto: {
+            id: string;
+            name: string;
+            config?: components["schemas"]["WorkflowNodeConfigDto"];
+            type: components["schemas"]["WorkflowNodeType"];
+        };
+        WorkflowGraphResponseDto: {
+            transitions: components["schemas"]["WorkflowTransitionDraftDto"][];
+            nodes: components["schemas"]["WorkflowNodeResponseDto"][];
+        };
+        WorkflowVersionResponseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workflowDefinitionId: string;
+            version: number;
+            status: components["schemas"]["WorkflowVersionStatus"];
+            /** Format: date-time */
+            publishedAt: string | null;
+            /** Format: uuid */
+            publishedById: string | null;
+            changeNote: string | null;
+            structureSnapshot: components["schemas"]["WorkflowGraphResponseDto"];
+        };
+        WorkflowDefinitionResponseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            code: string;
+            name: string;
+            description: string | null;
+            revision: number;
+            version: components["schemas"]["WorkflowVersionResponseDto"];
+        };
+        WorkflowClosureDutyRecordDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            duty: "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER";
+            /** @enum {string} */
+            status: "PENDING" | "WAITING" | "APPROVED" | "SKIPPED_SAME_PERSON" | "CANCELLED";
+            /** Format: uuid */
+            userId: string;
+            userDisplayName?: string | null;
+            /** Format: uuid */
+            decidedBy: string | null;
+            comment: string | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            version: number;
+        };
+        WorkflowClosureRoundDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            problemId: string;
+            /** Format: uuid */
+            instanceId: string;
+            /** Format: uuid */
+            workflowVersionId: string;
+            contentVersion: number;
+            roundNumber: number;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "RETURNED" | "CANCELLED";
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            duties: components["schemas"]["WorkflowClosureDutyRecordDto"][];
+        };
+        StartWorkflowClosureRoundDto: {
+            expectedContentVersion: number;
+            expectedInstanceVersion: number;
+        };
+        DecideWorkflowClosureRoundDto: {
+            expectedRoundVersion: number;
+            duties: ("PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER")[];
+            /** @enum {string} */
+            decision: "APPROVE" | "RETURN";
+            comment: string;
+        };
+        CancelWorkflowClosureRoundDto: {
+            expectedRoundVersion: number;
+            reason: string;
+        };
+        ClosureTaskDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            roundId: string;
+            roundVersion: number;
+            /** Format: uuid */
+            problemId: string;
+            reportNumber: string;
+            /** Format: uuid */
+            workflowVersionId: string;
+            /** @enum {string} */
+            duty: "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER";
+            /** @enum {string} */
+            status: "PENDING";
+            contentVersion: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            userId: string;
+            canAct: boolean;
+            requiresJointConfirmation: boolean;
+            jointDuties: ("PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER")[];
+        };
+        ClosureTaskPageDto: {
+            items: components["schemas"]["ClosureTaskDto"][];
+            total: number;
+        };
+        ClosureNotificationDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            roundId: string;
+            roundVersion: number;
+            /** Format: uuid */
+            problemId: string;
+            reportNumber: string;
+            /** @enum {string} */
+            kind: "CLOSURE_PENDING";
+            subject: string;
+            body: string;
+            /** Format: date-time */
+            deliveredAt: string;
+            duties: ("PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER")[];
+            requiresJointConfirmation: boolean;
+            jointDuties: ("PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER")[];
+        };
+        ClosureNotificationPageDto: {
+            items: components["schemas"]["ClosureNotificationDto"][];
+            total: number;
+        };
+        WorkflowVersionSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workflowDefinitionId: string;
+            version: number;
+            status: components["schemas"]["WorkflowVersionStatus"];
+            /** Format: date-time */
+            publishedAt: string | null;
+            /** Format: uuid */
+            publishedById: string | null;
+            changeNote: string | null;
+        };
+        WorkflowDefinitionSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            code: string;
+            name: string;
+            description: string | null;
+            revision: number;
+            version: components["schemas"]["WorkflowVersionSummaryDto"];
+            /** Format: uuid */
+            draftVersionId: string | null;
+        };
+        WorkflowPageDto: {
+            items: components["schemas"]["WorkflowDefinitionSummaryDto"][];
+            total: number;
+        };
+        WorkflowCodeOptionDto: {
+            code: string;
+            name: string;
+        };
+        WorkflowUserOptionDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        WorkflowOptionsDto: {
+            roles: components["schemas"]["WorkflowCodeOptionDto"][];
+            users: components["schemas"]["WorkflowUserOptionDto"][];
+            permissions: components["schemas"]["WorkflowCodeOptionDto"][];
+        };
+        WorkflowDefinitionDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            code: string;
+            name: string;
+            description: string | null;
+            revision: number;
+            versions: components["schemas"]["WorkflowVersionSummaryDto"][];
+        };
+        /** @enum {string} */
+        WorkflowEditableNodeType: "ACTION" | "APPROVAL" | "VERIFICATION" | "CC" | "CLOSE";
+        WorkflowNodeDraftDto: {
+            id: string;
+            type: components["schemas"]["WorkflowEditableNodeType"];
+            name: string;
+            config?: components["schemas"]["WorkflowNodeConfigDto"];
+        };
+        CreateWorkflowDto: {
+            nodes: components["schemas"]["WorkflowNodeDraftDto"][];
+            transitions: components["schemas"]["WorkflowTransitionDraftDto"][];
+            code: string;
+            name: string;
+            description?: string;
+        };
+        WorkflowGraphDto: {
+            nodes: components["schemas"]["WorkflowNodeDraftDto"][];
+            transitions: components["schemas"]["WorkflowTransitionDraftDto"][];
+        };
+        WorkflowValidationResponseDto: {
+            valid: boolean;
+            errors: string[];
+        };
+        UpdateWorkflowDraftDto: {
+            nodes: components["schemas"]["WorkflowNodeDraftDto"][];
+            transitions: components["schemas"]["WorkflowTransitionDraftDto"][];
+            /** Format: uuid */
+            draftVersionId: string;
+            expectedRevision: number;
+            description?: string;
+        };
+        PublishWorkflowDto: {
+            /** Format: uuid */
+            draftVersionId: string;
+            expectedRevision: number;
+            changeNote?: string;
+        };
+        CopyWorkflowDto: {
+            /** Format: uuid */
+            sourceVersionId: string;
+            expectedRevision: number;
+            description?: string;
+        };
+        WorkflowMappingOutcomeDto: {
+            fieldId: string;
+            /** @enum {string} */
+            outcome: "COPIED" | "PRESERVED" | "UNMAPPED";
+        };
+        WorkflowUpgradePreviewDto: {
+            /** Format: uuid */
+            problemId: string;
+            reportNumber: string;
+            canUpgrade: boolean;
+            reasonCode: string | null;
+            /** Format: uuid */
+            instanceId: string | null;
+            /** Format: uuid */
+            currentNodeId: string | null;
+            expectedProblemVersion: number;
+            expectedInstanceVersion: number | null;
+            expectedDomainVersion: number | null;
+            /** Format: uuid */
+            targetVersionId: string | null;
+            targetProblemType: string | null;
+            mappingVersion: string | null;
+            mappingSummary: components["schemas"]["WorkflowMappingOutcomeDto"][];
+        };
+        WorkflowUpgradeRequestDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            instanceId: string;
+            /** Format: uuid */
+            currentNodeId: string;
+            expectedProblemVersion: number;
+            expectedInstanceVersion: number;
+            expectedDomainVersion: number;
+            reason: string;
+        };
+        WorkflowUpgradeResultDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            problemId: string;
+            reportNumber: string;
+            /** Format: uuid */
+            beforeInstanceId: string;
+            /** Format: uuid */
+            afterInstanceId: string;
+            /** Format: uuid */
+            workflowVersionId: string;
+            /** Format: uuid */
+            currentNodeId: string;
+            problemVersion: number;
+            instanceVersion: number;
+            domainVersion: number;
+            /** Format: uuid */
+            beforeDomainRevisionId: string;
+            /** Format: uuid */
+            afterDomainRevisionId: string;
+            mappingVersion: string;
+            mappingSummary: components["schemas"]["WorkflowMappingOutcomeDto"][];
+            /** Format: date-time */
+            upgradedAt: string;
+        };
+        WorkflowDeadlineHistoryDto: {
+            action: string;
+            /** Format: uuid */
+            userId: string | null;
+            comment: string;
+            /** Format: date-time */
+            at: string;
+        };
+        WorkflowDeadlineExtensionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            problemId: string;
+            /** Format: uuid */
+            workflowVersionId: string;
+            /** @enum {string} */
+            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE";
+            /** Format: date-time */
+            originalDueAt: string;
+            /** Format: date-time */
+            requestedDueAt: string;
+            originallyOverdue: boolean;
+            reason: string;
+            /** Format: uuid */
+            applicantUserId: string;
+            /** Format: uuid */
+            leaderUserId: string;
+            /** Format: uuid */
+            professionalUserId: string;
+            leaderSkipped: boolean;
+            /** @enum {string} */
+            status: "LEADER_PENDING" | "QUALITY_PENDING" | "APPROVED" | "RETURNED" | "CANCELLED";
+            version: number;
+            history: components["schemas"]["WorkflowDeadlineHistoryDto"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        RequestWorkflowDeadlineExtensionDto: {
+            expectedRowVersion: number;
+            expectedInstanceVersion: number;
+            /** @enum {string} */
+            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE";
+            /** Format: date-time */
+            requestedDueAt: string;
+            reason: string;
+        };
+        DecideWorkflowDeadlineExtensionDto: {
+            expectedVersion: number;
+            /** @enum {string} */
+            decision: "APPROVE" | "RETURN";
+            comment?: string;
+        };
+        CreateNewProductProjectDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            code: string;
+            name: string;
+            productCode: string;
+        };
+        NewProductProjectDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organization_id: string;
+            code: string;
+            name: string;
+            product_code: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "ARCHIVED";
+            version: number;
+        };
+        NewProductStageDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            code: string;
+            name: string;
+            /** @enum {string} */
+            status: "OPEN" | "PASSED" | "REJECTED";
+            version: number;
+        };
+        NewProductLessonCheckDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            /** Format: uuid */
+            lesson_id: string;
+            avoided?: boolean | null;
+            reason?: string | null;
+            /** Format: uuid */
+            evidence_object_id?: string | null;
+            version: number;
+        };
+        NewProductTrialBatchDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            code: string;
+            work_order_code?: string | null;
+            version: number;
+        };
+        NewProductDefectSelectionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: uuid */
+            project_id: string;
+            /** Format: uuid */
+            defect_id: string;
+            source_version: number;
+            source_snapshot: {
+                [key: string]: unknown;
+            };
+            selection_reason: string | null;
+            /** Format: uuid */
+            selected_by_id: string;
+            /** Format: date-time */
+            selected_at: string;
+        };
+        NewProductHandoverDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            project_version: number;
+            risk_statement: string;
+            /** Format: uuid */
+            mass_production_approval_id?: string | null;
+            stage_snapshot: Record<string, never>[];
+            trial_snapshot: Record<string, never>[];
+            open_issue_count: number;
+            /** Format: uuid */
+            handed_over_by_id: string;
+            /** Format: date-time */
+            handed_over_at: string;
+        };
+        NewProductEarlyFlowReleaseDto: {
+            /** @enum {string} */
+            decision: "APPROVE" | "REJECT";
+            note?: string | null;
+            /** Format: uuid */
+            evidenceObjectId: string;
+            /** Format: uuid */
+            decidedById: string;
+            /** Format: date-time */
+            decidedAt: string;
+            flowVersion: number;
+        };
+        NewProductEarlyFlowDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            projectId: string;
+            monitoringWindowDays: number;
+            monitoringFrequency: string;
+            plan: string;
+            exitCriteria: string;
+            /** @enum {string} */
+            status: "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED";
+            approvalNote?: string | null;
+            releaseDecision?: components["schemas"]["NewProductEarlyFlowReleaseDto"] | null;
+            version: number;
+            /** Format: uuid */
+            submittedById?: Record<string, never> | null;
+            /** Format: date-time */
+            submittedAt?: string | null;
+            /** Format: uuid */
+            approvedById?: Record<string, never> | null;
+            /** Format: date-time */
+            approvedAt?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        NewProductIssueDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            /** Format: uuid */
+            trial_batch_id?: string | null;
+            /** @enum {string} */
+            response_form: "BRIEF" | "EIGHT_D";
+            /** @enum {string} */
+            complexity: "SIMPLE" | "COMPLEX";
+            severity: string;
+            /** @enum {string} */
+            status: "OPEN" | "ESCALATED" | "IN_PROGRESS" | "VERIFIED" | "CLOSED";
+            version: number;
+            /** Format: uuid */
+            owner_user_id?: string | null;
+            owner_username?: string | null;
+            measure_plan?: string | null;
+            /** Format: date-time */
+            measure_due_at?: string | null;
+            verification_summary?: string | null;
+            /** Format: uuid */
+            verification_evidence_object_id?: string | null;
+            /** Format: uuid */
+            verified_by_id?: string | null;
+            /** Format: date-time */
+            verified_at?: string | null;
+            /** Format: date-time */
+            closed_at?: string | null;
+            closure_note?: string | null;
+        };
+        NewProductInternalEightDIssueDto: {
+            /** Format: uuid */
+            problemId: string;
+            reportNumber: string;
+            status: string;
+            severity: string;
+            problemVersion: number;
+            /** Format: date-time */
+            createdAt: string;
+            selectionIds: string[];
+        };
+        NewProductIssueStatsDto: {
+            total: number;
+            open: number;
+            escalated: number;
+            in_progress: number;
+            verified: number;
+            closed: number;
+            pending: number;
+            resolved: number;
+            archived: number;
+        };
+        NewProductIssueListDto: {
+            items: components["schemas"]["NewProductIssueDto"][];
+            internalEightDIssues: components["schemas"]["NewProductInternalEightDIssueDto"][];
+            stats: components["schemas"]["NewProductIssueStatsDto"];
+        };
+        NewProductProjectDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organization_id: string;
+            code: string;
+            name: string;
+            product_code: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "ARCHIVED";
+            version: number;
+            stages: components["schemas"]["NewProductStageDto"][];
+            lessons: components["schemas"]["NewProductLessonCheckDto"][];
+            batches: components["schemas"]["NewProductTrialBatchDto"][];
+            selected_defects: components["schemas"]["NewProductDefectSelectionDto"][];
+            handover?: components["schemas"]["NewProductHandoverDto"] | null;
+            early_flow?: components["schemas"]["NewProductEarlyFlowDto"] | null;
+            issues?: components["schemas"]["NewProductIssueListDto"];
+        };
+        CreateNewProductStageDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            code: string;
+            name: string;
+        };
+        CreateNewProductDeliverableDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            code: string;
+            name: string;
+            required: boolean;
+        };
+        NewProductDeliverableDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            stage_id: string;
+            code: string;
+            name: string;
+            required: boolean;
+            /** Format: uuid */
+            evidence_object_id?: string | null;
+            version: number;
+        };
+        SubmitNewProductDeliverableDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** Format: uuid */
+            evidenceObjectId: string;
+        };
+        CreateNewProductLessonDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            title: string;
+            lesson: string;
+            productCode?: string;
+        };
+        NewProductLessonDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            lesson: string;
+            product_code?: string | null;
+            /** @enum {string} */
+            source_kind: "MANUAL";
+        };
+        NewProductScopeDto: {
+            /** Format: uuid */
+            organizationId?: string;
+        };
+        ConfirmNewProductLessonDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** Format: uuid */
+            evidenceObjectId: string;
+            avoided: boolean;
+            reason?: string;
+        };
+        ReviewNewProductStageDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** @enum {string} */
+            decision: "PASS" | "REJECT";
+        };
+        CreateNewProductTrialBatchDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            code: string;
+            workOrderCode?: string;
+        };
+        RecordNewProductMetricDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** @enum {string} */
+            code: "INPUT" | "OUTPUT" | "FIRST_PASS" | "DEFECT" | "CPK" | "DIMENSION_PASS_RATE";
+            target: number;
+            actual: number;
+            /** @enum {string} */
+            comparison: "GTE" | "LTE";
+            /** @enum {string} */
+            source: "MANUAL";
+        };
+        NewProductTrialMetricDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            batch_id: string;
+            /** @enum {string} */
+            code: "INPUT" | "OUTPUT" | "FIRST_PASS" | "DEFECT" | "CPK" | "DIMENSION_PASS_RATE";
+            target: number;
+            actual: number;
+            /** @enum {string} */
+            comparison: "GTE" | "LTE";
+            /** @enum {string} */
+            source: "MANUAL";
+            /** @enum {string} */
+            signal?: "GREEN" | "RED";
+        };
+        NewProductTrialReportDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            code: string;
+            work_order_code?: string | null;
+            version: number;
+            metrics: components["schemas"]["NewProductTrialMetricDto"][];
+        };
+        CreateNewProductTrialSummaryDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            conclusion: string;
+        };
+        NewProductTrialSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            batchId: string;
+            /** Format: uuid */
+            projectId: string;
+            conclusion: string;
+            /** @enum {string} */
+            status: "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED";
+            metricSnapshot: Record<string, never>[];
+            issueSnapshot: Record<string, never>[];
+            sourceSha256?: string | null;
+            version: number;
+            /** Format: uuid */
+            createdById: string;
+            /** Format: uuid */
+            submittedById?: string | null;
+            /** Format: date-time */
+            submittedAt?: string | null;
+            /** Format: uuid */
+            approvedById?: string | null;
+            /** Format: date-time */
+            approvedAt?: string | null;
+            approvalNote?: string | null;
+        };
+        NewProductTrialSummaryRevisionDto: {
+            revision: number;
+            conclusion: string;
+            metricSnapshot: Record<string, never>[];
+            issueSnapshot: Record<string, never>[];
+            sourceSha256: string;
+            /** Format: uuid */
+            submittedById: string;
+            /** Format: date-time */
+            submittedAt: string;
+            /** @enum {string|null} */
+            decision?: "APPROVE" | "REJECT" | null;
+            /** Format: uuid */
+            decidedById?: string | null;
+            /** Format: date-time */
+            decidedAt?: string | null;
+            decisionNote?: string | null;
+        };
+        ReviseNewProductTrialSummaryDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            conclusion: string;
+        };
+        SubmitNewProductTrialSummaryDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+        };
+        DecideNewProductTrialSummaryDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** @enum {string} */
+            decision: "APPROVE" | "REJECT";
+            note?: string;
+        };
+        CreateNewProductEarlyFlowDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            monitoringWindowDays: number;
+            monitoringFrequency: string;
+            plan: string;
+            exitCriteria: string;
+        };
+        ReviseNewProductEarlyFlowDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            monitoringWindowDays: number;
+            monitoringFrequency: string;
+            plan: string;
+            exitCriteria: string;
+            expectedVersion: number;
+        };
+        SubmitNewProductEarlyFlowDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+        };
+        ApproveNewProductEarlyFlowDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** @enum {string} */
+            decision: "APPROVE" | "REJECT";
+            note?: string;
+        };
+        DecideNewProductEarlyFlowReleaseDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** @enum {string} */
+            decision: "APPROVE" | "REJECT";
+            /** Format: uuid */
+            evidenceObjectId: string;
+            note?: string;
+        };
+        SelectNewProductDefectDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            defectId: string;
+            expectedVersion: number;
+            reason?: string;
+        };
+        NewProductWorkflowBindingDto: {
+            /** Format: uuid */
+            workflowDefinitionId: string;
+            /** Format: uuid */
+            workflowVersionId: string;
+            instanceKey: string;
+        };
+        IssueNewProductDefectsDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            selectionIds: string[];
+            /** Format: uuid */
+            trialBatchId?: string;
+            severity: string;
+            /** @enum {string} */
+            complexity: "SIMPLE" | "COMPLEX";
+            workflowBinding: components["schemas"]["NewProductWorkflowBindingDto"];
+        };
+        EscalateNewProductIssueDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+        };
+        NewProductIssueAssigneeDto: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            fullName: string | null;
+            departmentName: string | null;
+        };
+        NewProductIssueAssigneesDto: {
+            items: components["schemas"]["NewProductIssueAssigneeDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        AssignNewProductIssueDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** Format: uuid */
+            assigneeUserId: string;
+        };
+        RecordNewProductMeasureDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            measurePlan: string;
+            /** Format: date-time */
+            measureDueAt?: string;
+        };
+        VerifyNewProductIssueDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            verificationSummary: string;
+            /** Format: uuid */
+            evidenceObjectId?: string;
+        };
+        CloseNewProductIssueDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            closureNote: string;
+        };
+        CreateNewProductLegacyIssueDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            description: string;
+            /** @enum {string} */
+            riskLevel: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+        };
+        ApproveNewProductMassProductionDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** @enum {string} */
+            decision: "APPROVE" | "REJECT";
+            riskStatement: string;
+            /** Format: uuid */
+            evidenceObjectId: string;
+        };
+        HandoverNewProductProjectDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            riskStatement: string;
+        };
+        NewProductEightDBindingDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** Format: uuid */
+            workflowDefinitionId: string;
+            /** Format: uuid */
+            workflowVersionId: string;
+        };
+        NewProductEightDBindingResultDto: {
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            workflowDefinitionId: string;
+            /** Format: uuid */
+            workflowVersionId: string;
+            enabled: boolean;
+            version: number;
+        };
+        NewProductEightDActivationDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            enabled: boolean;
+        };
+        IssueNewProductEightDDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /**
+             * @description Required for process sources with mixed or unconfirmed operation sectors.
+             * @enum {string}
+             */
+            processBoardCode?: "0" | "1";
+            /** @description Report title; required if the selected sources do not share a nonempty description. */
+            issueTitle?: string;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** Format: uuid */
+            ownerUserId: string;
+            /** Format: uuid */
+            responsibleSectionDepartmentId: string;
+            /** Format: date-time */
+            analysisDueAt?: string;
+            /** Format: date-time */
+            closureDueAt?: string;
+            sources: components["schemas"]["InternalEightDHttpSourceDto"][];
+            sourceConfirmations?: components["schemas"]["InternalEightDHttpSourceConfirmationDto"][];
+        };
+        NewProductEightDIssueResultDto: {
+            problem: components["schemas"]["ProcessIssueProblemDto"];
+            replayed: boolean;
+        };
+        NewProductEightDSourcePreviewInputDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            problemId?: string;
+            sources: components["schemas"]["InternalEightDHttpSourceDto"][];
+        };
+        NewProductEightDSourcePreviewDto: {
+            relatedProblems: components["schemas"]["ProcessEightDRelatedProblemDto"][];
+            hasHiddenRelations: boolean;
+            /** @description Opaque confirmation fingerprint; revalidated inside the mutation transaction. */
+            relatedSetToken: string;
+            /** Format: uuid */
+            sourceId: string;
+        };
+        NewProductEightDAssignmentOptionsDto: {
+            departments: components["schemas"]["WorkflowClosureDepartmentOptionDto"][];
+            users: components["schemas"]["WorkflowClosureUserOptionDto"][];
+            departmentTotal: number;
+            userTotal: number;
+            page: number;
+            pageSize: number;
+        };
+        NewProductEightDReportDto: {
+            /** Format: uuid */
+            problemId: string;
+            reportNumber: string;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            instanceId: string;
+            /** Format: uuid */
+            workflowVersionId: string;
+            instanceVersion: number;
+            problemVersion: number;
+            version: number;
+            contentVersion: number;
+            status: string;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            ownerName?: string | null;
+            responsibleSectionName?: string | null;
+            currentNodeName?: string;
+            /** Format: uuid */
+            ownerUserId: string;
+            /** Format: uuid */
+            professionalUserId: string;
+            /** Format: uuid */
+            responsibleSectionDepartmentId: string;
+            collaboratorUserIds: string[];
+            document: components["schemas"]["ProcessEightDDocumentDto"];
+            /** Format: date-time */
+            analysisCompletedAt: string | null;
+            /** Format: date-time */
+            analysisDueAt: string | null;
+            /** Format: date-time */
+            submissionDueAt: string | null;
+            /** Format: date-time */
+            closureDueAt: string | null;
+            /** Format: date-time */
+            submittedAt: string | null;
+            /** Format: uuid */
+            closedRevisionId: string | null;
+            allowedActions: string[];
+            submissionIssues?: components["schemas"]["ProcessEightDSubmissionIssueDto"][];
+            revisions: components["schemas"]["ProcessEightDRevisionSummaryDto"][];
+            sources: components["schemas"]["InternalEightDHttpSourceSnapshotDto"][];
+        };
+        SaveNewProductEightDDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            document: components["schemas"]["ProcessEightDDocumentDto"];
+        };
+        NewProductEightDAnalysisCompleteDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** Format: date-time */
+            submissionDueAt: string;
+        };
+        NewProductEightDVersionDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+        };
+        NewProductEightDCollaboratorsDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            userIds: string[];
+        };
+        ReassignNewProductEightDDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** Format: uuid */
+            ownerUserId: string;
+            /** Format: uuid */
+            responsibleSectionDepartmentId: string;
+            reason?: string;
+        };
+        NewProductEightDRiskDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            confirmCancelApproval?: boolean;
+            reason?: string;
+        };
+        NewProductEightDSourcesDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            confirmCancelApproval?: boolean;
+            reason?: string;
+            add: components["schemas"]["InternalEightDHttpSourceDto"][];
+            removeSourceIds: string[];
+            /** Format: uuid */
+            primarySourceId?: string;
+            sourceConfirmations?: components["schemas"]["InternalEightDHttpSourceConfirmationDto"][];
+        };
+        NewProductEightDDeadlinesDto: {
             /** Format: uuid */
             organizationId?: string;
             expectedVersion: number;
@@ -15197,6 +14453,12 @@ export interface components {
             firstPassQuantity: number;
             yieldRate?: number | null;
             firstPassRate?: number | null;
+        };
+        AiDescriptionInputSnapshotDto: {
+            path: string;
+            label: string;
+            variable?: string;
+            value: (string | number | boolean) | null;
         };
         ProcessDefectDispositionHistoryDto: {
             /** Format: uuid */
@@ -16220,6 +15482,1605 @@ export interface components {
             /** Format: date-time */
             closureDueAt?: string;
         };
+        MaterialMasterDto: {
+            /** Format: uuid */
+            id: string;
+            materialCode: string;
+            materialName: string;
+            version: number;
+        };
+        MaterialMasterPageDto: {
+            items: components["schemas"]["MaterialMasterDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateMaterialMasterDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            materialCode: string;
+            materialName: string;
+        };
+        UpdateMaterialMasterDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            materialName: string;
+        };
+        MaterialMasterImportRowDto: {
+            rowNumber: number;
+            materialCode: string;
+            materialName: string;
+        };
+        MaterialMasterImportDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            rows: components["schemas"]["MaterialMasterImportRowDto"][];
+        };
+        MaterialMasterImportItemDto: {
+            rowNumber: number;
+            code: string;
+            /** @enum {string} */
+            status: "CREATED" | "SKIPPED_DUPLICATE" | "FAILED";
+            errorCode?: string;
+        };
+        MaterialMasterImportResultDto: {
+            items: components["schemas"]["MaterialMasterImportItemDto"][];
+            created: number;
+            skipped: number;
+            failed: number;
+        };
+        SupplierProfileDto: {
+            id: string;
+            version: number;
+            supplierOrganizationId: string | null;
+            businessCode: string;
+            displayName: string;
+            contactName?: string;
+            contactEmail?: string;
+        };
+        SupplierProfilePageDto: {
+            items: components["schemas"]["SupplierProfileDto"][];
+            total: number;
+            canManage: boolean;
+        };
+        UpdateSupplierProfileDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            businessCode: string;
+            displayName?: string;
+            /** @description 省略或空白表示清除 */
+            contactName?: string;
+            /** @description 省略表示清除 */
+            contactEmail?: string;
+        };
+        SupplierReferenceOptionDto: {
+            id: string;
+            label: string;
+        };
+        SupplierReferenceOptionsDto: {
+            items: components["schemas"]["SupplierReferenceOptionDto"][];
+            total: number;
+        };
+        CreateSupplierProfileDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            supplierOrganizationId?: string;
+            businessCode: string;
+            /** @description 未绑定供应商企业时必填；供应商自有名称 */
+            displayName?: string;
+            contactName?: string;
+            contactEmail?: string;
+        };
+        SupplierResponseContentDto: {
+            problemDescription?: string;
+            containmentAction?: string;
+            interimAction?: string;
+            rootCause?: string;
+            correctiveAction?: string;
+            preventiveAction?: string;
+            verificationResult?: string;
+            /** @description 包含时区的完成时间 */
+            completionTime?: string;
+        };
+        SupplierResponseEvidenceDto: {
+            /** Format: uuid */
+            fileId: string;
+            purpose: string;
+            originalName: string;
+            /** @enum {string} */
+            status: "QUARANTINED" | "AVAILABLE" | "DELETED";
+            /** @enum {string} */
+            scanStatus: "WAITING_UPLOAD" | "PENDING" | "CLEAN" | "REJECTED" | "ERROR" | "EXPIRED";
+            downloadable: boolean;
+        };
+        SupplierResponseRevisionDto: {
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            content: components["schemas"]["SupplierResponseContentDto"];
+            /** Format: date-time */
+            submittedAt: string;
+            evidence: components["schemas"]["SupplierResponseEvidenceDto"][];
+        };
+        SupplierResponseRevisionPageDto: {
+            /** @description 修订号降序；通过 revisionPage 翻页 */
+            items: components["schemas"]["SupplierResponseRevisionDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        SupplierCurrentVerificationDto: {
+            /** @enum {string} */
+            status: "NOT_VERIFIED" | "ACCEPTED" | "INVALIDATED";
+            /** Format: uuid */
+            revisionId?: string;
+            /** Format: date-time */
+            verifiedAt?: string;
+            /**
+             * Format: uuid
+             * @description 仅内部详情返回
+             */
+            verifierId?: string;
+        };
+        SupplierWorkflowNodeDto: {
+            /** @enum {string} */
+            type: "ACTION" | "APPROVAL" | "VERIFICATION" | "CC" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
+            /**
+             * Format: uuid
+             * @description 仅内部详情返回
+             */
+            id?: string;
+            /** @description 仅内部详情返回 */
+            name?: string;
+        };
+        SupplierProblemDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            profileId: string;
+            title: string;
+            materialCode: string;
+            /** @enum {string} */
+            materialCategory?: "STRUCTURE" | "ELECTRONIC";
+            defectDescription: string;
+            defectQuantity: number;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** @enum {string} */
+            responseForm: "BRIEF" | "EIGHT_D";
+            /** @enum {string} */
+            replyMode: "INTERNAL" | "SUPPLIER";
+            /** Format: uuid */
+            internalResponderId?: string;
+            /** @description 使用完整8D工作区；旧详情不返回其正文或内部补充资料 */
+            controlledEightD?: boolean;
+            id: string;
+            supplierOrganizationId: string | null;
+            supplierName: string;
+            version: number;
+            /** @enum {string} */
+            stage: "DRAFT" | "ISSUED";
+            /**
+             * Format: uuid
+             * @description 仅内部详情返回；平台工作台使用的问题索引 ID
+             */
+            problemIndexId?: string;
+            reportNumber?: string;
+            /** @enum {string} */
+            problemStatus?: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
+            /** Format: date-time */
+            dueAt?: string;
+            /** Format: date-time */
+            updatedAt: string;
+            canEditFacts: boolean;
+            canEditResponse: boolean;
+            responseDraft: components["schemas"]["SupplierResponseContentDto"];
+            /** @description 详情中的最新已提交修订，草稿阶段省略 */
+            latestResponseRevision?: components["schemas"]["SupplierResponseRevisionDto"];
+            /** @description 详情中的全部修订分页，按修订号降序 */
+            responseHistory?: components["schemas"]["SupplierResponseRevisionPageDto"];
+            /** @description 详情中针对最新修订的当前验证状态 */
+            currentVerification?: components["schemas"]["SupplierCurrentVerificationDto"];
+            /** @description 详情中的当前流程节点，未发单时省略 */
+            currentWorkflowNode?: components["schemas"]["SupplierWorkflowNodeDto"];
+            /** @description 详情中按当前会话、节点和领域规则派生的候选动作；提交时仍由服务端重新授权 */
+            availableActions?: ("SUBMIT" | "VERIFY" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE")[];
+            /** @description 详情中无可执行动作时的原因代码；有动作时为 null */
+            actionUnavailableReason?: string | null;
+        };
+        SupplierProblemPageDto: {
+            items: components["schemas"]["SupplierProblemDto"][];
+            total: number;
+            canCreateDraft: boolean;
+        };
+        SupplierProblemDraftDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            profileId: string;
+            title: string;
+            materialCode: string;
+            /** @enum {string} */
+            materialCategory?: "STRUCTURE" | "ELECTRONIC";
+            defectDescription: string;
+            defectQuantity: number;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** @enum {string} */
+            responseForm: "BRIEF" | "EIGHT_D";
+            /** @enum {string} */
+            replyMode: "INTERNAL" | "SUPPLIER";
+            /** Format: uuid */
+            internalResponderId?: string;
+        };
+        UpdateSupplierProblemDraftDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            profileId: string;
+            title: string;
+            materialCode: string;
+            /** @enum {string} */
+            materialCategory?: "STRUCTURE" | "ELECTRONIC";
+            defectDescription: string;
+            defectQuantity: number;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** @enum {string} */
+            responseForm: "BRIEF" | "EIGHT_D";
+            /** @enum {string} */
+            replyMode: "INTERNAL" | "SUPPLIER";
+            /** Format: uuid */
+            internalResponderId?: string;
+            expectedVersion: number;
+        };
+        IssueSupplierProblemDto: {
+            expectedVersion: number;
+        };
+        SaveSupplierResponseDraftDto: {
+            expectedVersion: number;
+            content: components["schemas"]["SupplierResponseContentDto"];
+        };
+        SubmitSupplierResponseDto: {
+            expectedContentVersion: number;
+            content: components["schemas"]["SupplierResponseContentDto"];
+            evidenceFileIds?: string[];
+            /** @default RESPONSE */
+            evidencePurpose: string;
+        };
+        SupplierWorkflowActionDto: {
+            /** @enum {string} */
+            action: "VERIFY" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
+            expectedContentVersion: number;
+            /** @default true */
+            accepted: boolean;
+        };
+        SupplierWorkflowBindingDto: {
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** @enum {string} */
+            responseForm: "BRIEF" | "EIGHT_D";
+            /** @enum {string} */
+            replyMode: "INTERNAL" | "SUPPLIER";
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            version: number;
+            /** Format: uuid */
+            workflowVersionId: string;
+            /** Format: uuid */
+            workflowDefinitionId: string;
+            enabled: boolean;
+            /** @enum {string} */
+            workflowStatus: "DRAFT" | "PUBLISHED" | "RETIRED";
+            /** @description 固定流程版本回复节点的分钟数；未配置则为 null */
+            responseSlaMinutes: number | null;
+            /** @description 完整供应商8D；绑定后仍须显式启用，不使用旧节点SLA */
+            controlledEightD?: boolean;
+            /** Format: uuid */
+            createdById: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SupplierWorkflowBindingsDto: {
+            items: components["schemas"]["SupplierWorkflowBindingDto"][];
+        };
+        SetSupplierWorkflowBindingDto: {
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** @enum {string} */
+            responseForm: "BRIEF" | "EIGHT_D";
+            /** @enum {string} */
+            replyMode: "INTERNAL" | "SUPPLIER";
+            expectedVersion: number;
+            /** Format: uuid */
+            workflowVersionId: string;
+            enabled: boolean;
+        };
+        ActivateSupplierWorkflowBindingDto: {
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** @enum {string} */
+            responseForm: "BRIEF" | "EIGHT_D";
+            /** @enum {string} */
+            replyMode: "INTERNAL" | "SUPPLIER";
+            expectedVersion: number;
+            enabled: boolean;
+        };
+        SupplierProfileImportRowDto: {
+            rowNumber: number;
+            businessCode: string;
+            displayName: string;
+            contactName?: string;
+            contactEmail?: string;
+        };
+        SupplierProfileImportDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            rows: components["schemas"]["SupplierProfileImportRowDto"][];
+        };
+        SupplierProfileImportResultRowDto: {
+            rowNumber: number;
+            code: string;
+            /** @enum {string} */
+            status: "CREATED" | "SKIPPED_DUPLICATE" | "FAILED";
+            /** Format: uuid */
+            profileId?: string;
+            errorCode?: string;
+        };
+        SupplierProfileImportResultDto: {
+            items: components["schemas"]["SupplierProfileImportResultRowDto"][];
+            created: number;
+            skipped: number;
+            failed: number;
+        };
+        SupplierAccountDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            username: string;
+            email: string | null;
+            /** @enum {string} */
+            status: "ACTIVE" | "DISABLED";
+            securityVersion: number;
+        };
+        SupplierAccountPageDto: {
+            items: components["schemas"]["SupplierAccountDto"][];
+            canCreate: boolean;
+            canReset: boolean;
+            canSetStatus: boolean;
+            canDelete: boolean;
+        };
+        CreateSupplierAccountDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            username: string;
+            email?: string | null;
+            /**
+             * Format: uuid
+             * @description 仅首次绑定可选，必须具备目标供应商企业的实际账号治理权限
+             */
+            supplierOrganizationId?: string;
+        };
+        CreatedSupplierAccountDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            username: string;
+            email: string | null;
+            /** @enum {string} */
+            status: "ACTIVE" | "DISABLED";
+            securityVersion: number;
+            temporaryPassword: components["schemas"]["TemporaryPasswordDto"];
+        };
+        SupplierAccountScopeDto: {
+            /** Format: uuid */
+            organizationId?: string;
+        };
+        SetSupplierAccountStatusDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "DISABLED";
+            expectedSecurityVersion: number;
+        };
+        SupplierEightDAssignmentDto: {
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            userId: string;
+            username: string;
+            fullName: string | null;
+            positionName: string;
+            /** Format: uuid */
+            departmentId: string;
+            departmentName: string;
+        };
+        SupplierEightDAssignmentPageDto: {
+            items: components["schemas"]["SupplierEightDAssignmentDto"][];
+            total: number;
+        };
+        AssignedSupplierEightDTaskDto: {
+            /** Format: uuid */
+            supplierProblemId: string;
+            /** @enum {string} */
+            kind: "HANDLING" | "EXTENSION";
+            /** Format: uuid */
+            requestId: string | null;
+        };
+        SupplierEightDTaskDto: {
+            id: string;
+            /** Format: uuid */
+            supplierProblemId: string;
+            /** Format: uuid */
+            problemId: string;
+            reportNumber: string;
+            /** Format: uuid */
+            workflowVersionId: string;
+            /** Format: uuid */
+            userId: string;
+            /** @enum {string} */
+            kind: "HANDLING" | "CLOSURE" | "EXTENSION";
+            /** @enum {string} */
+            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE";
+            /** @enum {string} */
+            status: "HANDLING" | "PENDING" | "QUALITY_PENDING" | "MANAGER_PENDING";
+            /** @enum {string|null} */
+            duty: "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER" | "SQE" | "MANAGER" | null;
+            rowVersion: number;
+            contentVersion: number;
+            instanceVersion: number;
+            /** Format: date-time */
+            dueAt: string | null;
+            overdue: boolean;
+            /** Format: uuid */
+            roundId: string | null;
+            roundVersion: number | null;
+            /** Format: uuid */
+            requestId: string | null;
+            requestVersion: number | null;
+            /** Format: date-time */
+            requestedDueAt: string | null;
+            actions: ("OPEN_REPORT" | "ANALYSIS_COMPLETE" | "SUBMIT" | "DECIDE_CLOSURE" | "DECIDE_EXTENSION")[];
+        };
+        SupplierEightDTaskPageDto: {
+            items: components["schemas"]["SupplierEightDTaskDto"][];
+            examined: number;
+            /** Format: uuid */
+            nextCursor: string | null;
+        };
+        SupplierEightDNotificationDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            supplierProblemId: string;
+            /** Format: uuid */
+            problemId: string;
+            /** @enum {string} */
+            kind: "HANDLING_REMINDER" | "CLOSURE_REMINDER" | "EXTENSION_PENDING";
+            subject: string;
+            body: string;
+            /** @enum {string} */
+            channel: "IN_APP";
+            /** @enum {string} */
+            status: "DELIVERED";
+            /** Format: date-time */
+            deliveredAt: string;
+        };
+        SupplierEightDNotificationPageDto: {
+            items: components["schemas"]["SupplierEightDNotificationDto"][];
+            examined: number;
+            /** Format: uuid */
+            nextCursor: string | null;
+        };
+        IssueSupplierEightDDto: {
+            expectedVersion: number;
+            /** Format: uuid */
+            sqeAssignmentId: string;
+            /** Format: date-time */
+            analysisDueAt?: string;
+            /** Format: date-time */
+            closureDueAt?: string;
+        };
+        SupplierEightDReportDto: {
+            /** Format: uuid */
+            supplierProblemId: string;
+            /** Format: uuid */
+            problemId: string;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            instanceId: string;
+            /** Format: uuid */
+            workflowVersionId: string;
+            reportNumber: string;
+            title: string;
+            severity: string;
+            status: string;
+            rowVersion: number;
+            contentVersion: number;
+            instanceVersion: number;
+            /** Format: uuid */
+            sqeUserId: string;
+            /** Format: uuid */
+            sqeAssignmentId: string;
+            /** Format: uuid */
+            responsibleSectionDepartmentId: string;
+            document: components["schemas"]["ProcessEightDDocumentDto"];
+            /** Format: uuid */
+            submittedRevisionId: string | null;
+            /** Format: uuid */
+            approvedRevisionId: string | null;
+            /** Format: date-time */
+            analysisDueAt: string | null;
+            /** Format: date-time */
+            analysisCompletedAt: string | null;
+            /** Format: date-time */
+            submissionDueAt: string | null;
+            /** Format: date-time */
+            submittedAt: string | null;
+            /** Format: date-time */
+            closureDueAt: string | null;
+            /** Format: date-time */
+            closedAt: string | null;
+            /** Format: date-time */
+            releasedToSupplierAt: string | null;
+            allowedActions: string[];
+            submissionIssues?: components["schemas"]["ProcessEightDSubmissionIssueDto"][];
+            closure: components["schemas"]["WorkflowClosureRoundDto"] | null;
+        };
+        SaveSupplierEightDDto: {
+            expectedRowVersion: number;
+            expectedInstanceVersion: number;
+            document: components["schemas"]["ProcessEightDDocumentDto"];
+        };
+        SupplierEightDAnalysisCompleteDto: {
+            expectedRowVersion: number;
+            expectedInstanceVersion: number;
+            /** Format: date-time */
+            submissionDueAt: string;
+        };
+        SupplierEightDVersionDto: {
+            expectedRowVersion: number;
+            expectedInstanceVersion: number;
+        };
+        SupplierEightDDeadlinesDto: {
+            expectedRowVersion: number;
+            expectedInstanceVersion: number;
+            /** Format: date-time */
+            analysisDueAt?: string;
+            /** Format: date-time */
+            closureDueAt?: string;
+        };
+        SupplierPortalEightDApprovalDutyDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            duty: "PROFESSIONAL" | "SECTION_MANAGER" | "MINISTER";
+            /** @enum {string} */
+            status: "PENDING" | "WAITING" | "APPROVED" | "SKIPPED_SAME_PERSON" | "CANCELLED";
+            /** Format: date-time */
+            decidedAt: string | null;
+        };
+        SupplierPortalEightDApprovalRoundDto: {
+            /** Format: uuid */
+            id: string;
+            contentVersion: number;
+            roundNumber: number;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "RETURNED" | "CANCELLED";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            duties: components["schemas"]["SupplierPortalEightDApprovalDutyDto"][];
+        };
+        SupplierDisclosurePreviewDto: {
+            expectedRowVersion: number;
+            selectedFileIds: string[];
+        };
+        SupplierDisclosureFactsDto: {
+            title: string;
+            materialCode: string;
+            /** @enum {string} */
+            materialCategory?: "STRUCTURE" | "ELECTRONIC";
+            defectDescription: string;
+            defectQuantity: number;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            reportNumber: string;
+        };
+        SupplierDisclosurePreviewResultDto: {
+            /** Format: uuid */
+            previewToken: string;
+            /** Format: uuid */
+            supplierOrganizationId: string;
+            supplierName: string;
+            rowVersion: number;
+            /** Format: date-time */
+            expiresAt: string;
+            publicFacts: components["schemas"]["SupplierDisclosureFactsDto"];
+            selectedFileIds: string[];
+            attachments: components["schemas"]["FileEvidenceDto"][];
+            warnings: string[];
+        };
+        SupplierDisclosureReleaseDto: {
+            expectedRowVersion: number;
+            selectedFileIds: string[];
+            /** Format: uuid */
+            previewToken: string;
+            /** @enum {number} */
+            confirmed: true;
+        };
+        SupplierDisclosureReleaseResultDto: {
+            /** Format: uuid */
+            publicationId: string;
+            /** Format: date-time */
+            releasedAt: string;
+            rowVersion: number;
+            contentVersion: number;
+            eligibleRecipientCount: number;
+            /**
+             * @description 通知事件已入队，不表示供应商已经收到或签收
+             * @enum {string}
+             */
+            notificationState: "PENDING_PROJECTION";
+        };
+        SupplierEightDDeadlineResultDto: {
+            allowedActions?: ("approve-sqe" | "return-sqe" | "approve-manager" | "return-manager" | "cancel")[];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            supplierProblemId: string;
+            /** @enum {string} */
+            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE";
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** @enum {string} */
+            status: "QUALITY_PENDING" | "MANAGER_PENDING" | "APPROVED" | "RETURNED" | "CANCELLED";
+            /** Format: date-time */
+            originalDueAt: string;
+            /** Format: date-time */
+            requestedDueAt: string;
+            originallyOverdue: boolean;
+            reason: string;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SupplierEightDDeadlineRequestDto: {
+            /** @enum {string} */
+            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE";
+            /** Format: date-time */
+            requestedDueAt: string;
+            reason: string;
+            expectedRowVersion: number;
+            expectedContentVersion: number;
+            expectedInstanceVersion: number;
+        };
+        SupplierEightDDeadlineDecisionDto: {
+            expectedVersion: number;
+            comment: string;
+            /** @enum {string} */
+            duty: "SQE" | "MANAGER";
+            /** @enum {string} */
+            decision: "APPROVE" | "RETURN";
+        };
+        SupplierEightDDeadlineCancelDto: {
+            expectedVersion: number;
+            comment: string;
+        };
+        SupplierEightDControlledReportDto: {
+            /** Format: uuid */
+            problemId: string;
+            reportNumber: string;
+            /** @enum {string} */
+            view: "CURRENT" | "APPROVED" | "HISTORICAL";
+            /** Format: uuid */
+            revisionId: string | null;
+            /** @enum {string} */
+            status: "DRAFT" | "IN_REVIEW" | "CLOSED_SUPPLEMENT" | "APPROVED" | "HISTORICAL";
+            label: string;
+            contentVersion: number;
+            rowVersion: number;
+            /** Format: date-time */
+            generatedAt: string;
+            /** @description 供 PDF 下载核对当前预览的服务端快照 */
+            previewFingerprint?: string;
+            snapshot: components["schemas"]["ProcessEightDReportSnapshotDto"];
+            attachments: components["schemas"]["ProcessEightDReportAttachmentDto"][];
+            /** Format: uuid */
+            supplierProblemId: string;
+        };
+        SupplierEightDRevisionDto: {
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            /** Format: date-time */
+            createdAt: string;
+            approved: boolean;
+        };
+        SupplierEightDRevisionPageDto: {
+            items: components["schemas"]["SupplierEightDRevisionDto"][];
+            nextBefore: number | null;
+        };
+        ConsoleHomeSourceDto: {
+            /** @enum {string} */
+            key: "outbox" | "audit" | "reconfiguration-organizations" | "reconfiguration-departments" | "reconfiguration-positions" | "reconfiguration-users";
+            /** @enum {string} */
+            scope: "TARGET" | "SESSION_HOME";
+            /**
+             * @description 平台目录的 organizationId 是授权来源，不是全部资源归属。
+             * @enum {string}
+             */
+            coverage: "ORGANIZATION" | "PLATFORM";
+            /** Format: uuid */
+            organizationId: string;
+            /** @enum {string} */
+            status: "AVAILABLE" | "UNAVAILABLE";
+            /**
+             * Format: date-time
+             * @description 该来源本次查询结束时间，不表示各来源属于同一原子快照或实时观测。
+             */
+            completedAt: string;
+            /** @description 仅成功的事项来源提供拥有者统计总量；不可用或无权时不返回零值。 */
+            total?: number;
+            /** @description 仅成功的审计来源提供最近获授权事件，最多五条。 */
+            items?: components["schemas"]["AuditEventDto"][];
+            /**
+             * @description 授权变化需重新核验；不披露底层错误。
+             * @enum {string}
+             */
+            reasonCode?: "SOURCE_UNAVAILABLE" | "AUTHORIZATION_CHANGED";
+        };
+        ConsoleHomeDto: {
+            context: components["schemas"]["ConsoleContextDto"];
+            /**
+             * Format: date-time
+             * @description 服务器本次组合查询结束时间；不代表系统整体健康或实时状态。
+             */
+            asOf: string;
+            /** @description 仅包含当前有权且有公开汇总来源的事项；空数组不等于全部管理事项为零。 */
+            sources: components["schemas"]["ConsoleHomeSourceDto"][];
+        };
+        ApiObservationBucketDto: {
+            /** Format: date-time */
+            minute: string;
+            /** @description 可信组织 UUID，或平台未归属桶 UNSCOPED。 */
+            scopeKey: string;
+            /** @enum {string} */
+            method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "OTHER";
+            route: string;
+            statusClass: number;
+            count: number;
+            durationTotal: number;
+            durationMax: number;
+            le50: number;
+            le200: number;
+            le1000: number;
+            le5000: number;
+            gt5000: number;
+        };
+        ApiObservationSummaryDto: {
+            requests: number;
+            errors: number;
+            /** @description 各请求耗时之和，毫秒。 */
+            durationTotal: number;
+            durationMax: number;
+            le50: number;
+            le200: number;
+            le1000: number;
+            le5000: number;
+            gt5000: number;
+        };
+        ApiObservationProducerDto: {
+            /** Format: uuid */
+            producerId: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            lastFlushedAt?: Record<string, never> | null;
+            /** Format: date-time */
+            lastFailureAt?: Record<string, never> | null;
+            dropped: number;
+            failures: number;
+        };
+        ApiObservationCollectorDto: {
+            /**
+             * @description 仅表示采集回执，不代表业务或全系统健康。组织视图保守返回 UNKNOWN。
+             * @enum {string}
+             */
+            status: "UNKNOWN" | "CURRENT" | "PARTIAL" | "STALE";
+            /** @description 仅真实平台权限且显式 PLATFORM 时返回。 */
+            producers?: components["schemas"]["ApiObservationProducerDto"][];
+            /** @description 仅平台返回当前进程尚未持久化的累计丢弃数。 */
+            liveDropped?: number;
+            liveFailures?: number;
+        };
+        ApiObservationPageDto: {
+            /** @enum {string} */
+            scope: "ORGANIZATION" | "PLATFORM";
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** Format: date-time */
+            asOf: string;
+            page: number;
+            limit: number;
+            total: number;
+            items: components["schemas"]["ApiObservationBucketDto"][];
+            summary: components["schemas"]["ApiObservationSummaryDto"];
+            collector: components["schemas"]["ApiObservationCollectorDto"];
+        };
+        DataExchangeSourceDto: {
+            key: string;
+            label: string;
+            directions: ("INBOUND" | "OUTBOUND")[];
+            objectTypes: string[];
+        };
+        DataExchangeStageDto: {
+            /** @enum {string} */
+            outcome: "NOT_REPORTED" | "PENDING" | "UNKNOWN" | "SUCCEEDED" | "FAILED";
+            observedCount?: number;
+            /** @enum {string} */
+            errorCode?: "TRANSFER_FAILED" | "VALIDATION_REJECTED" | "PROCESSING_FAILED" | "RECONCILIATION_FAILED" | "UNKNOWN_FAILURE";
+            /** Format: date-time */
+            observedAt?: string;
+        };
+        DataExchangeStagesDto: {
+            transfer: components["schemas"]["DataExchangeStageDto"];
+            validation: components["schemas"]["DataExchangeStageDto"];
+            processing: components["schemas"]["DataExchangeStageDto"];
+            reconciliation: components["schemas"]["DataExchangeStageDto"];
+        };
+        DataExchangeAttemptDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            sourceKey: string;
+            /** @enum {string} */
+            direction: "INBOUND" | "OUTBOUND";
+            objectType: string;
+            /** @enum {string} */
+            level: "BATCH" | "RECORD";
+            correlationId: string;
+            batchId?: string;
+            recordId?: string;
+            attemptNumber: number;
+            stages: components["schemas"]["DataExchangeStagesDto"];
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            observedAt: string;
+            /**
+             * Format: date-time
+             * @description 仅全部四阶段都有终态时存在，传输成功不代表整个尝试完成。
+             */
+            finishedAt?: string | null;
+        };
+        DataExchangeSummaryDto: {
+            batchAttempts: number;
+            recordAttempts: number;
+            /** @description 仅批次尝试，不与记录层级相加。 */
+            transferSucceededBatches: number;
+            processingFailedBatches: number;
+            reconciliationSucceededBatches: number;
+        };
+        DataExchangeCollectionDto: {
+            /**
+             * @description 观测状态不等于外部连接或业务健康；进程丢失前未持久窗口保持未知。
+             * @enum {string}
+             */
+            status: "UNKNOWN" | "UNAVAILABLE";
+        };
+        DataExchangePageDto: {
+            /** @enum {string} */
+            scope: "ORGANIZATION" | "PLATFORM";
+            /** Format: uuid */
+            organizationId: string;
+            /**
+             * @description 仅内部来源注册状态，不证明真实业务联调或在线。
+             * @enum {string}
+             */
+            connectionStatus: "NOT_CONNECTED" | "REGISTERED";
+            sources: components["schemas"]["DataExchangeSourceDto"][];
+            items: components["schemas"]["DataExchangeAttemptDto"][];
+            total: number;
+            page: number;
+            limit: number;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** Format: date-time */
+            asOf: string;
+            summary: components["schemas"]["DataExchangeSummaryDto"];
+            collection: components["schemas"]["DataExchangeCollectionDto"];
+        };
+        ServiceOperationsCountsDto: {
+            waiting?: number;
+            pending?: number;
+            processing?: number;
+            failed?: number;
+            succeeded?: number;
+            processed?: number;
+            retried?: number;
+        };
+        ServiceOperationsResultDto: {
+            /** @enum {string} */
+            status: "STARTED" | "SUCCEEDED" | "FAILED" | "STOPPED";
+            /** Format: date-time */
+            observedAt: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            completedAt?: string | null;
+            durationMs?: number | null;
+            /** @enum {string} */
+            domainCode?: "process-quality" | "customer-quality" | "new-product-quality" | "supplier-quality";
+            /** @enum {string} */
+            reasonCode?: "PDF_RENDER_FAILED" | "WORKER_EXECUTION_FAILED";
+            counts?: components["schemas"]["ServiceOperationsCountsDto"];
+        };
+        ServiceOperationsSourceDto: {
+            /** @enum {string} */
+            key: "worker" | "outbox" | "files" | "mail" | "pdf";
+            /** @enum {string} */
+            coverage: "ORGANIZATION" | "PLATFORM";
+            /**
+             * Format: uuid
+             * @description 授权来源及被查询的组织，不代表平台回执属于该组织。
+             */
+            organizationId: string;
+            /**
+             * @description 仅最后事实或采集状态，不表示实时在线或系统整体健康。
+             * @enum {string}
+             */
+            status: "UNKNOWN" | "STALE" | "UNAVAILABLE" | "RECENT_RESULT";
+            /** Format: date-time */
+            asOf: string;
+            /** @description 配置可用不等于实际服务在线。 */
+            configured?: boolean;
+            scannerConfigured?: boolean;
+            storageConfigured?: boolean;
+            counts?: components["schemas"]["ServiceOperationsCountsDto"];
+            /** @description 固定上限的最近执行回执，不是日志或报文。PDF 为每请求线程，不是常驻队列。 */
+            results?: components["schemas"]["ServiceOperationsResultDto"][];
+            /** @enum {string} */
+            reasonCode?: "NO_RECEIPT" | "GLOBAL_SCOPE_REQUIRED" | "NOT_CONFIGURED" | "SOURCE_UNAVAILABLE" | "RECEIPT_EXPIRED";
+        };
+        ServiceOperationsPageDto: {
+            /** @enum {string} */
+            scope: "ORGANIZATION" | "PLATFORM";
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: date-time */
+            asOf: string;
+            sources: components["schemas"]["ServiceOperationsSourceDto"][];
+        };
+        IntegrationEndpointDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            code: string;
+            name: string;
+            description: string;
+            sourceCode: string;
+            sourceName: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ENABLED" | "DISABLED";
+            version: number;
+            returnReceipt: boolean;
+            maxBodyBytes: number;
+            ratePerMinute: number;
+            bodyRetentionDays: number;
+            capacityBytes: number;
+            usedBodyBytes: number;
+            allowedIps: string[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            publicUrl: string;
+        };
+        IntegrationEndpointPageDto: {
+            items: components["schemas"]["IntegrationEndpointDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        CreateIntegrationEndpointDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            code: string;
+            name: string;
+            sourceCode: string;
+            sourceName: string;
+            description?: string;
+            /** @default true */
+            returnReceipt: boolean;
+            /** @default 1048576 */
+            maxBodyBytes: number;
+            /** @default 60 */
+            ratePerMinute: number;
+            /** @default 7 */
+            bodyRetentionDays: number;
+            /** @default 268435456 */
+            capacityBytes: number;
+            allowedIps?: string[];
+        };
+        UpdateIntegrationEndpointDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            name?: string;
+            description?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "ENABLED" | "DISABLED";
+            returnReceipt?: boolean;
+            maxBodyBytes?: number;
+            ratePerMinute?: number;
+            bodyRetentionDays?: number;
+            capacityBytes?: number;
+            allowedIps?: string[];
+        };
+        DeleteIntegrationEndpointDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+        };
+        IntegrationConnectionDto: {
+            endpoint: components["schemas"]["IntegrationEndpointDto"];
+            /** Format: uuid */
+            credentialId: string;
+            credentialName: string;
+            authorization: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+        };
+        IntegrationCredentialDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            endpointId: string;
+            /** Format: uuid */
+            createdById: string | null;
+            name: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description 首次创建响应中的凭据值，幂等回放不包含此字段。 */
+            secret?: string;
+        };
+        IntegrationCredentialPageDto: {
+            items: components["schemas"]["IntegrationCredentialDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        CreateIntegrationCredentialDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            name: string;
+            /**
+             * @description null 表示永久有效。
+             * @default 90
+             */
+            validityDays: number | null;
+        };
+        IntegrationScopeDto: {
+            /** Format: uuid */
+            organizationId?: string;
+        };
+        IntegrationReceiptDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            endpointId: string;
+            endpointName: string;
+            endpointCode: string;
+            /** Format: uuid */
+            credentialId: string;
+            messageId: string;
+            sourceCode: string;
+            sourceName: string;
+            configurationVersion: number;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: date-time */
+            bodyExpiresAt: string;
+            /** Format: date-time */
+            metadataExpiresAt: string;
+            bodyAvailable: boolean;
+            payloadBytes: number;
+        };
+        IntegrationReceiptPageDto: {
+            items: components["schemas"]["IntegrationReceiptDto"][];
+            total: number;
+            page: number;
+            limit: number;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+        };
+        DeleteIntegrationReceiptsDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            receiptIds: string[];
+        };
+        IntegrationReceiptDeleteResultDto: {
+            deletedCount: number;
+            receiptIds: string[];
+        };
+        IntegrationReceiptEndpointDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            code: string;
+        };
+        IntegrationReceiptEndpointPageDto: {
+            items: components["schemas"]["IntegrationReceiptEndpointDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        IntegrationAttemptDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            traceId: string;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            endpointId: string;
+            endpointName: string;
+            endpointCode: string;
+            /** Format: uuid */
+            credentialId: string;
+            messageId?: string;
+            /** Format: uuid */
+            receiptId?: string;
+            configurationVersion: number;
+            returnReceipt: boolean;
+            statusCode: number;
+            /** @enum {string} */
+            outcome: "RECEIVED" | "DUPLICATE" | "REJECTED" | "FAILED" | "UNKNOWN";
+            reasonCode?: string;
+            durationMs: number;
+            /** Format: date-time */
+            observedAt: string;
+        };
+        IntegrationAttemptPageDto: {
+            items: components["schemas"]["IntegrationAttemptDto"][];
+            total: number;
+            page: number;
+            limit: number;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** @enum {string} */
+            collectionStatus: "UNKNOWN" | "UNAVAILABLE";
+        };
+        IntegrationOperationDto: {
+            usedBodyBytes: number;
+            capacityBytes: number;
+            receiptCount: number;
+            receiptLimit: number;
+            /** @enum {string} */
+            requestCollection: "UNKNOWN" | "UNAVAILABLE";
+            /** Format: date-time */
+            lastCleanupSucceededAt?: string;
+            /** Format: date-time */
+            lastCleanupFailedAt?: string;
+        };
+        UpdateIntegrationCapacityDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            capacityBytes: number;
+        };
+        IntegrationPayloadDto: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            /** Format: date-time */
+            bodyExpiresAt: string;
+        };
+        IngestionEndpointDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            code: string;
+            status: string;
+        };
+        IngestionEndpointPageDto: {
+            items: components["schemas"]["IngestionEndpointDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        IngestionConditionDto: {
+            path: string;
+            /** @enum {string} */
+            operator: "EQ" | "NE" | "IN" | "NOT_IN" | "EMPTY" | "NOT_EMPTY";
+            value?: (string | number | boolean | (string | number | boolean)[]) | null;
+        };
+        ComponentNameLookupDto: {
+            /** @enum {string} */
+            source: "MATERIAL";
+            /** @enum {string} */
+            field: "materialName";
+        };
+        IngestionDescriptionFieldDto: {
+            path: string;
+            label?: string;
+            variable?: string;
+        };
+        IngestionDescriptionCompositionDto: {
+            fields: components["schemas"]["IngestionDescriptionFieldDto"][];
+            separator: string;
+        };
+        IngestionAiInputFieldDto: {
+            path: string;
+            label?: string;
+            variable: string;
+        };
+        IngestionAiOutputDto: {
+            /** @enum {string} */
+            mode: "TEXT" | "JSON";
+            field: string;
+            /** @enum {string} */
+            target: "description";
+        };
+        IngestionAiDescriptionDto: {
+            /** Format: uuid */
+            connectionId: string;
+            model: string;
+            prompt: string;
+            inputFields: components["schemas"]["IngestionAiInputFieldDto"][];
+            output: components["schemas"]["IngestionAiOutputDto"];
+        };
+        IngestionAiApplicationBindingDto: {
+            /** Format: uuid */
+            applicationId: string;
+            publishedVersion: number;
+            inputFields: components["schemas"]["IngestionAiInputFieldDto"][];
+        };
+        IngestionRuleDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            name: string;
+            /** Format: uuid */
+            endpointId: string;
+            /** @enum {string} */
+            target: "SUPPLIER" | "CUSTOMER" | "MATERIAL" | "COMPONENT" | "OPERATION" | "PROCESS_DEFECT";
+            enabled: boolean;
+            /** @enum {string} */
+            match: "ALL" | "ANY";
+            conditions: components["schemas"]["IngestionConditionDto"][];
+            /** @description 目标专用字段的受限点路径；保存制程规则必填 factoryCode 来源路径，不允许派生字段、数量或接收定位。 */
+            mapping: {
+                [key: string]: string;
+            };
+            componentNameLookup?: components["schemas"]["ComponentNameLookupDto"];
+            /** @enum {string} */
+            mode: "INSERT_ONLY" | "UPDATE" | "CONFIRM";
+            updateFields: string[];
+            sourceUpdatedAtField?: string;
+            /** @description 制程无时区时间的来源时区，默认Asia/Shanghai。 */
+            sourceTimezone?: string;
+            descriptionComposition?: components["schemas"]["IngestionDescriptionCompositionDto"];
+            aiDescription?: components["schemas"]["IngestionAiDescriptionDto"];
+            aiApplication?: components["schemas"]["IngestionAiApplicationBindingDto"];
+            /** @description 可查看配置的账号可见，保存指定发布版本后才切换。 */
+            aiApplicationLatestVersion?: number | null;
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** Format: uuid */
+            creatorId: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        IngestionRulePageDto: {
+            items: components["schemas"]["IngestionRuleDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        SaveIngestionRuleDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            name: string;
+            /** Format: uuid */
+            endpointId: string;
+            /** @enum {string} */
+            target: "SUPPLIER" | "CUSTOMER" | "MATERIAL" | "COMPONENT" | "OPERATION" | "PROCESS_DEFECT";
+            enabled: boolean;
+            /** @enum {string} */
+            match: "ALL" | "ANY";
+            conditions: components["schemas"]["IngestionConditionDto"][];
+            /** @description 目标专用字段的受限点路径；保存制程规则必填 factoryCode 来源路径，不允许派生字段、数量或接收定位。 */
+            mapping: {
+                [key: string]: string;
+            };
+            componentNameLookup?: components["schemas"]["ComponentNameLookupDto"];
+            /** @enum {string} */
+            mode: "INSERT_ONLY" | "UPDATE" | "CONFIRM";
+            updateFields: string[];
+            sourceUpdatedAtField?: string;
+            /** @description 制程无时区时间的来源时区，默认Asia/Shanghai。 */
+            sourceTimezone?: string;
+            descriptionComposition?: components["schemas"]["IngestionDescriptionCompositionDto"];
+            aiDescription?: components["schemas"]["IngestionAiDescriptionDto"];
+            aiApplication?: components["schemas"]["IngestionAiApplicationBindingDto"];
+        };
+        UpdateIngestionRuleDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            name: string;
+            /** Format: uuid */
+            endpointId: string;
+            /** @enum {string} */
+            target: "SUPPLIER" | "CUSTOMER" | "MATERIAL" | "COMPONENT" | "OPERATION" | "PROCESS_DEFECT";
+            enabled: boolean;
+            /** @enum {string} */
+            match: "ALL" | "ANY";
+            conditions: components["schemas"]["IngestionConditionDto"][];
+            /** @description 目标专用字段的受限点路径；保存制程规则必填 factoryCode 来源路径，不允许派生字段、数量或接收定位。 */
+            mapping: {
+                [key: string]: string;
+            };
+            componentNameLookup?: components["schemas"]["ComponentNameLookupDto"];
+            /** @enum {string} */
+            mode: "INSERT_ONLY" | "UPDATE" | "CONFIRM";
+            updateFields: string[];
+            sourceUpdatedAtField?: string;
+            /** @description 制程无时区时间的来源时区，默认Asia/Shanghai。 */
+            sourceTimezone?: string;
+            descriptionComposition?: components["schemas"]["IngestionDescriptionCompositionDto"];
+            aiDescription?: components["schemas"]["IngestionAiDescriptionDto"];
+            aiApplication?: components["schemas"]["IngestionAiApplicationBindingDto"];
+            expectedVersion: number;
+        };
+        DeleteIngestionRuleDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+        };
+        IngestionPreviewInputDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            ruleId: string;
+            ruleVersion: number;
+            /** Format: uuid */
+            receiptId: string;
+            rowIndex: number;
+        };
+        IngestionDifferenceDto: {
+            field: string;
+            before: string | null;
+            after: string | null;
+        };
+        IngestionPreviewDto: {
+            /** Format: uuid */
+            previewId: string;
+            receiptCount: number;
+            rowCount: number | null;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            action?: "INSERTED" | "UPDATED" | "UNCHANGED" | "FILTERED" | "EXISTING_SKIPPED" | "AWAITING_CONFIRMATION" | "VALIDATION_FAILED";
+            errorCode?: string;
+            /** @description 受控来源路径或target字段标识，不含业务值。 */
+            errorField?: string;
+            /** @description 受控目标字段；制程工厂未映射时省略，映射为空或非法时为 null。 */
+            fields?: {
+                [key: string]: string | null;
+            };
+            differences?: components["schemas"]["IngestionDifferenceDto"][];
+            /** Format: uuid */
+            targetId?: string;
+            pendingCompletion?: boolean;
+            pendingConfiguration?: boolean;
+            registrationIssues?: string[];
+            defectQuantity?: number;
+            materialMatched?: boolean;
+            /** @enum {string} */
+            materialNameSource?: "MATERIAL_MASTER";
+        };
+        AiIngestionPreviewDto: {
+            directDescription: string;
+            inputFields: components["schemas"]["AiDescriptionInputSnapshotDto"][];
+            aiDescription: string | null;
+            /** @enum {string} */
+            status: "SUCCEEDED" | "FAILED";
+            errorCode: string | null;
+            /** Format: uuid */
+            traceId?: string;
+        };
+        IngestionHistoryPreviewInputDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            ruleId: string;
+            ruleVersion: number;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+        };
+        SubmitIngestionImportDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            previewId: string;
+            confirmed: boolean;
+            /** @description 显式重新处理时填写；保留新处理记录。 */
+            reprocessReason?: string;
+        };
+        IngestionImportResultDto: {
+            jobIds: string[];
+            reused: boolean;
+            receiptCount: number;
+            rowCount: number | null;
+        };
+        IngestionJobDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            endpointId: string;
+            /** Format: uuid */
+            receiptId: string | null;
+            /** Format: uuid */
+            parentJobId: string | null;
+            /** Format: uuid */
+            planningPreviewId: string | null;
+            /** Format: uuid */
+            ruleId: string;
+            ruleVersion: number;
+            /** @enum {string} */
+            target: "SUPPLIER" | "CUSTOMER" | "MATERIAL" | "COMPONENT" | "OPERATION" | "PROCESS_DEFECT";
+            /** @enum {string} */
+            source: "AUTO" | "SINGLE" | "HISTORY";
+            /** @enum {string} */
+            status: "PENDING" | "PAUSED" | "BLOCKED" | "COMPLETED" | "CANCELLED";
+            sequence: number;
+            total: number | null;
+            expansionComplete: boolean;
+            planned: number;
+            receiptCount: number;
+            pending: number;
+            succeeded: number;
+            skipped: number;
+            failed: number;
+            awaitingConfirmation: number;
+            errorCode: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        IngestionJobPageDto: {
+            items: components["schemas"]["IngestionJobDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        IngestionItemDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            jobId: string;
+            /** Format: uuid */
+            receiptId: string;
+            rowIndex: number;
+            /** @enum {string} */
+            status: "PENDING" | "INSERTED" | "UPDATED" | "UNCHANGED" | "FILTERED" | "EXISTING_SKIPPED" | "AWAITING_CONFIRMATION" | "VALIDATION_FAILED" | "PROCESSING_FAILED" | "SKIPPED" | "CANCELLED";
+            errorCode: string | null;
+            errorField: string | null;
+            /** Format: uuid */
+            duplicateOfItemId: string | null;
+            /** Format: uuid */
+            targetId: string | null;
+            targetVersion: number | null;
+            version: number;
+            pendingCompletion?: boolean;
+            pendingConfiguration?: boolean;
+            defectQuantity?: number | null;
+        };
+        IngestionItemPageDto: {
+            items: components["schemas"]["IngestionItemDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        IngestionControlDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** @enum {string} */
+            action: "PAUSE" | "RESUME" | "CANCEL" | "RETRY";
+            reason: string;
+        };
+        IngestionItemDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            jobId: string;
+            /** Format: uuid */
+            receiptId: string;
+            rowIndex: number;
+            /** @enum {string} */
+            status: "PENDING" | "INSERTED" | "UPDATED" | "UNCHANGED" | "FILTERED" | "EXISTING_SKIPPED" | "AWAITING_CONFIRMATION" | "VALIDATION_FAILED" | "PROCESSING_FAILED" | "SKIPPED" | "CANCELLED";
+            errorCode: string | null;
+            errorField: string | null;
+            /** Format: uuid */
+            duplicateOfItemId: string | null;
+            /** Format: uuid */
+            targetId: string | null;
+            targetVersion: number | null;
+            version: number;
+            pendingCompletion?: boolean;
+            pendingConfiguration?: boolean;
+            defectQuantity?: number | null;
+            differences: components["schemas"]["IngestionDifferenceDto"][];
+            /** @description 受控目标字段；制程工厂未映射时省略，映射为空或非法时为 null。 */
+            fields?: {
+                [key: string]: string | null;
+            };
+            stale: boolean;
+            registrationIssues?: string[];
+        };
+        IngestionItemActionDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            reason: string;
+        };
+        AiDescriptionTaskDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            defectId: string;
+            /** Format: uuid */
+            ruleId: string;
+            ruleVersion: number;
+            connectionVersion: number;
+            /** @enum {string} */
+            status: "PENDING" | "PROCESSING" | "RETRY" | "FAILED" | "APPLIED" | "SUGGESTED" | "STALE";
+            attempts: number;
+            version: number;
+            result: string | null;
+            errorCode: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AiDescriptionTaskListDto: {
+            items: components["schemas"]["AiDescriptionTaskDto"][];
+        };
+        AiDescriptionTaskActionDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+        };
         AiConnectionDto: {
             /** Format: uuid */
             id: string;
@@ -16637,712 +17498,6 @@ export interface components {
             scannedCount: number;
             /** Format: uuid */
             nextCursor: string | null;
-        };
-        CreateNewProductProjectDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            code: string;
-            name: string;
-            productCode: string;
-        };
-        NewProductProjectDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organization_id: string;
-            code: string;
-            name: string;
-            product_code: string;
-            /** @enum {string} */
-            status: "ACTIVE" | "ARCHIVED";
-            version: number;
-        };
-        NewProductStageDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            project_id: string;
-            code: string;
-            name: string;
-            /** @enum {string} */
-            status: "OPEN" | "PASSED" | "REJECTED";
-            version: number;
-        };
-        NewProductLessonCheckDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            project_id: string;
-            /** Format: uuid */
-            lesson_id: string;
-            avoided?: boolean | null;
-            reason?: string | null;
-            /** Format: uuid */
-            evidence_object_id?: string | null;
-            version: number;
-        };
-        NewProductTrialBatchDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            project_id: string;
-            code: string;
-            work_order_code?: string | null;
-            version: number;
-        };
-        NewProductDefectSelectionDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organization_id: string;
-            /** Format: uuid */
-            project_id: string;
-            /** Format: uuid */
-            defect_id: string;
-            source_version: number;
-            source_snapshot: {
-                [key: string]: unknown;
-            };
-            selection_reason: string | null;
-            /** Format: uuid */
-            selected_by_id: string;
-            /** Format: date-time */
-            selected_at: string;
-        };
-        NewProductHandoverDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            project_id: string;
-            project_version: number;
-            risk_statement: string;
-            /** Format: uuid */
-            mass_production_approval_id?: string | null;
-            stage_snapshot: Record<string, never>[];
-            trial_snapshot: Record<string, never>[];
-            open_issue_count: number;
-            /** Format: uuid */
-            handed_over_by_id: string;
-            /** Format: date-time */
-            handed_over_at: string;
-        };
-        NewProductEarlyFlowReleaseDto: {
-            /** @enum {string} */
-            decision: "APPROVE" | "REJECT";
-            note?: string | null;
-            /** Format: uuid */
-            evidenceObjectId: string;
-            /** Format: uuid */
-            decidedById: string;
-            /** Format: date-time */
-            decidedAt: string;
-            flowVersion: number;
-        };
-        NewProductEarlyFlowDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            /** Format: uuid */
-            projectId: string;
-            monitoringWindowDays: number;
-            monitoringFrequency: string;
-            plan: string;
-            exitCriteria: string;
-            /** @enum {string} */
-            status: "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED";
-            approvalNote?: string | null;
-            releaseDecision?: components["schemas"]["NewProductEarlyFlowReleaseDto"] | null;
-            version: number;
-            /** Format: uuid */
-            submittedById?: Record<string, never> | null;
-            /** Format: date-time */
-            submittedAt?: string | null;
-            /** Format: uuid */
-            approvedById?: Record<string, never> | null;
-            /** Format: date-time */
-            approvedAt?: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        NewProductIssueDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            project_id: string;
-            /** Format: uuid */
-            trial_batch_id?: string | null;
-            /** @enum {string} */
-            response_form: "BRIEF" | "EIGHT_D";
-            /** @enum {string} */
-            complexity: "SIMPLE" | "COMPLEX";
-            severity: string;
-            /** @enum {string} */
-            status: "OPEN" | "ESCALATED" | "IN_PROGRESS" | "VERIFIED" | "CLOSED";
-            version: number;
-            /** Format: uuid */
-            owner_user_id?: string | null;
-            owner_username?: string | null;
-            measure_plan?: string | null;
-            /** Format: date-time */
-            measure_due_at?: string | null;
-            verification_summary?: string | null;
-            /** Format: uuid */
-            verification_evidence_object_id?: string | null;
-            /** Format: uuid */
-            verified_by_id?: string | null;
-            /** Format: date-time */
-            verified_at?: string | null;
-            /** Format: date-time */
-            closed_at?: string | null;
-            closure_note?: string | null;
-        };
-        NewProductInternalEightDIssueDto: {
-            /** Format: uuid */
-            problemId: string;
-            reportNumber: string;
-            status: string;
-            severity: string;
-            problemVersion: number;
-            /** Format: date-time */
-            createdAt: string;
-            selectionIds: string[];
-        };
-        NewProductIssueStatsDto: {
-            total: number;
-            open: number;
-            escalated: number;
-            in_progress: number;
-            verified: number;
-            closed: number;
-            pending: number;
-            resolved: number;
-            archived: number;
-        };
-        NewProductIssueListDto: {
-            items: components["schemas"]["NewProductIssueDto"][];
-            internalEightDIssues: components["schemas"]["NewProductInternalEightDIssueDto"][];
-            stats: components["schemas"]["NewProductIssueStatsDto"];
-        };
-        NewProductProjectDetailDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organization_id: string;
-            code: string;
-            name: string;
-            product_code: string;
-            /** @enum {string} */
-            status: "ACTIVE" | "ARCHIVED";
-            version: number;
-            stages: components["schemas"]["NewProductStageDto"][];
-            lessons: components["schemas"]["NewProductLessonCheckDto"][];
-            batches: components["schemas"]["NewProductTrialBatchDto"][];
-            selected_defects: components["schemas"]["NewProductDefectSelectionDto"][];
-            handover?: components["schemas"]["NewProductHandoverDto"] | null;
-            early_flow?: components["schemas"]["NewProductEarlyFlowDto"] | null;
-            issues?: components["schemas"]["NewProductIssueListDto"];
-        };
-        CreateNewProductStageDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            code: string;
-            name: string;
-        };
-        CreateNewProductDeliverableDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            code: string;
-            name: string;
-            required: boolean;
-        };
-        NewProductDeliverableDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            stage_id: string;
-            code: string;
-            name: string;
-            required: boolean;
-            /** Format: uuid */
-            evidence_object_id?: string | null;
-            version: number;
-        };
-        SubmitNewProductDeliverableDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** Format: uuid */
-            evidenceObjectId: string;
-        };
-        CreateNewProductLessonDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            title: string;
-            lesson: string;
-            productCode?: string;
-        };
-        NewProductLessonDto: {
-            /** Format: uuid */
-            id: string;
-            title: string;
-            lesson: string;
-            product_code?: string | null;
-            /** @enum {string} */
-            source_kind: "MANUAL";
-        };
-        NewProductScopeDto: {
-            /** Format: uuid */
-            organizationId?: string;
-        };
-        ConfirmNewProductLessonDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** Format: uuid */
-            evidenceObjectId: string;
-            avoided: boolean;
-            reason?: string;
-        };
-        ReviewNewProductStageDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** @enum {string} */
-            decision: "PASS" | "REJECT";
-        };
-        CreateNewProductTrialBatchDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            code: string;
-            workOrderCode?: string;
-        };
-        RecordNewProductMetricDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** @enum {string} */
-            code: "INPUT" | "OUTPUT" | "FIRST_PASS" | "DEFECT" | "CPK" | "DIMENSION_PASS_RATE";
-            target: number;
-            actual: number;
-            /** @enum {string} */
-            comparison: "GTE" | "LTE";
-            /** @enum {string} */
-            source: "MANUAL";
-        };
-        NewProductTrialMetricDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            batch_id: string;
-            /** @enum {string} */
-            code: "INPUT" | "OUTPUT" | "FIRST_PASS" | "DEFECT" | "CPK" | "DIMENSION_PASS_RATE";
-            target: number;
-            actual: number;
-            /** @enum {string} */
-            comparison: "GTE" | "LTE";
-            /** @enum {string} */
-            source: "MANUAL";
-            /** @enum {string} */
-            signal?: "GREEN" | "RED";
-        };
-        NewProductTrialReportDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            project_id: string;
-            code: string;
-            work_order_code?: string | null;
-            version: number;
-            metrics: components["schemas"]["NewProductTrialMetricDto"][];
-        };
-        CreateNewProductTrialSummaryDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            conclusion: string;
-        };
-        NewProductTrialSummaryDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            batchId: string;
-            /** Format: uuid */
-            projectId: string;
-            conclusion: string;
-            /** @enum {string} */
-            status: "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED";
-            metricSnapshot: Record<string, never>[];
-            issueSnapshot: Record<string, never>[];
-            sourceSha256?: string | null;
-            version: number;
-            /** Format: uuid */
-            createdById: string;
-            /** Format: uuid */
-            submittedById?: string | null;
-            /** Format: date-time */
-            submittedAt?: string | null;
-            /** Format: uuid */
-            approvedById?: string | null;
-            /** Format: date-time */
-            approvedAt?: string | null;
-            approvalNote?: string | null;
-        };
-        NewProductTrialSummaryRevisionDto: {
-            revision: number;
-            conclusion: string;
-            metricSnapshot: Record<string, never>[];
-            issueSnapshot: Record<string, never>[];
-            sourceSha256: string;
-            /** Format: uuid */
-            submittedById: string;
-            /** Format: date-time */
-            submittedAt: string;
-            /** @enum {string|null} */
-            decision?: "APPROVE" | "REJECT" | null;
-            /** Format: uuid */
-            decidedById?: string | null;
-            /** Format: date-time */
-            decidedAt?: string | null;
-            decisionNote?: string | null;
-        };
-        ReviseNewProductTrialSummaryDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            conclusion: string;
-        };
-        SubmitNewProductTrialSummaryDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-        };
-        DecideNewProductTrialSummaryDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** @enum {string} */
-            decision: "APPROVE" | "REJECT";
-            note?: string;
-        };
-        CreateNewProductEarlyFlowDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            monitoringWindowDays: number;
-            monitoringFrequency: string;
-            plan: string;
-            exitCriteria: string;
-        };
-        ReviseNewProductEarlyFlowDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            monitoringWindowDays: number;
-            monitoringFrequency: string;
-            plan: string;
-            exitCriteria: string;
-            expectedVersion: number;
-        };
-        SubmitNewProductEarlyFlowDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-        };
-        ApproveNewProductEarlyFlowDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** @enum {string} */
-            decision: "APPROVE" | "REJECT";
-            note?: string;
-        };
-        DecideNewProductEarlyFlowReleaseDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** @enum {string} */
-            decision: "APPROVE" | "REJECT";
-            /** Format: uuid */
-            evidenceObjectId: string;
-            note?: string;
-        };
-        SelectNewProductDefectDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            defectId: string;
-            expectedVersion: number;
-            reason?: string;
-        };
-        NewProductWorkflowBindingDto: {
-            /** Format: uuid */
-            workflowDefinitionId: string;
-            /** Format: uuid */
-            workflowVersionId: string;
-            instanceKey: string;
-        };
-        IssueNewProductDefectsDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            selectionIds: string[];
-            /** Format: uuid */
-            trialBatchId?: string;
-            severity: string;
-            /** @enum {string} */
-            complexity: "SIMPLE" | "COMPLEX";
-            workflowBinding: components["schemas"]["NewProductWorkflowBindingDto"];
-        };
-        EscalateNewProductIssueDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-        };
-        NewProductIssueAssigneeDto: {
-            /** Format: uuid */
-            id: string;
-            username: string;
-            fullName: string | null;
-            departmentName: string | null;
-        };
-        NewProductIssueAssigneesDto: {
-            items: components["schemas"]["NewProductIssueAssigneeDto"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        AssignNewProductIssueDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** Format: uuid */
-            assigneeUserId: string;
-        };
-        RecordNewProductMeasureDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            measurePlan: string;
-            /** Format: date-time */
-            measureDueAt?: string;
-        };
-        VerifyNewProductIssueDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            verificationSummary: string;
-            /** Format: uuid */
-            evidenceObjectId?: string;
-        };
-        CloseNewProductIssueDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            closureNote: string;
-        };
-        CreateNewProductLegacyIssueDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            description: string;
-            /** @enum {string} */
-            riskLevel: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-        };
-        ApproveNewProductMassProductionDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** @enum {string} */
-            decision: "APPROVE" | "REJECT";
-            riskStatement: string;
-            /** Format: uuid */
-            evidenceObjectId: string;
-        };
-        HandoverNewProductProjectDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            riskStatement: string;
-        };
-        NewProductEightDBindingDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** Format: uuid */
-            workflowDefinitionId: string;
-            /** Format: uuid */
-            workflowVersionId: string;
-        };
-        NewProductEightDBindingResultDto: {
-            /** Format: uuid */
-            organizationId: string;
-            /** Format: uuid */
-            workflowDefinitionId: string;
-            /** Format: uuid */
-            workflowVersionId: string;
-            enabled: boolean;
-            version: number;
-        };
-        NewProductEightDActivationDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            enabled: boolean;
-        };
-        IssueNewProductEightDDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /**
-             * @description Required for process sources with mixed or unconfirmed operation sectors.
-             * @enum {string}
-             */
-            processBoardCode?: "0" | "1";
-            /** @description Report title; required if the selected sources do not share a nonempty description. */
-            issueTitle?: string;
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** Format: uuid */
-            ownerUserId: string;
-            /** Format: uuid */
-            responsibleSectionDepartmentId: string;
-            /** Format: date-time */
-            analysisDueAt?: string;
-            /** Format: date-time */
-            closureDueAt?: string;
-            sources: components["schemas"]["InternalEightDHttpSourceDto"][];
-            sourceConfirmations?: components["schemas"]["InternalEightDHttpSourceConfirmationDto"][];
-        };
-        NewProductEightDIssueResultDto: {
-            problem: components["schemas"]["ProcessIssueProblemDto"];
-            replayed: boolean;
-        };
-        NewProductEightDSourcePreviewInputDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            problemId?: string;
-            sources: components["schemas"]["InternalEightDHttpSourceDto"][];
-        };
-        NewProductEightDSourcePreviewDto: {
-            relatedProblems: components["schemas"]["ProcessEightDRelatedProblemDto"][];
-            hasHiddenRelations: boolean;
-            /** @description Opaque confirmation fingerprint; revalidated inside the mutation transaction. */
-            relatedSetToken: string;
-            /** Format: uuid */
-            sourceId: string;
-        };
-        NewProductEightDAssignmentOptionsDto: {
-            departments: components["schemas"]["WorkflowClosureDepartmentOptionDto"][];
-            users: components["schemas"]["WorkflowClosureUserOptionDto"][];
-            departmentTotal: number;
-            userTotal: number;
-            page: number;
-            pageSize: number;
-        };
-        NewProductEightDReportDto: {
-            /** Format: uuid */
-            problemId: string;
-            reportNumber: string;
-            /** Format: uuid */
-            organizationId: string;
-            /** Format: uuid */
-            instanceId: string;
-            /** Format: uuid */
-            workflowVersionId: string;
-            instanceVersion: number;
-            problemVersion: number;
-            version: number;
-            contentVersion: number;
-            status: string;
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            ownerName?: string | null;
-            responsibleSectionName?: string | null;
-            currentNodeName?: string;
-            /** Format: uuid */
-            ownerUserId: string;
-            /** Format: uuid */
-            professionalUserId: string;
-            /** Format: uuid */
-            responsibleSectionDepartmentId: string;
-            collaboratorUserIds: string[];
-            document: components["schemas"]["ProcessEightDDocumentDto"];
-            /** Format: date-time */
-            analysisCompletedAt: string | null;
-            /** Format: date-time */
-            analysisDueAt: string | null;
-            /** Format: date-time */
-            submissionDueAt: string | null;
-            /** Format: date-time */
-            closureDueAt: string | null;
-            /** Format: date-time */
-            submittedAt: string | null;
-            /** Format: uuid */
-            closedRevisionId: string | null;
-            allowedActions: string[];
-            submissionIssues?: components["schemas"]["ProcessEightDSubmissionIssueDto"][];
-            revisions: components["schemas"]["ProcessEightDRevisionSummaryDto"][];
-            sources: components["schemas"]["InternalEightDHttpSourceSnapshotDto"][];
-        };
-        SaveNewProductEightDDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            document: components["schemas"]["ProcessEightDDocumentDto"];
-        };
-        NewProductEightDAnalysisCompleteDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** Format: date-time */
-            submissionDueAt: string;
-        };
-        NewProductEightDVersionDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-        };
-        NewProductEightDCollaboratorsDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            userIds: string[];
-        };
-        ReassignNewProductEightDDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** Format: uuid */
-            ownerUserId: string;
-            /** Format: uuid */
-            responsibleSectionDepartmentId: string;
-            reason?: string;
-        };
-        NewProductEightDRiskDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            confirmCancelApproval?: boolean;
-            reason?: string;
-        };
-        NewProductEightDSourcesDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            confirmCancelApproval?: boolean;
-            reason?: string;
-            add: components["schemas"]["InternalEightDHttpSourceDto"][];
-            removeSourceIds: string[];
-            /** Format: uuid */
-            primarySourceId?: string;
-            sourceConfirmations?: components["schemas"]["InternalEightDHttpSourceConfirmationDto"][];
-        };
-        NewProductEightDDeadlinesDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            /** Format: date-time */
-            analysisDueAt?: string;
-            /** Format: date-time */
-            closureDueAt?: string;
         };
         AuditPlanResponseDto: {
             /** Format: uuid */
@@ -24516,80 +24671,6 @@ export interface operations {
             };
         };
     };
-    TaskInboxController_claim: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header: {
-                "x-csrf-token": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InboxMutationDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    TaskInboxController_release: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header: {
-                "x-csrf-token": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InboxMutationDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     TaskInboxController_retry: {
         parameters: {
             query?: {
@@ -24761,10 +24842,13 @@ export interface operations {
             };
         };
     };
-    SystemManagementController_home: {
+    MyInboxController_list: {
         parameters: {
             query?: {
-                organizationId?: string;
+                kind?: "CUSTOMER_FAE" | "PROCESS_EIGHT_D" | "CUSTOMER_EIGHT_D" | "NEW_PRODUCT_EIGHT_D" | "SUPPLIER_EIGHT_D" | "CLOSURE" | "WORKFLOW";
+                status?: "PENDING" | "IN_PROGRESS" | "OVERDUE" | "FAILED";
+                pageSize?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -24777,7 +24861,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConsoleHomeDto"];
+                    "application/json": components["schemas"]["MyAssignedTaskPageDto"];
                 };
             };
             default: {
@@ -24790,4301 +24874,15 @@ export interface operations {
             };
         };
     };
-    ApiObservationController_query: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                scope?: "ORGANIZATION" | "PLATFORM";
-                from?: string;
-                to?: string;
-                page?: number;
-                limit?: number;
-                method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "OTHER";
-                statusClass?: number;
-                /** @description 精确注册路由模板或 UNKNOWN，不接收原请求 URL。 */
-                route?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiObservationPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    DataExchangeObservationController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                scope?: "ORGANIZATION" | "PLATFORM";
-                from?: string;
-                to?: string;
-                page?: number;
-                limit?: number;
-                sourceKey?: string;
-                direction?: "INBOUND" | "OUTBOUND";
-                objectType?: string;
-                level?: "BATCH" | "RECORD";
-                batchId?: string;
-                stage?: "transfer" | "validation" | "processing" | "reconciliation";
-                outcome?: "NOT_REPORTED" | "PENDING" | "UNKNOWN" | "SUCCEEDED" | "FAILED";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DataExchangePageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    DataExchangeObservationController_detail: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                scope?: "ORGANIZATION" | "PLATFORM";
-                from?: string;
-                to?: string;
-                page?: number;
-                limit?: number;
-                sourceKey?: string;
-                direction?: "INBOUND" | "OUTBOUND";
-                objectType?: string;
-                level?: "BATCH" | "RECORD";
-                batchId?: string;
-                stage?: "transfer" | "validation" | "processing" | "reconciliation";
-                outcome?: "NOT_REPORTED" | "PENDING" | "UNKNOWN" | "SUCCEEDED" | "FAILED";
-            };
-            header?: never;
-            path: {
-                attemptId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DataExchangeAttemptDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    ServiceOperationsController_read: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                scope?: "ORGANIZATION" | "PLATFORM";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServiceOperationsPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationAdminController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: number;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationEndpointPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationAdminController_create: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateIntegrationEndpointDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationEndpointDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationAdminController_get: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationEndpointDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationAdminController_remove: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeleteIntegrationEndpointDto"];
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationAdminController_update: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateIntegrationEndpointDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationEndpointDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationAdminController_connection: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                credentialId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationConnectionDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationAdminController_listCredentials: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: number;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationCredentialPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationAdminController_createCredential: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateIntegrationCredentialDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationCredentialDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationAdminController_revokeCredential: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-                credentialId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IntegrationScopeDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationCredentialDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    InboundController_receive: {
-        parameters: {
-            query?: never;
-            header: {
-                Authorization: string;
-            };
-            path: {
-                /** @description 接口编码（区分大小写），或原有接口 UUID。 */
-                endpointId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    [key: string]: unknown;
-                }[];
-            };
-        };
-        responses: {
-            /** @description 接收成功；开启回执返回 JSON true，关闭回执无正文。 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": true;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationReceiptController_receipts: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: number;
-                limit?: number;
-                from?: string;
-                to?: string;
-                endpointId?: string;
-                sourceCode?: string;
-                messageId?: string;
-                receiptId?: string;
-                traceId?: string;
-                outcome?: "RECEIVED" | "DUPLICATE" | "REJECTED" | "FAILED" | "UNKNOWN";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationReceiptPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationReceiptController_remove: {
-        parameters: {
-            query?: never;
-            header: {
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeleteIntegrationReceiptsDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationReceiptDeleteResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationReceiptController_endpoints: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: number;
-                limit?: number;
-                search?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationReceiptEndpointPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationReceiptController_attempts: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: number;
-                limit?: number;
-                from?: string;
-                to?: string;
-                endpointId?: string;
-                sourceCode?: string;
-                messageId?: string;
-                receiptId?: string;
-                traceId?: string;
-                outcome?: "RECEIVED" | "DUPLICATE" | "REJECTED" | "FAILED" | "UNKNOWN";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationAttemptPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationReceiptController_status: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationOperationDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationReceiptController_updateStatus: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateIntegrationCapacityDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationOperationDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationReceiptController_receipt: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationReceiptDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IntegrationReceiptController_payload: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationPayloadDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_endpoints: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: number;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionEndpointPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_rules: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: number;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionRulePageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_createRule: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveIngestionRuleDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionRuleDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_deleteRule: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeleteIngestionRuleDto"];
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_updateRule: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateIngestionRuleDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionRuleDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_preview: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IngestionPreviewInputDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionPreviewDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_previewAi: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IngestionPreviewInputDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiIngestionPreviewDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_previewHistory: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IngestionHistoryPreviewInputDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionPreviewDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_submit: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitIngestionImportDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionImportResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_jobs: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: number;
-                limit?: number;
-                endpointId?: string;
-                receiptId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionJobPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_job: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionJobDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_items: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: number;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionItemPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_control: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IngestionControlDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionJobDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_item: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionItemDetailDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_confirm: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IngestionItemActionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionItemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    IngestionController_skip: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IngestionItemActionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestionItemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    AiDescriptionController_list: {
+    MyInboxController_readEightD: {
         parameters: {
             query: {
-                organizationId?: string;
-                defectId: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiDescriptionTaskListDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    AiDescriptionController_retry: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AiDescriptionTaskActionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiDescriptionTaskDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    AiDescriptionController_regenerate: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AiDescriptionTaskActionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiDescriptionTaskDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    AiDescriptionController_adopt: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AiDescriptionTaskActionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiDescriptionTaskDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    MaterialMasterController_bulkDeleteMaterials: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MasterDataBulkDeleteDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MasterDataBulkDeleteResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    MaterialMasterController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MaterialMasterPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    MaterialMasterController_create: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateMaterialMasterDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MaterialMasterDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    MaterialMasterController_update: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateMaterialMasterDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MaterialMasterDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    MaterialMasterController_import: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MaterialMasterImportDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MaterialMasterImportResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_bulkDeleteProfiles: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MasterDataBulkDeleteDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MasterDataBulkDeleteResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_profiles: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProfilePageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_createProfile: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateSupplierProfileDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProfileDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_profile: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProfileDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_updateProfile: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateSupplierProfileDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProfileDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_supplierOptions: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-                selectedId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierReferenceOptionsDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_options: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-                selectedId?: string;
-                kind?: "profiles" | "responders";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierReferenceOptionsDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-                severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-                responseForm?: "BRIEF" | "EIGHT_D";
-                stage?: "DRAFT" | "ISSUED";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_detail: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                revisionPage?: components["schemas"]["Object"];
-                revisionPageSize?: components["schemas"]["Object"];
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_create: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierProblemDraftDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_update: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateSupplierProblemDraftDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_issue: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IssueSupplierProblemDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_response: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-            };
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveSupplierResponseDraftDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_action: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitSupplierResponseDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_workflowAction: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierWorkflowActionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-                severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-                responseForm?: "BRIEF" | "EIGHT_D";
-                stage?: "DRAFT" | "ISSUED";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalController_detail: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                revisionPage?: components["schemas"]["Object"];
-                revisionPageSize?: components["schemas"]["Object"];
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalController_response: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-            };
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveSupplierResponseDraftDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalController_action: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitSupplierResponseDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierWorkflowBindingController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierWorkflowBindingsDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierWorkflowBindingController_set: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetSupplierWorkflowBindingDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierWorkflowBindingDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierWorkflowBindingController_activate: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ActivateSupplierWorkflowBindingDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierWorkflowBindingDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierMasterController_import: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierProfileImportDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProfileImportResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierMasterController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierAccountPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierMasterController_create: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateSupplierAccountDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreatedSupplierAccountDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierMasterController_temporaryPassword: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TemporaryPasswordDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierMasterController_reset: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierAccountScopeDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TemporaryPasswordDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierMasterController_setStatus: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetSupplierAccountStatusDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierAccountDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierMasterController_deleteAccount: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeleteAdminUserDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminUserForceDeleteResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDAssignmentController_list: {
-        parameters: {
-            query?: {
-                departmentId?: string;
-                search?: string;
-                limit?: components["schemas"]["Object"];
-                offset?: components["schemas"]["Object"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDAssignmentPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDTaskController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                supplierProblemId?: string;
-                /** @description Last examined supplier problem ID, not a task ID. */
-                cursor?: string;
-                /** @description Maximum problems examined; each problem may have multiple real duties. */
-                pageSize?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDTaskPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDTaskController_notifications: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                supplierProblemId?: string;
-                /** @description Last examined supplier problem ID, not a task ID. */
-                cursor?: string;
-                /** @description Maximum problems examined; each problem may have multiple real duties. */
-                pageSize?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDNotificationPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDTaskController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                supplierProblemId?: string;
-                /** @description Last examined supplier problem ID, not a task ID. */
-                cursor?: string;
-                /** @description Maximum problems examined; each problem may have multiple real duties. */
-                pageSize?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDTaskPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDTaskController_notifications: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                supplierProblemId?: string;
-                /** @description Last examined supplier problem ID, not a task ID. */
-                cursor?: string;
-                /** @description Maximum problems examined; each problem may have multiple real duties. */
-                pageSize?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDNotificationPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDController_issue: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IssueSupplierEightDDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDController_read: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDController_save: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveSupplierEightDDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDController_teamOptions: {
-        parameters: {
-            query?: {
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EightDTeamOptionsDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDController_closureCheck: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProcessEightDClosureCheckDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProcessEightDSubmissionIssueDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDController_analysisComplete: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierEightDAnalysisCompleteDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDController_submit: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierEightDVersionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDController_deadlines: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierEightDDeadlinesDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDController_read: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDController_save: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveSupplierEightDDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDController_approvalHistory: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierPortalEightDApprovalRoundDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDController_teamOptions: {
-        parameters: {
-            query?: {
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EightDTeamOptionsDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDController_closureCheck: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProcessEightDClosureCheckDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProcessEightDSubmissionIssueDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDController_analysisComplete: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierEightDAnalysisCompleteDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDController_submit: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierEightDVersionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDDisclosureController_preview: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierDisclosurePreviewDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierDisclosurePreviewResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDDisclosureController_release: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "Idempotency-Key": string;
-                "x-csrf-token": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierDisclosureReleaseDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierDisclosureReleaseResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDDisclosureController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FileDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDDeadlineController_history: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDDeadlineController_request: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierEightDDeadlineRequestDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDDeadlineController_decide: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-                requestId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierEightDDeadlineDecisionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDDeadlineController_cancel: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-                requestId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierEightDDeadlineCancelDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDDeadlineController_history: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDDeadlineController_request: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierEightDDeadlineRequestDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDDeadlineController_cancel: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-                requestId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierEightDDeadlineCancelDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDReportController_read: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
-                revisionId?: string;
-                view?: "CURRENT" | "APPROVED";
-                /** @description 所选预览快照指纹；版本变化时返回 409 */
-                previewFingerprint?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDControlledReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDReportController_pdf: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
-                revisionId?: string;
-                view?: "CURRENT" | "APPROVED";
-                /** @description 所选预览快照指纹；版本变化时返回 409 */
-                previewFingerprint?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDReportController_read: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
-                revisionId?: string;
-                view?: "CURRENT" | "APPROVED";
-                /** @description 所选预览快照指纹；版本变化时返回 409 */
-                previewFingerprint?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDControlledReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDReportController_pdf: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
-                revisionId?: string;
-                view?: "CURRENT" | "APPROVED";
-                /** @description 所选预览快照指纹；版本变化时返回 409 */
-                previewFingerprint?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierEightDRevisionController_list: {
-        parameters: {
-            query?: {
-                pageSize?: components["schemas"]["Object"];
-                before?: number;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDRevisionPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierPortalEightDRevisionController_list: {
-        parameters: {
-            query?: {
-                pageSize?: components["schemas"]["Object"];
-                before?: number;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierEightDRevisionPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    ProblemIndexController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: number;
-                pageSize?: number;
-                domainCode?: string;
-                problemType?: string;
-                sourceType?: string;
-                responseForm?: "BRIEF" | "EIGHT_D";
-                status?: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
-                severity?: string;
-                ownerId?: string;
-                search?: string;
-                dueFrom?: string;
-                dueTo?: string;
-                overdueAt?: string;
-                sortBy?: "createdAt" | "updatedAt" | "dueAt" | "reportNumber" | "status" | "severity";
-                sortDirection?: "asc" | "desc";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemIndexPageResponseDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    ProblemIndexController_processFollowup: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: number;
-                pageSize?: number;
-                status?: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
-                severity?: string;
-                ownerId?: string;
-                search?: string;
-                dueFrom?: string;
-                dueTo?: string;
-                overdueAt?: string;
-                sortBy?: "createdAt" | "updatedAt" | "dueAt" | "reportNumber" | "status" | "severity";
-                sortDirection?: "asc" | "desc";
-                stage?: "ANALYSIS" | "SUBMISSION" | "CLOSURE" | "CLOSURE_REVIEW" | "CLOSED" | "ARCHIVED" | "CANCELLED" | "SUSPENDED" | "FAILED" | "COMPLETED";
-                responsibleSectionDepartmentId?: string;
-                responsibleSectionName?: string;
-                ownerName?: string;
-                /** @description ProcessFollowupFiltersDto 的 JSON 字符串。 */
-                filters?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProcessFollowupPageResponseDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    ProblemIndexController_find: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemIndexResponseDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    ProblemIndexController_workspace: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                instanceId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemWorkspaceDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowClosurePreviewController_options: {
-        parameters: {
-            query?: {
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowClosureOptionsDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowClosurePreviewController_resolve: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkflowClosurePreviewInputDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowClosurePreviewDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowClosureTemplateController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowClosureTemplatesDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowClosureTemplateController_initialize: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateWorkflowClosureTemplateDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowClosureRoundController_history: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
                 problemId: string;
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowClosureRoundDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowClosureRoundController_start: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
+            header?: never;
             path: {
-                problemId: string;
+                key: string;
             };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StartWorkflowClosureRoundDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowClosureRoundDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowClosureRoundController_decide: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                roundId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DecideWorkflowClosureRoundDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowClosureRoundDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowClosureRoundController_cancel: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                roundId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CancelWorkflowClosureRoundDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowClosureRoundDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    ClosureInboxController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                pageSize?: number;
-                offset?: number;
-                problemId?: string;
-                roundId?: string;
-            };
-            header?: never;
-            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -29094,7 +24892,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClosureTaskPageDto"];
+                    "application/json": components["schemas"]["MyAssignedEightDTaskDto"];
                 };
             };
             default: {
@@ -29107,136 +24905,7 @@ export interface operations {
             };
         };
     };
-    ClosureNotificationController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                pageSize?: number;
-                offset?: number;
-                problemId?: string;
-                roundId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClosureNotificationPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowController_list: {
-        parameters: {
-            query?: {
-                search?: string;
-                status?: "DRAFT" | "PUBLISHED" | "RETIRED";
-                pageSize?: number;
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowPageDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateWorkflowDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowController_options: {
-        parameters: {
-            query?: {
-                search?: string;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowOptionsDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowController_detail: {
+    MyInboxController_readWorkflow: {
         parameters: {
             query?: never;
             header?: never;
@@ -29252,234 +24921,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkflowDefinitionDetailDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowController_version: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                versionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowController_validateGraph: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkflowGraphDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowValidationResponseDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowController_updateDraft: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateWorkflowDraftDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowController_validate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowValidationResponseDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowController_publish: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PublishWorkflowDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowController_copy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CopyWorkflowDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
-                };
-            };
-            /** @description Controlled API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowUpgradeController_preview: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowUpgradePreviewDto"];
+                    "application/json": components["schemas"]["AssignedWorkflowTaskDto"];
                 };
             };
             default: {
@@ -29492,7 +24934,7 @@ export interface operations {
             };
         };
     };
-    WorkflowUpgradeController_upgrade: {
+    MyInboxController_actWorkflow: {
         parameters: {
             query?: never;
             header: {
@@ -29507,73 +24949,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkflowUpgradeRequestDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowUpgradeResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowDeadlineExtensionController_history: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                problemId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowDeadlineExtensionDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowDeadlineExtensionController_request: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                problemId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RequestWorkflowDeadlineExtensionDto"];
+                "application/json": components["schemas"]["AssignedWorkflowActionDto"];
             };
         };
         responses: {
@@ -29581,46 +24957,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["WorkflowDeadlineExtensionDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    WorkflowDeadlineExtensionController_decide: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                requestId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DecideWorkflowDeadlineExtensionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowDeadlineExtensionDto"];
-                };
+                content?: never;
             };
             default: {
                 headers: {
@@ -31254,6 +26591,35 @@ export interface operations {
             };
         };
     };
+    CustomerComplaintAnalysisController_assignedTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignedCustomerFaeTaskDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     CustomerComplaintAnalysisController_summary: {
         parameters: {
             query?: {
@@ -32220,6 +27586,3095 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ProblemIndexController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                pageSize?: number;
+                domainCode?: string;
+                problemType?: string;
+                sourceType?: string;
+                responseForm?: "BRIEF" | "EIGHT_D";
+                status?: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
+                severity?: string;
+                ownerId?: string;
+                search?: string;
+                dueFrom?: string;
+                dueTo?: string;
+                overdueAt?: string;
+                sortBy?: "createdAt" | "updatedAt" | "dueAt" | "reportNumber" | "status" | "severity";
+                sortDirection?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemIndexPageResponseDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ProblemIndexController_processFollowup: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                pageSize?: number;
+                status?: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
+                severity?: string;
+                ownerId?: string;
+                search?: string;
+                dueFrom?: string;
+                dueTo?: string;
+                overdueAt?: string;
+                sortBy?: "createdAt" | "updatedAt" | "dueAt" | "reportNumber" | "status" | "severity";
+                sortDirection?: "asc" | "desc";
+                stage?: "ANALYSIS" | "SUBMISSION" | "CLOSURE" | "CLOSURE_REVIEW" | "CLOSED" | "ARCHIVED" | "CANCELLED" | "SUSPENDED" | "FAILED" | "COMPLETED";
+                responsibleSectionDepartmentId?: string;
+                responsibleSectionName?: string;
+                ownerName?: string;
+                /** @description ProcessFollowupFiltersDto 的 JSON 字符串。 */
+                filters?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessFollowupPageResponseDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ProblemIndexController_find: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemIndexResponseDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ProblemIndexController_workspace: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                instanceId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemWorkspaceDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowClosurePreviewController_options: {
+        parameters: {
+            query?: {
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowClosureOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowClosurePreviewController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowClosurePreviewInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowClosurePreviewDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowClosureTemplateController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowClosureTemplatesDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowClosureTemplateController_initialize: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkflowClosureTemplateDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowClosureRoundController_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowClosureRoundDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowClosureRoundController_start: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                problemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartWorkflowClosureRoundDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowClosureRoundDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowClosureRoundController_decide: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                roundId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideWorkflowClosureRoundDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowClosureRoundDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowClosureRoundController_cancel: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                roundId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelWorkflowClosureRoundDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowClosureRoundDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ClosureInboxController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                pageSize?: number;
+                offset?: number;
+                problemId?: string;
+                roundId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureTaskPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ClosureNotificationController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                pageSize?: number;
+                offset?: number;
+                problemId?: string;
+                roundId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureNotificationPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowController_list: {
+        parameters: {
+            query?: {
+                search?: string;
+                status?: "DRAFT" | "PUBLISHED" | "RETIRED";
+                pageSize?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowPageDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkflowDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowController_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowOptionsDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionDetailDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowController_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowController_validateGraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowGraphDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowValidationResponseDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowController_updateDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkflowDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowController_validate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowValidationResponseDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowController_publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishWorkflowDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowController_copy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyWorkflowDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionResponseDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowUpgradeController_preview: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowUpgradePreviewDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowUpgradeController_upgrade: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowUpgradeRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowUpgradeResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowDeadlineExtensionController_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDeadlineExtensionDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowDeadlineExtensionController_request: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                problemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestWorkflowDeadlineExtensionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDeadlineExtensionDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkflowDeadlineExtensionController_decide: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideWorkflowDeadlineExtensionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDeadlineExtensionDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_createProject: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNewProductProjectDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductProjectDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_project: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductProjectDetailDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_addStage: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNewProductStageDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductStageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_addDeliverable: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNewProductDeliverableDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductDeliverableDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_submitDeliverable: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitNewProductDeliverableDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductDeliverableDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_createLesson: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNewProductLessonDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductLessonDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_attachLesson: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                projectId: string;
+                lessonId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductScopeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductLessonCheckDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_confirmLesson: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmNewProductLessonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductLessonCheckDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_reviewStage: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewNewProductStageDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductStageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_createTrialBatch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNewProductTrialBatchDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductTrialBatchDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_recordMetric: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordNewProductMetricDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductTrialMetricDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_trialReport: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductTrialReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_exportTrialReport: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_trialSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductTrialSummaryDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_createTrialSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNewProductTrialSummaryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductTrialSummaryDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_trialSummaryRevisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductTrialSummaryRevisionDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_exportTrialSummary: {
+        parameters: {
+            query: {
+                expectedVersion: number;
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                format: "xlsx" | "pdf";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "application/pdf": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_reviseTrialSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseNewProductTrialSummaryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductTrialSummaryDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_submitTrialSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitNewProductTrialSummaryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductTrialSummaryDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_decideTrialSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideNewProductTrialSummaryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductTrialSummaryDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_earlyFlow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEarlyFlowDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_createEarlyFlow: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNewProductEarlyFlowDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEarlyFlowDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_reviseEarlyFlow: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseNewProductEarlyFlowDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEarlyFlowDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_submitEarlyFlow: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitNewProductEarlyFlowDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEarlyFlowDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_approveEarlyFlow: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveNewProductEarlyFlowDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEarlyFlowDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_decideEarlyFlowRelease: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideNewProductEarlyFlowReleaseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEarlyFlowReleaseDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_releases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEarlyFlowReleaseDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_selectedDefects: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductDefectSelectionDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_selectDefect: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectNewProductDefectDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductDefectSelectionDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_issues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductIssueListDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_issueDefects: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueNewProductDefectsDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_escalateIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EscalateNewProductIssueDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_issueAssignees: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductIssueAssigneesDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_assignIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignNewProductIssueDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductIssueDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_recordIssueMeasure: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordNewProductMeasureDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductIssueDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_verifyIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyNewProductIssueDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductIssueDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_closeIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseNewProductIssueDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductIssueDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_legacyIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNewProductLegacyIssueDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_massProductionApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveNewProductMassProductionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductQualityController_handover: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandoverNewProductProjectDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductHandoverDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDRevisionDeliveryController_tasks: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                problemId?: string;
+                pageSize?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessEightDTaskPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDRevisionDeliveryController_notifications: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                problemId?: string;
+                pageSize?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessEightDNotificationPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDRevisionDeliveryController_report: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
+                revisionId?: string;
+                view?: "CURRENT" | "APPROVED";
+                /** @description 所选预览快照指纹；版本变化时返回 409 */
+                previewFingerprint?: string;
+            };
+            header?: never;
+            path: {
+                problemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessEightDControlledReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDRevisionDeliveryController_pdf: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
+                revisionId?: string;
+                view?: "CURRENT" | "APPROVED";
+                /** @description 所选预览快照指纹；版本变化时返回 409 */
+                previewFingerprint?: string;
+            };
+            header?: never;
+            path: {
+                problemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_binding: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDBindingResultDto"] | null;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_bind: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductEightDBindingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDBindingResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_activate: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductEightDActivationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDBindingResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_issue: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueNewProductEightDDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDIssueResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_previewSources: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductEightDSourcePreviewInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDSourcePreviewDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_assignmentOptions: {
+        parameters: {
+            query?: {
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+                organizationId?: string;
+                action?: "ISSUE" | "REASSIGN" | "COLLABORATORS";
+                /** @description Required for REASSIGN and COLLABORATORS. */
+                problemId?: string;
+                sectionDepartmentId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDAssignmentOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_read: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_save: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveNewProductEightDDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_teamOptions: {
+        parameters: {
+            query?: {
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EightDTeamOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_closureCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcessEightDClosureCheckDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessEightDSubmissionIssueDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_analysis: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductEightDAnalysisCompleteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_submit: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductEightDVersionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_collaborators: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductEightDCollaboratorsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_reassign: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReassignNewProductEightDDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_risk: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductEightDRiskDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_sources: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductEightDSourcesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_deadlines: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductEightDDeadlinesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProductEightDReportDto"];
                 };
             };
             default: {
@@ -34453,6 +32908,3932 @@ export interface operations {
             };
         };
     };
+    MaterialMasterController_bulkDeleteMaterials: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasterDataBulkDeleteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterDataBulkDeleteResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    MaterialMasterController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialMasterPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    MaterialMasterController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMaterialMasterDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialMasterDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    MaterialMasterController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMaterialMasterDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialMasterDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    MaterialMasterController_import: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialMasterImportDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialMasterImportResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_bulkDeleteProfiles: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasterDataBulkDeleteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterDataBulkDeleteResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_profiles: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProfilePageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_createProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSupplierProfileDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProfileDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_profile: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProfileDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_updateProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSupplierProfileDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProfileDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_supplierOptions: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+                selectedId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierReferenceOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_options: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+                selectedId?: string;
+                kind?: "profiles" | "responders";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierReferenceOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+                severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+                responseForm?: "BRIEF" | "EIGHT_D";
+                stage?: "DRAFT" | "ISSUED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_detail: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                revisionPage?: components["schemas"]["Object"];
+                revisionPageSize?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierProblemDraftDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSupplierProblemDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_issue: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueSupplierProblemDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_response: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+            };
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSupplierResponseDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_action: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitSupplierResponseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierQualityController_workflowAction: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierWorkflowActionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+                severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+                responseForm?: "BRIEF" | "EIGHT_D";
+                stage?: "DRAFT" | "ISSUED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalController_detail: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                revisionPage?: components["schemas"]["Object"];
+                revisionPageSize?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalController_response: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+            };
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSupplierResponseDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalController_action: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitSupplierResponseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProblemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierWorkflowBindingController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierWorkflowBindingsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierWorkflowBindingController_set: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSupplierWorkflowBindingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierWorkflowBindingDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierWorkflowBindingController_activate: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivateSupplierWorkflowBindingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierWorkflowBindingDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierMasterController_import: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierProfileImportDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierProfileImportResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierMasterController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierAccountPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierMasterController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSupplierAccountDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedSupplierAccountDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierMasterController_temporaryPassword: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporaryPasswordDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierMasterController_reset: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierAccountScopeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporaryPasswordDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierMasterController_setStatus: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSupplierAccountStatusDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierAccountDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierMasterController_deleteAccount: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAdminUserDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserForceDeleteResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDAssignmentController_list: {
+        parameters: {
+            query?: {
+                departmentId?: string;
+                search?: string;
+                limit?: components["schemas"]["Object"];
+                offset?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDAssignmentPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDTaskController_assigned: {
+        parameters: {
+            query: {
+                supplierProblemId: string;
+            };
+            header?: never;
+            path: {
+                taskKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignedSupplierEightDTaskDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDTaskController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                supplierProblemId?: string;
+                /** @description Last examined supplier problem ID, not a task ID. */
+                cursor?: string;
+                /** @description Maximum problems examined; each problem may have multiple real duties. */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDTaskPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDTaskController_notifications: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                supplierProblemId?: string;
+                /** @description Last examined supplier problem ID, not a task ID. */
+                cursor?: string;
+                /** @description Maximum problems examined; each problem may have multiple real duties. */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDNotificationPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDTaskController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                supplierProblemId?: string;
+                /** @description Last examined supplier problem ID, not a task ID. */
+                cursor?: string;
+                /** @description Maximum problems examined; each problem may have multiple real duties. */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDTaskPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDTaskController_notifications: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                supplierProblemId?: string;
+                /** @description Last examined supplier problem ID, not a task ID. */
+                cursor?: string;
+                /** @description Maximum problems examined; each problem may have multiple real duties. */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDNotificationPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDController_issue: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueSupplierEightDDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDController_save: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSupplierEightDDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDController_teamOptions: {
+        parameters: {
+            query?: {
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EightDTeamOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDController_closureCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcessEightDClosureCheckDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessEightDSubmissionIssueDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDController_analysisComplete: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierEightDAnalysisCompleteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDController_submit: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierEightDVersionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDController_deadlines: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierEightDDeadlinesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDController_save: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSupplierEightDDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDController_approvalHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierPortalEightDApprovalRoundDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDController_teamOptions: {
+        parameters: {
+            query?: {
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EightDTeamOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDController_closureCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcessEightDClosureCheckDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessEightDSubmissionIssueDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDController_analysisComplete: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierEightDAnalysisCompleteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDController_submit: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierEightDVersionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDDisclosureController_preview: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierDisclosurePreviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierDisclosurePreviewResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDDisclosureController_release: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "Idempotency-Key": string;
+                "x-csrf-token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierDisclosureReleaseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierDisclosureReleaseResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDDisclosureController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDDeadlineController_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDDeadlineController_request: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierEightDDeadlineRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDDeadlineController_decide: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierEightDDeadlineDecisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDDeadlineController_cancel: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierEightDDeadlineCancelDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDDeadlineController_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDDeadlineController_request: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierEightDDeadlineRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDDeadlineController_cancel: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierEightDDeadlineCancelDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDDeadlineResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDReportController_read: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
+                revisionId?: string;
+                view?: "CURRENT" | "APPROVED";
+                /** @description 所选预览快照指纹；版本变化时返回 409 */
+                previewFingerprint?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDControlledReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDReportController_pdf: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
+                revisionId?: string;
+                view?: "CURRENT" | "APPROVED";
+                /** @description 所选预览快照指纹；版本变化时返回 409 */
+                previewFingerprint?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDReportController_read: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
+                revisionId?: string;
+                view?: "CURRENT" | "APPROVED";
+                /** @description 所选预览快照指纹；版本变化时返回 409 */
+                previewFingerprint?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDControlledReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDReportController_pdf: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
+                revisionId?: string;
+                view?: "CURRENT" | "APPROVED";
+                /** @description 所选预览快照指纹；版本变化时返回 409 */
+                previewFingerprint?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDRevisionController_list: {
+        parameters: {
+            query?: {
+                pageSize?: components["schemas"]["Object"];
+                before?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDRevisionPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDRevisionController_list: {
+        parameters: {
+            query?: {
+                pageSize?: components["schemas"]["Object"];
+                before?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDRevisionPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SystemManagementController_home: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsoleHomeDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ApiObservationController_query: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                scope?: "ORGANIZATION" | "PLATFORM";
+                from?: string;
+                to?: string;
+                page?: number;
+                limit?: number;
+                method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "OTHER";
+                statusClass?: number;
+                /** @description 精确注册路由模板或 UNKNOWN，不接收原请求 URL。 */
+                route?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiObservationPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    DataExchangeObservationController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                scope?: "ORGANIZATION" | "PLATFORM";
+                from?: string;
+                to?: string;
+                page?: number;
+                limit?: number;
+                sourceKey?: string;
+                direction?: "INBOUND" | "OUTBOUND";
+                objectType?: string;
+                level?: "BATCH" | "RECORD";
+                batchId?: string;
+                stage?: "transfer" | "validation" | "processing" | "reconciliation";
+                outcome?: "NOT_REPORTED" | "PENDING" | "UNKNOWN" | "SUCCEEDED" | "FAILED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExchangePageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    DataExchangeObservationController_detail: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                scope?: "ORGANIZATION" | "PLATFORM";
+                from?: string;
+                to?: string;
+                page?: number;
+                limit?: number;
+                sourceKey?: string;
+                direction?: "INBOUND" | "OUTBOUND";
+                objectType?: string;
+                level?: "BATCH" | "RECORD";
+                batchId?: string;
+                stage?: "transfer" | "validation" | "processing" | "reconciliation";
+                outcome?: "NOT_REPORTED" | "PENDING" | "UNKNOWN" | "SUCCEEDED" | "FAILED";
+            };
+            header?: never;
+            path: {
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExchangeAttemptDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ServiceOperationsController_read: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                scope?: "ORGANIZATION" | "PLATFORM";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceOperationsPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationAdminController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationEndpointPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationAdminController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIntegrationEndpointDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationEndpointDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationAdminController_get: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationEndpointDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationAdminController_remove: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteIntegrationEndpointDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationAdminController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIntegrationEndpointDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationEndpointDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationAdminController_connection: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                credentialId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationConnectionDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationAdminController_listCredentials: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationCredentialPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationAdminController_createCredential: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIntegrationCredentialDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationCredentialDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationAdminController_revokeCredential: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationScopeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationCredentialDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    InboundController_receive: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: string;
+            };
+            path: {
+                /** @description 接口编码（区分大小写），或原有接口 UUID。 */
+                endpointId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                }[];
+            };
+        };
+        responses: {
+            /** @description 接收成功；开启回执返回 JSON true，关闭回执无正文。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": true;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationReceiptController_receipts: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                limit?: number;
+                from?: string;
+                to?: string;
+                endpointId?: string;
+                sourceCode?: string;
+                messageId?: string;
+                receiptId?: string;
+                traceId?: string;
+                outcome?: "RECEIVED" | "DUPLICATE" | "REJECTED" | "FAILED" | "UNKNOWN";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationReceiptPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationReceiptController_remove: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteIntegrationReceiptsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationReceiptDeleteResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationReceiptController_endpoints: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                limit?: number;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationReceiptEndpointPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationReceiptController_attempts: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                limit?: number;
+                from?: string;
+                to?: string;
+                endpointId?: string;
+                sourceCode?: string;
+                messageId?: string;
+                receiptId?: string;
+                traceId?: string;
+                outcome?: "RECEIVED" | "DUPLICATE" | "REJECTED" | "FAILED" | "UNKNOWN";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationAttemptPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationReceiptController_status: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationOperationDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationReceiptController_updateStatus: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIntegrationCapacityDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationOperationDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationReceiptController_receipt: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationReceiptDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IntegrationReceiptController_payload: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationPayloadDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_endpoints: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionEndpointPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_rules: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionRulePageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_createRule: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveIngestionRuleDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionRuleDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_deleteRule: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteIngestionRuleDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_updateRule: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIngestionRuleDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionRuleDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_preview: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngestionPreviewInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionPreviewDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_previewAi: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngestionPreviewInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiIngestionPreviewDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_previewHistory: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngestionHistoryPreviewInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionPreviewDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_submit: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitIngestionImportDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionImportResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_jobs: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                limit?: number;
+                endpointId?: string;
+                receiptId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionJobPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_job: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionJobDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_items: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionItemPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_control: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngestionControlDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionJobDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_item: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionItemDetailDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_confirm: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngestionItemActionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionItemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IngestionController_skip: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngestionItemActionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionItemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    AiDescriptionController_list: {
+        parameters: {
+            query: {
+                organizationId?: string;
+                defectId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiDescriptionTaskListDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    AiDescriptionController_retry: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiDescriptionTaskActionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiDescriptionTaskDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    AiDescriptionController_regenerate: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiDescriptionTaskActionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiDescriptionTaskDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    AiDescriptionController_adopt: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiDescriptionTaskActionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiDescriptionTaskDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     AiConnectionController_list: {
         parameters: {
             query?: {
@@ -35257,2119 +37638,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupplierSourceCollaborationPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_createProject: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNewProductProjectDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductProjectDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_project: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductProjectDetailDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_addStage: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNewProductStageDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductStageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_addDeliverable: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNewProductDeliverableDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductDeliverableDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_submitDeliverable: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitNewProductDeliverableDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductDeliverableDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_createLesson: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNewProductLessonDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductLessonDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_attachLesson: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                projectId: string;
-                lessonId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewProductScopeDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductLessonCheckDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_confirmLesson: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ConfirmNewProductLessonDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductLessonCheckDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_reviewStage: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviewNewProductStageDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductStageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_createTrialBatch: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNewProductTrialBatchDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductTrialBatchDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_recordMetric: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RecordNewProductMetricDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductTrialMetricDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_trialReport: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductTrialReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_exportTrialReport: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_trialSummary: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductTrialSummaryDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_createTrialSummary: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNewProductTrialSummaryDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductTrialSummaryDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_trialSummaryRevisions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductTrialSummaryRevisionDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_exportTrialSummary: {
-        parameters: {
-            query: {
-                expectedVersion: number;
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-                format: "xlsx" | "pdf";
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
-                    "application/pdf": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_reviseTrialSummary: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviseNewProductTrialSummaryDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductTrialSummaryDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_submitTrialSummary: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitNewProductTrialSummaryDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductTrialSummaryDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_decideTrialSummary: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DecideNewProductTrialSummaryDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductTrialSummaryDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_earlyFlow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEarlyFlowDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_createEarlyFlow: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNewProductEarlyFlowDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEarlyFlowDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_reviseEarlyFlow: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviseNewProductEarlyFlowDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEarlyFlowDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_submitEarlyFlow: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitNewProductEarlyFlowDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEarlyFlowDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_approveEarlyFlow: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ApproveNewProductEarlyFlowDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEarlyFlowDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_decideEarlyFlowRelease: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DecideNewProductEarlyFlowReleaseDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEarlyFlowReleaseDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_releases: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEarlyFlowReleaseDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_selectedDefects: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductDefectSelectionDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_selectDefect: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SelectNewProductDefectDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductDefectSelectionDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_issues: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductIssueListDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_issueDefects: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IssueNewProductDefectsDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_escalateIssue: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EscalateNewProductIssueDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_issueAssignees: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductIssueAssigneesDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_assignIssue: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AssignNewProductIssueDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductIssueDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_recordIssueMeasure: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RecordNewProductMeasureDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductIssueDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_verifyIssue: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VerifyNewProductIssueDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductIssueDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_closeIssue: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CloseNewProductIssueDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductIssueDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_legacyIssue: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNewProductLegacyIssueDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_massProductionApproval: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ApproveNewProductMassProductionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductQualityController_handover: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HandoverNewProductProjectDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductHandoverDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDRevisionDeliveryController_tasks: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                problemId?: string;
-                pageSize?: number;
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProcessEightDTaskPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDRevisionDeliveryController_notifications: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                problemId?: string;
-                pageSize?: number;
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProcessEightDNotificationPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDRevisionDeliveryController_report: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
-                revisionId?: string;
-                view?: "CURRENT" | "APPROVED";
-                /** @description 所选预览快照指纹；版本变化时返回 409 */
-                previewFingerprint?: string;
-            };
-            header?: never;
-            path: {
-                problemId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProcessEightDControlledReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDRevisionDeliveryController_pdf: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
-                revisionId?: string;
-                view?: "CURRENT" | "APPROVED";
-                /** @description 所选预览快照指纹；版本变化时返回 409 */
-                previewFingerprint?: string;
-            };
-            header?: never;
-            path: {
-                problemId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_binding: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDBindingResultDto"] | null;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_bind: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewProductEightDBindingDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDBindingResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_activate: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewProductEightDActivationDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDBindingResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_issue: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IssueNewProductEightDDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDIssueResultDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_previewSources: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewProductEightDSourcePreviewInputDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDSourcePreviewDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_assignmentOptions: {
-        parameters: {
-            query?: {
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-                organizationId?: string;
-                action?: "ISSUE" | "REASSIGN" | "COLLABORATORS";
-                /** @description Required for REASSIGN and COLLABORATORS. */
-                problemId?: string;
-                sectionDepartmentId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDAssignmentOptionsDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_read: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_save: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveNewProductEightDDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_teamOptions: {
-        parameters: {
-            query?: {
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-                organizationId?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EightDTeamOptionsDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_closureCheck: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProcessEightDClosureCheckDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProcessEightDSubmissionIssueDto"][];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_analysis: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewProductEightDAnalysisCompleteDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_submit: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewProductEightDVersionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_collaborators: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewProductEightDCollaboratorsDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_reassign: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReassignNewProductEightDDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_risk: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewProductEightDRiskDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_sources: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewProductEightDSourcesDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDReportDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    NewProductEightDController_deadlines: {
-        parameters: {
-            query?: never;
-            header: {
-                "idempotency-key": string;
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewProductEightDDeadlinesDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewProductEightDReportDto"];
                 };
             };
             default: {

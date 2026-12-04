@@ -1,8 +1,10 @@
 import { Button } from 'antd';
-import { ArrowRight, ChevronDown, ClipboardCheck, Network, ShieldAlert, UserCircle } from 'lucide-react';
+import { ArrowRight, ChevronDown, ClipboardCheck, Gauge, Network, UserCircle } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { QmsLoading } from '../components/QmsLoading';
+import { useInternalAccess } from '../features/navigation/InternalAccess';
+import { internalEntryAccess } from '../features/navigation/internal-route-access';
 import { useLanguage } from '../i18n/Language';
 import { useWorkTabsStore } from '../work-tabs/workTabsStore';
 import { WorkbenchGraphBoundary } from './WorkbenchGraphBoundary';
@@ -12,7 +14,7 @@ const GraphPanel = lazy(() => import('./WorkbenchGraph').then(module => ({ defau
 const metrics = ['个人待办', '待审批', '即将逾期', '高风险', '关键指标'] as const;
 const entries = [
   { title: '我的待办', path: '/app/my-tasks', icon: ClipboardCheck },
-  { title: '问题中心', path: '/app/problem-center', icon: ShieldAlert },
+  { title: '质量数据统计', path: '/app/quality-data', icon: Gauge },
   { title: '个人账号', path: '/app/account', icon: UserCircle },
 ] as const;
 
@@ -50,13 +52,14 @@ function GraphDisclosure({ sessionScope }: { sessionScope: string }) {
 
 export function Workbench() {
   const { t } = useLanguage();
+  const { snapshot } = useInternalAccess();
   const sessionScope = useWorkTabsStore(state => state.sessionScope);
   return (
     <section className="qms-workbench" aria-label={t('综合工作台')}>
       <h1 className="sr-only">{t('综合工作台')}</h1>
       <section className="qms-workbench__entries" aria-labelledby="workbench-entry-title">
         <h2 id="workbench-entry-title">{t('工作入口')}</h2>
-        <div>{entries.map(({ title, path, icon: Icon }) => (
+        <div>{entries.filter(({ path }) => internalEntryAccess(path, snapshot) === 'allowed').map(({ title, path, icon: Icon }) => (
           <Link className="qms-workbench__entry qms-display-card" key={path} to={path} aria-label={t(title)}>
             <Icon size={22} aria-hidden="true" /><strong>{t(title)}</strong><ArrowRight size={16} aria-hidden="true" />
           </Link>

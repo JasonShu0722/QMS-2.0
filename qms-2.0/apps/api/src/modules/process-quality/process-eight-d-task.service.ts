@@ -8,7 +8,7 @@ import { internalEightDReminderConfiguration } from '../../common/eight-d/intern
 import { inboxPage } from '../task-notification/task.service.js';
 import { WorkflowClosureRoundService } from '../workflow/workflow-closure-round.service.js';
 import { WorkflowDeadlineExtensionService } from '../workflow/workflow-deadline-extension.service.js';
-import { assertWorkflowFeature, type WorkflowActor } from '../workflow/workflow-access-policy.js';
+import { assertWorkflowFeature, featurePredicate, type WorkflowActor } from '../workflow/workflow-access-policy.js';
 import { deadlineDueAt } from '../workflow/workflow-deadline-extension.policy.js';
 import { workflowError } from '../workflow/workflow-runtime-policy.js';
 import { ProcessEightDService } from './process-eight-d.service.js';
@@ -17,6 +17,7 @@ import { handlingReminderStage } from './process-eight-d-reminder.policy.js';
 import type { ProcessEightDNotificationDto, ProcessEightDNotificationPageDto, ProcessEightDTaskDto, ProcessEightDTaskPageDto, ProcessEightDTaskQueryDto } from './process-eight-d-task.dto.js';
 
 const inaccessible = (error: unknown) => error instanceof HttpException && [403, 404].includes(error.getStatus());
+type TaskProjection = ProcessEightDTaskDto & { extensionReason?: string };
 
 @Injectable()
 export class ProcessEightDTaskService {
@@ -29,18 +30,38 @@ export class ProcessEightDTaskService {
   async list(actor: WorkflowActor, query: ProcessEightDTaskQueryDto): Promise<ProcessEightDTaskPageDto> {
     this.validate(actor, query);
     const { pageSize, offset } = inboxPage(query);
+    const items = await this.readTasks(actor, query, false);
+    items.sort((a, b) => (a.dueAt ?? '\uffff').localeCompare(b.dueAt ?? '\uffff') || a.id.localeCompare(b.id));
+    return { items: items.slice(offset, offset + pageSize), total: items.length };
+  }
+
+  listAssignedToMe(actor: WorkflowActor, problemId?: string) {
+    return this.readTasks(actor, { problemId }, true);
+  }
+
+  private async readTasks(actor: WorkflowActor, query: ProcessEightDTaskQueryDto, assignedOnly: boolean) {
+    const authorize = async (tx: Prisma.TransactionClient) => {
+      await this.rounds.assertActor(tx, actor);
+      if (!assignedOnly) await assertWorkflowFeature(tx, actor, actor.organizationId, 'task:read');
+    };
     const candidates = await this.transaction(async tx => {
-      await this.authorize(tx, actor, 'task:read');
+      if (assignedOnly) {
+        const [access] = await tx.$queryRaw<{ allowed: boolean }[]>(Prisma.sql`SELECT
+          ${featurePredicate(Prisma.sql`${actor.id}::uuid`, Prisma.sql`${actor.organizationId}::uuid`, Prisma.sql`'workflow:act'`)} AS allowed`);
+        if (!access?.allowed) return null;
+      }
+      await authorize(tx);
       const extensionProblemIds = await this.extensions.candidateProblemIds(tx, actor);
       return this.reports.taskCandidates(tx, actor.organizationId, actor.id, extensionProblemIds, query.problemId);
     });
-    const items: ProcessEightDTaskDto[] = [];
+    if (!candidates) return [];
+    const items: TaskProjection[] = [];
     // Release each problem's structure locks before the next problem acquires user locks.
     for (const candidate of candidates) {
       try {
         items.push(...await this.transaction(async tx => {
-          await this.authorize(tx, actor, 'task:read');
-          const items: ProcessEightDTaskDto[] = [];
+          await authorize(tx);
+          const items: TaskProjection[] = [];
           const record = await this.reports.lockRecord(tx, actor, candidate.problemId, 'READ');
           await this.reports.authorizeRead(tx, actor, record);
           const c = await this.reports.deadlineContext(tx, record);
@@ -67,7 +88,8 @@ export class ProcessEightDTaskService {
             for (const r of await this.extensions.eligible(tx, actor, c.problemId)) {
               items.push({ ...base, id: `extension:${r.id}`, kind: 'EXTENSION', stage: r.stage, status: r.status as 'LEADER_PENDING' | 'QUALITY_PENDING',
                 dueAt: r.originalDueAt, overdue: new Date(r.originalDueAt).getTime() < Date.now(), extensionRequestId: r.id, extensionRequestVersion: r.version,
-                requestedDueAt: r.requestedDueAt, extensionStages: [], actions: ['OPEN_REPORT', 'DECIDE_EXTENSION'] });
+                requestedDueAt: r.requestedDueAt, extensionStages: [], actions: ['OPEN_REPORT', 'DECIDE_EXTENSION'],
+                ...(assignedOnly && query.problemId ? { extensionReason: r.reason } : {}) });
             }
           } catch (error) { if (!inaccessible(error)) throw error; }
           await this.reports.authorizeRead(tx, actor, record);
@@ -87,14 +109,13 @@ export class ProcessEightDTaskService {
               else { item.extensionStages = stages; if (!stages.length) item.actions = item.actions.filter(action => action !== 'REQUEST_EXTENSION'); }
             }
           }
-          await this.authorize(tx, actor, 'task:read');
+          await authorize(tx);
           return items;
         }));
       } catch (error) { if (!inaccessible(error)) throw error; }
     }
-    await this.transaction(tx => this.authorize(tx, actor, 'task:read'));
-    items.sort((a, b) => (a.dueAt ?? '\uffff').localeCompare(b.dueAt ?? '\uffff') || a.id.localeCompare(b.id));
-    return { items: items.slice(offset, offset + pageSize), total: items.length };
+    await this.transaction(authorize);
+    return items;
   }
 
   async notifications(actor: WorkflowActor, query: ProcessEightDTaskQueryDto): Promise<ProcessEightDNotificationPageDto> {

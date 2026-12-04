@@ -24,12 +24,73 @@ import { SessionService } from '../../src/modules/identity/session.service.js';
 import { OrganizationScopeService } from '../../src/modules/organization/organization-scope.service.js';
 import { AuthorizationService } from '../../src/modules/authorization/authorization.service.js';
 import { mfaPolicy } from '../../src/common/security/session-security.js';
+import { clearProcessEightDTaskFixtureEvents, createProcessEightDTaskFixture } from '../process-quality/process-eight-d-task.fixture.js';
 
 const url = process.env.DATABASE_URL && new URL(process.env.DATABASE_URL);
 if (!url || process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || !['postgres:', 'postgresql:'].includes(url.protocol)
   || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.port === '55440' || url.search || url.hash) {
   throw new Error('Closure inbox requires disposable loopback PostgreSQL, never preview 55440');
 }
+
+describe('native process 8D closure destination', () => {
+  it('links the assigned reviewer only while the native workspace and duty inbox are authorized', async () => {
+    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const app = module.createNestApplication();
+    const organizations: string[] = [];
+    try {
+      app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
+      await app.init();
+      const fixture = await createProcessEightDTaskFixture(app, organizations);
+      const { prisma, problem, professional, owner, role } = fixture;
+      const sourceId = randomUUID();
+      await prisma.problemIndex.update({ where: { id: problem.id }, data: { problemType: 'PROCESS_DEFECT', sourceId } });
+      const round = await fixture.toClosure();
+      const inbox = app.get(ClosureInboxService);
+      const indexed = () => inbox.listAssignedToMe(professional.actor);
+      const duty = round.duties.find(item => item.duty === 'PROFESSIONAL')!;
+      const csrf = randomUUID();
+      const token = await app.get(SessionService).create(professional.user.id, prisma, { mfaVerified: true, reauthenticated: true });
+      const cookie = [`qms_session=${token}`, `qms_csrf=${csrf}`];
+      const server = request(app.getHttpServer());
+      const get = (path: string) => server.get(`/api/v1/${path}`).set('Cookie', cookie);
+      const workspace = `problem-index/${problem.id}/workspace`;
+      const row = { id: duty.id, reportNumber: problem.reportNumber, duty: 'PROFESSIONAL', dueAt: null, href: null };
+      await get(workspace).expect(403);
+      await expect(indexed()).resolves.toEqual([row]);
+      const indexRead = await prisma.permission.findUniqueOrThrow({ where: { code: 'problem-index:read' } });
+      await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: indexRead.id } });
+
+      const native = await get(workspace).expect(200);
+      expect(native.body).toMatchObject({ selectedInstance: { id: round.instanceId, current: true }, domain: { summary: { domainUiKey: 'process-eight-d' } } });
+      await get(`process-quality/eight-d/${problem.id}`).expect(200);
+      await get(`process-quality/eight-d/${problem.id}/flow-records`).expect(200);
+      await get(`tasks/closure?problemId=${problem.id}`).expect(200).expect(({ body }) => {
+        expect(body).toMatchObject({ total: 1, items: [{ id: duty.id }] });
+      });
+      await get('notifications/closure').expect(200);
+      await get(`workflow-closure/problems/${problem.id}/rounds`).expect(200);
+      await expect(indexed()).resolves.toEqual([{ ...row, href: `/app/problem-workspace/${problem.id}` }]);
+      await expect(inbox.listAssignedToMe(owner.actor)).resolves.toEqual([]);
+
+      const noticeRead = await prisma.permission.findUniqueOrThrow({ where: { code: 'notification:read' } });
+      await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: role.id, permissionId: noticeRead.id } } });
+      await get('notifications/closure').expect(403);
+      await expect(indexed()).resolves.toEqual([row]);
+      await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: noticeRead.id } });
+      await prisma.problemIndex.update({ where: { id: problem.id }, data: { sourceId: null } });
+      await get(workspace).expect(404);
+      await expect(indexed()).resolves.toEqual([]);
+      await prisma.problemIndex.update({ where: { id: problem.id }, data: { sourceId } });
+      await server.post(`/api/v1/workflow-closure/rounds/${round.id}/decide`).set('Cookie', cookie)
+        .set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID())
+        .send({ expectedRoundVersion: round.version, duties: ['PROFESSIONAL'], decision: 'APPROVE', comment: 'Native 8D reviewed' }).expect(200);
+      await expect(indexed()).resolves.toEqual([]);
+    } finally {
+      try { await clearProcessEightDTaskFixtureEvents(app.get(PrismaService), organizations); }
+      finally { await app.close(); }
+    }
+  }, 60_000);
+});
 
 describe('closure duties inbox and atomic worker on PostgreSQL', () => {
   const prisma = new PrismaService();
@@ -143,6 +204,25 @@ describe('closure duties inbox and atomic worker on PostgreSQL', () => {
     expect((await inbox.list(f.owner.actor, {})).items).toEqual([]);
     expect(await prisma.problemIndex.count({ where: { organizationId: f.organization.id } })).toBe(1);
     expect(await prisma.workflowTask.count({ where: { organizationId: f.organization.id } })).toBe(0);
+  });
+
+  it('keeps the native list and indexes only the assignee without exposing detail or an unverified link', async () => {
+    const context = await fixture();
+    const round = await context.start();
+    const duty = round.duties.find(item => item.duty === 'PROFESSIONAL')!;
+    const server = request(app.getHttpServer());
+    const cookie = `qms_session=${await sessions.create(context.professional.user.id)}`;
+    const native = await server.get('/api/v1/tasks/closure').set('Cookie', cookie).expect(200);
+    expect(native.body).toMatchObject({ total: 1, items: [{ id: duty.id, roundId: round.id }] });
+    await server.get(`/api/v1/tasks/closure/${duty.id}`).set('Cookie', cookie).expect(404);
+    await prisma.rolePermission.deleteMany({ where: { roleId: context.role.id, permission: { code: 'task:read' } } });
+    await server.get('/api/v1/tasks/closure').set('Cookie', cookie).expect(403);
+    await expect(inbox.listAssignedToMe(context.professional.actor)).resolves.toEqual([
+      { id: duty.id, reportNumber: context.problem.reportNumber, duty: 'PROFESSIONAL', dueAt: null, href: null },
+    ]);
+    await expect(inbox.listAssignedToMe(context.owner.actor)).resolves.toEqual([]);
+    await prisma.rolePermission.deleteMany({ where: { roleId: context.role.id, permission: { code: 'workflow:act' } } });
+    await expect(inbox.listAssignedToMe(context.professional.actor)).resolves.toEqual([]);
   });
 
   it('hides WAITING duties and requires both same-person management approvals, then leaves no stale pending', async () => {

@@ -13,6 +13,7 @@ import { assertActiveAuthentication, isSecurityConcurrencyConflict } from '../..
 import { createWorkflowStart, persistWorkflowMutation, workflowProblemStatus } from './workflow-start.js';
 import { administrativeReturn, type WorkflowAdministrativeReturnInput } from './workflow-administrative-return.js';
 import type { WorkflowClosureContext } from './workflow-closure-round.types.js';
+import { workflowTaskDenial } from './workflow-task-assignment.js';
 
 export interface WorkflowCommand {
   organizationId: string;
@@ -147,17 +148,18 @@ export class WorkflowRuntimeService {
       const node = instance.currentNode;
       if (!node || isDomainControlledNode(node) || await isControlledEightDVersion(tx, input.organizationId, instance.workflowVersionId)) workflowError('WORKFLOW_ACTION_INVALID', 409);
       const reopening = input.action === 'REOPEN';
-      const [task] = reopening ? [] : await tx.$queryRaw<{ claimed_by_user_id: string | null }[]>`
-        SELECT claimed_by_user_id FROM workflow_tasks
+      const [task] = reopening ? [] : await tx.$queryRaw<{ claimedByUserId: string | null; assigneeUserId: string | null }[]>`
+        SELECT claimed_by_user_id AS "claimedByUserId", assignee_user_id AS "assigneeUserId" FROM workflow_tasks
         WHERE organization_id = ${input.organizationId}::uuid AND workflow_instance_id = ${instance.id}::uuid
-          AND status IN ('PENDING', 'IN_PROGRESS', 'OVERDUE')
+          AND status IN ('PENDING', 'IN_PROGRESS', 'OVERDUE', 'FAILED')
           AND workflow_version_id = ${instance.workflowVersionId}::uuid AND workflow_node_id = ${node.id}::uuid
           AND entry_instance_version = ${instance.version} ORDER BY id FOR UPDATE`;
       await participant?.lock(tx, input);
       await domainAccess?.(tx, { replay: false });
       await this.authorize(tx, input, 'workflow:act', true, participant);
       await this.authorizeNode(tx, input, node, participant);
-      if (task?.claimed_by_user_id && task.claimed_by_user_id !== input.actor.id) workflowError('TASK_CLAIM_OWNER_REQUIRED', 403);
+      const taskDenial = reopening ? null : workflowTaskDenial(input.actor, task, node.config);
+      if (taskDenial) workflowError(taskDenial, 403);
       if (!actionAllowed(node.type, input.action)) workflowError('WORKFLOW_ACTION_INVALID', 409);
       if (reopening ? instance.status !== 'COMPLETED' : instance.status !== 'RUNNING') workflowError('WORKFLOW_ACTION_INVALID', 409);
       const closing = input.action === 'CLOSE';

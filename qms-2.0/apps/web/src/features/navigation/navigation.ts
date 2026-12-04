@@ -3,6 +3,7 @@ export type NavigationItem = { label: string; path: string; icon: typeof Inbox; 
 export const internalNavigation: NavigationItem[] = [
   { label: '问题管理面板', path: '/app/problem-center', icon: ShieldAlert, context: [{ label: '问题台账', path: '/app/problem-center' }] },
   { label: '我的待办', path: '/app/my-tasks', icon: ClipboardCheck, context: [{ label: '待处理', path: '/app/my-tasks' }] },
+  { label: '我的通知', path: '/app/my-notifications', icon: Inbox },
   { label: '供应商问题台账', path: '/app/supplier-quality', icon: Users },
   { label: '来料检验', path: '/app/supplier-incoming', icon: ScanLine, context: [{ label: '来料检验台账', path: '/app/supplier-incoming' }] },
   { label: '特采管理', path: '/app/supplier-concession', icon: BadgeCheck, context: [{ label: '特采申请', path: '/app/supplier-concession' }] },
@@ -22,7 +23,7 @@ export const internalNavigation: NavigationItem[] = [
   { label: '审核标准库', path: '/app/audit-standards', icon: ClipboardCheck, context: [{ label: '标准目录', path: '/app/audit-standards' }] },
   { label: '新品质量', path: '/app/new-product-quality', icon: Target, context: [{ label: '项目质量台账', path: '/app/new-product-quality' }] },
   { label: '新品问题跟进', path: '/app/new-product-quality/problems', icon: Target },
-  { label: '质量数据', path: '/app/quality-data', icon: Gauge, context: [{ label: '指标趋势', path: '/app/quality-data' }] },
+  { label: '质量数据统计', path: '/app/quality-data', icon: Gauge, context: [{ label: '指标趋势', path: '/app/quality-data' }] },
   { label: '任务统计', path: '/app/task-statistics', icon: BarChart3, context: [{ label: '任务统计', path: '/app/task-statistics' }] },
   { label: '公告', path: '/app/announcements', icon: Megaphone, context: [{ label: '公告与阅读记录', path: '/app/announcements' }] },
   { label: '三坐标检测', path: '/app/coordinate-inspection', icon: Ruler, context: [{ label: '检测申请', path: '/app/coordinate-inspection' }] },
@@ -32,15 +33,14 @@ export const internalNavigation: NavigationItem[] = [
   { label: '个人账号', path: '/app/account', icon: UserCircle, context: [{ label: '基本信息', path: '/app/account' }] },
 ];
 export const internalDomains = [
-  { label: '问题中心', path: '/app/problem-center', icon: ShieldAlert, paths: ['/app/problem-center', '/app/my-tasks'] },
+  { label: '质量数据', path: '/app/quality-data', icon: Gauge, paths: ['/app/quality-data', '/app/problem-center', '/app/task-statistics', '/app/risk-dashboard'] },
   { label: '供应商质量', path: '/app/supplier-quality', icon: Users, paths: ['/app/supplier-quality', '/app/supplier-incoming', '/app/site-scanning', '/app/supplier-concession', '/app/supplier-admission', '/app/supplier-pcn', '/app/supplier-performance', '/app/supplier-audit', '/app/supplier-quality-targets', '/app/supplier-ppap', '/app/supplier-asn'] },
   { label: '制程质量', path: '/app/process-quality', icon: Target, paths: ['/app/process-quality', '/app/process-quality/problems', '/app/process-quality/shipment-reports'] },
   { label: '客户质量', path: '/app/customer-quality', icon: MessageSquareWarning, paths: ['/app/customer-quality', '/app/customer-quality/problems'] },
   { label: '新品质量', path: '/app/new-product-quality', icon: Target, paths: ['/app/new-product-quality', '/app/new-product-quality/problems'] },
   { label: '审核管理', path: '/app/audits', icon: ClipboardCheck, paths: ['/app/audits', '/app/audit-standards'] },
-  { label: '质量分析', path: '/app/quality-data', icon: Gauge, paths: ['/app/quality-data', '/app/task-statistics', '/app/risk-dashboard'] },
   { label: '检测管理', path: '/app/coordinate-inspection', icon: Ruler, paths: ['/app/coordinate-inspection'] },
-  { label: '系统服务', path: '/app/announcements', icon: Settings, paths: ['/app/announcements', '/app/account'] },
+  { label: '系统服务', path: '/app/announcements', icon: Settings, paths: ['/app/announcements', '/app/my-notifications', '/app/account'] },
 ].map(({ paths, ...domain }) => ({ ...domain, children: paths.map((path) => internalNavigation.find((entry) => entry.path === path)!) }));
 export const supplierNavigation: NavigationItem[] = [
   { label: '待办', path: '/supplier/inbox', icon: Inbox },
@@ -51,6 +51,6 @@ export const supplierNavigation: NavigationItem[] = [
   { label: '账号', path: '/supplier/account', icon: UserCircle },
 ];
 export function activeInternalDomain(pathname: string) {
-  if (pathname.startsWith('/app/problem-workspace')) return internalNavigation[0];
+  if (pathname === '/app/problem-workspace' || pathname.startsWith('/app/problem-workspace/')) return internalNavigation[0];
   return internalNavigation.find(item => pathname === item.path) ?? internalNavigation.find((item) => pathname.startsWith(`${item.path}/`));
 }

@@ -61,9 +61,14 @@ export class WorkflowEventHandler implements AtomicOutboxHandler {
       const config = object(node.config);
       const slaMinutes = config.slaMinutes;
       if (slaMinutes !== undefined && (!Number.isSafeInteger(slaMinutes) || Number(slaMinutes) < 1 || Number(slaMinutes) > MAX_WORKFLOW_SLA_MINUTES)) invalidEvent();
+      const explicitAssignee = object(config.assignment).assigneeUserId;
+      const assignee = typeof explicitAssignee === 'string' && isUUID(explicitAssignee)
+        ? await tx.user.findFirst({ where: { id: explicitAssignee, organizationId: payload.organizationId, accountType: 'INTERNAL', status: 'ACTIVE' }, select: { id: true } })
+        : null;
       const task = await tx.workflowTask.create({ data: {
         organizationId: payload.organizationId, workflowInstanceId: instance.id, workflowVersionId: payload.workflowVersionId,
         workflowNodeId: node.id, entryInstanceVersion: payload.instanceVersion, enteredAt: event.createdAt,
+        assigneeUserId: assignee?.id ?? null,
         dueAt: slaMinutes === undefined ? null : new Date(event.createdAt.getTime() + Number(slaMinutes) * 60_000),
       } });
       const activeProblem = problem.archivedAt === null && !['ARCHIVED', 'CLOSED'].includes(problem.status);

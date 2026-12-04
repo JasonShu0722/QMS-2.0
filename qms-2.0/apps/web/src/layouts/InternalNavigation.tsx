@@ -1,8 +1,10 @@
 import { Button } from 'antd';
-import { ChevronDown, House, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ChevronDown, ClipboardCheck, House, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { internalDomains } from '../features/navigation/navigation';
+import { useInternalAccess } from '../features/navigation/InternalAccess';
+import { internalEntryAccess } from '../features/navigation/internal-route-access';
 import { useLanguage } from '../i18n/Language';
 
 type InternalNavigationProps = {
@@ -25,10 +27,16 @@ export function InternalNavigationHeading({ collapsed = false, onToggleCollapsed
 export function InternalNavigation({ activePath, isWorkbench, collapsed = false, expandedDomains, onToggleDomain }: InternalNavigationProps) {
   const { t } = useLanguage();
   const id = useId();
+  const { snapshot } = useInternalAccess();
+  const allowed = (path: string) => internalEntryAccess(path, snapshot) === 'allowed';
+  const isMyTasks = activePath === '/app/my-tasks';
   return <nav className="qms-domain-nav" aria-label={t(collapsed ? '内部领域图标导航' : '内部领域导航')}>
       <Link className={`qms-nav-item${isWorkbench ? ' active' : ''}`} to="/app/workbench" title={t('综合工作台')} aria-current={isWorkbench ? 'page' : undefined}><House size={19} aria-hidden="true" /><span className={collapsed ? 'sr-only' : ''}>{t('综合工作台')}</span></Link>
+      {allowed('/app/my-tasks') && <Link className={`qms-nav-item${isMyTasks ? ' active' : ''}`} to="/app/my-tasks" title={t('我的待办')} aria-current={isMyTasks ? 'page' : undefined}><ClipboardCheck size={19} aria-hidden="true" /><span className={collapsed ? 'sr-only' : ''}>{t('我的待办')}</span></Link>}
       {internalDomains.map((domain, index) => {
-        const selected = domain.children.some(entry => entry.path === activePath);
+        const children = domain.children.filter(entry => allowed(entry.path));
+        if (!children.length) return null;
+        const selected = children.some(entry => entry.path === activePath);
         const expanded = !collapsed && expandedDomains.includes(domain.path);
         const entriesId = `${id}-domain-${index}`;
         return <div className="qms-navigation-domain" key={domain.path}>
@@ -36,7 +44,7 @@ export function InternalNavigation({ activePath, isWorkbench, collapsed = false,
             <domain.icon size={19} aria-hidden="true" /><span className={collapsed ? 'sr-only' : ''}>{t(domain.label)}</span>{!collapsed && <ChevronDown className="qms-domain-chevron" size={16} aria-hidden="true" />}
           </button>
           <nav id={entriesId} className="qms-domain-entries" aria-label={`${t(domain.label)} ${t('上下文菜单')}`} hidden={!expanded}>
-            {domain.children.map(entry => <Link className="qms-context-link" key={entry.path} to={entry.path} aria-current={entry.path === activePath ? 'page' : undefined}>{t(entry.label)}</Link>)}
+            {children.map(entry => <Link className="qms-context-link" key={entry.path} to={entry.path} aria-current={entry.path === activePath ? 'page' : undefined}>{t(entry.label)}</Link>)}
           </nav>
         </div>;
       })}

@@ -9,7 +9,7 @@ import { ProblemIndexService } from '../../src/modules/problem-index/problem-ind
 import { NumberingService } from '../../src/modules/problem-index/numbering.service.js';
 import type { WorkflowAction } from '../../src/modules/workflow/workflow.types.js';
 
-export async function timingFixture(prisma: PrismaService, organizations: string[], config: Record<string, unknown> = {}) {
+export async function timingFixture(prisma: PrismaService, organizations: string[], config: Record<string, unknown> = {}, exactAssignment: 'none' | 'start' | 'close' | 'both' = 'none') {
   const organization = await prisma.organization.create({ data: { code: randomUUID(), name: 'Timing fixture', type: 'INTERNAL' } });
   organizations.push(organization.id);
   const user = await prisma.user.create({ data: { organizationId: organization.id, username: randomUUID(), passwordHash: 'fixture', accountType: 'INTERNAL' } });
@@ -30,10 +30,11 @@ export async function timingFixture(prisma: PrismaService, organizations: string
   const outbox = new OutboxService(prisma);
   const runtime = new WorkflowRuntimeService(prisma, audit, outbox, new ProblemIndexService(prisma, new NumberingService(prisma), audit, outbox));
   const definitions = new WorkflowDefinitionService(prisma, new WorkflowValidationService(), audit);
+  const assignment = (node: 'start' | 'close') => exactAssignment === node || exactAssignment === 'both' ? { roleCode: 'HANDLER', assigneeUserId: user.id } : 'HANDLER';
   const definition = await definitions.createDraft({ organizationId: organization.id, userId: user.id, code: randomUUID(), name: 'Timed flow', draft: {
     nodes: [
-      { id: 'handle', name: 'Handle', type: 'ACTION', config: { isStart: true, assignment: 'HANDLER', slaMinutes: 60, reminders: [{ offsetMinutes: 10 }, { offsetMinutes: 0 }], escalation: 'MANAGER', ...config } },
-      { id: 'close', name: 'Close', type: 'CLOSE', config: { isEnd: true, assignment: 'HANDLER' } },
+      { id: 'handle', name: 'Handle', type: 'ACTION', config: { isStart: true, assignment: assignment('start'), slaMinutes: 60, reminders: [{ offsetMinutes: 10 }, { offsetMinutes: 0 }], escalation: 'MANAGER', ...config } },
+      { id: 'close', name: 'Close', type: 'CLOSE', config: { isEnd: true, assignment: assignment('close') } },
     ],
     transitions: [{ id: 'submit', from: 'handle', to: 'close' }, { id: 'return', from: 'close', to: 'handle', action: 'RETURN' }, { id: 'reopen', from: 'close', to: 'handle', action: 'REOPEN' }],
   } });

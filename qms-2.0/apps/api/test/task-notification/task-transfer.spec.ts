@@ -49,7 +49,7 @@ function transferFixture(config: Record<string, unknown>, controlledVersion: boo
   const service = new TaskTransferService(prisma as never, new AdminMutationService(prisma as never, audit as never), audit as never);
   const input = { assigneeUserId: target.id, items: [{ id: task.id, expectedVersion: 1 }] };
   const transfer = () => service.transfer(actor, organizationId, input, 'transfer-test', 'transfer-key');
-  return { tx, task, state, audit, input, transfer };
+  return { tx, task, state, audit, input, service, transfer };
 }
 
 describe.each(['processEightD', 'supplierEightD'])('generic task transfer %s boundary (unit)', marker => {
@@ -115,4 +115,33 @@ describe.each(['processEightD', 'supplierEightD'])('generic task transfer %s bou
     expect(f.audit.record).toHaveBeenCalledTimes(1);
     expect(f.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'TASK_TRANSFERRED', outcome: 'SUCCESS' }), expect.anything());
   });
+
+  it('does not overwrite an earlier transfer that commits while waiting for the task lock', async () => {
+    const f = fixture();
+    const originalQuery = f.tx.$queryRaw.getMockImplementation()!;
+    f.tx.workflowTask.findFirst.mockImplementation(async () => ({ ...f.task }));
+    f.tx.$queryRaw.mockImplementation(async raw => {
+      if (!Array.isArray(raw) && (raw as Prisma.Sql).text.includes('FOR UPDATE OF task')) f.task.version += 1;
+      return originalQuery(raw);
+    });
+    await expect(f.transfer()).rejects.toMatchObject({ status: 409, response: { code: 'CONCURRENCY_CONFLICT' } });
+    expect(f.tx.workflowTask.update).not.toHaveBeenCalled();
+    expect(f.tx.adminMutation.create).not.toHaveBeenCalled();
+  });
+
+  it('does not authorize dispatch outside the actor home organization through scoped context', async () => {
+    const f = fixture();
+    const scopeOrganizationId = id(10);
+    await expect(f.service.transfer({ ...actor, scopeOrganizationId }, scopeOrganizationId, f.input, 'transfer-test', 'transfer-key'))
+      .rejects.toMatchObject({ status: 403, response: { code: 'ORGANIZATION_SCOPE_DENIED' } });
+    expect(f.tx.workflowTask.update).not.toHaveBeenCalled();
+  });
+});
+
+it('preserves an existing overdue status when the worker clock is ahead', async () => {
+  const fixture = transferFixture({ assignment }, false, 'processEightD');
+  const dueAt = new Date(Date.now() + 3_600_000);
+  Object.assign(fixture.task, { status: 'OVERDUE', dueAt });
+  await expect(fixture.transfer()).resolves.toEqual([{ id: fixture.task.id, version: 2, assigneeUserId: fixture.input.assigneeUserId, status: 'OVERDUE' }]);
+  expect(fixture.task).toMatchObject({ status: 'OVERDUE', dueAt, claimedByUserId: fixture.input.assigneeUserId });
 });

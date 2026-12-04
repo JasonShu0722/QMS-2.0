@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { components } from '@qms/contracts';
 import { LanguageProvider } from '../../i18n/Language';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
-import { MyTasksPage } from './MyTasksPage';
+import { CustomerFaeTaskInbox } from './CustomerFaeTaskInbox';
 
 type Task = components['schemas']['CustomerFaeAnalysisTaskDto'];
 const task: Task = { kind: 'CUSTOMER_COMPLAINT_FAE', analysis: {
@@ -27,16 +27,14 @@ function mockApi(intercept?: (request: Request) => Response | Promise<Response> 
   return requests;
 }
 function mount(search = '') {
-  return render(<MemoryRouter initialEntries={[`/app/my-tasks${search}`]}><LanguageProvider><MyTasksPage /></LanguageProvider></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[`/app/my-tasks${search}`]}><LanguageProvider><CustomerFaeTaskInbox /></LanguageProvider></MemoryRouter>);
 }
 const faeRequests = (requests: Request[]) => requests.filter(request => request.path.startsWith('/api/v1/customer-quality/analysis/fae-tasks'));
 beforeEach(() => { sessionStorage.clear(); useWorkTabsStore.getState().reset(); useWorkTabsStore.getState().bindSession('INTERNAL:user:one'); });
 afterEach(() => { vi.unstubAllGlobals(); useWorkTabsStore.getState().reset(); sessionStorage.clear(); });
 
-it('loads FAE analysis duties only in the active tab and links the real complaint organization', async () => {
+it('loads FAE analysis duties and links the real complaint organization', async () => {
   const requests = mockApi(); mount('?organizationId=organization-1');
-  expect(faeRequests(requests)).toHaveLength(0);
-  fireEvent.click(screen.getByRole('tab', { name: '客诉FAE解析' }));
   const link = await screen.findByRole('link', { name: '查看客诉并解析' });
   expect(link).toHaveAttribute('href', '/app/customer-quality?complaintId=complaint-1&organizationId=organization-1');
   expect(faeRequests(requests)).toHaveLength(1);
@@ -48,7 +46,7 @@ it('loads FAE analysis duties only in the active tab and links the real complain
 it('clears previous duties after an authorization failure instead of retaining sensitive rows', async () => {
   let denied = false;
   mockApi(({ path }) => denied && path.includes('/fae-tasks') ? json({ error_code: 'FEATURE_PERMISSION_DENIED', message: 'denied' }, 403) : undefined);
-  mount(); fireEvent.click(screen.getByRole('tab', { name: '客诉FAE解析' }));
+  mount();
   await screen.findByRole('link', { name: '查看客诉并解析' });
   denied = true; fireEvent.click(screen.getByRole('button', { name: '刷新解析待办' }));
   await waitFor(() => expect(screen.queryByRole('link', { name: '查看客诉并解析' })).not.toBeInTheDocument());
@@ -58,7 +56,7 @@ it('clears previous duties after an authorization failure instead of retaining s
 it('aborts a departing session and ignores its late successful response', async () => {
   let resolve!: (response: Response) => void;
   const requests = mockApi(({ path }) => path.includes('/fae-tasks') ? new Promise<Response>(done => { resolve = done; }) : undefined);
-  mount(); fireEvent.click(screen.getByRole('tab', { name: '客诉FAE解析' }));
+  mount();
   await waitFor(() => expect(faeRequests(requests)).toHaveLength(1));
   const oldResolve = resolve;
   act(() => useWorkTabsStore.getState().bindSession('INTERNAL:user:two'));
@@ -67,10 +65,10 @@ it('aborts a departing session and ignores its late successful response', async 
   expect(screen.queryByRole('link', { name: '查看客诉并解析' })).not.toBeInTheDocument();
 });
 
-it('unmounts FAE projections and aborts their read when switching away', async () => {
-  const requests = mockApi(); mount(); fireEvent.click(screen.getByRole('tab', { name: '客诉FAE解析' }));
+it('aborts the FAE projection read when unmounted', async () => {
+  const requests = mockApi(); const { unmount } = mount();
   await screen.findByRole('link', { name: '查看客诉并解析' });
-  fireEvent.click(screen.getByRole('tab', { name: '我的待办' }));
+  unmount();
   await waitFor(() => expect(faeRequests(requests)[0].init?.signal?.aborted).toBe(true));
   expect(screen.queryByRole('link', { name: '查看客诉并解析' })).not.toBeInTheDocument();
 });

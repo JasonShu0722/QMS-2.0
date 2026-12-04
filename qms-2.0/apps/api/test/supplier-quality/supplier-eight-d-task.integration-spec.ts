@@ -95,6 +95,29 @@ describe('supplier 8D tasks and atomic reminder worker / real HTTP and PostgreSQ
     SELECT recipient_user_id AS "userId", kind FROM supplier_eight_d_notifications WHERE supplier_problem_id = ${f.draft.id}::uuid
     ${projection ? Prisma.sql`AND context->>'projection' = ${projection}` : Prisma.empty} ORDER BY kind, recipient_user_id`);
 
+  const assignedPath = (taskKey: string, supplierProblemId: string) =>
+    `supplier-quality/eight-d/tasks/assigned/${encodeURIComponent(taskKey)}?${new URLSearchParams({ supplierProblemId })}`;
+
+  it('gates handling by the current internal responder without changing ordinary supplier 8D access', async () => {
+    const f = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
+    const key = `SUPPLIER_EIGHT_D:handling:${f.draft.id}`;
+    const path = assignedPath(key, f.draft.id);
+    const read = (person: Fixture['sqe'], target = path) => f.http(person.cookie, 'get', target);
+    const assigned = await read(f.outsider).expect(200).expect('Cache-Control', 'no-store');
+    expect(assigned.body).toEqual({ supplierProblemId: f.draft.id, kind: 'HANDLING', requestId: null });
+    await read(f.sqe).expect(404);
+    await read(f.outsider, assignedPath(key, randomUUID())).expect(404);
+    await read(f.outsider, assignedPath(key, 'invalid')).expect(400);
+    await read(f.vendor).expect(403);
+    await read(f.vendor, path.replace('supplier-quality/', 'supplier-portal/')).expect(404);
+    await f.http(f.sqe.cookie, 'get', f.prefix).expect(200);
+
+    await f.http(f.outsider.cookie, 'put', f.prefix, { ...f.version(f.issued), document: supplierEightDDocument() }).expect(200);
+    await f.db.userPosition.update({ where: { id: f.f.professional.assignment.id }, data: { endedAt: new Date() } });
+    await read(f.outsider).expect(404);
+    await f.http(f.outsider.cookie, 'get', f.prefix).expect(200);
+  }, 120000);
+
   it('hides drafts/unreleased/other enterprises and creates handling only for actual released supplier accounts', async () => {
     const f = await fixture();
     expect((await list(f)).items).toEqual([]);
@@ -119,6 +142,7 @@ describe('supplier 8D tasks and atomic reminder worker / real HTTP and PostgreSQ
     expect((await list(f)).items).toEqual([]);
     expect((await tasks.list(f.manager.actor, { supplierProblemId: f.draft.id })).items).toEqual([]);
     expect((await tasks.list(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toMatchObject([{ kind: 'CLOSURE', duty: 'PROFESSIONAL', roundId: submitted.closure.id }]);
+    await f.http(f.sqe.cookie, 'get', assignedPath(`SUPPLIER_EIGHT_D:closure:${submitted.closure.id}:PROFESSIONAL`, f.draft.id)).expect(404);
     const quality = await decide(f, f.sqe, submitted.closure, ['PROFESSIONAL']);
     expect((await tasks.list(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toEqual([]);
     expect((await tasks.list(f.manager.actor, { supplierProblemId: f.draft.id })).items).toMatchObject([{ duty: 'SECTION_MANAGER' }]);
@@ -224,6 +248,10 @@ describe('supplier 8D tasks and atomic reminder worker / real HTTP and PostgreSQ
     const pending = (await f.http(f.vendor.cookie, 'post', `${f.portal}/deadline-extensions`, { ...f.version(c), expectedContentVersion: c.contentVersion,
       stage: 'ANALYSIS', requestedDueAt: '2026-12-01T00:00:00.000Z', reason: 'Actual required verification' }).expect(201)).body;
     expect((await tasks.list(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toMatchObject([{ kind: 'EXTENSION', duty: 'SQE', status: 'QUALITY_PENDING' }]);
+    const extensionPath = assignedPath(`SUPPLIER_EIGHT_D:extension:${pending.id}`, f.draft.id);
+    const assigned = await f.http(f.sqe.cookie, 'get', extensionPath).expect(200).expect('Cache-Control', 'no-store');
+    expect(assigned.body).toEqual({ supplierProblemId: f.draft.id, kind: 'EXTENSION', requestId: pending.id });
+    await f.http(f.minister.cookie, 'get', extensionPath).expect(404);
     await deliver();
     expect((await tasks.notifications(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toMatchObject([{ kind: 'EXTENSION_PENDING' }]);
     const requestEvent = await f.db.outboxEvent.findUniqueOrThrow({ where: { eventKey: `supplier-eight-d-deadline:${pending.id}:v1` } });
@@ -231,6 +259,7 @@ describe('supplier 8D tasks and atomic reminder worker / real HTTP and PostgreSQ
     const quality = (await f.http(f.sqe.cookie, 'post', `${f.prefix}/deadline-extensions/${pending.id}/decide`, { expectedVersion: pending.version, duty: 'SQE', decision: 'APPROVE', comment: 'First actual duty' }).expect(200)).body;
     expect((await f.read()).analysisDueAt).toBe(dueAt);
     expect((await tasks.list(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toMatchObject([{ kind: 'EXTENSION', duty: 'MANAGER', status: 'MANAGER_PENDING', requestVersion: quality.version }]);
+    await f.http(f.sqe.cookie, 'get', extensionPath).expect(200);
     expect((await tasks.list(f.minister.actor, { supplierProblemId: f.draft.id })).items).toEqual([]);
     await deliver();
     expect((await tasks.notifications(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toMatchObject([{ kind: 'EXTENSION_PENDING' }]);
@@ -239,6 +268,7 @@ describe('supplier 8D tasks and atomic reminder worker / real HTTP and PostgreSQ
     await f.http(f.sqe.cookie, 'post', `${f.prefix}/deadline-extensions/${pending.id}/decide`, { expectedVersion: quality.version, duty: 'MANAGER', decision: 'APPROVE', comment: 'Second actual duty' }).expect(200);
     await deliver();
     expect((await tasks.list(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toEqual([]);
+    await f.http(f.sqe.cookie, 'get', extensionPath).expect(404);
     expect((await tasks.notifications(f.sqe.actor, { supplierProblemId: f.draft.id })).items).toEqual([]);
     expect((await f.db.outboxEvent.findUniqueOrThrow({ where: { eventKey: `supplier-eight-d-deadline:${pending.id}:v3` } })).status).toBe('PROCESSED');
   }, 120000);

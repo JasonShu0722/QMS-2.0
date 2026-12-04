@@ -39,6 +39,12 @@ export class SupplierEightDTaskDto {
   actions!: Array<'OPEN_REPORT' | 'ANALYSIS_COMPLETE' | 'SUBMIT' | 'DECIDE_CLOSURE' | 'DECIDE_EXTENSION'>;
 }
 
+export class AssignedSupplierEightDTaskDto {
+  @ApiProperty({ format: 'uuid' }) supplierProblemId!: string;
+  @ApiProperty({ enum: ['HANDLING', 'EXTENSION'] }) kind!: 'HANDLING' | 'EXTENSION';
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) requestId!: string | null;
+}
+
 export class SupplierEightDNotificationDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) supplierProblemId!: string;

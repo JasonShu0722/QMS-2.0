@@ -43,22 +43,6 @@ export class TaskInboxController {
     return this.transfers.transfer(actor(request), organizationId, body, requestTraceId(request), key);
   }
 
-  @Post(':id/claim')
-  @RequireAccess({ featurePermission: 'task:claim', organizationScope: { source: 'query', field: 'organizationId', optional: true } })
-  @ApiHeader({ name: 'x-csrf-token', required: true })
-  @ApiResponse({ status: 201, type: TaskDto })
-  claim(@Param('id', ParseUUIDPipe) id: string, @Query() _query: InboxScopeDto, @Body() body: InboxMutationDto, @Req() request: AuthorizedRequest) {
-    return this.tasks.claim(actor(request), id, request.authorizedOrganizationId!, body.expectedVersion, requestTraceId(request));
-  }
-
-  @Post(':id/release')
-  @RequireAccess({ featurePermission: 'task:claim', organizationScope: { source: 'query', field: 'organizationId', optional: true } })
-  @ApiHeader({ name: 'x-csrf-token', required: true })
-  @ApiResponse({ status: 201, type: TaskDto })
-  release(@Param('id', ParseUUIDPipe) id: string, @Query() _query: InboxScopeDto, @Body() body: InboxMutationDto, @Req() request: AuthorizedRequest) {
-    return this.tasks.release(actor(request), id, request.authorizedOrganizationId!, body.expectedVersion, requestTraceId(request));
-  }
-
   @Post(':id/retry')
   @RequireAccess({ featurePermission: 'task:claim', organizationScope: { source: 'query', field: 'organizationId', optional: true } })
   @ApiHeader({ name: 'x-csrf-token', required: true })

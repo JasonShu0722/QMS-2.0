@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEightDReceipt } from '../process-eight-d/useEightDReceipt';
 import { Alert, Button, Modal, Space, Spin, Tabs } from 'antd';
+import type { components } from '@qms/contracts';
 import { ApiError, apiRequest, csrfToken } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
@@ -23,11 +24,12 @@ import { SupplierWorkflowLog } from './SupplierWorkflowLog';
 import styles from './supplier-eight-d.module.css';
 
 type View = 'workspace' | 'report';
+type Deadline = components['schemas']['SupplierEightDDeadlineResultDto'];
 
-export type SupplierEightDWorkspaceProps = { supplierProblemId: string; portal: boolean; onDenied?: (cause: unknown) => void; refreshingDetail?: boolean; refreshRevision?: number };
+export type SupplierEightDWorkspaceProps = { supplierProblemId: string; portal: boolean; onDenied?: (cause: unknown) => void; refreshingDetail?: boolean; refreshRevision?: number; assignedTask?: { requestId: string | null; revalidate: () => void } };
 export function SupplierEightDWorkspace(props: SupplierEightDWorkspaceProps) {
   const session = useWorkTabsStore(state => state.sessionScope);
-  return <AccessScope key={JSON.stringify([props.supplierProblemId, props.portal, session])} {...props} session={session} />;
+  return <AccessScope key={JSON.stringify([props.supplierProblemId, props.portal, props.assignedTask?.requestId, !!props.assignedTask, session])} {...props} session={session} />;
 }
 
 function AccessScope(props: SupplierEightDWorkspaceProps & { session?: string }) {
@@ -38,11 +40,13 @@ function AccessScope(props: SupplierEightDWorkspaceProps & { session?: string })
   return <Workspace {...props} onDenied={cause => { setDenied(true); props.onDenied?.(cause); }} />;
 }
 
-function Workspace({ supplierProblemId, portal, onDenied, session, refreshingDetail, refreshRevision }: SupplierEightDWorkspaceProps & { session?: string }) {
+function Workspace({ supplierProblemId, portal, onDenied, session, refreshingDetail, refreshRevision, assignedTask }: SupplierEightDWorkspaceProps & { session?: string }) {
   const text = useEightDText();
   const css = useEightDStyle();
   const leave = useNavigationGuard();
   const base = supplierEightDPath(supplierProblemId, portal);
+  const assigned = !!assignedTask;
+  const assignedRequest = assignedTask?.requestId;
   const [report, setReport] = useState<SupplierReport>();
   const [draft, setDraft] = useState<SupplierReport['document']>();
   const [dirty, setDirty] = useState(false);
@@ -53,7 +57,7 @@ function Workspace({ supplierProblemId, portal, onDenied, session, refreshingDet
   const [error, setError] = useState('');
   const [fields, setFields] = useState<Record<string, string[]>>({});
   const [receipt, setReceipt] = useEightDReceipt();
-  const [action, setAction] = useState<string>();
+  const [action, setAction] = useState<string | undefined>(() => assignedRequest ? 'extensions' : undefined);
   const [date, setDate] = useState('');
   const [closureDate, setClosureDate] = useState('');
   const [inbox, setInbox] = useState(false);
@@ -108,9 +112,14 @@ function Workspace({ supplierProblemId, portal, onDenied, session, refreshingDet
         if (String.fromCharCode(...new Uint8Array(bytes).subarray(0, 5)) !== '%PDF-') throw new Error('INVALID_PDF_BYTES');
         return bytes as T;
       }
-      const value = await apiRequest<T>(path, { ...init, headers: Object.fromEntries(headers), signal }, { replayAfterReauthentication: false });
+      const value = await apiRequest<T>(path, { ...init, ...(assigned ? { cache: 'no-store' } : {}), headers: Object.fromEntries(headers), signal }, { replayAfterReauthentication: false });
       signal.throwIfAborted();
       if (!current()) throw new DOMException('Stale scope', 'AbortError');
+      if (assignedRequest && path === `${base}/deadline-extensions`) {
+        return (value as Deadline[]).filter(item => item.id === assignedRequest).map(item => ({
+          ...item, allowedActions: (item.allowedActions ?? []).filter(action => action.startsWith('approve-') || action.startsWith('return-')),
+        })) as T;
+      }
       return value;
     } catch (cause) {
       const activeReport = identity.current;
@@ -126,7 +135,7 @@ function Workspace({ supplierProblemId, portal, onDenied, session, refreshingDet
       } else if (!signal.aborted) revoke(cause);
       throw cause;
     }
-  }, [base, current, portal, revoke, supplierProblemId]);
+  }, [assigned, assignedRequest, base, current, portal, revoke, supplierProblemId]);
   const writer = useCustomerLedgerWrite(revoke, portal ? 'SUPPLIER' : 'INTERNAL');
   const pending = writer.uncertain;
   clearWrite.current = writer.discard;
@@ -192,7 +201,9 @@ function Workspace({ supplierProblemId, portal, onDenied, session, refreshingDet
       return false;
     } finally { writing.current = false; if (current()) setBusy(false); }
   }
-  const can = (name: string) => report?.allowedActions.includes(name) === true;
+  const can = (name: string) => report?.allowedActions.includes(name) === true && (!assigned || (assignedRequest
+    ? name === 'deadline-extensions'
+    : ['save', 'analysis-complete', 'submit', 'report'].includes(name)));
   const locked = busy || pending || conflict || refreshing;
   const inReview = report?.status === 'IN_REVIEW' || report?.closure?.status === 'PENDING';
   const editable = report && !inReview && (!report.closedAt && can('save') || !portal && !!report.closedAt && can('supplement'));
@@ -262,8 +273,11 @@ function Workspace({ supplierProblemId, portal, onDenied, session, refreshingDet
           {!portal && can('disclosure-preview') && <Button disabled={locked || dirty || !!action || evidencePending > 0} onClick={() => open('disclosure')}>{text('披露预览与释放', 'Preview and release disclosure')}</Button>}
           {(can('deadline-extensions') || can('request-extension')) && <Button disabled={locked || dirty || !!action || evidencePending > 0} onClick={() => open('extensions')}>{text('期限与延期', 'Deadlines and extensions')}</Button>}
         </>}
-        <Button disabled={busy || pending || refreshing || evidencePending > 0} onClick={() => leave(() => { setAction(undefined); setFormDirty(false); void load(); })}>{text('刷新工作区', 'Refresh workspace')}</Button>
-        {report && <Button onClick={() => setFlowLogOpen(true)}>{text('流程日志', 'Workflow log')}</Button>}
+        <Button disabled={busy || pending || refreshing || evidencePending > 0} onClick={() => leave(() => {
+          if (assignedTask) assignedTask.revalidate();
+          else { setAction(undefined); setFormDirty(false); void load(); }
+        })}>{text('刷新工作区', 'Refresh workspace')}</Button>
+        {report && !assigned && <Button onClick={() => setFlowLogOpen(true)}>{text('流程日志', 'Workflow log')}</Button>}
       </>} />
     {(error || pending) && <Alert role="alert" type="error" title={pending ? text('写入结果未知：原内容与幂等键已冻结，仅可重试原请求。', 'Write outcome unknown. Retry only the frozen original request.') : error} description={<ul>{Object.entries(fields).map(([path, messages]) => <li key={path}>{eightDFieldLocation(path) ? <button type="button" disabled={locked} onClick={() => setFieldTarget(eightDFieldLocation(path))}>{path}</button> : <code>{path}</code>} · {messages.join(' / ')}</li>)}</ul>} />}
     {conflict && <Button disabled={busy || refreshing} onClick={() => void load(true)}>{text('刷新基线并保留草稿', 'Refresh baseline and keep draft')}</Button>}
@@ -275,8 +289,8 @@ function Workspace({ supplierProblemId, portal, onDenied, session, refreshingDet
       {dirty && <p role="status">{text('有未保存草稿，请先保存，再执行其他操作。', 'Unsaved draft. Save before other actions.')}</p>}
       {report.status === 'IN_REVIEW' && <Alert type="info" title={portal ? text('在审锁版：SQE先审，管理侧随后处理；任一退回均须整轮重审。', 'Review locked: SQE first, then management. Any return restarts the whole round.') : text('在审锁版', 'Review locked')} />}
       {report.closedAt && <Alert type="info" title={portal ? text('已关闭，仅显示获准版本。', 'Closed. Only authorized versions are shown.') : text('已关闭：内部补充不改变原批准依据、审批结果或实际关闭时间，不向供应商公开。', 'Closed: internal supplements do not change the approved basis, decisions or actual closure date and are not shared with the supplier.')} />}
-      {action && <section ref={actionForm} className={styles.section} role="region" aria-label={text('操作表单', 'Action form')}>
-        {action === 'disclosure' ? <SupplierDisclosure report={report} base={base} blocked={locked} command={run} onDirty={setFormDirty} /> : action === 'extensions' ? <SupplierDeadlines report={report} base={base} portal={portal} read={read} blocked={locked} command={run} onDirty={setFormDirty} /> : <>
+      {action && (action !== 'extensions' || !assigned || can('deadline-extensions')) && <section ref={actionForm} className={styles.section} role="region" aria-label={text('操作表单', 'Action form')}>
+        {action === 'disclosure' ? <SupplierDisclosure report={report} base={base} blocked={locked} command={run} onDirty={setFormDirty} /> : action === 'extensions' ? <SupplierDeadlines report={assignedRequest ? { ...report, allowedActions: report.allowedActions.filter(name => name !== 'request-extension') } : report} base={base} portal={portal} read={read} blocked={locked} command={run} onDirty={setFormDirty} /> : <>
         {action !== 'submit' && <EightDField label={action === 'analysis-complete' ? text('正式提交期限', 'Final submission deadline') : text('分析计划', 'Analysis plan')}><input type="datetime-local" disabled={locked} value={date} onChange={event => { setDate(event.target.value); setFormDirty(true); }} /></EightDField>}
         {action === 'analysis-complete' && <p>{text('这是整份 8D 报告的提交期限。正式提交前须完成对策实施及验证。', 'This deadline applies to the full 8D report. Implement and verify corrective actions before final submission.')}</p>}
         {action === 'deadlines' && <EightDField label={text('计划关闭日期', 'Closure plan')}><input type="datetime-local" disabled={locked} value={closureDate} onChange={event => { setClosureDate(event.target.value); setFormDirty(true); }} /></EightDField>}

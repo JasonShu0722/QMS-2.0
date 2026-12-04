@@ -6,7 +6,7 @@ import { apiRequest } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
-import { MyTasksPage } from './MyTasksPage';
+import { MyNotificationsPage } from './MyNotificationsPage';
 import { ClosureTaskInbox } from './ClosureTaskInbox';
 import { ProcessEightDTaskInbox } from './ProcessEightDTaskInbox';
 import { CustomerFaeTaskInbox } from './CustomerFaeTaskInbox';
@@ -53,18 +53,18 @@ async function chooseFifty(input: HTMLElement) {
 }
 
 it.each([
-  ['my tasks', <MyTasksPage />, '我的待办', ['.task-inbox__filters'], []],
-  ['my notifications', <MyTasksPage />, '我的通知', ['.task-inbox__filters'], []],
+  ['my notifications', <MyNotificationsPage />, null, ['.qms-list-toolbar .task-inbox__filters'], []],
   ['supplier notifications', <SupplierNotificationsPage />, '原通知', ['button[aria-label="刷新"]'], ['h2']],
   ['audit catalog', <AuditStandardsPage />, null, ['.audit-standards-filters'], []],
   ['audit import review', <AuditManagementPage />, null, ['.audit-import-filters'], ['h3']],
   ['managed announcements', <AnnouncementsPage />, '公告管理', [], []],
 ] as const)('remaining lists bound the %s toolbar to its own entries', async (name, content, tab, controls, headings) => {
   const { container } = mount(content);
-  if (tab && (name === 'my notifications' || name === 'managed announcements')) {
+  if (tab && name === 'managed announcements') {
     fireEvent.click(await screen.findByRole('tab', { name: tab }));
   }
   const scope = tab ? screen.getByRole('tabpanel', { name: tab })
+    : name === 'my notifications' ? screen.getByRole('region', { name: '我的通知' })
     : name === 'audit import review' ? screen.getByRole('region', { name: '审核导入行' })
     : screen.getByRole('region', { name: '审核标准目录' });
   const pageTwo = await within(scope).findByTitle('2');
@@ -88,7 +88,7 @@ it.each([
 });
 
 it.each([
-  ['tasks', <MyTasksPage />, '/api/v1/tasks'],
+  ['my notifications', <MyNotificationsPage />, '/api/v1/notifications'],
   ['supplier notifications', <SupplierNotificationsPage />, '/api/v1/supplier-portal/notifications'],
   ['closure duties', <ClosureTaskInbox />, '/api/v1/tasks/closure'],
   ['process duties', <ProcessEightDTaskInbox />, '/api/v1/process-quality/eight-d/tasks'],
@@ -128,26 +128,18 @@ it('remaining lists change the audit catalog request size and reset its real pag
   expect(within(editor).getByLabelText('标准名称')).toBe(name);
 });
 
-it('remaining lists expose independent task and notice sizes with real offset resets', async () => {
-  mount(<MyTasksPage />);
-  await screen.findByTitle('2');
-  fireEvent.click(screen.getByTitle('2'));
-  await waitFor(() => expect(requested('/api/v1/tasks', 20, 20)).toBe(true));
-  await chooseFifty(within(document.querySelector('.ant-pagination') as HTMLElement).getByRole('combobox'));
-  await waitFor(() => expect(requested('/api/v1/tasks', 50)).toBe(true));
-  expect(requested('/api/v1/notifications', 20)).toBe(true);
-});
-
 it('remaining lists keep the personal notification pager above its cards and request the next real offset', async () => {
-  mount(<MyTasksPage />);
-  fireEvent.click(screen.getByRole('tab', { name: '我的通知' }));
-  const panel = screen.getByRole('tabpanel', { name: '我的通知' });
+  mount(<MyNotificationsPage />);
+  const panel = screen.getByRole('region', { name: '我的通知' });
   await waitFor(() => expect(within(panel).getByTitle('2')).toBeVisible());
   const pager = panel.querySelector('.ant-pagination')!;
   expect(panel.querySelectorAll('.ant-pagination')).toHaveLength(1);
   expect(pager.compareDocumentPosition(panel.querySelector('.qms-record-list')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(within(pager as HTMLElement).getByTitle('2'));
   await waitFor(() => expect(requested('/api/v1/notifications', 20, 20)).toBe(true));
+  await waitFor(() => expect(within(panel).getByTitle('2')).toBeVisible());
+  await chooseFifty(within(panel.querySelector('.ant-pagination') as HTMLElement).getByRole('combobox'));
+  await waitFor(() => expect(requested('/api/v1/notifications', 50)).toBe(true));
 });
 
 it.each([

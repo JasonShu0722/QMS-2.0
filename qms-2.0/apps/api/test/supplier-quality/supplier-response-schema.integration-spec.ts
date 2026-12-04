@@ -34,7 +34,7 @@ describe('supplier response submission with real HTTP and PostgreSQL', () => {
     const verifierUser = await prisma.user.create({ data: { organizationId: owner.id, username: randomUUID(), passwordHash: 'unused', accountType: 'INTERNAL' } });
     const supplierUser = await prisma.user.create({ data: { organizationId: supplier.id, username: randomUUID(), passwordHash: 'unused', accountType: 'SUPPLIER' } });
     for (const [organization, users, codes] of [
-      [owner, [ownerUser, verifierUser], ['configuration:read', 'configuration:manage', 'supplier-quality:problems:read', 'supplier-quality:problems:write', 'workflow:start', 'workflow:act']],
+      [owner, [ownerUser, verifierUser], ['configuration:read', 'configuration:manage', 'supplier-quality:problems:read', 'supplier-quality:problems:write', 'supplier-quality:responses:write', 'workflow:start', 'workflow:act']],
       [supplier, [supplierUser], ['supplier-quality:responses:read', 'supplier-quality:responses:write', 'workflow:act']],
     ] as const) {
       for (const user of users) {
@@ -73,13 +73,49 @@ describe('supplier response submission with real HTTP and PostgreSQL', () => {
     return definitions.publishVersion({ organizationId: owner.owner.id, userId: ownerUser.id, definitionId: definition.id });
   }
 
-  async function prepare(owner: Awaited<ReturnType<typeof context>>) {
+  async function prepare(owner: Awaited<ReturnType<typeof context>>, replyMode: 'INTERNAL' | 'SUPPLIER' = 'SUPPLIER') {
     const version = await flow(owner);
-    await request(app.getHttpServer()).put('/api/v1/supplier-quality/workflow-bindings').set('Cookie', owner.ownerCookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ severity: 'HIGH', responseForm: 'BRIEF', replyMode: 'SUPPLIER', expectedVersion: 0, workflowVersionId: version.id, enabled: true }).expect(200);
-    const draft = await request(app.getHttpServer()).post('/api/v1/supplier-quality/drafts').set('Cookie', owner.ownerCookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ profileId: owner.profile.id, title: 'Problem awaiting response', materialCode: 'MAT-RESPONSE', defectDescription: 'Batch defect detected', defectQuantity: 4, severity: 'HIGH', responseForm: 'BRIEF', replyMode: 'SUPPLIER' }).expect(201);
+    await request(app.getHttpServer()).put('/api/v1/supplier-quality/workflow-bindings').set('Cookie', owner.ownerCookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ severity: 'HIGH', responseForm: 'BRIEF', replyMode, expectedVersion: 0, workflowVersionId: version.id, enabled: true }).expect(200);
+    const draft = await request(app.getHttpServer()).post('/api/v1/supplier-quality/drafts').set('Cookie', owner.ownerCookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ profileId: owner.profile.id, title: 'Problem awaiting response', materialCode: 'MAT-RESPONSE', defectDescription: 'Batch defect detected', defectQuantity: 4, severity: 'HIGH', responseForm: 'BRIEF', replyMode, ...(replyMode === 'INTERNAL' ? { internalResponderId: owner.verifierUserId } : {}) }).expect(201);
     const issued = await request(app.getHttpServer()).post('/api/v1/supplier-quality/drafts/' + draft.body.id + '/issue').set('Cookie', owner.ownerCookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ expectedVersion: draft.body.version }).expect(201);
     return issued.body as { id: string; version: number };
   }
+
+  async function projectCurrent(issuedId: string) {
+    const index = await prisma.problemIndex.findFirstOrThrow({ where: { sourceId: issuedId } });
+    const instance = await prisma.workflowInstance.findUniqueOrThrow({ where: { id: index.workflowInstanceId! } });
+    return prisma.workflowTask.create({ data: { organizationId: index.organizationId, workflowInstanceId: instance.id, workflowVersionId: instance.workflowVersionId,
+      workflowNodeId: instance.currentNodeId!, entryInstanceVersion: instance.version } });
+  }
+
+  it.each(['INTERNAL', 'SUPPLIER'] as const)('allows only the native %s brief responder on a projected permission-only reply', async (mode) => {
+    const owner = await context();
+    const issued = await prepare(owner, mode);
+    const task = await projectCurrent(issued.id);
+    const internalPath = `/api/v1/supplier-quality/problems/${issued.id}`;
+    const portalPath = `/api/v1/supplier-portal/problems/${issued.id}`;
+    const path = mode === 'INTERNAL' ? internalPath : portalPath;
+    const cookie = mode === 'INTERNAL' ? owner.verifierCookie : owner.supplierCookie;
+    const content = { rootCause: 'Root cause', correctiveAction: 'Corrective action', completionTime: '2026-09-23T08:00:00Z' };
+    const send = (url: string, session: string, key = randomUUID()) => request(app.getHttpServer()).post(`${url}/actions`).set('Cookie', session)
+      .set('x-csrf-token', csrf).set('Idempotency-Key', key).send({ expectedContentVersion: issued.version, content });
+    const other = await request(app.getHttpServer()).get(internalPath).set('Cookie', owner.ownerCookie).expect(200);
+    expect(other.body.availableActions).not.toContain('SUBMIT');
+    await send(internalPath, owner.ownerCookie).expect(403);
+    if (mode === 'INTERNAL') await send(portalPath, owner.supplierCookie).expect(404);
+    if (mode === 'INTERNAL') {
+      await prisma.workflowTask.update({ where: { id: task.id }, data: { claimedByUserId: owner.ownerUserId, claimedAt: new Date() } });
+      await send(path, cookie).expect(403).expect(({ body }) => expect(body.code).toBe('TASK_CLAIM_OWNER_REQUIRED'));
+      await prisma.workflowTask.update({ where: { id: task.id }, data: { claimedByUserId: null, claimedAt: null } });
+    }
+    const detail = await request(app.getHttpServer()).get(path).set('Cookie', cookie).expect(200);
+    expect(detail.body).toMatchObject({ availableActions: ['SUBMIT'], actionUnavailableReason: null });
+    const key = randomUUID();
+    await send(path, cookie, key).expect(201);
+    await send(path, cookie, key).expect(201);
+    const revisions = await prisma.supplierResponseRevision.findMany({ where: { problemId: issued.id } });
+    expect(revisions).toMatchObject([{ revision: 1, content, submittedById: mode === 'INTERNAL' ? owner.verifierUserId : owner.supplierUserId }]);
+  });
 
   it('submits one immutable revision, advances the workflow and rejects replay payload changes', async () => {
     const owner = await context();

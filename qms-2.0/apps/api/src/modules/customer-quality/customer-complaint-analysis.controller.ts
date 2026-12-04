@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiCookieAuth, ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiResponse } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { ErrorResponse } from '../../common/contracts/error-response.js';
@@ -6,7 +6,7 @@ import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guards/authenticated.guard.js';
 import { RequireAccess } from '../authorization/access.decorator.js';
 import { CustomerComplaintAnalysisService } from './customer-complaint-analysis.service.js';
-import { AssignCustomerAnalysisDto, CustomerAnalysisCandidateDto, CustomerAnalysisCandidatesQueryDto, CustomerAnalysisDto, CustomerAnalysisHistoryDto, CustomerAnalysisScopeDto, CustomerAnalysisSummaryDto, CustomerFaeAnalysisTaskDto, SaveCustomerFaeAnalysisDto, SaveCustomerSupplierAnalysisDto, TransferCustomerAnalysisDto } from './customer-complaint-analysis.dto.js';
+import { AssignCustomerAnalysisDto, AssignedCustomerFaeTaskDto, CustomerAnalysisCandidateDto, CustomerAnalysisCandidatesQueryDto, CustomerAnalysisDto, CustomerAnalysisHistoryDto, CustomerAnalysisScopeDto, CustomerAnalysisSummaryDto, CustomerFaeAnalysisTaskDto, SaveCustomerFaeAnalysisDto, SaveCustomerSupplierAnalysisDto, TransferCustomerAnalysisDto } from './customer-complaint-analysis.dto.js';
 
 function actor(request: Request) { const authorized = request as AuthorizedRequest; const session = authorized[AUTHENTICATED_SESSION]!; return { ...session.user, sessionId: session.id, scopeOrganizationId: authorized.authorizedOrganizationId }; }
 const queryScope = { source: 'query', field: 'organizationId', optional: true } as const;
@@ -20,6 +20,10 @@ export class CustomerComplaintAnalysisController {
   @Get('fae-tasks') @ApiOkResponse({ type: [CustomerFaeAnalysisTaskDto] })
   @RequireAccess({ featurePermission: 'customer-quality:analyses:fae', organizationScope: queryScope })
   tasks(@Req() request: Request, @Query() _query: CustomerAnalysisScopeDto) { return this.service.listFAETasks(actor(request)); }
+
+  @Get('fae-tasks/:id') @ApiOkResponse({ type: AssignedCustomerFaeTaskDto }) @Header('Cache-Control', 'no-store')
+  @RequireAccess({ featurePermission: 'customer-quality:analyses:fae', organizationScope: { source: 'session', optional: true } })
+  assignedTask(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string) { return this.service.readAssignedFAETask(actor(request), id); }
 
   @Get('complaints/:id') @ApiOkResponse({ type: CustomerAnalysisSummaryDto })
   @RequireAccess({ featurePermission: 'customer-quality:complaints:read', organizationScope: queryScope })

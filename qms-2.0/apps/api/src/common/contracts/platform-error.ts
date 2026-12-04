@@ -427,7 +427,7 @@ export const PLATFORM_ERROR_MESSAGES: Record<PlatformErrorCode, string> = {
   FILE_SCAN_RETRY_UNAVAILABLE: '当前附件不可重试扫描',
   TASK_NOT_FOUND: '任务已失效或不在授权范围',
   TASK_NOT_CLAIMED: '任务尚未领取',
-  TASK_CLAIM_OWNER_REQUIRED: '只有当前领取人可以执行此操作',
+  TASK_CLAIM_OWNER_REQUIRED: '只有当前办理人可以执行此操作',
   TASK_ALREADY_CLAIMED: '任务已被领取，请刷新后重试',
   TASK_ASSIGNEE_NOT_ELIGIBLE: '目标人员不满足当前流程节点授权条件',
   TASK_RETRY_UNAVAILABLE: '当前失败任务不可重试，请刷新后检查流程状态',

@@ -6,7 +6,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
 import { ProblemIndexService } from '../problem-index/problem-index.service.js';
-import { assertActiveAuthentication } from '../../common/security/session-security.js';
+import { assertActiveAuthentication, isSecurityConcurrencyConflict } from '../../common/security/session-security.js';
 import { assertWorkflowFeature, canProcessWorkflowNode, type WorkflowActor } from './workflow-access-policy.js';
 import { WorkflowUpgradeRegistry, type WorkflowMappingOutcome, type WorkflowUpgradeContext, type WorkflowUpgradePlan, type WorkflowUpgradeRevision } from './workflow-upgrade.registry.js';
 import { WorkflowUpgradePreviewDto, WorkflowUpgradeRequestDto, WorkflowUpgradeResultDto } from './workflow-upgrade.dto.js';
@@ -105,7 +105,10 @@ export class WorkflowUpgradeService {
       await this.audit.record({ organizationId, actorUserId: actor.id, action: 'WORKFLOW_UPGRADED', resourceType: 'WorkflowUpgrade', resourceId: id,
         outcome: 'SUCCESS', traceId, metadata: { resourceVersion: started.problemVersion, reasonCode: 'BRIEF_TO_8D' } }, tx);
       return result;
-    }, { isolationLevel: 'ReadCommitted' });
+    }, { isolationLevel: 'ReadCommitted' }).catch(error => {
+      if (isSecurityConcurrencyConflict(error)) workflowError('CONCURRENCY_CONFLICT', 409);
+      throw error;
+    });
   }
 
   private async lock(tx: Prisma.TransactionClient, actor: WorkflowActor, organizationId: string, problemId: string, requestedInstanceId?: string): Promise<WorkflowUpgradeContext> {

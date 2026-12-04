@@ -534,7 +534,7 @@
           },
           {
             "path": "apps/web/src/i18n/Language.tsx",
-            "sha256": "877ee0bfcc81ad008eadaf1810ef9ef6863688ebbbd0b9daac0d06b8e659c833"
+            "sha256": "2e6904ee722f28e2b8281cdc5b0e15e25c97c7cb4634c99964894294e1fff41f"
           },
           {
             "path": "apps/web/component-project-preview.html",
@@ -594,7 +594,7 @@
           },
           {
             "path": "apps/web/src/api/client.ts",
-            "sha256": "d1f62c41aaa675b8a41e8044bac073c580214caa7fe980558eef379be0646789"
+            "sha256": "ff5afd29b2d3ff235337503513c1663dd152c642c885b884d232dc4d84956084"
           },
           {
             "path": "apps/web/src/api/admin-request.test.ts",
@@ -602,7 +602,7 @@
           },
           {
             "path": "apps/web/src/features/tasks/MyTasksPage.tsx",
-            "sha256": "ad532fb3c2dec5c99b82cf2dbd01e1ae8d08d3c7c62d83f994bb5082f628cf41"
+            "sha256": "09b857f4605482d3358ff0135765f8b6d8626f92c47947712e328156145b8e1a"
           },
           {
             "path": "apps/web/src/features/tasks/ClosureTaskInbox.tsx",
@@ -706,7 +706,7 @@
           },
           {
             "path": "apps/web/src/features/tasks/remaining-lists-pagination.test.tsx",
-            "sha256": "f8fd655efc6cb1b13fd02978c546c6f9c27a29f12726de82f5405e0222802fec"
+            "sha256": "2a1bd6d7fd7dcb62265a253526e59deb263aaab47e5f9daa740f623fb8b80670"
           },
           {
             "path": "apps/web/src/features/tasks/remaining-lists-quality.test.tsx",
@@ -726,7 +726,7 @@
           },
           {
             "path": "apps/web/src/layouts/InternalLayout.tsx",
-            "sha256": "7a5f5bad4fd081ef890718ea4bf221fd0822df9821a703c97d91b717c180d50e"
+            "sha256": "17ded00b8805e466d258c247ba9c440b30ae2508abdb8479ff23e5c1ef876d9e"
           },
           {
             "path": "apps/web/src/layouts/sidebarState.ts",
@@ -738,7 +738,7 @@
           },
           {
             "path": "apps/web/src/layouts/sidebar-navigation.test.tsx",
-            "sha256": "416c2651d493234d60fa7396b4c0ae8ad758bded21b9b9ca2f54f42fada9e5f2"
+            "sha256": "84c6efcbc828f09e1a8fc17c117c374f18108b69cbf18937632ee06a289d0918"
           },
           {
             "path": "apps/web/src/interaction-preview/console/ConsolePreview.test.tsx",
@@ -746,7 +746,7 @@
           },
           {
             "path": "apps/web/src/layouts/InternalNavigation.tsx",
-            "sha256": "090417745b0c0573b2c8a9cdd6b867f1ca2269783b78b344835a326dc7dedd33"
+            "sha256": "c706e327a228a5a10b3a0b61a58bb8964d564bd30c14eb7d01a3419196a69b25"
           },
           {
             "path": "apps/web/src/layouts/shell.css",

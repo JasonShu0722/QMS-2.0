@@ -70,6 +70,22 @@ export class CustomerFaeAnalysisTaskDto {
   @ApiProperty({ enum: ['CUSTOMER_COMPLAINT_FAE'] }) kind!: 'CUSTOMER_COMPLAINT_FAE';
   @ApiProperty({ type: CustomerAnalysisDto }) analysis!: CustomerAnalysisDto;
 }
+export class AssignedCustomerFaeAnalysisDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) complaintId!: string;
+  @ApiProperty() version!: number;
+  @ApiProperty({ type: String, nullable: true }) text!: string | null;
+  @ApiProperty({ type: String, nullable: true, format: 'date' }) completedOn!: string | null;
+  @ApiProperty({ type: String, nullable: true }) failedPart!: string | null;
+  @ApiProperty({ type: String, nullable: true }) failedMaterialCode!: string | null;
+  @ApiProperty({ type: Boolean, nullable: true }) supplierAnalysisRequired!: boolean | null;
+  @ApiProperty({ type: [String], format: 'uuid' }) fileIds!: string[];
+}
+export class AssignedCustomerFaeTaskDto {
+  @ApiProperty() complaintNumber!: string;
+  @ApiProperty({ type: String, nullable: true }) defectDescription!: string | null;
+  @ApiProperty({ type: AssignedCustomerFaeAnalysisDto }) analysis!: AssignedCustomerFaeAnalysisDto;
+}
 export class CustomerAnalysisHistoryDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ enum: ['ASSIGNED', 'TRANSFERRED', 'SAVED'] }) action!: string;

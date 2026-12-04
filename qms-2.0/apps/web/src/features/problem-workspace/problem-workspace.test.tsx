@@ -58,11 +58,12 @@ it('reports a denied read as an error with trace rather than empty placeholder a
   expect(screen.queryByRole('button', { name: '提交处理' })).not.toBeInTheDocument();
 });
 
-it('allows an eligible claim independently of read-only action capability and retains organization scope', async () => {
-  mount(); fireEvent.click(await screen.findByRole('button', { name: '领取任务' }));
-  await waitFor(() => expect(mutateInbox).toHaveBeenCalledWith('/api/v1/tasks/task/claim?organizationId=organization', 7));
-  await waitFor(() => expect(api.readWorkspace).toHaveBeenCalledTimes(2));
-  expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+it('does not expose self-claim or release even when an older projection offers them', async () => {
+  vi.mocked(api.readWorkspace).mockResolvedValue({ ...workspace, task: { ...workspace.task!, canRelease: true } });
+  mount();
+  expect(await screen.findByText('调查事项')).toBeVisible();
+  expect(screen.queryAllByRole('button', { name: /领取任务|释放任务/ })).toHaveLength(0);
+  expect(mutateInbox).not.toHaveBeenCalled();
 });
 
 it('makes a historical instance read only even when a stale task advertises eligibility', async () => {
@@ -219,18 +220,6 @@ it('keeps the reason when refreshing a conflicted upgrade preview for explicit r
   await waitFor(() => expect(api.previewUpgrade).toHaveBeenCalledTimes(2));
   expect(api.submitUpgrade).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-});
-
-it('keeps the upgrade reason after a failed task claim refresh', async () => {
-  vi.mocked(api.previewUpgrade).mockResolvedValue({ problemId: 'problem', reportNumber: 'QMS-001', canUpgrade: true, reasonCode: null, instanceId: 'current', currentNodeId: 'node', expectedProblemVersion: 3, expectedInstanceVersion: 2, expectedDomainVersion: 4, targetVersionId: 'target', targetProblemType: '8D', mappingVersion: 'v1', mappingSummary: [] });
-  vi.mocked(mutateInbox).mockRejectedValue(new ApiError({ code: 'TASK_CLAIM_REQUIRED', message: 'unsafe' }, 409));
-  mountGuardedWorkspace();
-  fireEvent.click(await screen.findByRole('button', { name: '升级预览' }));
-  fireEvent.change(await screen.findByLabelText('升级原因'), { target: { value: '领取失败仍保留的原因' } });
-  fireEvent.click(screen.getByRole('button', { name: '领取任务' }));
-  await waitFor(() => expect(api.readWorkspace).toHaveBeenCalledTimes(2));
-  expect(await screen.findByLabelText('升级原因')).toHaveValue('领取失败仍保留的原因');
-  expect(api.submitUpgrade).not.toHaveBeenCalled();
 });
 
 it('loads the next audit cursor in the same organization and appends only the returned records', async () => {

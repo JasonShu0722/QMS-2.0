@@ -9,7 +9,7 @@ import { ProblemIndexService } from '../problem-index/problem-index.service.js';
 import { WorkflowRuntimeService } from '../workflow/workflow-runtime.service.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { SupplierWorkflowBindingService } from './supplier-workflow-binding.service.js';
-import { SupplierWorkflowAccess } from './supplier-workflow-access.js';
+import { isSupplierReplyNode, SupplierWorkflowAccess } from './supplier-workflow-access.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
 import { assertWorkflowFeature, canProcessWorkflowNode } from '../workflow/workflow-access-policy.js';
 import { workflowCapabilities } from '../workflow/workflow-capabilities.js';
@@ -51,6 +51,46 @@ export class SupplierQualityService {
   ) {}
 
   private scope(actor: AdminActor) { return actor.scopeOrganizationId ?? actor.organizationId; }
+
+  async listAssignedBriefReplies(actor: AdminActor) {
+    this.internal(actor);
+    return this.prisma.$transaction(async tx => {
+      const { user } = await assertActiveAuthentication(tx, actor, 'SHARE');
+      if (user.accountType !== 'INTERNAL' || user.organizationId !== actor.organizationId || user.organization.type !== 'INTERNAL') return [];
+      const records = await tx.supplierQualityProblem.findMany({ where: { ownerOrganizationId: actor.organizationId,
+        internalResponderId: actor.id, responseForm: { in: ['BRIEF', 'EIGHT_D'] }, replyMode: 'INTERNAL', problemIndexId: { not: null } },
+        select: { id: true, problemIndexId: true } });
+      if (!records.length) return [];
+      try { await assertAdminAccess(tx, actor, actor.organizationId, ['supplier-quality:problems:read', 'supplier-quality:responses:write']); }
+      catch (error) { if (error instanceof HttpException && error.getStatus() === 403) return []; throw error; }
+      const controlled = await tx.$queryRaw<{ id: string }[]>`SELECT supplier_problem_id AS id
+        FROM supplier_eight_d_controls WHERE supplier_problem_id = ANY(${records.map(record => record.id)}::uuid[])`;
+      const controlledIds = new Set(controlled.map(record => record.id));
+      const legacy = records.filter(record => !controlledIds.has(record.id));
+      if (!legacy.length) return [];
+      const indexes = await tx.problemIndex.findMany({ where: { id: { in: legacy.map(record => record.problemIndexId!) },
+        organizationId: actor.organizationId, domainCode: 'supplier-quality', sourceType: 'supplier-quality', archivedAt: null,
+        status: { in: ['OPEN', 'IN_PROGRESS', 'PENDING'] }, workflowInstanceId: { not: null } } });
+      const byInstance = new Map(indexes.map(problem => [problem.workflowInstanceId, problem]));
+      const bySource = new Map(legacy.map(record => [record.id, record.problemIndexId]));
+      const projected = await tx.workflowTask.findMany({ where: { organizationId: actor.organizationId,
+        workflowInstanceId: { in: indexes.map(problem => problem.workflowInstanceId!) }, status: { in: ['PENDING', 'IN_PROGRESS', 'OVERDUE'] },
+        workflowInstance: { status: 'RUNNING' }, workflowNode: { type: 'ACTION' } }, include: { workflowNode: true, workflowInstance: true } });
+      const items: { id: string; sourceId: string; reportNumber: string; name: string; dueAt: string | null; status: 'PENDING' | 'IN_PROGRESS' | 'OVERDUE' }[] = [];
+      for (const task of projected) {
+        const problem = byInstance.get(task.workflowInstanceId);
+        if (!problem?.sourceId || bySource.get(problem.sourceId) !== problem.id
+          || task.workflowInstance.problemIndexId !== problem.id || task.workflowInstance.workflowVersionId !== task.workflowVersionId
+          || task.workflowInstance.currentNodeId !== task.workflowNodeId || task.workflowInstance.version !== task.entryInstanceVersion
+          || !isSupplierReplyNode(task.workflowNode)) continue;
+        const capabilities = await workflowCapabilities(tx, actor, problem, task.workflowInstance);
+        if (capabilities.taskId !== task.id || !capabilities.allowedActions.includes('SUBMIT')) continue;
+        if (task.status === 'PENDING' || task.status === 'IN_PROGRESS' || task.status === 'OVERDUE') items.push({ id: task.id,
+          sourceId: problem.sourceId, reportNumber: problem.reportNumber, name: task.workflowNode.name, dueAt: task.dueAt?.toISOString() ?? null, status: task.status });
+      }
+      return items;
+    }, { isolationLevel: 'ReadCommitted' });
+  }
 
   private internal(actor: AdminActor) {
     if (actor.accountType !== 'INTERNAL') adminError('ORGANIZATION_SCOPE_DENIED', 403);
@@ -510,7 +550,7 @@ export class SupplierQualityService {
     const instance = await transaction.workflowInstance.findFirst({ where: { id: index.workflowInstanceId, organizationId: record.ownerOrganizationId }, select: { currentNodeId: true, workflowVersionId: true } });
     if (!instance?.currentNodeId) return false;
     const node = await transaction.workflowNode.findFirst({ where: { id: instance.currentNodeId, organizationId: record.ownerOrganizationId, workflowVersionId: instance.workflowVersionId }, select: { type: true, config: true } });
-    return node?.type === 'ACTION' && jsonObject(jsonObject(node.config).assignment).permission === 'supplier-quality:responses:write';
+    return !!node && isSupplierReplyNode(node);
   }
 
   private async controlled(transaction: AdminTransaction, id: string): Promise<boolean> {

@@ -52,6 +52,7 @@ import { SystemManagementModule } from './modules/system-management/system-manag
 import { ApiIntegrationModule } from './modules/api-integration/api-integration.module.js';
 import { AiConnectionsModule } from './modules/ai-configuration/ai-connections.module.js';
 import { WorkbenchGraphModule } from './modules/workbench-graph/workbench-graph.module.js';
+import { MyInboxModule } from './modules/my-inbox/my-inbox.module.js';
 
 @Module({
   controllers: [AdministrativeReconfigurationController, AdministrativeProblemReconfigurationController],
@@ -71,6 +72,7 @@ import { WorkbenchGraphModule } from './modules/workbench-graph/workbench-graph.
     PlatformConfigurationModule,
     FileManagementModule,
     TaskNotificationModule,
+    MyInboxModule,
     SystemManagementModule,
     ApiIntegrationModule,
     AiConnectionsModule,

@@ -44,7 +44,7 @@ beforeEach(() => {
       if (++reads === 1) return response(session);
       return new Promise<Response>(resolve => { finishSession = resolve; });
     }
-    return response({ items: [], permissions: [] });
+    return response({ items: [], organizationId: 'a', permissions: ['supplier-pcn:requests:read'] });
   }));
 });
 afterEach(() => { vi.unstubAllGlobals(); process.env.NODE_ENV = originalNodeEnvironment; });
@@ -67,8 +67,8 @@ function GuardProbe() {
 it('restores business scroll and expanded domains only after the real route session gate succeeds', async () => {
   mount();
   await screen.findByRole('navigation', { name: '内部领域导航' });
-  fireEvent.click(businessNavigation().getByRole('button', { name: '问题中心' }));
-  fireEvent.click(businessNavigation().getByRole('button', { name: '供应商质量' }));
+  fireEvent.click(businessNavigation().getByRole('button', { name: '质量数据' }));
+  fireEvent.click(await businessNavigation().findByRole('button', { name: '供应商质量' }));
   const sidebar = document.querySelector<HTMLElement>('.qms-primary-navigation')!;
   sidebar.scrollTop = 240; fireEvent.scroll(sidebar);
   fireEvent.click(businessNavigation().getByRole('link', { name: 'PCN 变更' }));
@@ -76,8 +76,8 @@ it('restores business scroll and expanded domains only after the real route sess
   expect(screen.queryByRole('navigation', { name: '内部领域导航' })).not.toBeInTheDocument();
   await act(async () => finishSession(response(session)));
   await screen.findByRole('navigation', { name: '内部领域导航' });
-  expect(businessNavigation().getByRole('button', { name: '问题中心' })).toHaveAttribute('aria-expanded', 'true');
-  expect(businessNavigation().getByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'true');
+  expect(businessNavigation().getByRole('button', { name: '质量数据' })).toHaveAttribute('aria-expanded', 'true');
+  expect(await businessNavigation().findByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'true');
   expect(document.querySelector<HTMLElement>('.qms-primary-navigation')!.scrollTop).toBe(240);
 });
 
@@ -203,14 +203,14 @@ it.each(['business', 'console'] as const)('blocks the %s logo during dirty or bu
 it('resets live business navigation after a batched session A to B to A transition', async () => {
   useWorkTabsStore.getState().bindSession('INTERNAL:a:actor');
   render(<MemoryRouter initialEntries={['/app/workbench']}><LanguageProvider><InternalLayout /></LanguageProvider></MemoryRouter>);
-  fireEvent.click(businessNavigation().getByRole('button', { name: '供应商质量' }));
+  fireEvent.click(await businessNavigation().findByRole('button', { name: '供应商质量' }));
   fireEvent.click(screen.getByRole('button', { name: '收起业务菜单' }));
   act(() => {
     useWorkTabsStore.getState().bindSession('INTERNAL:a:other');
     useWorkTabsStore.getState().bindSession('INTERNAL:a:actor');
   });
   expect(await screen.findByRole('button', { name: '收起业务菜单' })).toBeInTheDocument();
-  expect(businessNavigation().getByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'false');
+  expect(await businessNavigation().findByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'false');
 });
 
 it.each(['dirty', 'busy'] as const)('keeps the real mobile navigation and scroll intact while %s blocks leaving', async kind => {
@@ -224,7 +224,7 @@ it.each(['dirty', 'busy'] as const)('keeps the real mobile navigation and scroll
     sidebar.scrollTop = 240; fireEvent.scroll(sidebar);
     fireEvent.click(screen.getByRole('button', { name: '打开导航' }));
     const drawer = within(screen.getByRole('dialog', { name: '业务导航' }));
-    fireEvent.click(drawer.getByRole('button', { name: '供应商质量' }));
+    fireEvent.click(await drawer.findByRole('button', { name: '供应商质量' }));
     fireEvent.click(drawer.getByRole('link', { name: 'PCN 变更' }));
     expect(router.state.location.pathname).toBe('/app/workbench');
     expect(screen.getByRole('dialog', { name: '业务导航' })).toBeInTheDocument();

@@ -1,144 +1,129 @@
-import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, Empty, Pagination, Space, Spin, Tabs, Tag, Typography } from 'antd';
-import { RecordList, RecordListActions, RecordListDetails } from '../../ui/list/RecordList';
-import { Link } from 'react-router-dom';
-import { ApiError, apiRequest, safeAccountError } from '../../api/client';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Button, Space, Spin, Tag } from 'antd';
+import type { components } from '@qms/contracts';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useLanguage } from '../../i18n/Language';
-import { mutateInbox, type NotificationPage, type TaskPage } from './task-inbox';
-import { useNavigationGuard } from '../../layouts/UnsavedChanges';
-import { ClosureTaskInbox } from './ClosureTaskInbox';
-import { ProcessEightDTaskInbox } from './ProcessEightDTaskInbox';
-import { CustomerFaeTaskInbox } from './CustomerFaeTaskInbox';
-import { SupplierEightDTaskInbox } from './SupplierEightDTaskInbox';
-import { useLedgerPageSize } from '../../ui/ledger';
-
+import { useNavigationBusy } from '../../layouts/UnsavedChanges';
+import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
+import { InboxError, useInboxRead, useInboxScope } from './inbox-read';
+import { mutateInbox } from './task-inbox';
+import { AssignedEightDTask, assignedEightDDomain } from './AssignedEightDTask';
 import './tasks.css';
-import { ListToolbar } from '../../ui/list/ListToolbar';
 
+const AssignedFaeTask = lazy(() => import('./AssignedFaeTask').then(module => ({ default: module.AssignedFaeTask })));
+const AssignedSupplierEightDTask = lazy(() => import('./AssignedSupplierEightDTask').then(module => ({ default: module.AssignedSupplierEightDTask })));
+const AssignedWorkflowTask = lazy(() => import('./AssignedWorkflowTask').then(module => ({ default: module.AssignedWorkflowTask })));
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-function useInboxPage<Page>(path: string) {
-  const [data, setData] = useState<Page>();
-  const [error, setError] = useState<unknown>();
-  const [loading, setLoading] = useState(true);
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setData(undefined);
-    setError(undefined);
-    apiRequest<Page>(path, { signal: controller.signal }).then((result) => {
-      if (!controller.signal.aborted) setData(result);
-    }).catch((cause: unknown) => {
-      if (!controller.signal.aborted) setError(cause);
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [path, revision]);
-  return { data, error, loading, refresh: () => setRevision((value) => value + 1) };
-}
+type TaskPage = components['schemas']['MyAssignedTaskPageDto'];
+type Task = TaskPage['items'][number];
 
-function InboxError({ cause }: { cause: unknown }) {
-  const { t } = useLanguage();
-  if (!cause) return null;
-  const message = cause instanceof ApiError && cause.code.startsWith('TASK_')
-    ? '任务状态或领取资格已变化，请刷新后重试' : safeAccountError(cause);
-  return <Alert type="error" showIcon title={t(message)} description={cause instanceof ApiError && cause.traceId ? <span>{t('追踪标识')}：<code>{cause.traceId}</code></span> : undefined} />;
-}
+const kinds = {
+  CUSTOMER_FAE: ['客诉FAE解析', 'Customer complaint FAE'],
+  PROCESS_EIGHT_D: ['过程8D', 'Process 8D'],
+  CUSTOMER_EIGHT_D: ['客户8D', 'Customer 8D'],
+  NEW_PRODUCT_EIGHT_D: ['新品8D', 'New product 8D'],
+  SUPPLIER_EIGHT_D: ['供应商8D', 'Supplier 8D'],
+  CLOSURE: ['关闭审核', 'Closure review'],
+  WORKFLOW: ['通用流程', 'Workflow'],
+} satisfies Record<Task['kind'], [string, string]>;
 
-function pageQuery(pageSize: number, offset: number, status: string, claim?: string) {
-  const query = new URLSearchParams({ pageSize: String(pageSize), offset: String(offset) });
-  if (status) query.set('status', status);
-  if (claim) query.set('claim', claim);
-  return query.toString();
-}
+const statuses = { PENDING: '待处理', IN_PROGRESS: '处理中', OVERDUE: '已逾期', FAILED: '失败' } satisfies Record<Task['status'], string>;
+const stages: Partial<Record<string, [string, string]>> = {
+  ANALYSIS: ['分析计划', 'Analysis plan'], SUBMISSION: ['完整提交计划', 'Submission plan'], CLOSURE: ['关闭计划', 'Closure plan'],
+  LEADER_PENDING: ['上级待审', 'Awaiting line manager'], QUALITY_PENDING: ['专业待审', 'Awaiting quality review'], MANAGER_PENDING: ['经理待审', 'Awaiting manager'],
+  EXTENSION_REQUEST_ANALYSIS: ['申请分析延期', 'Request analysis extension'], EXTENSION_REQUEST_SUBMISSION: ['申请提交延期', 'Request submission extension'], EXTENSION_REQUEST_CLOSURE: ['申请关闭延期', 'Request closure extension'],
+  PROFESSIONAL: ['专业审核', 'Professional review'], SECTION_MANAGER: ['科室经理', 'Section manager'], MINISTER: ['部长', 'Department head'],
+};
 
 export function MyTasksPage() {
-  const { t, locale } = useLanguage();
-  const [taskPageSize, setTaskPageSize] = useLedgerPageSize('my-tasks');
-  const [noticePageSize, setNoticePageSize] = useLedgerPageSize('my-notifications');
-  const [activeTab, setActiveTab] = useState('tasks');
-  const requestLeave = useNavigationGuard();
-  const [taskOffset, setTaskOffset] = useState(0);
-  const [noticeOffset, setNoticeOffset] = useState(0);
-  const [taskStatus, setTaskStatus] = useState('');
-  const [claim, setClaim] = useState('');
-  const [noticeStatus, setNoticeStatus] = useState('');
-  const tasks = useInboxPage<TaskPage>(`/api/v1/tasks?${pageQuery(taskPageSize, taskOffset, taskStatus, claim)}`);
-  const notifications = useInboxPage<NotificationPage>(`/api/v1/notifications?${pageQuery(noticePageSize, noticeOffset, noticeStatus)}`);
-  const [mutationError, setMutationError] = useState<unknown>();
-  const [pendingId, setPendingId] = useState<string>();
-  const writing = useRef(false);
-  const date = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
-  async function mutate(path: string, id: string, version: number, refresh: () => void) {
-    if (writing.current) return;
-    writing.current = true;
-    setPendingId(id);
-    setMutationError(undefined);
-    try { await mutateInbox(path, version); }
-    catch (cause) { setMutationError(cause); }
-    finally { writing.current = false; setPendingId(undefined); refresh(); }
-  }
-  const pagination = (offset: number, total: number, pageSize: number, change: (value: number) => void, changeSize: (value: number) => void) => <Pagination current={offset / pageSize + 1} pageSize={pageSize} total={Math.min(total, 10000 + pageSize)} showSizeChanger pageSizeOptions={[10, 20, 50, 100]} onChange={(page, size) => { if (!writing.current) requestLeave(() => { change(size === pageSize ? (page - 1) * size : 0); changeSize(size); }); }} showTotal={() => `${t('总数')}：${total}`} />;
-  return <main className="task-inbox">
+  const { t } = useLanguage();
+  const scope = useInboxScope();
+  const [query] = useSearchParams();
+  const eightD = query.get('eightD');
+  const problemId = query.get('problemId');
+  const domain = eightD && assignedEightDDomain(eightD);
+  const fae = query.get('fae');
+  const supplier = query.get('supplier');
+  const supplierProblemId = query.get('supplierProblemId');
+  const workflow = query.get('workflow');
+  return <section className="task-inbox" aria-label={t('我的待办')}>
     <h1 className="sr-only">{t('我的待办')}</h1>
-    <InboxError cause={mutationError} />
-    <Tabs activeKey={activeTab} onChange={key => { if (!writing.current) requestLeave(() => setActiveTab(key)); }} items={[
-      { key: 'customer-fae', label: t('客诉FAE解析'), children: activeTab === 'customer-fae' ? <CustomerFaeTaskInbox /> : null },
-      { key: 'process-eight-d', label: t('过程8D'), children: activeTab === 'process-eight-d' ? <ProcessEightDTaskInbox /> : null },
-      { key: 'customer-eight-d', label: t('客户8D'), children: activeTab === 'customer-eight-d' ? <ProcessEightDTaskInbox domain="customer-quality" /> : null },
-      { key: 'new-product-eight-d', label: t('新品8D'), children: activeTab === 'new-product-eight-d' ? <ProcessEightDTaskInbox domain="new-product-quality" /> : null },
-      { key: 'supplier-eight-d', label: t('供应商8D'), children: activeTab === 'supplier-eight-d' ? <SupplierEightDTaskInbox /> : null },
-      { key: 'closure', label: t('关闭审核'), children: activeTab === 'closure' ? <ClosureTaskInbox /> : null },
-      { key: 'tasks', label: t('我的待办'), children: <div>
-        <InboxError cause={tasks.error} />
-        <ListToolbar>
-          <Space wrap className="task-inbox__filters">
-            <label>{t('任务状态')} <select aria-label={t('任务状态')} value={taskStatus} onChange={(event) => { const value = event.target.value; if (!writing.current) requestLeave(() => { setTaskStatus(value); setTaskOffset(0); }); }}>
-              <option value="">{t('全部状态')}</option><option value="PENDING">{t('待处理')}</option><option value="IN_PROGRESS">{t('处理中')}</option><option value="OVERDUE">{t('已逾期')}</option><option value="FAILED">{t('失败')}</option>
-            </select></label>
-            <label>{t('领取状态')} <select aria-label={t('领取状态')} value={claim} onChange={(event) => { const value = event.target.value; if (!writing.current) requestLeave(() => { setClaim(value); setTaskOffset(0); }); }}>
-              <option value="">{t('全部领取状态')}</option><option value="UNCLAIMED">{t('未领取')}</option><option value="MINE">{t('我已领取')}</option><option value="OTHERS">{t('他人已领取')}</option>
-            </select></label>
-            <Button onClick={tasks.refresh} disabled={tasks.loading}>{t('刷新')}</Button>
-          </Space>
-          {!tasks.loading && tasks.data && pagination(taskOffset, tasks.data.total, taskPageSize, setTaskOffset, setTaskPageSize)}
-        </ListToolbar>
-        {tasks.loading ? <Spin aria-label={t('正在加载待办')} /> : tasks.data &&
-          <RecordList items={tasks.data.items} itemKey={task => task.id} empty={<Empty description={t('暂无待办')} />} renderItem={(task) => <>
-            <RecordListDetails title={<Link to={`/app/problem-workspace/${task.problemId}?instanceId=${encodeURIComponent(task.instanceId)}`}>{task.reportNumber}</Link>} description={<Space orientation="vertical" size={6}>
-              <span>{task.name}</span>
-              <Space wrap className="task-inbox__filters"><Tag color={task.status === 'OVERDUE' ? 'red' : task.status === 'FAILED' ? 'volcano' : 'blue'}>{t(task.status === 'OVERDUE' ? '已逾期' : task.status === 'FAILED' ? '失败' : task.status === 'IN_PROGRESS' ? '处理中' : '待处理')}</Tag>
-                <span>{t(task.claimedByUserId ? task.canAct ? '我已领取' : task.canClaim ? '可重新领取' : '已由其他人领取' : '未领取')}</span>
-              </Space>
-              {task.dueAt && <span>{t('截止时间')}：{date(task.dueAt)}</span>}
-            </Space>} />
-            <RecordListActions>{[
-              ...(task.canClaim ? [<Button key="claim" aria-label={t(task.claimedByUserId ? '重新领取' : '领取')} loading={pendingId === task.id} disabled={!!pendingId} onClick={() => void mutate(`/api/v1/tasks/${task.id}/claim`, task.id, task.version, tasks.refresh)}>{t(task.claimedByUserId ? '重新领取' : '领取')}</Button>] : []),
-              ...(task.canRelease ? [<Button key="release" aria-label={t('释放')} loading={pendingId === task.id} disabled={!!pendingId} onClick={() => void mutate(`/api/v1/tasks/${task.id}/release`, task.id, task.version, tasks.refresh)}>{t('释放')}</Button>] : []),
-              ...(task.canRetry ? [<Button key="retry" aria-label={t('失败重试')} loading={pendingId === task.id} disabled={!!pendingId} onClick={() => void mutate(`/api/v1/tasks/${task.id}/retry`, task.id, task.version, tasks.refresh)}>{t('失败重试')}</Button>] : []),
-            ]}</RecordListActions>
-          </>} />
-        }
-      </div> },
-      { key: 'notifications', label: t('我的通知'), children: <div>
-        <InboxError cause={notifications.error} />
-        <ListToolbar>
-          <Space wrap className="task-inbox__filters"><label>{t('阅读状态')} <select aria-label={t('阅读状态')} value={noticeStatus} onChange={(event) => { const value = event.target.value; if (!writing.current) requestLeave(() => { setNoticeStatus(value); setNoticeOffset(0); }); }}>
-            <option value="">{t('全部通知')}</option><option value="UNREAD">{t('仅未读')}</option><option value="READ">{t('仅已读')}</option>
-          </select></label><Button onClick={notifications.refresh} disabled={notifications.loading}>{t('刷新')}</Button></Space>
-          {!notifications.loading && notifications.data && pagination(noticeOffset, notifications.data.total, noticePageSize, setNoticeOffset, setNoticePageSize)}
-        </ListToolbar>
-        {notifications.loading ? <Spin aria-label={t('正在加载通知')} /> : notifications.data &&
-          <RecordList items={notifications.data.items} itemKey={notice => notice.id} empty={<Empty description={t('暂无通知')} />} renderItem={(notice) =>
-            <Card className="qms-display-card" style={{ width: '100%' }} title={notice.subject ?? t(notice.kind === 'TASK_ESCALATED' ? '超时升级' : notice.kind === 'TASK_REMINDER' ? '时限提醒' : '任务分配')} extra={<Tag>{t(notice.readAt ? '已读' : '未读')}</Tag>}>
-              <Typography.Paragraph style={{ whiteSpace: 'pre-wrap' }}>{notice.body}</Typography.Paragraph>
-              <Space wrap className="task-inbox__filters"><span>{notice.nodeName}</span><time dateTime={notice.createdAt}>{date(notice.createdAt)}</time>
-                <Link to={`/app/problem-workspace/${notice.problemId}?${new URLSearchParams({ organizationId: notice.organizationId, instanceId: notice.instanceId })}`}>{t('查看关联实例')}</Link>
-                {!notice.readAt && <Button loading={pendingId === notice.id} disabled={!!pendingId} onClick={() => void mutate(`/api/v1/notifications/${notice.id}/read`, notice.id, notice.version, notifications.refresh)}>{t('标为已读')}</Button>}
-              </Space>
-            </Card>
-          } />
-        }
-      </div> },
-    ]} />
-  </main>;
+    {scope && <Suspense fallback={<Spin aria-label={t('正在加载待办')} />}>
+      {eightD && domain && problemId && uuid.test(problemId)
+      ? <AssignedEightDTask key={scope} taskKey={eightD} problemId={problemId} domain={domain} />
+      : fae && uuid.test(fae) ? <AssignedFaeTask key={scope} taskId={fae} />
+      : supplier && supplierProblemId && uuid.test(supplierProblemId) ? <AssignedSupplierEightDTask key={scope} taskKey={supplier} supplierProblemId={supplierProblemId} />
+      : workflow && uuid.test(workflow) ? <AssignedWorkflowTask key={`${scope}:${workflow}`} taskId={workflow} />
+      : <AssignedTasks key={scope} />}
+    </Suspense>}
+  </section>;
+}
+
+function AssignedTasks() {
+  const { t, locale } = useLanguage();
+  const english = locale === 'en-US';
+  const statusLabel = (label: string) => label === statuses.FAILED && english ? 'Failed' : t(label);
+  const typeLabel = english ? 'Task type' : '任务类型';
+  const [pageSize, setPageSize] = useLedgerPageSize('my-tasks');
+  const [offset, setOffset] = useState(0);
+  const [kind, setKind] = useState('');
+  const [status, setStatus] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [retryError, setRetryError] = useState<unknown>();
+  const [retrying, setRetrying] = useState<string>();
+  const writing = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => writing.current?.abort(), []);
+  useNavigationBusy(!!retrying);
+  async function retry(task: Task, taskId: string) {
+    if (writing.current || !task.retryVersion) return;
+    const request = new AbortController();
+    writing.current = request;
+    setRetrying(task.id);
+    setRetryError(undefined);
+    try { await mutateInbox(`/api/v1/tasks/${taskId}/retry`, task.retryVersion, request.signal); }
+    catch (cause) { if (!request.signal.aborted) setRetryError(cause); }
+    finally {
+      if (!request.signal.aborted) { writing.current = undefined; setRetrying(undefined); setRevision(value => value + 1); }
+    }
+  }
+  const query = new URLSearchParams({ pageSize: String(pageSize), offset: String(offset) });
+  if (kind) query.set('kind', kind);
+  if (status) query.set('status', status);
+  const { data, loading, error } = useInboxRead<TaskPage>(`/api/v1/my-inbox/tasks?${query}`, revision);
+  const lastOffset = data && Math.max(0, Math.ceil(data.total / pageSize) - 1) * pageSize;
+  if (lastOffset !== undefined && offset > lastOffset) setOffset(lastOffset);
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  return <LedgerTable<Task> ledgerId="my-tasks" rowKey="id" size="small" requiredColumnKeys={['title']} scroll={{ x: 680 }}
+    loading={loading} dataSource={data?.items ?? []}
+    locale={{ emptyText: loading || error ? null : kind || status ? (english ? 'No matching tasks' : '没有符合筛选条件的待办') : t('暂无待办') }}
+    bodyFallback={error ? <InboxError cause={error} /> : undefined}
+    actionBar={<><Space wrap className="task-inbox__filters">
+      <label>{typeLabel} <select value={kind} onChange={event => { setKind(event.target.value); setOffset(0); }}>
+        <option value="">{english ? 'All types' : '全部类型'}</option>
+        {Object.entries(kinds).map(([value, labels]) => <option key={value} value={value}>{labels[english ? 1 : 0]}</option>)}
+      </select></label>
+      <label>{t('任务状态')} <select value={status} onChange={event => { setStatus(event.target.value); setOffset(0); }}>
+        <option value="">{t('全部状态')}</option>
+        {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{statusLabel(label)}</option>)}
+      </select></label>
+      <Button onClick={() => setRevision(value => value + 1)} disabled={loading}>{t('刷新')}</Button>
+      {loading && <span className="sr-only" role="status">{t('正在加载待办')}</span>}
+    </Space>{retryError !== undefined && <InboxError cause={retryError} />}</>}
+    pagination={data && !error ? {
+      current: offset / pageSize + 1, total: data.total, pageSize, hideOnSinglePage: true, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100],
+      onChange: (page, size) => { setOffset(size === pageSize ? (page - 1) * size : 0); setPageSize(size); },
+    } : false}
+    columns={[
+      { key: 'title', title: english ? 'Task' : '事项', render: (_, item) => item.href && /^\/app\/(?!\/)[^\\\s]+$/.test(item.href) ? <Link to={item.href}>{item.title}</Link> : item.title },
+      { key: 'kind', title: typeLabel, render: (_, item) => kinds[item.kind][english ? 1 : 0] },
+      { key: 'stage', title: english ? 'Current stage' : '当前环节', render: (_, item) => item.kind !== 'WORKFLOW' && Object.hasOwn(stages, item.stage) ? stages[item.stage]?.[english ? 1 : 0] : item.stage },
+      { key: 'status', title: t('状态'), render: (_, item) => {
+        const taskId = item.id.slice('WORKFLOW:'.length);
+        return <Space wrap><Tag color={item.status === 'OVERDUE' || item.status === 'FAILED' ? 'error' : item.status === 'IN_PROGRESS' ? 'processing' : 'default'}>{statusLabel(statuses[item.status])}</Tag>
+          {item.kind === 'WORKFLOW' && item.status === 'FAILED' && item.retryVersion && item.id.startsWith('WORKFLOW:') && uuid.test(taskId)
+            ? <Button size="small" loading={retrying === item.id} disabled={!!retrying} onClick={() => void retry(item, taskId)}>{t('失败重试')}</Button> : null}</Space>;
+      } },
+      { key: 'dueAt', title: t('截止时间'), render: (_, item) => item.dueAt ? <time dateTime={item.dueAt}>{date.format(new Date(item.dueAt))}</time> : english ? 'No deadline' : '未设置期限' },
+    ]} />;
 }

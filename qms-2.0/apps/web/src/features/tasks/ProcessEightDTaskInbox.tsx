@@ -15,17 +15,20 @@ type Extension = components['schemas']['WorkflowDeadlineExtensionDto'];
 type Decision = components['schemas']['DecideWorkflowDeadlineExtensionDto'];
 type Attempt = { path: string; body: Decision; key: string };
 type Domain = 'process-quality' | 'customer-quality' | 'new-product-quality';
+type AssignedTask = components['schemas']['MyAssignedEightDTaskDto'];
+type AssignedReview = { path: string; task: AssignedTask };
+type ExtensionBaseline = Pick<Extension, 'id' | 'version' | 'reason' | 'originalDueAt' | 'requestedDueAt'>;
 const extensionBase = '/api/v1/workflow-deadline-extensions';
 const stages = { ANALYSIS: '分析计划', SUBMISSION: '完整提交计划', CLOSURE: '关闭计划' };
 const statuses = new Map([['HANDLING', '负责人处理'], ['LEADER_PENDING', '上级待审'], ['QUALITY_PENDING', '专业待审'], ['AVAILABLE', '可申请延期']]);
 
-export function ProcessEightDTaskInbox({ domain = 'process-quality' }: { domain?: Domain } = {}) {
+export function ProcessEightDTaskInbox({ domain = 'process-quality', assignedReview, onDenied }: { domain?: Domain; assignedReview?: AssignedReview; onDenied?: (cause: unknown) => void } = {}) {
   const session = useWorkTabsStore(state => state.sessionScope);
   const location = useLocation();
-  return <InboxScope key={JSON.stringify([domain, session, location.search])} session={session} domain={domain} />;
+  return <InboxScope key={JSON.stringify([domain, session, location.search])} session={session} domain={domain} assignedReview={assignedReview} onDenied={onDenied} />;
 }
 
-function InboxScope({ session, domain }: { session?: string; domain: Domain }) {
+function InboxScope({ session, domain, assignedReview, onDenied }: { session?: string; domain: Domain; assignedReview?: AssignedReview; onDenied?: (cause: unknown) => void }) {
   const base = `/api/v1/${domain}/eight-d`;
   const [taskPageSize, setTaskPageSize] = useLedgerPageSize(`${domain}-eight-d-tasks`);
   const [noticePageSize, setNoticePageSize] = useLedgerPageSize(`${domain}-eight-d-notifications`);
@@ -48,7 +51,7 @@ function InboxScope({ session, domain }: { session?: string; domain: Domain }) {
   const [denied, setDenied] = useState(false);
   const [unauthorized, setUnauthorized] = useState(false);
   const [selected, setSelected] = useState<Task>();
-  const [baseline, setBaseline] = useState<Extension>();
+  const [baseline, setBaseline] = useState<ExtensionBaseline>();
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [comment, setComment] = useState('');
@@ -68,13 +71,15 @@ function InboxScope({ session, domain }: { session?: string; domain: Domain }) {
   }, [session]);
   function report(cause: unknown) {
     setError(cause);
-    if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403 || ['AUTH_SESSION_REQUIRED', 'FEATURE_PERMISSION_DENIED', 'ORGANIZATION_SCOPE_DENIED'].includes(cause.code))) {
+    if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403 || assignedReview && cause.status === 404 || ['AUTH_SESSION_REQUIRED', 'FEATURE_PERMISSION_DENIED', 'ORGANIZATION_SCOPE_DENIED'].includes(cause.code))) {
       revoked.current = true; lifetime.current?.abort(); reviewController.current?.abort();
       setDenied(true); setTasks(undefined); setNotices(undefined); setSelected(undefined); setBaseline(undefined); setComment(''); setAttempt(undefined); setBusy(false); setChecking(false);
       if (cause.status === 401 || cause.code === 'AUTH_SESSION_REQUIRED') setUnauthorized(true);
+      if (assignedReview && cause.status !== 401) onDenied?.(cause);
     }
   }
   useEffect(() => {
+    if (assignedReview) return;
     const controller = new AbortController();
     const active = () => current() && !controller.signal.aborted;
     setTasks(undefined); setTasksLoading(true); setTaskError(undefined);
@@ -83,6 +88,7 @@ function InboxScope({ session, domain }: { session?: string; domain: Domain }) {
     return () => controller.abort();
   }, [taskOffset, taskRevision, session, taskPageSize]);
   useEffect(() => {
+    if (assignedReview) return;
     const controller = new AbortController();
     const active = () => current() && !controller.signal.aborted;
     setNotices(undefined); setNoticesLoading(true); setNoticeError(undefined);
@@ -99,6 +105,9 @@ function InboxScope({ session, domain }: { session?: string; domain: Domain }) {
   const workspace = (id: string, report = false) => `/app/problem-workspace/${encodeURIComponent(id)}${report ? '?view=report' : ''}`;
   const date = (value: string | null) => value ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : t('未设置期限');
   const status = (value: string) => value === 'AVAILABLE' && locale === 'en-US' ? 'Extension available' : t(statuses.get(value) ?? value);
+  useEffect(() => {
+    if (assignedReview) { setSelected(assignedReview.task); void check(assignedReview.task); }
+  }, [assignedReview?.path]);
   async function check(task: Task) {
     if (!current() || writing.current || attempt) return;
     reviewController.current?.abort();
@@ -106,6 +115,17 @@ function InboxScope({ session, domain }: { session?: string; domain: Domain }) {
     const active = () => current() && !controller.signal.aborted;
     setChecking(true); setBaseline(undefined); setReviewMessage(''); setError(undefined);
     try {
+      if (assignedReview) {
+        const updated = await apiRequest<AssignedTask>(assignedReview.path, { signal: controller.signal, cache: 'no-store' });
+        if (!active()) return;
+        if (updated.id !== task.id || updated.problemId !== task.problemId || updated.userId !== task.userId || updated.kind !== 'EXTENSION'
+          || !updated.actions.includes('DECIDE_EXTENSION') || !updated.extensionRequestId || updated.extensionRequestVersion === null
+          || updated.extensionReason === undefined || !updated.dueAt || !updated.requestedDueAt) throw new Error('Stale extension');
+        setSelected(updated);
+        setBaseline({ id: updated.extensionRequestId, version: updated.extensionRequestVersion, reason: updated.extensionReason,
+          originalDueAt: updated.dueAt, requestedDueAt: updated.requestedDueAt });
+        return;
+      }
       const [fresh, history] = await Promise.all([
         apiRequest<Tasks>(`${base}/tasks?pageSize=${taskPageSize}&offset=${taskOffset}`, { signal: controller.signal }),
         apiRequest<Extension[]>(`${extensionBase}/problems/${encodeURIComponent(task.problemId)}/requests`, { signal: controller.signal }),
@@ -122,7 +142,7 @@ function InboxScope({ session, domain }: { session?: string; domain: Domain }) {
   }
   function close() {
     if (writing.current || attempt) return;
-    leave(() => { reviewController.current?.abort(); setSelected(undefined); setBaseline(undefined); setComment(''); setDecision('APPROVE'); setReviewMessage(''); trigger.current?.focus(); }, true);
+    leave(() => { reviewController.current?.abort(); setSelected(undefined); setBaseline(undefined); setComment(''); setDecision('APPROVE'); setReviewMessage(''); trigger.current?.focus(); if (assignedReview) navigate('/app/my-tasks', { replace: true }); }, true);
   }
   async function submit(retry?: Attempt) {
     if (!current() || writing.current || (!retry && (!baseline || !selected || checking || attempt))) return;
@@ -133,7 +153,7 @@ function InboxScope({ session, domain }: { session?: string; domain: Domain }) {
       const token = await csrfToken(signal);
       if (!current()) return;
       await apiRequest<Extension>(next.path, { method: 'POST', signal, headers: { 'x-csrf-token': token, 'Idempotency-Key': next.key }, body: JSON.stringify(next.body) }, { replayAfterReauthentication: false });
-      if (current()) { setAttempt(undefined); setSelected(undefined); setBaseline(undefined); setComment(''); setDecision('APPROVE'); setTaskRevision(value => value + 1); setNoticeRevision(value => value + 1); trigger.current?.focus(); }
+      if (current()) { setAttempt(undefined); setSelected(undefined); setBaseline(undefined); setComment(''); setDecision('APPROVE'); setTaskRevision(value => value + 1); setNoticeRevision(value => value + 1); trigger.current?.focus(); if (assignedReview) completeSessionNavigation(() => navigate('/app/my-tasks', { replace: true })); }
     } catch (cause) {
       if (!current()) return;
       report(cause);
@@ -148,7 +168,7 @@ function InboxScope({ session, domain }: { session?: string; domain: Domain }) {
   const pager = (offset: number, total: number, pageSize: number, change: (value: number) => void, changeSize: (value: number) => void) => <Pagination current={offset / pageSize + 1} pageSize={pageSize} total={Math.min(total, 10000 + pageSize)} showSizeChanger pageSizeOptions={[10, 20, 50, 100]} onChange={(page, size) => { if (!writing.current && !attempt) leave(() => { change(size === pageSize ? (page - 1) * size : 0); changeSize(size); }); }} />;
   return <div className="closure-task-inbox">
     {!!error && <Alert type="error" showIcon title={t(safeAccountError(error))} description={error instanceof ApiError && error.traceId ? <code>{error.traceId}</code> : undefined} />}
-    {!denied && <>
+    {!denied && !assignedReview && <>
       <section aria-label={t(`${domainLabel}正式待办`)}><Space wrap><Typography.Title level={3}>{t(`${domainLabel}正式待办`)}</Typography.Title><Button disabled={tasksLoading || !!selected} onClick={() => setTaskRevision(value => value + 1)}>{t('刷新8D待办')}</Button></Space>
 
         {taskError ? <Alert type="error" title={t('8D待办加载失败，请重试')} /> : <LedgerTable<Task> ledgerId={`${domain}-eight-d-tasks`} toolbarContent={tasks && pager(taskOffset, tasks.total, taskPageSize, setTaskOffset, setTaskPageSize)} requiredColumnKeys={['reportNumber', 'actions']} rowKey="id" size="small" loading={tasksLoading} pagination={false} scroll={{ x: 760 }} dataSource={tasks?.items ?? []} locale={{ emptyText: t(`暂无${domainLabel}待办`) }} columns={[
@@ -181,7 +201,7 @@ function InboxScope({ session, domain }: { session?: string; domain: Domain }) {
     </Space>}>
       {reviewMessage && <Alert type="warning" title={t(reviewMessage)} />}
       {checking && <Spin aria-label={t('正在核对延期')} />}
-      {baseline && <><p>{baseline.reason}</p><p>{t('原期限')}：{date(baseline.originalDueAt)} → {t('申请期限')}：{date(baseline.requestedDueAt)}</p><p>{t('全部审批通过前原期限继续生效。')}</p>{selected.actions.includes('OPEN_REPORT') && <Link to={workspace(selected.problemId, true)} target="_blank" rel="noopener noreferrer">{t('核对8D报告')}</Link>}</>}
+      {baseline && <><p>{baseline.reason}</p><p>{t('原期限')}：{date(baseline.originalDueAt)} → {t('申请期限')}：{date(baseline.requestedDueAt)}</p><p>{t('全部审批通过前原期限继续生效。')}</p>{!assignedReview && selected.actions.includes('OPEN_REPORT') && <Link to={workspace(selected.problemId, true)} target="_blank" rel="noopener noreferrer">{t('核对8D报告')}</Link>}</>}
       <fieldset disabled={busy || !!attempt || checking}><label>{t('延期审核决定')}<select aria-label={t('延期审核决定')} value={decision} onChange={event => setDecision(event.target.value as Decision['decision'])}><option value="APPROVE">{t('同意')}</option><option value="RETURN">{t('退回修改')}</option></select></label>
         <label>{t('延期审核意见')}<textarea aria-label={t('延期审核意见')} rows={4} maxLength={2000} value={comment} onChange={event => setComment(event.target.value)} autoFocus /></label></fieldset>
     </Modal>}

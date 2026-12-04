@@ -1,10 +1,13 @@
-import { Drawer, Typography } from 'antd';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Alert, Button, ConfigProvider, Drawer, Typography } from 'antd';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { activeInternalDomain, internalDomains } from '../features/navigation/navigation';
+import { InternalAccessProvider, useInternalAccess, useScopedProblemAccess } from '../features/navigation/InternalAccess';
+import { internalEntryAccess, internalRoute, scopedProblemDestination, type EntryAccess, type InternalRoute, type ScopedProblemDestination } from '../features/navigation/internal-route-access';
 import { FeedbackButton } from '../features/feedback/FeedbackButton';
 import { useWorkTabsStore } from '../work-tabs/workTabsStore';
 import { lazyRoute as lazy, RouteContent } from '../components/RouteContent';
+import { QmsLoading } from '../components/QmsLoading';
 import { AccountCenterPage } from '../features/account/AccountCenterPage';
 import { useLanguage } from '../i18n/Language';
 import { ShellHeader } from './ShellHeader';
@@ -16,6 +19,7 @@ import './shell.css';
 const Workbench = lazy(() => import('../workbench/Workbench').then(module => ({ default: module.Workbench })));
 const ProblemCenterPage = lazy(() => import('../features/problem-center/ProblemCenterPage').then(module => ({ default: module.ProblemCenterPage })));
 const MyTasksPage = lazy(() => import('../features/tasks/MyTasksPage').then(module => ({ default: module.MyTasksPage })));
+const MyNotificationsPage = lazy(() => import('../features/tasks/MyNotificationsPage').then(module => ({ default: module.MyNotificationsPage })));
 const ProblemWorkspacePage = lazy(() => import('../features/problem-workspace/ProblemWorkspacePage').then(module => ({ default: module.ProblemWorkspacePage })));
 const SupplierQualityPage = lazy(() => import('../features/supplier-quality/SupplierQualityPage').then(module => ({ default: module.SupplierQualityPage })));
 const CustomerQualityPage = lazy(() => import('../features/customer-quality/CustomerQualityPage').then(module => ({ default: module.CustomerQualityPage })));
@@ -43,25 +47,84 @@ function EmptyDomain({ title }: { title: string }) {
   const { t } = useLanguage();
   return <section className="empty-domain"><h1 className="sr-only">{title}</h1><Typography.Paragraph type="secondary">{t('待接入')}</Typography.Paragraph></section>;
 }
+
+const pages = {
+  '/app/workbench': <Workbench />,
+  '/app/problem-center': <ProblemCenterPage />,
+  '/app/my-tasks': <MyTasksPage />,
+  '/app/my-notifications': <MyNotificationsPage />,
+  '/app/account': <AccountCenterPage />,
+  '/app/supplier-quality': <SupplierQualityPage />,
+  '/app/supplier-quality/new': <SupplierQualityPage />,
+  '/app/supplier-quality/profiles': <SupplierQualityPage />,
+  '/app/supplier-quality/eight-d': <SupplierQualityPage />,
+  '/app/supplier-incoming': <SupplierIncomingPage />,
+  '/app/supplier-concession': <SupplierConcessionPage />,
+  '/app/supplier-admission': <SupplierAdmissionPage />,
+  '/app/supplier-pcn': <SupplierPcnPage />,
+  '/app/supplier-performance': <SupplierPerformancePage />,
+  '/app/supplier-audit': <SupplierAuditPage />,
+  '/app/supplier-quality-targets': <SupplierQualityTargetsPage />,
+  '/app/supplier-ppap': <SupplierPpapPage />,
+  '/app/supplier-asn': <SupplierAsnPage />,
+  '/app/process-quality': <ProcessDefectLedgerPage />,
+  '/app/process-quality/problems': <ProblemCenterPage processQuality />,
+  '/app/process-quality/shipment-reports': <ProcessShipmentReportPage />,
+  '/app/customer-quality': <CustomerQualityPage />,
+  '/app/customer-quality/problems': <ProblemCenterPage eightDDomain="customer-quality" />,
+  '/app/audits': <AuditManagementPage />,
+  '/app/audit-standards': <AuditStandardsPage />,
+  '/app/new-product-quality': <NewProductQualityPage />,
+  '/app/new-product-quality/problems': <ProblemCenterPage eightDDomain="new-product-quality" />,
+  '/app/task-statistics': <TaskStatisticsPage />,
+  '/app/risk-dashboard': <EmptyDomain title="风险看板" />,
+  '/app/announcements': <AnnouncementsPage />,
+  '/app/coordinate-inspection': <CoordinateInspectionPage />,
+  '/app/site-scanning': <SiteScanningPage />,
+} satisfies Record<Exclude<InternalRoute, '/app/problem-workspace' | '/app/quality-data'>, ReactNode>;
+
+function RouteAccessFeedback({ access, retry }: { access: EntryAccess; retry: () => void }) {
+  const { t } = useLanguage();
+  if (access === 'loading') return <QmsLoading size="region" label={t('正在核验页面权限')} />;
+  if (access === 'unavailable') return <Alert showIcon type="error" title={t('无法核验页面权限')} action={<Button onClick={retry}>{t('重试')}</Button>} />;
+  return <Alert showIcon type="warning" title={t(access === 'unknown' ? '页面不存在' : '无权访问此页面')} />;
+}
+
+function ScopedProblemRoute({ destination }: { destination: ScopedProblemDestination }) {
+  const { access, retry } = useScopedProblemAccess(destination);
+  if (access !== 'allowed') return <RouteAccessFeedback access={access} retry={retry} />;
+  return <ProblemCenterPage processQuality={destination.endpoint === '/api/v1/problem-index/process-followup'} />;
+}
+
 export function InternalLayout() {
   const sessionScope = useWorkTabsStore((state) => state.sessionScope);
-  return <UnsavedChangesProvider><InternalShell key={sessionScope} /></UnsavedChangesProvider>;
+  return <UnsavedChangesProvider><InternalAccessProvider key={sessionScope} sessionScope={sessionScope}><InternalShell sessionScope={sessionScope} /></InternalAccessProvider></UnsavedChangesProvider>;
 }
-function InternalShell() {
+function InternalShell({ sessionScope }: { sessionScope?: string }) {
   const { t } = useLanguage();
+  const { snapshot, retry } = useInternalAccess();
   const location = useLocation();
   const openTab = useWorkTabsStore((state) => state.openTab);
-  const isWorkbench = location.pathname === '/app/workbench' || location.pathname === '/app';
-  const active = activeInternalDomain(location.pathname);
+  const route = internalRoute(location.pathname);
+  const destination = scopedProblemDestination(location.pathname, location.search, sessionScope);
+  const access = destination ? 'denied' : internalEntryAccess(location.pathname, snapshot, 'route');
+  const authorizedLocation = useRef<string | undefined>(undefined);
+  const preservingPage = access === 'loading' && authorizedLocation.current === location.key;
+  const pageElement = useRef<HTMLDivElement>(null);
+  const pagePopupContainer = useCallback(() => pageElement.current ?? document.body, []);
+  useLayoutEffect(() => {
+    if (access !== 'loading') authorizedLocation.current = access === 'allowed' ? location.key : undefined;
+  }, [access, location.key]);
+  const isWorkbench = route === '/app/workbench';
+  const active = access === 'allowed' ? activeInternalDomain(location.pathname.replace(/\/$/, '')) : undefined;
   const sidebar = useSidebarState('business');
   const navigationElement = useRef<HTMLDivElement>(null);
   const [menuCollapsed, setMenuCollapsed] = useState(sidebar.value.collapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const activeDomain = internalDomains.find((domain) => domain.children.some((entry) => entry.path === active?.path));
+  const activeDomain = internalEntryAccess(active?.path ?? '', snapshot) === 'allowed'
+    ? internalDomains.find((domain) => domain.children.some((entry) => entry.path === active?.path)) : undefined;
   const [expandedDomains, setExpandedDomains] = useState<string[]>(sidebar.value.expandedDomains);
-  const problemId = /^\/app\/problem-workspace\/([0-9a-f-]{36})$/i.exec(location.pathname)?.[1];
-  const processPath = location.pathname.replace(/\/$/, '');
-  const implemented = ['/app/problem-center', '/app/my-tasks', '/app/problem-workspace', '/app/account', '/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-concession', '/app/supplier-admission', '/app/supplier-pcn', '/app/supplier-performance', '/app/supplier-audit', '/app/supplier-quality-targets', '/app/supplier-ppap', '/app/supplier-asn', '/app/process-quality', '/app/customer-quality', '/app/audits', '/app/audit-standards', '/app/new-product-quality', '/app/quality-data', '/app/task-statistics', '/app/announcements', '/app/coordinate-inspection', '/app/site-scanning'].some((path) => location.pathname.startsWith(path));
+  const problemId = /^\/app\/problem-workspace\/([0-9a-f-]{36})\/?$/i.exec(location.pathname)?.[1];
   useLayoutEffect(() => {
     const expanded = sidebar.value.expandedDomains;
     const next = activeDomain && !expanded.includes(activeDomain.path) ? [...expanded, activeDomain.path] : expanded;
@@ -74,8 +137,19 @@ function InternalShell() {
   useEffect(() => { setMobileOpen(false); }, [location.pathname, location.search]);
   useLayoutEffect(() => {
     const store = useWorkTabsStore.getState();
-    if (isWorkbench) { store.deactivate(); return; }
-    if (!active) return;
+    for (const tab of store.tabs) {
+      const [pathAndSearch = ''] = tab.path.split('#', 1);
+      const searchIndex = pathAndSearch.indexOf('?');
+      const pathname = searchIndex < 0 ? pathAndSearch : pathAndSearch.slice(0, searchIndex);
+      if (searchIndex >= 0 && scopedProblemDestination(pathname, pathAndSearch.slice(searchIndex), sessionScope)) { store.closeTab(tab.id); continue; }
+      if (snapshot.status !== 'ready') continue;
+      if (internalEntryAccess(pathname, snapshot, 'route') !== 'allowed') store.closeTab(tab.id);
+      else if (internalRoute(pathname) === '/app/quality-data') store.renameTab({ ...tab, title: '质量数据统计' }, store.authorizationGeneration);
+    }
+  }, [sessionScope, snapshot]);
+  useLayoutEffect(() => {
+    const store = useWorkTabsStore.getState();
+    if (isWorkbench || !active) { store.deactivate(); return; }
     const path = `${location.pathname}${location.search}`;
     const id = problemId ? `problem:${problemId}` : location.pathname;
     const title = problemId ? '问题处理' : active.label;
@@ -101,36 +175,14 @@ function InternalShell() {
       <ShellHeader onOpenNavigation={() => setMobileOpen(true)} />
       <main className="qms-content" id="main-content" tabIndex={-1}>
         <RouteContent key={location.pathname}>
-        {isWorkbench ? <Workbench /> : null}
-        {!isWorkbench && active && !implemented ? <EmptyDomain title={t(active.label)} /> : null}
-        {location.pathname.startsWith('/app/problem-center') ? <ProblemCenterPage /> : null}
-        {location.pathname.startsWith('/app/my-tasks') ? <MyTasksPage /> : null}
-        {location.pathname.startsWith('/app/problem-workspace') ? <ProblemWorkspacePage key={problemId} problemId={problemId} /> : null}
-        {location.pathname.startsWith('/app/account') ? <AccountCenterPage /> : null}
-        {location.pathname === '/app/supplier-quality' || location.pathname.startsWith('/app/supplier-quality/') ? <SupplierQualityPage /> : null}
-        {location.pathname.startsWith('/app/supplier-incoming') ? <SupplierIncomingPage /> : null}
-        {location.pathname.startsWith('/app/supplier-concession') ? <SupplierConcessionPage /> : null}
-        {location.pathname.startsWith('/app/supplier-admission') ? <SupplierAdmissionPage /> : null}
-        {location.pathname.startsWith('/app/supplier-pcn') ? <SupplierPcnPage /> : null}
-        {location.pathname.startsWith('/app/supplier-performance') ? <SupplierPerformancePage /> : null}
-        {location.pathname.startsWith('/app/supplier-audit') ? <SupplierAuditPage /> : null}
-        {location.pathname.startsWith('/app/supplier-quality-targets') ? <SupplierQualityTargetsPage /> : null}
-        {location.pathname.startsWith('/app/supplier-ppap') ? <SupplierPpapPage /> : null}
-        {location.pathname.startsWith('/app/supplier-asn') ? <SupplierAsnPage /> : null}
-        {processPath === '/app/process-quality' ? <ProcessDefectLedgerPage /> : null}
-        {processPath === '/app/process-quality/problems' ? <ProblemCenterPage processQuality /> : null}
-        {processPath === '/app/process-quality/shipment-reports' ? <ProcessShipmentReportPage /> : null}
-        {processPath === '/app/customer-quality' ? <CustomerQualityPage /> : null}
-        {processPath === '/app/customer-quality/problems' ? <ProblemCenterPage eightDDomain="customer-quality" /> : null}
-        {location.pathname.startsWith('/app/audits') ? <AuditManagementPage /> : null}
-        {location.pathname.startsWith('/app/audit-standards') ? <AuditStandardsPage /> : null}
-        {processPath === '/app/new-product-quality' ? <NewProductQualityPage /> : null}
-        {processPath === '/app/new-product-quality/problems' ? <ProblemCenterPage eightDDomain="new-product-quality" /> : null}
-        {location.pathname.startsWith('/app/quality-data') ? <QualityDataPage /> : null}
-        {location.pathname.startsWith('/app/task-statistics') ? <TaskStatisticsPage /> : null}
-        {location.pathname.startsWith('/app/announcements') ? <AnnouncementsPage /> : null}
-        {location.pathname.startsWith('/app/coordinate-inspection') ? <CoordinateInspectionPage /> : null}
-        {location.pathname.startsWith('/app/site-scanning') ? <SiteScanningPage /> : null}
+          {destination && destination !== 'invalid' ? <ScopedProblemRoute key={destination.organizationId} destination={destination} /> : <>
+            {(access === 'allowed' || preservingPage) && route && <div ref={pageElement} hidden={preservingPage} inert={preservingPage}><ConfigProvider getPopupContainer={pagePopupContainer}>
+              {route === '/app/problem-workspace' ? <ProblemWorkspacePage key={problemId} problemId={problemId} />
+                : route === '/app/quality-data' ? <QualityDataPage access={internalEntryAccess(route, snapshot, 'data')} retry={retry} />
+                : pages[route]}
+            </ConfigProvider></div>}
+            {access !== 'allowed' && <RouteAccessFeedback access={access} retry={retry} />}
+          </>}
         </RouteContent>
       </main>
     </div>
