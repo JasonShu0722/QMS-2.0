@@ -6,14 +6,16 @@ import type { AuthorizedSessionUser } from '../authorization/authorization.servi
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
 import { ProblemIndexService } from '../problem-index/problem-index.service.js';
+import { readWorkflowProblem } from '../problem-index/workflow-problem-read.js';
 import { actionAllowed, canonical, forwardAction, isClosureReviewNode, isDomainControlledNode, isControlledEightDNode, isControlledEightDVersion, jsonObject, matchesCondition, workflowError } from './workflow-runtime-policy.js';
 import type { WorkflowAction } from './workflow.types.js';
-import { assertWorkflowFeature, canProcessWorkflowNode } from './workflow-access-policy.js';
+import { assertWorkflowFeature, canProcessWorkflowNode, type WorkflowActor } from './workflow-access-policy.js';
 import { assertActiveAuthentication, isSecurityConcurrencyConflict } from '../../common/security/session-security.js';
 import { createWorkflowStart, persistWorkflowMutation, workflowProblemStatus } from './workflow-start.js';
 import { administrativeReturn, type WorkflowAdministrativeReturnInput } from './workflow-administrative-return.js';
 import type { WorkflowClosureContext } from './workflow-closure-round.types.js';
-import { workflowTaskDenial } from './workflow-task-assignment.js';
+import { briefReadPermission, workflowTaskDenial, workflowTaskOwner } from './workflow-task-assignment.js';
+import { workflowCapabilities } from './workflow-capabilities.js';
 
 export interface WorkflowCommand {
   organizationId: string;
@@ -36,6 +38,11 @@ export interface WorkflowActionInput extends WorkflowCommand {
   currentNodeId: string;
   expectedVersion: number;
   action: WorkflowAction;
+}
+
+interface AssignedBriefActionInput extends Pick<WorkflowActionInput, 'expectedProblemVersion' | 'idempotencyKey' | 'traceId'> {
+  action: Exclude<WorkflowAction, 'REOPEN'>;
+  expectedTaskVersion: number;
 }
 
 export interface WorkflowActionResult {
@@ -64,6 +71,53 @@ export class WorkflowRuntimeService {
     private readonly outbox: OutboxService,
     private readonly problems: ProblemIndexService,
   ) {}
+
+  async readAssignedBrief(tx: Prisma.TransactionClient, actor: WorkflowActor, taskId: string) {
+    const { task, problem, permission, instance } = await this.assignedBrief(tx, actor, taskId);
+    if (instance.status !== 'RUNNING' || instance.currentNodeId !== task.workflowNodeId || instance.version !== task.entryInstanceVersion
+      || !['PENDING', 'IN_PROGRESS', 'OVERDUE', 'FAILED'].includes(task.status) || ['CLOSED', 'ARCHIVED'].includes(problem.status)) {
+      workflowError('TASK_NOT_FOUND', 404);
+    }
+    await assertWorkflowFeature(tx, actor, task.organizationId, permission);
+    const detail = { id: task.id, reportNumber: problem.reportNumber, nodeName: task.workflowNode.name, taskVersion: task.version,
+      problemVersion: problem.version, dueAt: task.dueAt };
+    if (task.status === 'FAILED') return { ...detail, actions: [] };
+    const capabilities = await workflowCapabilities(tx, actor, problem, instance);
+    if (capabilities.taskId !== task.id || capabilities.claimedByUserId !== actor.id) workflowError('TASK_NOT_FOUND', 404);
+    return { ...detail, actions: capabilities.allowedActions.filter(action => action !== 'REOPEN') };
+  }
+
+  async submitAssignedBriefAction(actor: WorkflowActor, taskId: string, input: AssignedBriefActionInput): Promise<WorkflowActionResult> {
+    const { task, instance, problem, permission } = await this.prisma.$transaction(tx => this.assignedBrief(tx, actor, taskId));
+    return this.submitAction({ actor, organizationId: task.organizationId, problemIndexId: problem.id,
+      workflowVersionId: task.workflowVersionId, instanceId: instance.id, currentNodeId: task.workflowNodeId,
+      expectedVersion: task.entryInstanceVersion, expectedProblemVersion: input.expectedProblemVersion,
+      action: input.action, idempotencyKey: input.idempotencyKey, traceId: input.traceId,
+      commandPayload: { taskId, expectedTaskVersion: input.expectedTaskVersion },
+    }, undefined, undefined, async (tx, { replay }) => {
+      await tx.$queryRaw`SELECT id FROM workflow_tasks WHERE id = ${taskId}::uuid AND organization_id = ${task.organizationId}::uuid FOR UPDATE`;
+      const next = await this.assignedBrief(tx, actor, taskId);
+      if (next.permission !== permission) workflowError('WORKFLOW_ACTION_INVALID', 409);
+      await assertWorkflowFeature(tx, actor, task.organizationId, permission);
+      const completedProjection = replay && next.task.status === 'COMPLETED' && next.task.version === input.expectedTaskVersion + 1;
+      if (next.task.version !== input.expectedTaskVersion && !completedProjection) workflowError('CONCURRENCY_CONFLICT', 409);
+      if (!replay && !['PENDING', 'IN_PROGRESS', 'OVERDUE'].includes(next.task.status)) workflowError('TASK_NOT_FOUND', 404);
+    });
+  }
+
+  private async assignedBrief(tx: Prisma.TransactionClient, actor: WorkflowActor, taskId: string) {
+    const task = await tx.workflowTask.findFirst({ where: { id: taskId, organizationId: actor.organizationId },
+      include: { workflowNode: true, workflowInstance: { include: { definition: true } } } });
+    if (!task || workflowTaskOwner(task, task.workflowNode.config) !== actor.id
+      || !await canProcessWorkflowNode(tx, actor.id, task.organizationId, jsonObject(task.workflowNode.config).assignment)) workflowError('TASK_NOT_FOUND', 404);
+    const instance = task.workflowInstance;
+    if (!instance.problemIndexId) workflowError('TASK_NOT_FOUND', 404);
+    const problem = await readWorkflowProblem(tx, task.organizationId, instance.problemIndexId, instance.id);
+    if (!problem) workflowError('TASK_NOT_FOUND', 404);
+    const permission = briefReadPermission(problem.domainCode, problem.sourceType, instance.definition.code);
+    if (!permission) workflowError('TASK_NOT_FOUND', 404);
+    return { task, instance, problem, permission };
+  }
 
   async administrativeReturn(tx: Prisma.TransactionClient, input: WorkflowAdministrativeReturnInput): Promise<number> {
     return administrativeReturn(tx, input, this.problems, this.audit);

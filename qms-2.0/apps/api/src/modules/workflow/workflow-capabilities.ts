@@ -1,5 +1,6 @@
 import type { Prisma, ProblemIndex, WorkflowInstance } from '../../generated/prisma/client.js';
 import { HttpException } from '@nestjs/common';
+import { readWorkflowProblem } from '../problem-index/workflow-problem-read.js';
 import { assertWorkflowFeature, canProcessWorkflowNode, type WorkflowActor } from './workflow-access-policy.js';
 import type { WorkflowAction } from './workflow.types.js';
 import { actionAllowed, forwardAction, isDomainControlledNode, isControlledEightDVersion, jsonObject, matchesCondition } from './workflow-runtime-policy.js';
@@ -18,7 +19,7 @@ export interface WorkflowCapabilities {
 export async function workflowCapabilities(tx: Prisma.TransactionClient, actor: WorkflowActor, problem: ProblemIndex, instance: WorkflowInstance): Promise<WorkflowCapabilities> {
   const result: WorkflowCapabilities = { canAct: false, allowedActions: [], reasonCode: null, currentNodeId: instance.currentNodeId,
     taskId: null, claimedByUserId: null, projectionPending: false };
-  const currentProblem = await tx.problemIndex.findFirst({ where: { id: problem.id, organizationId: problem.organizationId } });
+  const currentProblem = await readWorkflowProblem(tx, problem.organizationId, problem.id);
   const currentInstance = await tx.workflowInstance.findFirst({ where: { id: instance.id, organizationId: problem.organizationId, problemIndexId: problem.id } });
   if (!currentProblem || !currentInstance) return { ...result, reasonCode: 'WORKFLOW_INSTANCE_NOT_FOUND' };
   problem = currentProblem;

@@ -229,12 +229,25 @@ describe('assigned inbox with real HTTP sessions and PostgreSQL', () => {
     const mine = await detail(ownerToken).expect('Cache-Control', 'no-store').expect(200);
     expect(mine.body).toEqual({ id: task.id, reportNumber: context.problem.reportNumber, nodeName: 'Handle', expectedTaskVersion: task.version,
       expectedProblemVersion: context.started.problemVersion, actions: ['SUBMIT'], dueAt: task.dueAt?.toISOString() });
+    const problemWhere = { id: context.problem.id };
+    await prisma.problemIndex.update({ where: problemWhere, data: { workflowInstanceId: null } });
+    await detail(ownerToken).expect(404);
+    await command(ownerToken, body).expect(404);
+    await prisma.problemIndex.update({ where: problemWhere, data: { workflowInstanceId: context.started.instanceId, archivedAt: new Date() } });
+    await detail(ownerToken).expect(404);
+    await command(ownerToken, body).expect(404);
+    await prisma.problemIndex.update({ where: problemWhere, data: { archivedAt: null } });
     await detail(otherToken).expect(404);
     await command(otherToken, body).expect(404);
     await command(ownerToken, { ...body, expectedTaskVersion: task.version + 1 }).expect(409);
     const key = randomUUID();
     await command(ownerToken, body, key).expect(200);
+    const ledgerGrant = { roleId: context.role.id, permissionId: ledgerRead.id };
+    await prisma.rolePermission.deleteMany({ where: ledgerGrant });
+    await command(ownerToken, body, key).expect(403);
+    await prisma.rolePermission.create({ data: ledgerGrant });
     await command(ownerToken, body, key).expect(200);
+    expect(await prisma.workflowMutation.count({ where: { organizationId: context.organization.id, actorUserId: context.user.id, key } })).toBe(1);
     await detail(ownerToken).expect(404);
   }, 120_000);
 });

@@ -1,6 +1,6 @@
-import { Alert, Button, Form, Input, Select, Space, Spin } from 'antd';
+import { Alert, Button, ConfigProvider, Form, Input, Select, Space, Spin } from 'antd';
 import type { components } from '@qms/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, apiRequest } from '../../api/client';
 import { useLanguage } from '../../i18n/Language';
@@ -36,13 +36,23 @@ function TaskContent({ taskId, session }: { taskId: string; session: string }) {
   const [revision, setRevision] = useState(0);
   const [outcome, setOutcome] = useState<'completed' | 'transferred'>();
   const [denied, setDenied] = useState<unknown>();
-  const { data, loading, error } = useInboxRead<Task>(`${base}/fae-tasks/${encodeURIComponent(taskId)}`, revision);
+  const editorElement = useRef<HTMLDivElement>(null);
+  const popupContainer = useCallback(() => editorElement.current ?? document.body, []);
+  const { data, previousData, loading, error, retry } = useInboxRead<Task>(`${base}/fae-tasks/${encodeURIComponent(taskId)}`, revision, { preserveDuringRevalidation: true });
+  const editorData = data ?? previousData;
   if (outcome) return <Alert type="success" showIcon title={outcome === 'completed'
     ? text('解析已保存，待办已完成。', 'Analysis saved and task completed.') : text('FAE 待办已转派。', 'FAE task transferred.')} />;
-  if (denied || error) return <><InboxError cause={denied ?? error} />{!denied && <Button onClick={() => setRevision(value => value + 1)}>{t('重试')}</Button>}</>;
-  if (loading || !data) return <Spin aria-label={t('正在加载待办')} />;
-  if (data.analysis.id !== taskId.toLowerCase()) return <Alert type="error" showIcon title={text('待办链接无效', 'Invalid task link')} />;
-  return <TaskEditor key={data.analysis.version} data={data} session={session} onDenied={setDenied} onOutcome={setOutcome} reload={() => setRevision(value => value + 1)} />;
+  if (denied) return <InboxError cause={denied} />;
+  if (editorData && editorData.analysis.id !== taskId.toLowerCase()) return <Alert type="error" showIcon title={text('待办链接无效', 'Invalid task link')} />;
+  return <>
+    {error ? <><InboxError cause={error} /><Button onClick={retry}>{t('重试')}</Button></>
+      : (loading || !editorData) && <Spin aria-label={t('正在加载待办')} />}
+    {editorData && <div ref={editorElement} hidden={!data} inert={!data}>
+      <ConfigProvider getPopupContainer={popupContainer}>
+        <TaskEditor key={editorData.analysis.version} data={editorData} session={session} onDenied={setDenied} onOutcome={setOutcome} reload={() => setRevision(value => value + 1)} />
+      </ConfigProvider>
+    </div>}
+  </>;
 }
 
 function TaskEditor({ data, session, onDenied, onOutcome, reload }: {

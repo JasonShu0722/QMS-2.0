@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { readFileSync } from 'node:fs';
 import { jest } from '@jest/globals';
 import { ValidationPipe } from '@nestjs/common';
 import { MyInboxService } from '../../src/modules/my-inbox/my-inbox.service.js';
@@ -8,6 +9,18 @@ import type { WorkflowActor } from '../../src/modules/workflow/workflow-access-p
 const actor = { id: 'assignee', sessionId: 'session', organizationId: 'org', accountType: 'INTERNAL' } as WorkflowActor;
 const overdue = '2000-01-01T00:00:00.000Z';
 const future = '2099-01-01T00:00:00.000Z';
+
+it('keeps Workflow and Problem Index table access out of the assigned inbox adapter', () => {
+  const source = readFileSync(new URL('../../src/modules/my-inbox/assigned-workflow.service.ts', import.meta.url), 'utf8');
+  expect(source).not.toMatch(/\.\s*(?:workflowTask|workflowInstance|problemIndex)\s*\.|\b(?:workflow_tasks|workflow_instances|problem_indexes)\b/);
+});
+
+it('keeps Problem Index table access out of Workflow brief and capability reads', () => {
+  for (const file of ['workflow-runtime.service.ts', 'workflow-capabilities.ts']) {
+    const source = readFileSync(new URL(`../../src/modules/workflow/${file}`, import.meta.url), 'utf8');
+    expect(source).not.toMatch(/\.\s*problemIndex\s*\.|\bproblem_indexes\b/);
+  }
+});
 
 function fixture() {
   const identity = { assertInternalActor: jest.fn<(actor: WorkflowActor) => Promise<void>>().mockResolvedValue(undefined) };
