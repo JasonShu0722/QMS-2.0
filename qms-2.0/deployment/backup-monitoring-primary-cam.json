@@ -1,0 +1,15 @@
+{
+  "version": "2.0",
+  "statement": [
+    {
+      "effect": "allow",
+      "action": ["name/cos:PutObject"],
+      "resource": ["qcs::cos:ap-shanghai:uid/1342681680:qms-db-backups-1342681680/qms-production/postgres/daily/_monitor/primary.json"]
+    },
+    {
+      "effect": "allow",
+      "action": ["name/cos:GetObject"],
+      "resource": ["qcs::cos:ap-shanghai:uid/1342681680:qms-db-backups-1342681680/qms-production/postgres/daily/_standby/jason-latest.json"]
+    }
+  ]
+}

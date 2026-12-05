@@ -63,7 +63,13 @@ services:
       context: ..
       dockerfile: deployment/api.Dockerfile
     command: [node, dist/main.js]
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      QMS_BACKUP_MONITOR_BUCKET: ${QMS_BACKUP_MONITOR_BUCKET:-}
+      QMS_BACKUP_MONITOR_READER_ID: ${QMS_BACKUP_MONITOR_READER_ID:-}
+      QMS_BACKUP_MONITOR_READER_KEY: ${QMS_BACKUP_MONITOR_READER_KEY:-}
+      QMS_BACKUP_INVENTORY_READER_ID: ${QMS_BACKUP_INVENTORY_READER_ID:-}
+      QMS_BACKUP_INVENTORY_READER_KEY: ${QMS_BACKUP_INVENTORY_READER_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

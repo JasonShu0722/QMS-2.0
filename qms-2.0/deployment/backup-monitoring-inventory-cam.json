@@ -1,0 +1,16 @@
+{
+  "version": "2.0",
+  "statement": [
+    {
+      "effect": "allow",
+      "action": ["name/cos:GetBucketObjectVersions"],
+      "resource": ["qcs::cos:ap-shanghai:uid/1342681680:qms-db-backups-1342681680/*"],
+      "condition": { "string_equal": { "cos:prefix": "qms-production%2Fpostgres%2Fdaily%2Fqms-postgres-" } }
+    },
+    {
+      "effect": "allow",
+      "action": ["name/cos:GetBucketLifecycle"],
+      "resource": ["qcs::cos:ap-shanghai:uid/1342681680:qms-db-backups-1342681680/*"]
+    }
+  ]
+}

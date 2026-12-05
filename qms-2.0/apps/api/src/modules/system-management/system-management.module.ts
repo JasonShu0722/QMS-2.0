@@ -14,11 +14,13 @@ import { DataExchangeObservationController } from './data-exchange-observation.c
 import { FileManagementModule } from '../file-management/file-management.module.js';
 import { ServiceOperationsService } from './service-operations.service.js';
 import { ServiceOperationsController } from './service-operations.controller.js';
+import { BackupMonitoringController } from './backup-monitoring.controller.js';
+import { BackupMonitoringService } from './backup-monitoring.service.js';
 
 @Module({
   imports: [IdentityModule, OrganizationModule, AuditQueryModule, TaskNotificationModule, FileManagementModule],
-  controllers: [SystemManagementController, ApiObservationController, DataExchangeObservationController, ServiceOperationsController],
-  providers: [SystemManagementService, ApiObservationCollectorService, ApiObservationService, DataExchangeRegistryService, DataExchangeObservationService, ServiceOperationsService],
+  controllers: [SystemManagementController, ApiObservationController, DataExchangeObservationController, ServiceOperationsController, BackupMonitoringController],
+  providers: [SystemManagementService, ApiObservationCollectorService, ApiObservationService, DataExchangeRegistryService, DataExchangeObservationService, ServiceOperationsService, BackupMonitoringService],
   exports: [ApiObservationCollectorService, DataExchangeRegistryService, DataExchangeObservationService],
 })
 export class SystemManagementModule {}

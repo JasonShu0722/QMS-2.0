@@ -63,6 +63,8 @@ export class ConsoleContextService {
     const homePermissions = permissions.get(actor.organizationId) ?? [];
     const workflow = homePermissions.includes('workflow:manage');
     const homeModules: ConsoleModuleDto[] = [
+      ...(platformAdministrator ? [{ key: 'backup-monitoring' as const, scope: 'SESSION_HOME' as const, coverage: 'PLATFORM' as const,
+        organizationId: actor.organizationId, permissions: ['platform:admin'] }] : []),
       ...(workflow ? [{ key: 'workflows' as const, scope: 'SESSION_HOME' as const, coverage: 'ORGANIZATION' as const, organizationId: actor.organizationId, permissions: ['workflow:manage'] }] : []),
       ...(platformAdministrator && ['account:users:read', 'account:users:delete'].every(code => homePermissions.includes(code))
         ? [{ key: 'supplier-accounts' as const, scope: 'SESSION_HOME' as const, coverage: 'PLATFORM' as const, organizationId: actor.organizationId, permissions: ['account:users:delete', 'account:users:read'] }] : []),

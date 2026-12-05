@@ -65,6 +65,12 @@ it('allows an explicitly assigned service specialist without exposing queue mana
   expect(consoleRoute('/console/services', value).status).toBe('allowed');
   expect(consoleRoute('/console/outbox', value).status).toBe('forbidden');
 });
+it('only exposes backup monitoring to the effective platform administrator at session home', () => {
+  const capability = { ...module('backup-monitoring', ['platform:admin']), scope: 'SESSION_HOME', coverage: 'PLATFORM' } as const;
+  expect(consoleRoute('/console/backup-monitoring', context(capability)).status).toBe('forbidden');
+  expect(consoleRoute('/console/backup-monitoring', { ...context(capability), hasPlatformAdministrator: true }).status).toBe('allowed');
+  expect(consoleRoute('/console/backup-monitoring', { ...context({ ...capability, organizationId: 'foreign' }), hasPlatformAdministrator: true }).status).toBe('forbidden');
+});
 it.each(['integration:read', 'integration:receipts:read'])('allows the receiving console for the explicit %s permission', permission => {
   const value = context(module('api-integrations', [permission]));
   expect(consoleNavigation(value).map(item => item.path)).toEqual(['/console', '/console/api-integrations']);

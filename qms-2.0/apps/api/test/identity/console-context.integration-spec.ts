@@ -72,6 +72,27 @@ describe('REQ0032 console context with real HTTP sessions and PostgreSQL authori
   it('requires a real authenticated session', async () => {
     expect((await request(app.getHttpServer()).get(path).expect(401)).body.code).toBe('AUTH_SESSION_REQUIRED');
   });
+  it('projects backup monitoring only for an effective internal platform administrator', async () => {
+    const endpoint = '/api/v1/admin/console/backup-monitoring';
+    const read = (cookie: string) => request(app.getHttpServer()).get(endpoint).set('Cookie', cookie);
+    await request(app.getHttpServer()).get(endpoint).expect(401);
+    const administrator = await fixture();
+    await grant(administrator.user.id, administrator.home.id, ['platform:admin']);
+    const context = await get(administrator.cookie).expect(200);
+    expect(context.body.modules).toContainEqual({ key: 'backup-monitoring', scope: 'SESSION_HOME', coverage: 'PLATFORM',
+      organizationId: administrator.home.id, permissions: ['platform:admin'] });
+    const result = await read(administrator.cookie).expect(200);
+    expect(result.headers['cache-control']).toBe('no-store');
+    expect(result.body).toMatchObject({ planDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), actions: expect.any(Array) });
+
+    const specialist = await fixture();
+    await grant(specialist.user.id, specialist.home.id, ['console:services:read']);
+    expect((await get(specialist.cookie).expect(200)).body.modules).not.toContainEqual(expect.objectContaining({ key: 'backup-monitoring' }));
+    await read(specialist.cookie).expect(403);
+    await read((await fixture('SUPPLIER')).cookie).expect(403);
+    await prisma.organization.update({ where: { id: administrator.home.id }, data: { status: 'DISABLED', configurationRequired: true } });
+    expect([401, 403]).toContain((await read(administrator.cookie)).status);
+  });
   it.each([
     ['ai:connections:read', 'ai-connections', '/api/v1/admin/ai-connections'],
     ['ai:applications:read', 'ai-applications', '/api/v1/admin/ai-applications'],

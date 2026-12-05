@@ -37,9 +37,13 @@ const items: (ConsoleNavigationItem & { permissions?: string[] })[] = [
   { path: '/console/api-monitoring', label: 'API 技术观测', english: 'API observations', group: 'security', icon: Activity, module: 'api-monitoring', permissions: ['console:api:read'] },
   { path: '/console/data-exchanges', label: '数据交换观测', english: 'Data exchange observations', group: 'security', icon: ArrowLeftRight, module: 'data-exchanges', permissions: ['console:exchanges:read'] },
   { path: '/console/services', label: '运行服务事实', english: 'Service operation facts', group: 'security', icon: Server, module: 'services', permissions: ['console:services:read'] },
+  { path: '/console/backup-monitoring', label: '备份监控', english: 'Backup monitoring', group: 'security', icon: Database, module: 'backup-monitoring', permissions: ['platform:admin'] },
 ];
 function permitted(item: typeof items[number], context: ConsoleContext) {
-  return context.modules.find(module => module.key === item.module && (!item.permissions || item.permissions.some(permission => module.permissions.includes(permission))));
+  return context.modules.find(module => module.key === item.module &&
+    (!item.permissions || item.permissions.some(permission => module.permissions.includes(permission))) &&
+    (item.module !== 'backup-monitoring' || (context.hasPlatformAdministrator && module.scope === 'SESSION_HOME' &&
+      module.coverage === 'PLATFORM' && module.organizationId === context.actor.homeOrganization.id)));
 }
 export function consoleNavigation(context: ConsoleContext): ConsoleNavigationItem[] {
   const allowed = items.filter(item => permitted(item, context));

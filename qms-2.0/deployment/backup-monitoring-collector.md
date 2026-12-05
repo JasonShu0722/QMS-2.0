@@ -1,0 +1,34 @@
+# #243 主备采集器安装与交接
+
+以下仅为待审批的安装步骤；不替换现有备份或同步单元，不包含恢复、清理、告警发送或生产操作授权。
+
+## 安装准备
+
+1. 在 `Jason` 选择 `primary`，在 `VM-4-6-opencloudos` 选择 `standby`。确认主站 `qms-pg-backup.timer` 仍按 `03:00 Asia/Shanghai` 调度，确认各站的 `qms-pg-standby-sync.service` 分别为 `publish` 和 `pull`。采集服务以 root 只读访问本机 journal、清单与缓存；不读取现有备份凭据、密文和数据库。
+2. 准备 `/usr/local/bin/node`（Linux Node `24.21.x`，systemd 支持 `LoadCredentialEncrypted`）。从批准的 API 镜像或冻结 lockfile 的同平台构建产物取 `@aws-sdk/client-s3` 及其依赖，保留 pnpm 相对链接：将源 `app/node_modules` 和 `app/apps/api/node_modules` 两棵目录分别复制到 `/opt/qms2/backup-monitoring/app/node_modules` 和 `/opt/qms2/backup-monitoring/app/apps/api/node_modules`。如从已存在镜像取文件，可在可信 Linux 构建机上 `docker create --pull=never <批准的 API 镜像>`，用 `docker cp` 复制上述两棵目录，完成后删除临时容器，不启动镜像。安装路径、依赖和脚本须由 root 控制，不可由普通用户写入。检查 `NODE_PATH=/opt/qms2/backup-monitoring/app/apps/api/node_modules /usr/local/bin/node -p 'require.resolve("@aws-sdk/client-s3")'`。
+3. 按 `backup-monitoring-primary-cam.json`、`backup-monitoring-standby-cam.json` 分别创建专用身份，且不叠加其他权限。主站只写 `primary.json`，另只读发布指针；备站只写 `standby.json`。读取指针是为获取**首次实际写入的时间**：当前发布脚本的同版本空操作也会打印 `PASS`，不能用 journal 的最新 `PASS` 当发布时间。两站均无备份内容、列表、删除或对方写权限；不修改原 Writer/Verifier。
+4. 经批准后由运维从密码库经标准输入提供两行（SecretId、SecretKey），用 `systemd-creds encrypt --name=monitor-cos --with-key=host - /etc/qms-backup-monitoring/<role>.cred` 生成凭据。目录 root `0700`、文件 `0600`；不经参数、环境变量、剪贴记录或 Git 传递明文。试跑写入的是实际的固定监控对象，必须另获生产批准。
+
+## 安装与回退
+
+从本目录安装以下文件；先做静态校验，再按批准逐站试跑与启用。不要手动并行运行采集入口，单实例由 systemd 保证。
+
+```bash
+install -d -m 0755 /opt/qms2/backup-monitoring
+install -d -m 0700 /etc/qms-backup-monitoring
+install -m 0644 backup-monitoring-collector.cjs /opt/qms2/backup-monitoring/
+install -m 0644 backup-monitoring-collector@.service backup-monitoring-collector@.timer /etc/systemd/system/
+systemd-analyze verify /etc/systemd/system/backup-monitoring-collector@.service /etc/systemd/system/backup-monitoring-collector@.timer
+```
+
+选定角色后的批准操作：`systemctl daemon-reload`，`systemctl start backup-monitoring-collector@<role>.service`，检查 `journalctl -u backup-monitoring-collector@<role>.service -n 12` 的 `qms_backup_monitoring=PASS role=<role>`，由只读身份验证该固定键的内容、时间与权限；再执行 `systemctl enable --now backup-monitoring-collector@<role>.timer`。`PASS` 仅代表本次证据采样和写入成功，不等于备份、同步或恢复通过。回退时停止并禁用该角色的监控 timer，停止该角色监控 service；保留主站 `/var/lib/qms-backup-monitoring-primary/primary.json` 和原 systemd journal，不删 COS 对象、不停备份或同步。禁用后已有报告自然过期。
+
+## 证据与独立监控
+
+- 主站将计划定时器与本次备份服务关联，以同一 invocation 中的日志和最终 `.cos.json`、指定版本、发布服务 `PASS` 及 COS 加密版本指针组成证明。不把文件名或旧 `Result=success` 当计划归属。定时器触发须在计划点后 60 秒内，服务须在触发后 60 秒内启动；迟到的 `Persistent` 补触发、证据已滚动且无本机记录时不猜计划日。12 月 5 日可接受实际失败 invocation 的 `.pending.json` 记录配上其后批准的 `.cos.json` 和对应发布证据，无快照或时间硬编码；新版人工接续则核对 root journal 回执、原 pending 及本机验证证明。两条路径均保留原失败。
+- 只有本轮且不到 48 小时的可信 invocation、清单回执和本机对应文件才能给出 `attempt.snapshot`。未核验对象键不是清单；COS 指针已有同一或更新快照时不建议续办。已验清单发布失败或到 `05:15` 仍未发布，以及 pending 已有匹配的人工核验凭证，用 `stage=publish` 表示仅发布；详细原始阶段仍在本机 journal。不凭持久记录中旧快照生成命令。
+- 主站保留过去 12 个计划日（含本轮）中最多 15 份实际发布证据，同日可有多份。4096 字节上限下优先各日一份和当前指针。`observedFromPlanDate` 是第一（可能不完整）计划日：该日及更早没有发布证据不得判 `MISSING`；超过 35 分钟的采样断档重置观测起点，但保留已证实的发布。容量淘汰某日最后一份时也推进起点。首次安装不回填无证据的发布，不重写首次发布时间；历史不能证明不匹配的新指针健康。这不是 COS 留存盘点。
+- 备站用 `qms-pg-standby-sync.service` 的原始 SHA-256 回执和当前缓存证明 `check`，不另做 hash 或刷新旧时间；槽缺失或尺寸不符报 `FAILED`。`pullFailed` 独立取最近 48 小时中最新已结束的明确结果：失败为 `true`，成功为 `false`，无明确结果则省略。即使应用未输出日志，已结束服务的 `Result`、`ExecMain` 起止时间和 systemd 管理器的结构化失败记录也可识别超时或被杀；不会把运行中服务的旧 `Result` 当本次结果。失败不绑定目标版本，也不能用旧缓存的 `VERIFIED` 抵消；退出成功但无本次 hash 回执不证明缓存已重新校验。
+- 独立监控**可复用这两路输入**：在备站复用本机同步与采集器 journal；另给独立消费者与汇总端同等的只读输入，仅允许 `GetObject` 两个 `_monitor/{primary,standby}.json` 固定键。不复用采集写入凭据，也不依赖 QMS 主站 API 运行。消费者须限制摘要为 4096 字节、检查协议/角色/固定版本、核对发布时间及校验时间，35 分钟无新有效样本视为陈旧；区分缺失、过期、无权限、网络及无效数据。没有上报独立读权限和通知通道的实机验收，不视为告警已接通。
+
+任何权限、网络、超限或本地读取故障使采集退出非零，不用新心跳覆盖错误；诊断使用本机服务 journal，监控摘要不携带原始日志、凭据或哈希。上线前应先在一次性对象存储/主机上核验固定键写入、读权限、越权拒绝、摘要过期和 systemd 实际日志字段。生产授权与验收另行进行。

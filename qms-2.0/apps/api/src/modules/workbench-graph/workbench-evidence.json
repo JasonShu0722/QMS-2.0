@@ -68,6 +68,7 @@
     "api-monitoring": {"sources":["qms-2.0/apps/web/src/console/ApiMonitoringPage.tsx","qms-2.0/apps/api/src/modules/system-management/api-observation.service.ts"]},
     "exchange-observations": {"sources":["qms-2.0/apps/web/src/console/DataExchangePage.tsx","qms-2.0/apps/api/src/modules/system-management/data-exchange-observation.service.ts"]},
     "service-operations": {"sources":["qms-2.0/apps/web/src/console/ServiceOperationsPage.tsx","qms-2.0/apps/api/src/modules/system-management/service-operations.service.ts"]},
+    "backup-monitoring": {"sources":["qms-2.0/apps/web/src/console/BackupMonitoringPage.tsx","qms-2.0/apps/api/src/modules/system-management/backup-monitoring.service.ts"]},
     "portal-inbox": {"sources":["qms-2.0/apps/web/src/layouts/SupplierLayout.tsx","qms-2.0/apps/web/src/features/supplier-notifications/SupplierNotificationsPage.tsx","qms-2.0/apps/api/src/modules/task-notification/supplier-portal-notification.service.ts"]},
     "portal-corrections": {"sources":["qms-2.0/apps/web/src/layouts/SupplierLayout.tsx","qms-2.0/apps/web/src/features/supplier-quality/SupplierQualityPage.tsx","qms-2.0/apps/web/src/features/supplier-eight-d/SupplierEightDWorkspace.tsx"]},
     "portal-documents": {"sources":["qms-2.0/apps/web/src/features/navigation/navigation.ts","qms-2.0/apps/web/src/layouts/SupplierLayout.tsx"],"note":"真实路由显示待接入；不因未挂载组件或后端存在而升级入口状态。"},
