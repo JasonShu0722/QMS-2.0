@@ -38,7 +38,8 @@ const rules = {
 } as const;
 
 export type InternalRoute = keyof typeof rules;
-export type PermissionSnapshot = { status: 'loading' | 'unavailable' } | { status: 'ready'; grants: ReadonlySet<string> };
+type ConfirmedPermissions = { status: 'ready'; grants: ReadonlySet<string> };
+export type PermissionSnapshot = { status: 'loading'; previousSidebar?: ConfirmedPermissions } | { status: 'unavailable' } | ConfirmedPermissions;
 export type EntryAccess = 'allowed' | 'denied' | 'loading' | 'unavailable' | 'unknown';
 
 export type ScopedProblemDestination = {
