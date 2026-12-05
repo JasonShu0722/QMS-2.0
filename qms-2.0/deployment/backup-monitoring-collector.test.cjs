@@ -22,15 +22,18 @@ const invocation = '0123456789abcdef'.repeat(2);
 const at = time => Date.parse(`2026-12-04T${time}Z`);
 const row = (time, message, id = invocation) => ({ at: at(time), message, invocation: id });
 const backup = (state = 'inactive', result = 'success') => ({
-  LoadState: 'loaded', ActiveState: state, Result: result,
+  LoadState: 'loaded', ActiveState: state, Result: result, RefuseManualStart: 'yes', TriggeredBy: 'qms-pg-backup.timer',
   ExecMainStartTimestamp: 'Fri 2026-12-04 19:00:00.100000 UTC', InvocationID: invocation,
 });
-const timer = { LoadState: 'loaded', LastTriggerUSec: 'Fri 2026-12-04 19:00:00.000000 UTC' };
+const timer = { LoadState: 'loaded', Unit: 'qms-pg-backup.service', LastTriggerUSec: 'Fri 2026-12-04 19:00:00.000000 UTC' };
 const manifestMarker = (suffix, kind) => `qms_daily_${kind}_manifest=/opt/qms2/qms-pg-backup-manifests/${snapshot}.${suffix}.json`;
 const backupPass = 'qms_daily_production_backup=PASS database=qms_cutover_692391a7f720463a98bc41c8663562be fixed_version_sha256=PASS sse_cos_aes256=PASS writer_read_denied=PASS verifier_write_denied=PASS retry_revision=part-v1';
-const primary = (overrides = {}) => collectPrimary({
+const triggerReceipt = (offset = 0) => ({ at: at('19:00:00.150') + offset, invocation,
+  message: 'qms_daily_backup_entry=scheduled-v1' });
+const primary = ({ triggerRows = [triggerReceipt()], backupRows = [row('19:00:29', backupPass),
+  row('19:00:29.010', manifestMarker('cos', 'backup'))], ...overrides } = {}) => collectPrimary({
   now, backup: backup(), timer,
-  backupRows: [row('19:00:29', backupPass), row('19:00:29.010', manifestMarker('cos', 'backup'))],
+  backupRows: [...triggerRows, ...backupRows].sort((left, right) => left.at - right.at),
   publishRows: [row('20:05:01.567', `qms_standby_manifest_publish=PASS snapshot=${snapshot}`)],
   pointer: { manifest, publishedAt }, readApproved: name => { assert.equal(name, snapshot); return approved; },
   ...overrides,
@@ -53,7 +56,8 @@ test('repeated publish never changes first known publication time; known history
     publishRows: [row('20:30:00.895', `qms_standby_manifest_publish=PASS snapshot=${snapshot}`)] }), prior);
   const nextSample = primary({ prior, now: now + 86400000, backup: {
     ...backup('activating'), ExecMainStartTimestamp: 'Sat 2026-12-05 19:00:00.200000 UTC',
-  }, timer: { ...timer, LastTriggerUSec: 'Sat 2026-12-05 19:00:00.000000 UTC' }, backupRows: [], publishRows: [] });
+  }, timer: { ...timer, LastTriggerUSec: 'Sat 2026-12-05 19:00:00.000000 UTC' }, triggerRows: [triggerReceipt(86400000)],
+  backupRows: [], publishRows: [] });
   assert.deepEqual(nextSample.published, publication);
   assert.deepEqual(nextSample.attempt, { planDate: '2026-12-06', state: 'RUNNING' });
 });
@@ -67,17 +71,161 @@ test('historical coverage does not mask a missing or uncorroborated current vers
   }
 });
 
-test('manual Dec05 completion keeps the original failure and credits the original scheduled round', () => {
-  const result = primary({ backup: backup('failed', 'exit-code'), backupRows: [
+test('manual completion keeps the original failure and credits only its original fixed version', () => {
+  const input = { backup: backup('failed', 'exit-code'), readPending: () => approved, backupRows: [
     row('19:00:20', 'qms_daily_cos_operation=FAIL stage=verifier_fixed_get name=TimeoutError'),
     row('19:00:20.050', 'qms_daily_production_backup=FAIL stage=cos_operation'),
     row('19:00:20.100', manifestMarker('pending', 'pending')),
-  ] });
+  ] };
+  const result = primary(input);
   assert.deepEqual(result.attempt, { planDate: '2026-12-05', state: 'FAILED', stage: 'verifier_fixed_get' });
   assert.deepEqual(result.published, publication);
+  assert.equal(primary({ ...input, readPending: () => undefined }).published, undefined);
+  assert.equal(primary({ ...input, readPending: () => ({ ...approved, VersionId: 'not-the-published-version' }) }).published, undefined);
   const afterUnitReload = primary({ prior: result, timer: { ...timer, LastTriggerUSec: '' }, backupRows: [], publishRows: [] });
   assert.deepEqual(afterUnitReload.attempt, result.attempt);
   assert.deepEqual(afterUnitReload.published, publication);
+});
+
+test('later manual invocations cannot hide or overwrite a recovered scheduled backup', () => {
+  const manual = 'b'.repeat(32);
+  const launch = { at: at('19:00:00.250'), invocation, state: 'STARTED' };
+  const pending = { ...approved, recordedAt: '2026-12-04T19:00:00.155Z' };
+  const pointer = { manifest: { ...pending, sourceDatabase: manifest.sourceDatabase }, publishedAt };
+  const finish = { at: at('19:00:21'), invocation, state: 'FAILED' };
+  const manualLaunch = { at: at('20:10:00.020'), invocation: manual, state: 'STARTED' };
+  const backupRuns = [launch, finish, manualLaunch];
+  const backupRows = [row('19:00:00.190', 'qms_daily_cos_operation=FAIL stage=verifier_fixed_get name=TimeoutError'),
+    row('19:00:20.100', manifestMarker('pending', 'pending')),
+    row('20:10:10', 'qms_daily_cos_operation=FAIL stage=writer_part_2', manual)];
+  const evidence = { backupRuns, backupRows, pointer, readPending: () => pending, readApproved: () => pending };
+  for (const [state, result] of [['failed', 'exit-code'], ['activating', 'success'], ['inactive', 'success']]) {
+    const report = primary({ ...evidence, backup: { ...backup(state, result), InvocationID: manual,
+      ExecMainStartTimestamp: 'Fri 2026-12-04 20:10:00.000000 UTC' } });
+    assert.deepEqual(report.attempt, { planDate: '2026-12-05', state: 'FAILED', stage: 'verifier_fixed_get' });
+    assert.deepEqual(report.published, publication);
+  }
+  const latest = { ...backup('failed', 'exit-code'), InvocationID: manual,
+    ExecMainStartTimestamp: 'Fri 2026-12-04 20:10:00.000000 UTC' };
+  assert.deepEqual(primary({ ...evidence, backup: latest,
+    backupRows: [backupRows[0], { ...backupRows[1], at: at('19:00:22') }, backupRows[2]],
+  }).published, publication);
+  for (const changes of [
+    { triggerRows: [] },
+    { triggerRows: [triggerReceipt(-1000)] },
+    { triggerRows: [{ ...triggerReceipt(), invocation: manual }] },
+    { backupRuns: [finish, manualLaunch] },
+    { backupRuns: [launch, manualLaunch] },
+    { backupRuns: [launch, { ...finish, invocation: manual }, manualLaunch] },
+    { backupRuns: [launch, finish, { ...manualLaunch, at: at('19:00:45') }] },
+    { backupRows: [...backupRows, row('19:00:45', 'qms_daily_production_backup=FAIL stage=encrypted_export', manual)] },
+    { backupRows: [backupRows[0], { ...backupRows[1], invocation: manual, at: at('20:10:09') }, backupRows[2]] },
+    { backupRows: [backupRows[0], { ...backupRows[1], at: at('20:05:02') }, backupRows[2]] },
+    { readApproved: () => ({ ...approved, VersionId: 'wrong-version' }) },
+  ]) assert.equal(primary({ ...evidence, backup: latest, ...changes }).published, undefined);
+});
+
+test('a start job near the timer with no timer-origin receipt cannot be credited', () => {
+  const backupRuns = [{ at: at('19:00:00.105'), invocation, state: 'STARTED' },
+    { at: at('19:00:30'), invocation, state: 'SUCCEEDED' }];
+  assert.equal(primary({ backupRuns, triggerRows: [] }).published, undefined);
+  assert.equal(primary({ backupRuns: [], triggerRows: [] }).published, undefined);
+});
+
+test('a scheduled startup failure before the service marker is visible but cannot credit a snapshot', () => {
+  const launch = { at: at('19:00:00.105'), invocation, state: 'STARTED' };
+  const finish = { at: at('19:00:00.210'), invocation, state: 'FAILED' };
+  const evidence = { triggerRows: [], backupRows: [], backupRuns: [launch, finish],
+    backup: { ...backup('failed', 'resources'), ExecMainStartTimestamp: '' } };
+  const result = primary(evidence);
+  assert.deepEqual(result.attempt, { planDate: '2026-12-05', state: 'FAILED' });
+  assert.equal(result.published, undefined);
+  assert.deepEqual(primary({ ...evidence, backupRuns: [finish] }).attempt, result.attempt);
+  assert.equal(primary({ ...evidence, backupRuns: [{ ...finish, at: at('19:01:01') }] }).attempt, undefined);
+  assert.equal(primary({ ...evidence, backupRuns: [{ ...finish, invocation: 'b'.repeat(32) }] }).attempt, undefined);
+  assert.equal(primary({ ...evidence, backupRuns: [finish, { ...launch, invocation: 'b'.repeat(32) }] }).attempt, undefined);
+  assert.equal(primary({ ...evidence, backupRuns: [launch, { ...finish, invocation: 'b'.repeat(32) }] }).attempt, undefined);
+  assert.equal(primary({ ...evidence, backup: { ...evidence.backup, RefuseManualStart: 'no' } }).attempt, undefined);
+});
+
+test('a scheduled marker needs the isolated service and its exact timer target', () => {
+  assert.equal(primary({ backup: { ...backup(), RefuseManualStart: 'no' } }).published, undefined);
+  assert.equal(primary({ backup: { ...backup(), TriggeredBy: 'other.timer qms-pg-backup.timer' } }).published, undefined);
+  assert.equal(primary({ timer: { ...timer, Unit: 'qms-pg-backup-manual.service' } }).published, undefined);
+});
+
+test('a scheduled fixed-version recovery can finish after the next timer trigger', () => {
+  const nextInvocation = 'b'.repeat(32);
+  const repairedAt = '2026-12-05T19:05:00.000Z';
+  const nextTimer = { ...timer, LastTriggerUSec: 'Sat 2026-12-05 19:00:00.000000 UTC' };
+  const report = primary({ now: Date.parse('2026-12-05T19:07:00Z'), timer: nextTimer,
+    backup: { ...backup('activating'), InvocationID: nextInvocation, ExecMainStartTimestamp: 'Sat 2026-12-05 19:00:00.120000 UTC' },
+    triggerRows: [triggerReceipt(), { ...triggerReceipt(86400000), invocation: nextInvocation }],
+    backupRuns: [{ at: at('19:00:00.200'), invocation, state: 'STARTED' }, { at: at('19:00:22'), invocation, state: 'FAILED' }],
+    backupRows: [row('19:00:20', 'qms_daily_cos_operation=FAIL stage=verifier_fixed_get name=TimeoutError'),
+      row('19:00:21', manifestMarker('pending', 'pending'))],
+    publishRows: [{ ...row('19:05:00.501', `qms_standby_manifest_publish=PASS snapshot=${snapshot}`), at: Date.parse(repairedAt) + 501 }],
+    pointer: { manifest, publishedAt: repairedAt }, readPending: () => approved,
+  });
+  assert.deepEqual(report.publications, [{ ...publication, publishedAt: repairedAt }]);
+  assert.deepEqual(report.attempt, { planDate: '2026-12-06', state: 'RUNNING' });
+});
+
+test('a snapshot taken after the trigger remains recoverable until its own 48 hour expiry', () => {
+  const laterSnapshot = snapshot.replace('T190000Z', 'T190010Z');
+  const laterManifest = { ...manifest, Key: manifest.Key.replace(snapshot, laterSnapshot) };
+  const timerNow = { ...timer, LastTriggerUSec: 'Sun 2026-12-06 19:00:00.000000 UTC' };
+  const recoveredAt = '2026-12-06T19:00:04.000Z';
+  const input = { timer: timerNow, now: Date.parse(recoveredAt) + 1000,
+    backupRuns: [{ at: at('19:00:00.200'), invocation, state: 'STARTED' }, { at: at('19:00:22'), invocation, state: 'FAILED' }],
+    backupRows: [row('19:00:20', 'qms_daily_cos_operation=FAIL stage=verifier_fixed_get name=TimeoutError'),
+      row('19:00:21', manifestMarker('pending', 'pending').replace(snapshot, laterSnapshot))],
+    publishRows: [{ ...row('19:00:04', `qms_standby_manifest_publish=PASS snapshot=${laterSnapshot}`), at: Date.parse(recoveredAt) + 500 }],
+    pointer: { manifest: laterManifest, publishedAt: recoveredAt }, readPending: () => laterManifest, readApproved: () => laterManifest,
+  };
+  assert.deepEqual(primary(input).publications, [{ ...publication, snapshot: laterSnapshot, publishedAt: recoveredAt }]);
+  assert.equal(primary({ ...input, now: Date.parse('2026-12-06T19:00:10Z') }).published, undefined);
+});
+
+test('an operator-confirmed legacy recovery credits only the original pending version, even after timer rollover', () => {
+  const manual = 'b'.repeat(32);
+  const backupRuns = [{ at: at('19:00:00.200'), invocation, state: 'STARTED' },
+    { at: at('19:00:22'), invocation, state: 'FAILED' },
+    { at: at('20:10:00'), invocation: manual, state: 'STARTED' }];
+  const backupRows = [row('19:00:20', 'qms_daily_cos_operation=FAIL stage=verifier_fixed_get name=TimeoutError'),
+    row('19:00:21', manifestMarker('pending', 'pending')),
+    row('20:10:05', 'qms_daily_cos_operation=FAIL stage=writer_part_1', manual)];
+  const confirmation = row('20:20:00', `qms_backup_recovery=CONFIRMED origin=scheduled snapshot=${snapshot}`);
+  const input = { triggerRows: [], backupRows, backupRuns, recoveryRows: [confirmation], readPending: () => approved,
+    backup: { ...backup('failed', 'exit-code'), RefuseManualStart: 'no', InvocationID: manual,
+      ExecMainStartTimestamp: 'Fri 2026-12-04 20:10:00.000000 UTC' } };
+  const current = primary(input);
+  assert.deepEqual(current.published, publication);
+  assert.deepEqual(current.attempt, { planDate: '2026-12-05', state: 'FAILED', stage: 'verifier_fixed_get' });
+  assert.deepEqual(primary({ ...input, now: now + 86400000, timer: {
+    ...timer, LastTriggerUSec: 'Sat 2026-12-05 19:00:00.000000 UTC',
+  } }).publications, [publication]);
+  for (const changes of [
+    { recoveryRows: [] }, { recoveryRows: [{ ...confirmation, message: `${confirmation.message}.other` }] },
+    { publishRows: [] }, { readPending: () => ({ ...approved, VersionId: 'other' }) },
+    { readApproved: () => ({ ...approved, sha256: 'b'.repeat(64) }) },
+    { backupRuns: backupRuns.slice(1) },
+    { backupRuns: [...backupRuns, { at: at('19:00:45'), invocation: manual, state: 'STARTED' }] },
+    { backupRows: [backupRows[0], { ...backupRows[1], invocation: manual }, backupRows[2]] },
+  ]) assert.equal(primary({ ...input, ...changes }).published, undefined);
+});
+
+test('a later manual failure does not taint an automatically verified scheduled backup', () => {
+  const manual = 'b'.repeat(32);
+  const backupRuns = [{ at: at('19:00:00.105'), invocation, state: 'STARTED' },
+    { at: at('19:00:30'), invocation, state: 'SUCCEEDED' },
+    { at: at('20:10:00.020'), invocation: manual, state: 'STARTED' }];
+  const report = primary({ backup: { ...backup('failed', 'exit-code'), InvocationID: manual,
+    ExecMainStartTimestamp: 'Fri 2026-12-04 20:10:00.000000 UTC' }, backupRuns,
+    backupRows: [row('19:00:29', backupPass), row('19:00:29.010', manifestMarker('cos', 'backup')),
+      row('20:10:10', 'qms_daily_cos_operation=FAIL stage=writer_part_2', manual)] });
+  assert.deepEqual(report.published, publication);
+  assert.equal(report.attempt, undefined);
 });
 
 test('pending verifier failure advertises only the current invocation manifest that actually exists', () => {
@@ -100,6 +248,7 @@ test('pending verifier failure advertises only the current invocation manifest t
 test('source mismatches cannot fill coverage: stale unit, manual trigger, unapproved or unrelated version', () => {
   for (const overrides of [
     { backup: { ...backup(), InvocationID: '1'.repeat(32) } },
+    { backupRuns: [{ at: at('19:00:07'), invocation: '1'.repeat(32), state: 'FAILED' }] },
     { timer: { ...timer, LastTriggerUSec: 'Fri 2026-12-04 19:19:00.000000 UTC' } },
     { readApproved: () => undefined },
     { readApproved: () => ({ ...approved, VersionId: 'different-version' }) },
@@ -286,7 +435,7 @@ test('trusted systemd journal preserves a completed timeout while the next invoc
     UNIT_RESULT: 'timeout', INVOCATION_ID: failedInvocation, __REALTIME_TIMESTAMP: String(at('20:30:00') * 1000) };
   const parse = raw => parseJournal(JSON.stringify(raw), service, true);
   const failures = parse(record);
-  assert.deepEqual(failures, [{ at: at('20:30:00'), invocation: failedInvocation }]);
+  assert.deepEqual(failures, [{ at: at('20:30:00'), invocation: failedInvocation, state: 'FAILED' }]);
   for (const mismatch of [{ _PID: '192' }, { _UID: '7' }, { UNIT: 'unrelated.service' }, { MESSAGE_ID: 'other' }, { UNIT_RESULT: 'success' }]) {
     assert.deepEqual(parse({ ...record, ...mismatch }), []);
   }
@@ -296,6 +445,20 @@ test('trusted systemd journal preserves a completed timeout while the next invoc
   assert.deepEqual(report.check, standby().check);
   const success = row('20:32:00', `qms_standby_backup_sync=PASS snapshot=${snapshot} action=unchanged`, active.InvocationID);
   assert.equal(standby({ syncRows: [success], systemdFailures: failures }).pullFailed, false);
+});
+
+test('historical backup lifecycle requires trusted PID 1 records with a valid invocation', () => {
+  const service = 'qms-pg-backup.service';
+  const record = { UNIT: service, _PID: '1', _UID: '0', INVOCATION_ID: invocation,
+    JOB_TYPE: 'start', MESSAGE_ID: '7d4958e842da4a758f6c1cdc7b36dcc5', __REALTIME_TIMESTAMP: String(at('19:00:00.101') * 1000) };
+  const parse = raw => parseJournal(JSON.stringify(raw), service, true);
+  assert.deepEqual(parse(record), [{ at: at('19:00:00.101'), invocation, state: 'STARTED' }]);
+  assert.deepEqual(parse({ ...record, JOB_TYPE: undefined, MESSAGE_ID: '7ad2d189f7e94e70a38c781354912448' }),
+    [{ at: at('19:00:00.101'), invocation, state: 'SUCCEEDED' }]);
+  for (const mismatch of [{ _PID: '192' }, { _UID: '7' }, { UNIT: 'unrelated.service' }, { JOB_TYPE: 'restart' },
+    { INVOCATION_ID: '0'.repeat(32) }, { INVOCATION_ID: undefined, _SYSTEMD_INVOCATION_ID: invocation }]) {
+    assert.deepEqual(parse({ ...record, ...mismatch }), []);
+  }
 });
 
 test('journal and manifest inputs are bounded and journal parsing preserves source timestamps', () => {

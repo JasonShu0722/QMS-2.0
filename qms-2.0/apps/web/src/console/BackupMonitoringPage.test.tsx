@@ -57,11 +57,13 @@ it('reads the platform endpoint without a target and shows separate evidence, re
   vi.stubGlobal('navigator', { clipboard: { writeText } });
   view();
   const primary = await screen.findByRole('region', { name: '主站' });
-  expect(read).toHaveBeenCalledExactlyOnceWith('/api/v1/admin/console/backup-monitoring', { signal: expect.any(AbortSignal) }, { handleForbiddenLocally: true });
+  expect(read).toHaveBeenCalledExactlyOnceWith('/api/v1/admin/console/backup-monitoring', { signal: expect.any(AbortSignal) }, { handleForbiddenLocally: true, handleUnauthorizedLocally: true });
   expect(screen.getByText('2026-12-05')).toBeVisible();
   expect(screen.getByText('已过截止时间')).toBeVisible();
   expect(primary).toHaveTextContent('失败');
-  expect(primary).toHaveTextContent('verifier_fixed_get');
+  expect(primary).toHaveTextContent('自动备份记录');
+  expect(primary).toHaveTextContent('异常阶段');
+  expect(primary).toHaveTextContent('COS 指定版本读回校验');
   expect(primary).toHaveTextContent('snapshot-current');
   expect(primary).toHaveTextContent('primary-version');
   expect(primary.querySelector(`time[datetime="${time}"]`)).toBeInTheDocument();
@@ -77,7 +79,7 @@ it('reads the platform endpoint without a target and shows separate evidence, re
   expect(within(retention).getByText('未知')).toBeVisible();
   expect(within(retention).getByText('7')).toBeVisible();
   expect(within(retention).getByText('0')).toBeVisible();
-  expect(within(retention).getByText('尚未验证隔离恢复点')).toBeVisible();
+  expect(within(retention).getByText('隔离恢复点待验收')).toBeVisible();
   expect(within(retention).getByText('仅显示部分版本明细')).toBeVisible();
   fireEvent.click(within(retention).getByText('版本明细'));
   const versions = within(retention).getByRole('list', { name: '版本明细' });
@@ -131,14 +133,58 @@ it('shows an English completed round without presenting unverified retention cou
   const retention = screen.getByRole('region', { name: 'COS five-day retention' });
   expect(retention).toHaveTextContent('Unable to verify');
   expect(retention).toHaveTextContent('The isolated recovery point may be affected');
+  expect(retention).toHaveTextContent('Review the lifecycle rule scope before enabling cleanup.');
+  expect(retention).toHaveTextContent('Daily backup expiry is unverified');
   expect(within(retention).getByText('2026-12-04')).toBeVisible();
   expect(within(retention).queryByText('0')).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Manual recovery' })).not.toBeInTheDocument();
 });
 
-it('expires green results at the oldest qualifying receipt boundary and can read fresh evidence manually', async () => {
+it('separates confirmed daily coverage from unverified expiry and recovery on a completed round', async () => {
+  const retention = result().retention!;
+  read.mockResolvedValue(result({ complete: true, primaryStatus: 'PUBLISHED', standbyStatus: 'SYNCED', actions: [],
+    retention: { ...retention, status: 'UNKNOWN', unknownReason: 'LIFECYCLE_UNVERIFIED', days: [
+      { planDate: '2026-12-05', status: 'COVERED' }, { planDate: '2026-12-04', status: 'UNKNOWN' },
+    ], versions: [], clearedVersions: 0 } }));
+  view();
+  const panel = await screen.findByRole('region', { name: 'COS 五天留存' });
+  expect(within(panel).getByText('部分已核验')).toBeVisible();
+  expect(within(panel).getByText('生命周期规则未核验')).toBeVisible();
+  expect(panel).toHaveTextContent('暂不能判断到期版本是否按五天规则清理');
+  expect(within(panel).getByText('隔离恢复点待验收')).toBeVisible();
+  expect(panel).toHaveTextContent('验证固定版本可隔离恢复，并确认它不受日备清理规则影响');
+  expect(within(panel).getByText('已覆盖')).toBeVisible();
+  expect(within(panel).getByText('未知')).toBeVisible();
+  expect(within(panel).queryByText('0', { exact: true })).not.toBeInTheDocument();
+});
+
+it('shows that inventory is not connected when the backup monitor is configured without retention evidence', async () => {
+  read.mockResolvedValue(result({ retention: undefined }));
+  view();
+  const panel = await screen.findByRole('region', { name: 'COS 五天留存' });
+  expect(within(panel).getByText('留存盘点未接入')).toBeVisible();
+  expect(within(panel).queryByText('隔离恢复点待验收')).not.toBeInTheDocument();
+});
+
+it.each([
+  { standbyStatus: 'SYNCED', complete: true },
+  { standbyStatus: 'BEHIND', complete: false },
+] as const)('treats a published backup error as resolved without overstating standby status: $standbyStatus', async ({ standbyStatus, complete }) => {
+  read.mockResolvedValue(result({ primaryStatus: 'PUBLISHED', standbyStatus, complete, actions: [] }));
+  view();
+  const primary = await screen.findByRole('region', { name: '主站' });
+  expect(within(primary).getByText('异常已处理')).toBeVisible();
+  expect(within(primary).getByText('原异常阶段')).toBeVisible();
+  expect(within(primary).getByText('COS 指定版本读回校验')).toBeVisible();
+  expect(within(primary).queryByText('失败', { exact: true })).not.toBeInTheDocument();
+  expect(screen.getByText(complete ? '本轮已完成' : '已过截止时间')).toBeVisible();
+});
+
+it('replaces expired green results with one automatic read while visible', async () => {
   vi.useFakeTimers();
-  read.mockResolvedValueOnce(result({ complete: true, primaryStatus: 'PUBLISHED', standbyStatus: 'SYNCED', standbyCheckedAt: '2026-12-04T20:55:01.000Z', actions: [] }));
+  const refreshed = deferred<Page>();
+  read.mockResolvedValueOnce(result({ complete: true, primaryStatus: 'PUBLISHED', standbyStatus: 'SYNCED', standbyCheckedAt: '2026-12-04T20:55:01.000Z', actions: [] }))
+    .mockReturnValueOnce(refreshed.promise);
   await act(async () => { view(); });
   expect(screen.getByText('本轮已完成')).toBeVisible();
   act(() => vi.advanceTimersByTime(999));
@@ -146,9 +192,10 @@ it('expires green results at the oldest qualifying receipt boundary and can read
   act(() => vi.advanceTimersByTime(1));
   expect(screen.queryByText('本轮已完成')).not.toBeInTheDocument();
   expect(screen.queryByText('已同步')).not.toBeInTheDocument();
-  expect(screen.getByRole('alert')).toHaveTextContent('备份监控结果已过期');
-  expect(read).toHaveBeenCalledTimes(1);
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '刷新备份监控' })); });
+  expect(screen.getByRole('status', { name: '读取备份监控中' })).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(read).toHaveBeenCalledTimes(2);
+  await act(async () => refreshed.resolve(result()));
   expect(screen.getByText('snapshot-current')).toBeVisible();
 });
 
@@ -165,32 +212,102 @@ it.each(['2026-12-04T20:45:00.000Z', '2026-12-04T20:56:00.000Z'])('keeps a fresh
   expect(screen.getByRole('button', { name: '复制命令：拉取已发布版本' })).toBeEnabled();
   act(() => vi.advanceTimersByTime(3 * 60_000));
   expect(screen.queryByRole('region', { name: '备站' })).not.toBeInTheDocument();
-  expect(screen.getByRole('alert')).toHaveTextContent('备份监控结果已过期');
+  expect(read).toHaveBeenCalledTimes(2);
 });
 
-it('retires recovery commands when the page resumes after its freshness deadline', async () => {
+it.each(['suspended clock', 'background timer', 'background clock rollback'])('refreshes once on return after expiry via %s and retires old commands', async mode => {
   vi.useFakeTimers();
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   const writeText = vi.fn();
+  const refreshed = deferred<Page>();
+  read.mockResolvedValueOnce(result()).mockReturnValueOnce(refreshed.promise);
   vi.stubGlobal('navigator', { clipboard: { writeText } });
-  await act(async () => { view(); });
-  const copy = screen.getByRole('button', { name: '复制命令：补验原版本' });
-  vi.setSystemTime(Date.now() + 15 * 60 * 1000);
-  fireEvent.click(copy);
-  expect(writeText).not.toHaveBeenCalled();
-  act(() => window.dispatchEvent(new Event('focus')));
-  expect(screen.getByRole('alert')).toHaveTextContent('备份监控结果已过期');
-  expect(screen.queryByText(command)).not.toBeInTheDocument();
+  try {
+    await act(async () => { view(); });
+    const copy = screen.getByRole('button', { name: '复制命令：补验原版本' });
+    act(() => window.dispatchEvent(new Event('focus')));
+    expect(read).toHaveBeenCalledTimes(1);
+    if (mode === 'background timer') {
+      visibility.mockReturnValue('hidden');
+      act(() => vi.advanceTimersByTime(9 * 60_000));
+      expect(screen.queryByText(command)).not.toBeInTheDocument();
+    } else if (mode === 'background clock rollback') {
+      const before = Date.now();
+      visibility.mockReturnValue('hidden');
+      vi.setSystemTime(before + 9 * 60_000);
+      act(() => document.dispatchEvent(new Event('visibilitychange')));
+      expect(screen.queryByText(command)).not.toBeInTheDocument();
+      vi.setSystemTime(before);
+    } else vi.setSystemTime(Date.now() + 9 * 60_000);
+    fireEvent.click(copy);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue('visible');
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('pageshow'));
+    });
+    expect(screen.getByRole('status', { name: '读取备份监控中' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(command)).not.toBeInTheDocument();
+    expect(read).toHaveBeenCalledTimes(2);
+    await act(async () => refreshed.resolve(result({ primarySource: 'STALE', primaryStatus: 'UNKNOWN', actions: [] })));
+    expect(screen.getByText('回执已过期')).toBeVisible();
+  } finally {
+    visibility.mockRestore();
+  }
 });
 
-it('does not show a response that arrived after its remaining freshness budget', async () => {
+it.each(['visible', 'hidden'] as const)('automatically rereads a response that crossed its freshness boundary while %s', async visibilityState => {
   vi.useFakeTimers();
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibilityState);
   const response = deferred<Page>();
-  read.mockReturnValueOnce(response.promise);
+  try {
+    read.mockReturnValueOnce(response.promise);
+    view();
+    act(() => vi.advanceTimersByTime(1000));
+    await act(async () => response.resolve(result({ complete: true, primaryStatus: 'PUBLISHED', standbyStatus: 'SYNCED', standbyCheckedAt: '2026-12-04T20:55:01.000Z', actions: [] })));
+    expect(screen.queryByText('本轮已完成')).not.toBeInTheDocument();
+    if (visibilityState === 'hidden') {
+      expect(read).toHaveBeenCalledTimes(1);
+      visibility.mockReturnValue('visible');
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    }
+    expect(screen.getByText('snapshot-current')).toBeVisible();
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    visibility.mockRestore();
+  }
+});
+
+it('stops after one in-flight freshness retry and offers manual retry', async () => {
+  vi.useFakeTimers();
+  const first = deferred<Page>();
+  const second = deferred<Page>();
+  const nearExpiry = result({ standbyCheckedAt: '2026-12-04T20:55:01.000Z' });
+  read.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
   view();
   act(() => vi.advanceTimersByTime(1000));
-  await act(async () => response.resolve(result({ complete: true, primaryStatus: 'PUBLISHED', standbyStatus: 'SYNCED', standbyCheckedAt: '2026-12-04T20:55:01.000Z', actions: [] })));
-  expect(screen.queryByText('本轮已完成')).not.toBeInTheDocument();
-  expect(screen.getByRole('alert')).toHaveTextContent('备份监控结果已过期');
+  await act(async () => first.resolve(nearExpiry));
+  act(() => vi.advanceTimersByTime(1000));
+  await act(async () => second.resolve(nearExpiry));
+  expect(screen.getByRole('alert')).toHaveTextContent('备份监控读取失败');
+  act(() => window.dispatchEvent(new Event('focus')));
+  expect(read).toHaveBeenCalledTimes(2);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '重试读取' })); });
+  expect(screen.getByText('snapshot-current')).toBeVisible();
+});
+
+it('refreshes on schedule despite a wall-clock rollback', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+  const refreshed = deferred<Page>();
+  read.mockResolvedValueOnce(result()).mockReturnValueOnce(refreshed.promise);
+  await act(async () => { view(); });
+  vi.setSystemTime(Date.now() - 60 * 60_000);
+  act(() => vi.advanceTimersByTime(9 * 60_000));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText(command)).not.toBeInTheDocument();
 });
 
 it.each(['administrator', 'permission', 'scope', 'coverage', 'module home', 'inactive home', 'unconfigured home', 'internal home', 'session'])('does not read without a valid %s', missing => {

@@ -43,7 +43,7 @@ export function registerReauthentication(handler: () => Promise<void>) {
   return () => { if (reauthenticate === handler) reauthenticate = undefined; };
 }
 
-async function request<T>(path: string, init: RequestInit = {}, options: { replayAfterReauthentication?: boolean; handleForbiddenLocally?: boolean } = {}, canReauthenticate = true): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, options: { replayAfterReauthentication?: boolean; handleForbiddenLocally?: boolean; handleUnauthorizedLocally?: boolean } = {}, canReauthenticate = true): Promise<T> {
   init.signal?.throwIfAborted();
   const version = sessionSignalVersion();
   const response = await fetch(path, {
@@ -85,7 +85,7 @@ async function request<T>(path: string, init: RequestInit = {}, options: { repla
     if (!path.startsWith('/api/v1/auth/') && !path.startsWith('/api/v1/admin/console/context') && code !== 'AUTH_REAUTHENTICATION_REQUIRED') {
       const inputRejected = path === '/api/v1/me/password' && code === 'AUTH_CURRENT_PASSWORD_INVALID'
         || ['/api/v1/me/reauthenticate', '/api/v1/me/mfa/enrollment/confirm'].includes(path) && code === 'AUTH_MFA_CODE_INVALID';
-      if (response.status === 401) publishSessionSignal(inputRejected ? 'revalidate' : 'invalidate');
+      if (response.status === 401 && !options.handleUnauthorizedLocally) publishSessionSignal(inputRejected ? 'revalidate' : 'invalidate');
       else if (response.status === 403 && !options.handleForbiddenLocally) publishSessionSignal('revalidate');
     }
     const fallback: ApiErrorPayload = {
