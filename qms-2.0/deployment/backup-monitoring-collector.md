@@ -25,7 +25,8 @@ systemd-analyze verify /etc/systemd/system/backup-monitoring-collector@.service 
 
 ## 证据与独立监控
 
-- 主站将计划定时器与本次备份服务关联，以同一 invocation 中的日志和最终 `.cos.json`、指定版本、发布服务 `PASS` 及 COS 加密版本指针组成证明。不把文件名或旧 `Result=success` 当计划归属。定时器触发须在计划点后 60 秒内，服务须在触发后 60 秒内启动；迟到的 `Persistent` 补触发、证据已滚动且无本机记录时不猜计划日。12 月 5 日可接受实际失败 invocation 的 `.pending.json` 记录配上其后批准的 `.cos.json` 和对应发布证据，无快照或时间硬编码；新版人工接续则核对 root journal 回执、原 pending 及本机验证证明。两条路径均保留原失败。
+- 主站只采信由 `qms-pg-backup.timer` 触发、拒绝人工直接启动的 `qms-pg-backup.service`。定时启动与该次 invocation 的 `qms_daily_backup_entry=scheduled-v1` 回执须处于计划点后的 60 秒内；再关联核验日志、最终 `.cos.json`、发布 `PASS` 和 COS 固定版本指针。已被取代的 invocation 还须有 PID 1 起止记录。`qms-pg-backup-manual.service` 独立执行，不顶替定时记录，也不参与定时发布。两者共用备份脚本和锁，复用原 `cos-cam.cred`，不依赖 systemd 255 可能沿用的 `TRIGGER_*`。
+- 手工收尾只认原 `.pending.json`、批准清单（或人工接续的本机验证证明）及 COS 指针中的同一版本，保留原失败。当备站也核验同一版本时，该轮最终为完成。拆分前的已确认个案须有本机 root 的明确人工来源确认、计划点唯一且失败的原 invocation、该轮待验回执、同版本批准清单和实际发布回执；确认本身不表示成功，不替代任何证据。证据缺失、冲突、超出采集窗口或指针已推进，均不凭日期或文件名回填。
 - 只有本轮且不到 48 小时的可信 invocation、清单回执和本机对应文件才能给出 `attempt.snapshot`。未核验对象键不是清单；COS 指针已有同一或更新快照时不建议续办。已验清单发布失败或到 `05:15` 仍未发布，以及 pending 已有匹配的人工核验凭证，用 `stage=publish` 表示仅发布；详细原始阶段仍在本机 journal。不凭持久记录中旧快照生成命令。
 - 主站保留过去 12 个计划日（含本轮）中最多 15 份实际发布证据，同日可有多份。4096 字节上限下优先各日一份和当前指针。`observedFromPlanDate` 是第一（可能不完整）计划日：该日及更早没有发布证据不得判 `MISSING`；超过 35 分钟的采样断档重置观测起点，但保留已证实的发布。容量淘汰某日最后一份时也推进起点。首次安装不回填无证据的发布，不重写首次发布时间；历史不能证明不匹配的新指针健康。这不是 COS 留存盘点。
 - 备站用 `qms-pg-standby-sync.service` 的原始 SHA-256 回执和当前缓存证明 `check`，不另做 hash 或刷新旧时间；槽缺失或尺寸不符报 `FAILED`。`pullFailed` 独立取最近 48 小时中最新已结束的明确结果：失败为 `true`，成功为 `false`，无明确结果则省略。即使应用未输出日志，已结束服务的 `Result`、`ExecMain` 起止时间和 systemd 管理器的结构化失败记录也可识别超时或被杀；不会把运行中服务的旧 `Result` 当本次结果。失败不绑定目标版本，也不能用旧缓存的 `VERIFIED` 抵消；退出成功但无本次 hash 回执不证明缓存已重新校验。

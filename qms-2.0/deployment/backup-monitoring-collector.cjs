@@ -13,6 +13,7 @@ const fingerprint = 'BEED604CA9AEA46ED65DCCE40A4BFCC4680F700A';
 const manifestsDir = '/opt/qms2/qms-pg-backup-manifests';
 const cacheDir = '/opt/qms2/qms-pg-standby-cache';
 const backupUnit = 'qms-pg-backup.service';
+const backupTimer = 'qms-pg-backup.timer';
 const syncUnit = 'qms-pg-standby-sync.service';
 const recoveryIdentifier = 'qms-backup-recovery';
 const recoveryProofDir = '/var/lib/qms-backup-recovery';
@@ -22,6 +23,8 @@ const maxPublications = 15;
 const partBytes = 16 * 1024 * 1024;
 const minute = 60_000;
 const day = 1440 * minute;
+const backupBudget = 90 * minute;
+const backupEvidenceWindow = 2 * day + backupBudget;
 const historyDays = 12;
 const snapshotPattern = /^qms-postgres-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.pgdump\.gpg$/;
 const invocationPattern = /^(?!0{32}$)[a-f0-9]{32}$/;
@@ -66,19 +69,68 @@ function manifestIdentity(value, now, withSource = true) {
   return { snapshot, versionId: value.VersionId };
 }
 
-function scheduledRun(backup, timer, backupRows, now) {
+function scheduledRuns(backup, timer, backupRows, backupRuns, now) {
   assert.equal(backup.LoadState, 'loaded');
   assert.equal(timer.LoadState, 'loaded');
+  if (backup.RefuseManualStart !== 'yes' || backup.TriggeredBy !== backupTimer || timer.Unit !== backupUnit) return [];
   const trigger = systemdTime(timer.LastTriggerUSec);
-  if (!Number.isFinite(trigger)) return;
-  const date = planDate(trigger);
-  const started = systemdTime(backup.ExecMainStartTimestamp);
-  if (!(trigger - roundStart(date) <= minute && trigger <= started && started <= now && started - trigger <= minute)) return;
-  const observed = backupRows.filter(row => row.at >= trigger && row.at <= now);
-  if (new Set(observed.map(row => row.invocation)).size > 1) return;
-  const rows = observed.filter(row => row.at >= started &&
-    (!invocationPattern.test(backup.InvocationID) || row.invocation === backup.InvocationID));
-  return { date, started, rows };
+  if (!(trigger <= now && now - trigger < backupEvidenceWindow)) return [];
+  return [planDate(trigger - 2 * day), planDate(trigger - day), planDate(trigger)].flatMap(date => {
+    const historical = date !== planDate(trigger);
+    const started = historical ? roundStart(date) : trigger;
+    const deadline = Math.min(now, roundStart(date) + minute);
+    if (started > deadline || now - started >= backupEvidenceWindow) return [];
+    const receipts = backupRows.filter(row => row.at >= started && row.at <= deadline && row.message === 'qms_daily_backup_entry=scheduled-v1');
+    if (!historical && receipts.length === 0 && backup.ActiveState === 'failed') {
+      const invocation = backup.InvocationID;
+      const evidence = backupRuns.find(row => row.invocation === invocation && row.at >= started && row.at <= deadline &&
+        (row.state === 'STARTED' || row.state === 'FAILED'));
+      if (!evidence) return [];
+      const run = backupRun({ backup, backupRows, backupRuns, now, date, invocation, started, receiptAt: evidence.at, deadline, historical });
+      return run?.state === 'FAILED' && run.rows.length === 0 ? [run] : [];
+    }
+    if (receipts.length !== 1) return [];
+    const [{ invocation, at }] = receipts;
+    const run = backupRun({ backup, backupRows, backupRuns, now, date, invocation, started, receiptAt: at, deadline, historical });
+    return run ? [run] : [];
+  });
+}
+
+function backupRun({ backup, backupRows, backupRuns, now, date, invocation, started, receiptAt, deadline, historical, legacySnapshot }) {
+  if (!invocationPattern.test(invocation)) return;
+  const observed = backupRows.filter(row => row.at >= started && row.at <= now);
+  const inWindow = at => at >= started && at <= deadline;
+  const launches = backupRuns.filter(row => row.state === 'STARTED' && inWindow(row.at));
+  if (launches.length > 1) return;
+  if ([...backupRuns, ...observed].some(row => row.invocation !== invocation && inWindow(row.at))) return;
+  const isLatest = backup.InvocationID === invocation;
+  const latestStart = systemdTime(backup.ExecMainStartTimestamp);
+  if (!isLatest && inWindow(latestStart)) return;
+  const finishes = backupRuns.filter(row => row.invocation === invocation && row.state !== 'STARTED' &&
+    row.at >= Math.max(launches[0]?.at ?? started, receiptAt) && row.at <= now);
+  if (finishes.length > 1 || ((historical || !isLatest) && (launches.length !== 1 || finishes.length !== 1))) return;
+  const finish = finishes[0];
+  if (legacySnapshot && (!launches.length || finish?.state !== 'FAILED')) return;
+  if (finish && !isLatest && latestStart > started && finish.at > latestStart) return;
+  const rows = observed.filter(row => row.invocation === invocation);
+  return { date, started, rows, state: finish?.state, legacySnapshot };
+}
+
+function confirmedLegacyRun({ snapshot, backup, timer, backupRows, backupRuns, recoveryRows, now }) {
+  const stamp = snapshotTime(snapshot);
+  if (timer.Unit !== backupUnit || !(stamp <= now && now - stamp < 2 * day)) return;
+  const date = planDate(stamp);
+  const started = roundStart(date);
+  const deadline = started + minute;
+  const trigger = systemdTime(timer.LastTriggerUSec);
+  if (stamp > deadline || !(trigger >= started && trigger <= now) || (planDate(trigger) === date && trigger > stamp + 999)) return;
+  const receipt = recoveryRows.find(row => row.at >= stamp && row.at <= now &&
+    row.message === `qms_backup_recovery=CONFIRMED origin=scheduled snapshot=${snapshot}`);
+  if (!receipt) return;
+  const launches = backupRuns.filter(row => row.state === 'STARTED' && row.at >= started && row.at <= deadline);
+  if (launches.length !== 1 || launches[0].at > stamp + 999) return;
+  return backupRun({ backup, backupRows, backupRuns, now, date, invocation: launches[0].invocation,
+    started, deadline, receiptAt: launches[0].at, legacySnapshot: snapshot });
 }
 
 function history(prior, now) {
@@ -108,7 +160,7 @@ function manifestFromRun(run, evidence, kind, read, now) {
   const receipt = receipts[0];
   const snapshot = receipt.message.slice(prefix.length, -suffix.length);
   const started = snapshotTime(snapshot);
-  if (!(started >= Math.floor(run.started / 1000) * 1000 && started < roundStart(run.date) + day && now - started < 2 * day)) return;
+  if (!(started >= Math.floor(run.started / 1000) * 1000 && started < run.started + backupBudget && now - started < 2 * day)) return;
   const value = read(snapshot);
   if (value === undefined) return;
   try {
@@ -120,7 +172,7 @@ function manifestFromRun(run, evidence, kind, read, now) {
 }
 
 const sameManifest = (left, right) => left && right &&
-  ['Key', 'VersionId', 'bytes', 'parts', 'sha256', 'recordedAt', 'recoveryKeyFingerprint'].every(field => left[field] === right[field]);
+  ['Bucket', 'Key', 'VersionId', 'bytes', 'parts', 'sha256', 'recordedAt', 'recoveryKeyFingerprint'].every(field => left[field] === right[field]);
 
 function addPublications(report, publications, pointerIdentity) {
   if (!publications.length) return;
@@ -140,7 +192,7 @@ function addPublications(report, publications, pointerIdentity) {
   }
 }
 
-function collectPrimary({ now, backup, timer, backupRows, publisher, publishRows, recoveryRows = [], pointer, readApproved, readPending, readProof, prior }) {
+function collectPrimary({ now, backup, timer, backupRows, backupRuns = [], publisher, publishRows, recoveryRows = [], pointer, readApproved, readPending, readProof, prior }) {
   const currentDate = planDate(now);
   const report = { schemaVersion: 1, role: 'primary', sampledAt: iso(now), observedFromPlanDate: currentDate };
   const publications = history(prior, now);
@@ -160,11 +212,15 @@ function collectPrimary({ now, backup, timer, backupRows, publisher, publishRows
       if (backupStages.has(previousFailure.stage) || publishStages.has(previousFailure.stage)) report.attempt.stage = previousFailure.stage;
     }
   }
-  const run = scheduledRun(backup, timer, backupRows, now);
   const pointerIdentity = pointer && manifestIdentity(pointer.manifest, now);
   if (publisher) assert.equal(publisher.LoadState, 'loaded');
   if (pointer) assert.ok(utc(pointer.publishedAt) <= now);
-  if (run) {
+  const scheduled = scheduledRuns(backup, timer, backupRows, backupRuns, now);
+  const legacy = confirmedLegacyRun({ snapshot: pointerIdentity?.snapshot, backup, timer, backupRows, backupRuns, recoveryRows, now });
+  const runs = legacy && !scheduled.some(run => run.date === legacy.date) ? [...scheduled, legacy] : scheduled;
+  for (const run of runs.sort((left, right) => left.date.localeCompare(right.date))) {
+    const previousAttempt = report.attempt;
+    let credited = false;
     const failure = run.rows.findLast(row => /^qms_daily_production_backup=FAIL(?: |$)/.test(row.message));
     const operationFailure = run.rows.findLast(row => /^qms_daily_cos_operation=FAIL(?: |$)/.test(row.message));
     const attempt = (state, log, stages) => {
@@ -173,16 +229,14 @@ function collectPrimary({ now, backup, timer, backupRows, publisher, publishRows
       if (stages.has(stage)) report.attempt.stage = stage;
       else if (stages === backupStages && /^writer_part_[1-9]\d{0,3}$/.test(stage ?? '')) report.attempt.stage = 'writer_upload';
     };
-    const running = ['activating', 'active'].includes(backup.ActiveState);
-    const failed = backup.ActiveState === 'failed' || Boolean(failure || operationFailure) ||
-      (backup.ActiveState === 'inactive' && ['exit-code', 'signal', 'core-dump', 'timeout', 'resources', 'watchdog', 'oom-kill'].includes(backup.Result));
+    const running = !run.state && ['activating', 'active'].includes(backup.ActiveState);
+    const failed = run.state === 'FAILED' || Boolean(failure || operationFailure) || (!run.state &&
+      (backup.ActiveState === 'failed' || (backup.ActiveState === 'inactive' && unitFailures.has(backup.Result))));
     if (failed) attempt('FAILED', operationFailure ?? failure, backupStages);
     else if (running) attempt('RUNNING', undefined, backupStages);
 
     const verified = run.rows.findLast(row => row.message === backupPass);
-    const pendingMarker = pointerIdentity && `qms_daily_pending_manifest=${manifestsDir}/${pointerIdentity.snapshot}.pending.json`;
     const automatic = !failed && !running && manifestFromRun(run, verified, 'approved', readApproved, now);
-    const recovered = failed && run.rows.find(row => row.message === pendingMarker);
     const pending = failed && retryableStages.has(report.attempt.stage) && manifestFromRun(run, operationFailure, 'pending', readPending, now);
     const observed = target => target && (!pointerIdentity || snapshotTime(pointerIdentity.snapshot) < snapshotTime(target.identity.snapshot)) &&
       !publications.some(item => item.snapshot === target.identity.snapshot && item.versionId === target.identity.versionId);
@@ -209,6 +263,7 @@ function collectPrimary({ now, backup, timer, backupRows, publisher, publishRows
       }
     }
     const automaticMatch = automatic && sameManifest(automatic.value, pointer?.manifest);
+    const recovered = pending && (!run.legacySnapshot || pending.identity.snapshot === run.legacySnapshot) && sameManifest(pending.value, pointer?.manifest);
     if (pointerIdentity && !running && (automaticMatch || recovered)) {
       const published = utc(pointer.publishedAt);
       const stamp = snapshotTime(pointerIdentity.snapshot);
@@ -217,11 +272,12 @@ function collectPrimary({ now, backup, timer, backupRows, publisher, publishRows
       const recoveryReceipt = recoveryRows.find(row => row.at >= published && row.at <= now &&
         ['reverify-publish', 'publish-only'].some(mode => row.message === `qms_backup_recovery=PASS mode=${mode} snapshot=${pointerIdentity.snapshot}`));
       if ((publisherReceipt || recoveryReceipt) && stamp >= Math.floor(run.started / 1000) * 1000 && stamp < roundStart(run.date) + day &&
-          utc(pointer.manifest.recordedAt) <= published + 999 && published + 999 >= (automaticMatch ? automatic.at : recovered.at)) {
+          utc(pointer.manifest.recordedAt) <= published + 999 && published + 999 >= (automaticMatch ? automatic.at : pending.at)) {
         const legacyApproved = recovered && publisherReceipt && readApproved(pointerIdentity.snapshot);
         const proof = pending && recoveryReceipt && readProof?.(pointerIdentity.snapshot);
         if (automaticMatch || sameManifest(legacyApproved, pointer.manifest) ||
-            (proof?.sourceDatabase === sourceDatabase && sameManifest(proof, pending.value) && sameManifest(proof, pointer.manifest))) {
+            (!run.legacySnapshot && proof?.sourceDatabase === sourceDatabase && sameManifest(proof, pending.value) && sameManifest(proof, pointer.manifest))) {
+          credited = true;
           const priorIndex = publications.findIndex(item => item.snapshot === pointerIdentity.snapshot && item.versionId === pointerIdentity.versionId);
           const candidate = { planDate: run.date, ...pointerIdentity, publishedAt: iso(published) };
           if (priorIndex < 0) publications.push(candidate);
@@ -229,12 +285,15 @@ function collectPrimary({ now, backup, timer, backupRows, publisher, publishRows
         }
       }
     }
+    if (previousAttempt?.planDate > run.date || (run.legacySnapshot && !credited)) report.attempt = previousAttempt;
   }
   addPublications(report, publications, pointerIdentity);
   return report;
 }
 
 const pullFailure = /^qms_standby_(?:pull|runner)=FAIL(?: |$)/;
+const unitStartId = '7d4958e842da4a758f6c1cdc7b36dcc5';
+const unitSuccessId = '7ad2d189f7e94e70a38c781354912448';
 const unitFailureId = 'd9b373ed55a64feb8242e02dbe79a49c';
 const unitFailures = new Set('resources protocol timeout exit-code signal core-dump watchdog start-limit-hit oom-kill'.split(' '));
 function pullSuccess(message) {
@@ -303,16 +362,20 @@ function readLocalJson(path) {
   return result && { value: JSON.parse(result.text), stat: result.stat };
 }
 
-function parseJournal(input, unit, managerFailure = false) {
+function parseJournal(input, unit, manager = false) {
   const lines = input.trimEnd().split('\n');
   assert.ok(lines.length <= maxRows);
   return lines.filter(Boolean).flatMap(line => {
     const row = JSON.parse(line);
     assert.ok(present(row) && typeof row.__REALTIME_TIMESTAMP === 'string' && /^\d{13,16}$/.test(row.__REALTIME_TIMESTAMP));
     const at = Math.floor(Number(row.__REALTIME_TIMESTAMP) / 1000);
-    if (managerFailure) {
-      return row.UNIT === unit && row._PID === '1' && row._UID === '0' && row.MESSAGE_ID === unitFailureId &&
-        unitFailures.has(row.UNIT_RESULT) && invocationPattern.test(row.INVOCATION_ID) ? [{ at, invocation: row.INVOCATION_ID }] : [];
+    if (manager) {
+      if (row.UNIT !== unit || row._PID !== '1' || row._UID !== '0' || !invocationPattern.test(row.INVOCATION_ID)) return [];
+      let state;
+      if (row.MESSAGE_ID === unitFailureId && unitFailures.has(row.UNIT_RESULT)) state = 'FAILED';
+      else if (unit === backupUnit && row.MESSAGE_ID === unitStartId && row.JOB_TYPE === 'start') state = 'STARTED';
+      else if (unit === backupUnit && row.MESSAGE_ID === unitSuccessId) state = 'SUCCEEDED';
+      return state ? [{ at, invocation: row.INVOCATION_ID, state }] : [];
     }
     assert.ok(typeof row.MESSAGE === 'string' && row.MESSAGE.length <= 768);
     if (unit ? row._SYSTEMD_UNIT !== unit : (row._UID !== '0' || row.SYSLOG_IDENTIFIER !== recoveryIdentifier)) return [];
@@ -327,15 +390,16 @@ function systemCommand(file, args, maxBuffer) {
 }
 
 function journal(unit, now, grep) {
-  const managerFailure = grep === undefined;
-  const fields = managerFailure ? 'UNIT,_PID,_UID,MESSAGE_ID,UNIT_RESULT,INVOCATION_ID' :
+  const manager = grep === undefined;
+  const messageIds = unit === backupUnit ? [unitStartId, unitSuccessId, unitFailureId] : [unitFailureId];
+  const fields = manager ? 'UNIT,_PID,_UID,MESSAGE_ID,UNIT_RESULT,INVOCATION_ID,JOB_TYPE' :
     unit ? 'MESSAGE,_SYSTEMD_UNIT,_SYSTEMD_INVOCATION_ID' : 'MESSAGE,_UID,SYSLOG_IDENTIFIER';
-  const filter = managerFailure ? [`UNIT=${unit}`, '_PID=1', '_UID=0', `MESSAGE_ID=${unitFailureId}`] :
+  const filter = manager ? [`UNIT=${unit}`, '_PID=1', '_UID=0', ...messageIds.map(id => `MESSAGE_ID=${id}`)] :
     ['--grep', grep, ...(unit ? [`_SYSTEMD_UNIT=${unit}`] : ['_UID=0', `SYSLOG_IDENTIFIER=${recoveryIdentifier}`])];
   try {
     return parseJournal(systemCommand('/usr/bin/journalctl', ['--no-pager', '--quiet', '--output=json',
-      `--output-fields=${fields}`, '--since', `@${Math.floor((now - 2 * day) / 1000)}`,
-      '--lines', String(maxRows + 1), ...filter], 512 * 1024), unit, managerFailure);
+      `--output-fields=${fields}`, '--since', `@${Math.floor((now - (unit === backupUnit ? backupEvidenceWindow : 2 * day)) / 1000)}`,
+      '--lines', String(maxRows + 1), ...filter], 512 * 1024), unit, manager);
   } catch (error) {
     if (error.status === 1 && error.stdout === '' && error.stderr === '') return [];
     throw error;
@@ -427,16 +491,18 @@ async function main() {
       const historyPath = join(process.env.STATE_DIRECTORY, 'primary.json');
       const pointer = await readPointer(client);
       const now = Date.now();
-      const backupProperties = ['LoadState', 'ActiveState', 'Result', 'ExecMainStartTimestamp', 'InvocationID'];
+      const backupProperties = ['LoadState', 'ActiveState', 'Result', 'ExecMainStartTimestamp', 'InvocationID', 'RefuseManualStart', 'TriggeredBy'];
       const backup = show(backupUnit, backupProperties);
-      const timer = show('qms-pg-backup.timer', ['LoadState', 'LastTriggerUSec']);
+      const timerProperties = ['LoadState', 'Unit', 'LastTriggerUSec'];
+      const timer = show(backupTimer, timerProperties);
       const publisher = show(syncUnit, ['LoadState', 'ActiveState', 'ExecMainStartTimestamp']);
-      const backupRows = journal(backupUnit, now, '^qms_daily_(production_backup|cos_operation|backup_manifest|pending_manifest)=');
+      const backupRows = journal(backupUnit, now, '^qms_daily_(backup_entry|production_backup|cos_operation|backup_manifest|pending_manifest)=');
+      const backupRuns = journal(backupUnit, now);
       assert.deepEqual(show(backupUnit, backupProperties), backup);
-      assert.equal(show('qms-pg-backup.timer', ['LoadState', 'LastTriggerUSec']).LastTriggerUSec, timer.LastTriggerUSec);
-      report = collectPrimary({ now, backup, timer, backupRows, publisher,
+      assert.deepEqual(show(backupTimer, timerProperties), timer);
+      report = collectPrimary({ now, backup, timer, backupRows, backupRuns, publisher,
         publishRows: journal(syncUnit, now, '^qms_standby_(manifest_publish|publish|runner)='), pointer,
-        recoveryRows: journal(null, now, '^qms_backup_recovery=PASS '),
+        recoveryRows: journal(null, now, '^qms_backup_recovery=(PASS|CONFIRMED) '),
         readApproved: snapshot => readLocalJson(join(manifestsDir, `${snapshot}.cos.json`))?.value,
         readPending: snapshot => readLocalJson(join(manifestsDir, `${snapshot}.pending.json`))?.value,
         readProof: snapshot => readLocalJson(join(recoveryProofDir, `${snapshot}.verified.json`))?.value,

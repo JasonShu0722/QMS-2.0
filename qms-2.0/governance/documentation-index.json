@@ -594,7 +594,7 @@
           },
           {
             "path": "apps/web/src/api/client.ts",
-            "sha256": "ff5afd29b2d3ff235337503513c1663dd152c642c885b884d232dc4d84956084"
+            "sha256": "06c38b4196101ebde706788d881a4994cc58783e881628145afcae289c3450b0"
           },
           {
             "path": "apps/web/src/api/admin-request.test.ts",

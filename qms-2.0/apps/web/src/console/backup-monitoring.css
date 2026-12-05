@@ -15,7 +15,8 @@
 .qms-backup-actions li { min-width: 0; display: grid; gap: 8px; border-top: 1px solid var(--qms-border); padding-top: 12px; }
 .qms-backup-command { background: var(--qms-surface-tint); border-radius: 6px; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .qms-backup-warning, .qms-backup-expected { margin: 0; overflow-wrap: anywhere; }
-.qms-backup-warning { color: var(--qms-warning); }
+.qms-backup-warning { color: color-mix(in srgb, var(--qms-warning) 75%, var(--qms-text)); }
+.qms-backup-retention-note p { margin: 4px 0 0; color: var(--qms-muted); }
 .qms-backup-version-details summary { cursor: pointer; padding-block: 8px; }
 .qms-backup-version-list { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
 .qms-backup-version-list li { display: grid; min-width: 0; gap: 8px; padding: 8px; background: var(--qms-surface-tint); border-radius: 6px; overflow-wrap: anywhere; }

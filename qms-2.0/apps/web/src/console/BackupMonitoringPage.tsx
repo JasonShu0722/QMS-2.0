@@ -18,11 +18,19 @@ type Version = Retention['versions'][number];
 type Label = [string, string];
 type StatusLabel = [string, string, string?];
 type Translate = (zh: string, en: string) => string;
-type View = { status: 'loading' | 'verifying' | 'denied' | 'error' | 'expired' } | { status: 'ready'; data: Page; current: () => boolean };
+type View = { status: 'loading' | 'verifying' | 'denied' | 'error' } | { status: 'ready'; data: Page; current: () => boolean };
 
 const minute = 60_000;
 const receiptLifetime = 35 * minute;
 const maxViewLifetime = 15 * minute;
+const successTagStyle = {
+  color: 'color-mix(in srgb, var(--qms-success) 75%, var(--qms-text))',
+  backgroundColor: 'var(--qms-success-soft)',
+};
+
+function StatusTag({ color, children }: { color?: string; children: ReactNode }) {
+  return <Tag color={color} style={color === 'success' ? successTagStyle : undefined}>{children}</Tag>;
+}
 
 function remainingLifetime(data: Page) {
   const asOf = Date.parse(data.asOf);
@@ -60,7 +68,7 @@ const actionLabels: Record<Action['code'], Label> = {
 };
 const versionLabels: Record<Version['status'], StatusLabel> = {
   AWAITING_LIFECYCLE: ['到期等待', 'Expired, awaiting removal', 'warning'], OVERDUE: ['超期仍在', 'Overdue', 'error'],
-  UNKNOWN: ['未知', 'Unknown'], CONFIRMED_ABSENT: ['已确认清除', 'Verified removed', 'success'],
+  UNKNOWN: ['未知', 'Unknown'], CONFIRMED_ABSENT: ['已确认版本缺失', 'Confirmed version absent'],
 };
 const retentionReasons: Record<string, Label> = {
   RECOVERY_POINT_AT_RISK: ['隔离恢复点可能受影响', 'The isolated recovery point may be affected'],
@@ -91,45 +99,60 @@ export function BackupMonitoringPage() {
     let request: AbortController | undefined;
     let expiryTimer: ReturnType<typeof setTimeout> | undefined;
     let expired = () => false;
+    let lateResponse = false;
     let retired = false;
     const sessionMatches = () => session === expectedSession && useWorkTabsStore.getState().sessionScope === session;
     const purge = () => {
       request?.abort();
       clearTimeout(expiryTimer);
       expired = () => false;
+      lateResponse = false;
     };
-    const expire = () => { purge(); setView({ status: 'expired' }); };
-    const checkExpiry = () => { if (expired()) expire(); };
     const clear = (status: 'denied' | 'verifying') => {
       retired = true;
       purge();
       setView({ status });
     };
     const deny = () => { clear('denied'); callbacks.current.invalidate(); };
-    const read = () => {
+    const read = (retryLateResponse = true) => {
       if (retired || !canRead || !sessionMatches()) return;
       purge();
       const controller = new AbortController();
       request = controller;
       const startedAt = Date.now();
+      const startedMonotonic = performance.now();
+      const elapsed = () => Math.max(Date.now() - startedAt, performance.now() - startedMonotonic);
       const current = () => !controller.signal.aborted && sessionMatches();
       setView({ status: 'loading' });
-      void apiRequest<Page>('/api/v1/admin/console/backup-monitoring', { signal: controller.signal }, { handleForbiddenLocally: true })
+      void apiRequest<Page>('/api/v1/admin/console/backup-monitoring', { signal: controller.signal }, { handleForbiddenLocally: true, handleUnauthorizedLocally: true })
         .then(data => {
           if (!current()) return;
           if (!data || !Array.isArray(data.actions)) throw new Error('Invalid backup monitoring response');
           const lifetime = remainingLifetime(data);
-          const expiryAt = startedAt + lifetime;
-          const delay = Math.min(lifetime, expiryAt - Date.now());
-          if (delay <= 0) { expire(); return; }
-          expired = () => Date.now() >= expiryAt;
-          expiryTimer = setTimeout(expire, delay);
-          setView({ status: 'ready', data, current: () => current() && Date.now() < expiryAt });
+          const delay = lifetime - elapsed();
+          if (delay <= 0) {
+            if (lifetime > 0 && retryLateResponse) {
+              expired = () => true;
+              lateResponse = true;
+              checkExpiry();
+              return;
+            }
+            throw new Error('Backup monitoring response is no longer current');
+          }
+          expired = () => elapsed() >= lifetime;
+          expiryTimer = setTimeout(() => { expired = () => true; checkExpiry(); }, delay);
+          setView({ status: 'ready', data, current: () => current() && !expired() });
         }).catch(cause => {
           if (!current()) return;
           if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) deny();
           else setView({ status: 'error' });
         });
+    };
+    const checkExpiry = () => {
+      if (!expired()) return;
+      expired = () => true;
+      if (document.visibilityState === 'hidden') setView({ status: 'loading' });
+      else read(!lateResponse);
     };
     const owner = { context, session, read, reverify: () => { if (scope.current === owner && internalHome && sessionMatches()) callbacks.current.refresh(); } };
     scope.current = owner;
@@ -175,15 +198,14 @@ export function BackupMonitoringPage() {
     <div className="qms-backup-toolbar">
       {view.status === 'ready' && <div className="qms-backup-round">
         <strong>{text('计划日', 'Plan date')} <time dateTime={view.data.planDate}>{view.data.planDate}</time></strong>
-        {view.data.configured && <Tag color={view.data.complete ? 'success' : view.data.deadlinePassed ? 'error' : 'processing'}>{view.data.complete
-          ? text('本轮已完成', 'Round complete') : view.data.deadlinePassed ? text('已过截止时间', 'Deadline passed') : text('本轮未完成', 'Round incomplete')}</Tag>}
+        {view.data.configured && <StatusTag color={view.data.complete ? 'success' : view.data.deadlinePassed ? 'error' : 'processing'}>{view.data.complete
+          ? text('本轮已完成', 'Round complete') : view.data.deadlinePassed ? text('已过截止时间', 'Deadline passed') : text('本轮未完成', 'Round incomplete')}</StatusTag>}
       </div>}
       <Button icon={<RefreshCw size={16} aria-hidden="true" />} aria-label={view.status === 'error' ? text('重试读取', 'Retry reading') : text('刷新备份监控', 'Refresh backup monitoring')} onClick={() => invoke('read')}>
         {view.status === 'error' ? text('重试读取', 'Retry reading') : text('刷新', 'Refresh')}
       </Button>
     </div>
     {view.status === 'error' && <Alert role="alert" type="error" showIcon title={text('备份监控读取失败，请重试。', 'Backup monitoring could not be read. Retry.')} />}
-    {view.status === 'expired' && <Alert role="alert" type="warning" showIcon title={text('备份监控结果已过期，请刷新。', 'Backup monitoring results expired. Refresh to check again.')} />}
     {view.status === 'ready' && <BackupEvidence data={view.data} current={view.current} locale={locale} text={text} />}
   </div>;
 }
@@ -195,16 +217,23 @@ function EvidenceList({ rows }: { rows: [string, ReactNode][] }) {
 function BackupEvidence({ data, current, locale, text }: { data: Page; current: () => boolean; locale: string; text: Translate }) {
   const formatter = new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'medium', hourCycle: 'h23' });
   const time = (value?: string) => value && Number.isFinite(Date.parse(value)) ? <time dateTime={value}>{formatter.format(new Date(value))}</time> : undefined;
-  const tag = ([zh, en, color]: StatusLabel) => <Tag color={color}>{text(zh, en)}</Tag>;
+  const tag = ([zh, en, color]: StatusLabel) => <StatusTag color={color}>{text(zh, en)}</StatusTag>;
   const state = (key: keyof typeof statusLabels) => tag(statusLabels[key] ?? statusLabels.UNKNOWN);
   const source = (key: Page['primarySource']) => sourceLabels[key] ? text(...sourceLabels[key]) : undefined;
   const retention = data.retention;
   const reason = retention?.status === 'UNKNOWN' ? retention.unknownReason : undefined;
   const reasonLabel = reason && Object.hasOwn(retentionReasons, reason) ? retentionReasons[reason] : undefined;
+  const coverageKnown = retention?.days.some(day => day.status === 'COVERED' || day.status === 'MISSING');
+  const recoveryAtRisk = retention?.recoveryPoint === 'POTENTIALLY_AFFECTED' || reason === 'RECOVERY_POINT_AT_RISK';
+  const retentionStatus: StatusLabel = !retention ? ['留存盘点未接入', 'Retention inventory not configured']
+    : retention.status === 'VERIFIED' ? ['已核验', 'Verified', 'success']
+      : coverageKnown ? ['部分已核验', 'Partially verified'] : ['无法核验', 'Unable to verify'];
   const primary = text(...hostLabels.PRIMARY);
   const standby = text(...hostLabels.STANDBY);
   const retentionTitle = text('COS 五天留存', 'COS five-day retention');
   const recovery = text('人工接续', 'Manual recovery');
+  const attemptFailed = data.attemptState === 'FAILED';
+  const attemptResolved = attemptFailed && data.primaryStatus === 'PUBLISHED';
   return <>
     <p className="qms-backup-as-of">{text('查询时间（北京时间 UTC+8）', 'As of (Beijing time, UTC+8)')}: {time(data.asOf)}</p>
     {!data.configured ? <Alert type="info" showIcon title={text('备份监控未接入', 'Backup monitoring is not configured')} /> : <div className="qms-backup-sites">
@@ -213,8 +242,11 @@ function BackupEvidence({ data, current, locale, text }: { data: Page; current: 
         <EvidenceList rows={[
           [text('采集来源', 'Receipt source'), source(data.primarySource)], [text('采样时间', 'Sampled at'), time(data.primarySampledAt)],
           [text('最近发布快照', 'Latest published snapshot'), data.primarySnapshot], [text('主站版本号', 'Primary version ID'), data.primaryVersionId], [text('最近发布时间', 'Last published at'), time(data.primaryPublishedAt)],
-          ...(data.attemptState ? [[text('本轮备份尝试', 'Attempt this round'), state(data.attemptState)] as [string, ReactNode]] : []),
-          ...(data.stage ? [[text('运行阶段', 'Attempt stage'), <code>{data.stage}</code>] as [string, ReactNode]] : []),
+          ...(data.attemptState ? [[text('自动备份记录', 'Automatic backup record'), attemptResolved
+            ? <Tag>{text('异常已处理', 'Issue resolved')}</Tag> : state(data.attemptState)] as [string, ReactNode]] : []),
+          ...(data.stage ? [[attemptResolved ? text('原异常阶段', 'Original failure stage') : attemptFailed
+            ? text('异常阶段', 'Failure stage') : text('运行阶段', 'Attempt stage'), data.stage === 'verifier_fixed_get'
+            ? text('COS 指定版本读回校验', 'COS fixed-version readback verification') : <code>{data.stage}</code>] as [string, ReactNode]] : []),
         ]} />
       </section>
       <section className="qms-backup-panel qms-display-card" aria-label={standby}>
@@ -226,23 +258,29 @@ function BackupEvidence({ data, current, locale, text }: { data: Page; current: 
       </section>
     </div>}
     {(data.configured || retention) && <section className="qms-backup-panel qms-display-card" aria-label={retentionTitle}>
-      <header><h2>{retentionTitle}</h2><Tag color={retention?.status === 'VERIFIED' ? 'success' : undefined}>{retention?.status === 'VERIFIED'
-        ? text('已核验', 'Verified') : text('无法核验', 'Unable to verify')}</Tag></header>
+      <header><h2>{retentionTitle}</h2>{tag(retentionStatus)}</header>
       {retention?.sampledAt && <p className="qms-backup-as-of">{text('盘点时间', 'Inventory sampled at')}: {time(retention.sampledAt)}</p>}
-      {reason && !(reason === 'RECOVERY_POINT_AT_RISK' && retention?.recoveryPoint === 'POTENTIALLY_AFFECTED') && <p className="qms-backup-warning">{reasonLabel
-        ? text(...reasonLabel) : text('留存核验存在未知原因', 'Retention has an unknown reason')}</p>}
-      {retention?.recoveryPoint && <p className="qms-backup-warning">{retention.recoveryPoint === 'POTENTIALLY_AFFECTED'
-        ? text(...retentionReasons.RECOVERY_POINT_AT_RISK!) : text('尚未验证隔离恢复点', 'The isolated recovery point is unverified')}</p>}
       {!!retention?.days.length && <>
         <h3>{text('最近五个已到期的计划日', 'Last five plan dates past deadline')}</h3>
         <EvidenceList rows={retention.days.map(day => [day.planDate, state(day.status)])} />
       </>}
+      {reason && <div className="qms-backup-retention-note">
+        <h3>{reason === 'RECOVERY_POINT_AT_RISK' ? text('日备到期处置未核验', 'Daily backup expiry is unverified')
+          : reasonLabel ? text(...reasonLabel) : text('留存核验存在未知原因', 'Retention has an unknown reason')}</h3>
+        {reason === 'LIFECYCLE_UNVERIFIED' && <p>{text('暂不能判断到期版本是否按五天规则清理。', 'It is not yet known whether expired versions are removed under the five-day rule.')}</p>}
+      </div>}
+      {(recoveryAtRisk || retention?.recoveryPoint === 'UNVERIFIED') && <div className="qms-backup-retention-note">
+        <h3 className={recoveryAtRisk ? 'qms-backup-warning' : undefined}>{recoveryAtRisk
+          ? text(...retentionReasons.RECOVERY_POINT_AT_RISK!) : text('隔离恢复点待验收', 'Isolated recovery point needs verification')}</h3>
+        <p>{recoveryAtRisk ? text('启用清理前，先检查生命周期规则的适用范围。', 'Review the lifecycle rule scope before enabling cleanup.')
+          : text('验证固定版本可隔离恢复，并确认它不受日备清理规则影响。', 'Restore a pinned version in isolation and confirm that the daily cleanup rules exclude it.')}</p>
+      </div>}
       {retention?.status === 'VERIFIED' && <>
         <h3>{text('版本到期处置', 'Version expiry')}</h3>
         <EvidenceList rows={[
           [text('超期仍在', 'Overdue'), retention.overdueVersions.toLocaleString(locale)],
           [text('到期等待', 'Expired, awaiting removal'), retention.awaitingVersions.toLocaleString(locale)],
-          [text('已确认清除', 'Verified removed'), retention.clearedVersions.toLocaleString(locale)],
+          [text('已确认版本缺失', 'Confirmed version absent'), retention.clearedVersions.toLocaleString(locale)],
         ]} />
       </>}
       {!!retention?.versions?.length && <details className="qms-backup-version-details">
