@@ -25,6 +25,7 @@ const ConsoleHome = lazy(() => import('./console/ConsoleHome').then(module => ({
 const ApiMonitoringPage = lazy(() => import('./console/ApiMonitoringPage').then(module => ({ default: module.ApiMonitoringPage })));
 const DataExchangePage = lazy(() => import('./console/DataExchangePage').then(module => ({ default: module.DataExchangePage })));
 const ServiceOperationsPage = lazy(() => import('./console/ServiceOperationsPage').then(module => ({ default: module.ServiceOperationsPage })));
+const BackupMonitoringPage = lazy(() => import('./console/BackupMonitoringPage').then(module => ({ default: module.BackupMonitoringPage })));
 const ApiIntegrationsPage = lazy(() => import('./console/api-integrations/ApiIntegrationsPage').then(module => ({ default: module.ApiIntegrationsPage })));
 const ApiIngestionPage = lazy(() => import('./console/api-ingestion/ApiIngestionPage').then(module => ({ default: module.ApiIngestionPage })));
 
@@ -62,6 +63,7 @@ function AppRoutes() {
           <Route path="api-monitoring" element={<ApiMonitoringPage />} />
           <Route path="data-exchanges" element={<DataExchangePage />} />
           <Route path="services" element={<ServiceOperationsPage />} />
+          <Route path="backup-monitoring" element={<BackupMonitoringPage />} />
           <Route path="api-integrations" element={<ApiIntegrationsPage />} />
           <Route path="api-ingestion" element={<ApiIngestionPage />} />
           {['users', 'organizations', 'master-data/suppliers', 'master-data/customers', 'master-data/materials', 'master-data/component-projects', 'master-data/projects', 'master-data/operations', 'configuration', 'ai-connections', 'ai-applications', 'audit-log', 'outbox', 'reconfiguration', 'problem-reconfiguration', 'supplier-accounts'].map(path => <Route key={path} path={path} element={<ConsoleManagementPage />} />)}

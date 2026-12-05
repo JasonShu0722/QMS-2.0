@@ -6359,6 +6359,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/console/backup-monitoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BackupMonitoringController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/integrations/endpoints": {
         parameters: {
             query?: never;
@@ -9515,7 +9531,7 @@ export interface components {
         };
         ConsoleModuleDto: {
             /** @enum {string} */
-            key: "users" | "organizations" | "master-data" | "configuration" | "workflows" | "audit" | "outbox" | "reconfiguration" | "problem-reconfiguration" | "supplier-accounts" | "api-monitoring" | "data-exchanges" | "services" | "api-integrations" | "api-ingestion" | "ai-connections" | "ai-applications";
+            key: "users" | "organizations" | "master-data" | "configuration" | "workflows" | "audit" | "outbox" | "reconfiguration" | "problem-reconfiguration" | "supplier-accounts" | "api-monitoring" | "data-exchanges" | "services" | "backup-monitoring" | "api-integrations" | "api-ingestion" | "ai-connections" | "ai-applications";
             /**
              * @description 导航范围，不替代各业务 API 的实时授权。
              * @enum {string}
@@ -16471,6 +16487,79 @@ export interface components {
             /** Format: date-time */
             asOf: string;
             sources: components["schemas"]["ServiceOperationsSourceDto"][];
+        };
+        BackupMonitoringActionDto: {
+            /** @enum {string} */
+            host: "PRIMARY" | "STANDBY";
+            /** @enum {string} */
+            code: "INSPECT_PRIMARY" | "VERIFY_PENDING" | "PUBLISH" | "PULL";
+            command: string;
+            expected?: string;
+        };
+        BackupMonitoringVersionDto: {
+            snapshot: string;
+            versionId: string;
+            /** @enum {string} */
+            status: "AWAITING_LIFECYCLE" | "OVERDUE" | "UNKNOWN" | "CONFIRMED_ABSENT";
+            /** Format: date-time */
+            lastModified?: string;
+            /** Format: date-time */
+            eligibleAt?: string;
+        };
+        BackupMonitoringDayDto: {
+            /** Format: date */
+            planDate: string;
+            /** @enum {string} */
+            status: "COVERED" | "MISSING" | "UNKNOWN";
+        };
+        BackupMonitoringRetentionDto: {
+            /** @enum {string} */
+            status: "VERIFIED" | "UNKNOWN";
+            /** Format: date-time */
+            sampledAt?: string;
+            unknownReason?: string;
+            /** @enum {string} */
+            recoveryPoint: "UNVERIFIED" | "POTENTIALLY_AFFECTED";
+            versions: components["schemas"]["BackupMonitoringVersionDto"][];
+            versionsTruncated: boolean;
+            days: components["schemas"]["BackupMonitoringDayDto"][];
+            overdueVersions: number;
+            awaitingVersions: number;
+            clearedVersions: number;
+        };
+        BackupMonitoringPageDto: {
+            /** Format: date-time */
+            asOf: string;
+            /** Format: date */
+            planDate: string;
+            configured: boolean;
+            deadlinePassed: boolean;
+            complete: boolean;
+            /** @enum {string} */
+            primaryStatus: "UNKNOWN" | "WAITING" | "OVERDUE" | "RUNNING" | "FAILED" | "PUBLISHED";
+            /** @enum {string} */
+            standbyStatus: "UNKNOWN" | "WAITING" | "FAILED" | "BEHIND" | "SYNCED";
+            /** @enum {string} */
+            primarySource: "AVAILABLE" | "MISSING" | "DENIED" | "UNAVAILABLE" | "INVALID" | "STALE" | "DISABLED";
+            /** @enum {string} */
+            standbySource: "AVAILABLE" | "MISSING" | "DENIED" | "UNAVAILABLE" | "INVALID" | "STALE" | "DISABLED";
+            /** Format: date-time */
+            primarySampledAt?: string;
+            /** Format: date-time */
+            standbySampledAt?: string;
+            primarySnapshot?: string;
+            standbySnapshot?: string;
+            primaryVersionId?: string;
+            standbyVersionId?: string;
+            /** Format: date-time */
+            primaryPublishedAt?: string;
+            /** Format: date-time */
+            standbyCheckedAt?: string;
+            /** @enum {string} */
+            attemptState?: "RUNNING" | "FAILED";
+            stage?: string;
+            actions: components["schemas"]["BackupMonitoringActionDto"][];
+            retention?: components["schemas"]["BackupMonitoringRetentionDto"];
         };
         IntegrationEndpointDto: {
             /** Format: uuid */
@@ -35540,6 +35629,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceOperationsPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    BackupMonitoringController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupMonitoringPageDto"];
                 };
             };
             default: {

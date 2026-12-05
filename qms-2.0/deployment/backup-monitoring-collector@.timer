@@ -1,0 +1,10 @@
+[Unit]
+Description=Sample QMS PostgreSQL backup evidence (%i)
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+AccuracySec=10s
+Unit=backup-monitoring-collector@%i.service
+
+[Install]
+WantedBy=timers.target

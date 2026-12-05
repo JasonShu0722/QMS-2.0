@@ -29,7 +29,7 @@ describe('controlled authentication return target', () => {
     '/console', '/console/users', '/console/organizations', '/console/configuration', '/console/workflows', '/console/eight-d-bindings',
     '/console/master-data/suppliers', '/console/master-data/customers', '/console/master-data/materials', '/console/master-data/component-projects',
     '/console/audit-log', '/console/outbox', '/console/reconfiguration', '/console/problem-reconfiguration', '/console/supplier-accounts',
-    '/console/api-monitoring', '/console/data-exchanges', '/console/services',
+    '/console/api-monitoring', '/console/data-exchanges', '/console/services', '/console/backup-monitoring',
     `/app/problem-workspace/${id}`,
     '/app', '/app/admin', '/app/workbench', '/app/customer-quality/problems', '/supplier/inbox', '/supplier/account',
     '/app/supplier-quality/new', '/app/supplier-quality/profiles', `/app/supplier-quality/problems/${id}`, `/supplier/corrections/problems/${id}`,

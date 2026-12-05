@@ -1,0 +1,20 @@
+[Unit]
+Description=QMS PostgreSQL backup evidence collector (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+Environment=NODE_PATH=/opt/qms2/backup-monitoring/app/apps/api/node_modules
+LoadCredentialEncrypted=monitor-cos:/etc/qms-backup-monitoring/%i.cred
+StateDirectory=qms-backup-monitoring-%i
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/node /opt/qms2/backup-monitoring/backup-monitoring-collector.cjs %i
+TimeoutStartSec=90s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

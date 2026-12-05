@@ -12,7 +12,7 @@ const paths = new Set([
   '/console', '/console/users', '/console/organizations', '/console/configuration', '/console/workflows', '/console/eight-d-bindings',
   '/console/master-data/suppliers', '/console/master-data/customers', '/console/master-data/materials', '/console/master-data/component-projects',
   '/console/audit-log', '/console/outbox', '/console/reconfiguration', '/console/problem-reconfiguration', '/console/supplier-accounts',
-  '/console/api-monitoring', '/console/data-exchanges', '/console/services',
+  '/console/api-monitoring', '/console/data-exchanges', '/console/services', '/console/backup-monitoring',
 ]);
 const detailPath = new RegExp(`^(?:/app/problem-workspace/${uuidSource}|(?:/app/supplier-quality/(?:problems|eight-d)|/supplier/corrections/problems)/${uuidSource})$`, 'i');
 const queryRules: Record<string, RegExp> = {
