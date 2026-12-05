@@ -58,7 +58,7 @@ export function InternalAccessProvider({ sessionScope, children }: { sessionScop
       request?.abort();
       const controller = new AbortController();
       request = controller;
-      setSnapshot(loading);
+      setSnapshot(current => !restart && current.status === 'ready' ? { status: 'loading', previousSidebar: current } : loading);
       const isCurrent = () => !controller.signal.aborted && useWorkTabsStore.getState().sessionScope === sessionScope;
       void apiRequest<components['schemas']['PermissionsResponseDto']>('/api/v1/system/my-permissions', { signal: controller.signal, cache: 'no-store' }, { handleForbiddenLocally: true }).then(result => {
         if (!isCurrent()) return;

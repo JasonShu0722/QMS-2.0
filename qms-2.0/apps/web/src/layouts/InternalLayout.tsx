@@ -116,7 +116,8 @@ function InternalShell({ sessionScope }: { sessionScope?: string }) {
     if (access !== 'loading') authorizedLocation.current = access === 'allowed' ? location.key : undefined;
   }, [access, location.key]);
   const isWorkbench = route === '/app/workbench';
-  const active = access === 'allowed' ? activeInternalDomain(location.pathname.replace(/\/$/, '')) : undefined;
+  const routeEntry = activeInternalDomain(location.pathname.replace(/\/$/, ''));
+  const active = access === 'allowed' ? routeEntry : undefined;
   const sidebar = useSidebarState('business');
   const navigationElement = useRef<HTMLDivElement>(null);
   const [menuCollapsed, setMenuCollapsed] = useState(sidebar.value.collapsed);
@@ -155,7 +156,8 @@ function InternalShell({ sessionScope }: { sessionScope?: string }) {
     const title = problemId ? '问题处理' : active.label;
     openTab({ id, path, title });
   }, [location.pathname, location.search, isWorkbench, active, openTab, problemId]);
-  const navigation = (mobile = false) => <InternalNavigation activePath={active?.path} isWorkbench={isWorkbench} collapsed={!mobile && menuCollapsed} expandedDomains={expandedDomains} onToggleDomain={path => {
+  const sidebarActivePath = active?.path ?? (snapshot.status === 'loading' && snapshot.previousSidebar ? routeEntry?.path : undefined);
+  const navigation = (mobile = false) => <InternalNavigation activePath={sidebarActivePath} isWorkbench={isWorkbench} collapsed={!mobile && menuCollapsed} expandedDomains={expandedDomains} onToggleDomain={path => {
     setExpandedDomains(current => {
       if (!current.includes(path)) { const next = [...current, path]; sidebar.update({ expandedDomains: next }); return next; }
       if (!mobile && menuCollapsed) return current;

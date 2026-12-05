@@ -30,7 +30,8 @@ button.qms-domain-toggle { width: 100%; border: 0; background: transparent; font
 .menu-collapsed .qms-navigation-heading { flex-direction: column; gap: 8px; }
 .menu-collapsed .qms-primary-navigation .qms-nav-item { padding: 12px; justify-content: center; }
 .qms-context-link, .qms-context-current { display: block; padding: 12px; border-radius: 7px; font-size: 14px; }
-.qms-context-link:hover { background: var(--qms-surface-tint); }
+.qms-context-link:not([aria-disabled]):hover { background: var(--qms-surface-tint); }
+.qms-context-link[aria-disabled], .qms-domain-toggle:disabled { cursor: not-allowed; }
 .qms-context-link[aria-current="page"], .qms-context-current { background: var(--qms-accent-soft); color: var(--qms-text); }
 .qms-domain-entries .qms-context-link { min-height: 44px; box-sizing: border-box; overflow-wrap: anywhere; }
 .qms-main { margin-left: var(--navigation-width); min-width: 0; }

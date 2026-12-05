@@ -726,7 +726,7 @@
           },
           {
             "path": "apps/web/src/layouts/InternalLayout.tsx",
-            "sha256": "17ded00b8805e466d258c247ba9c440b30ae2508abdb8479ff23e5c1ef876d9e"
+            "sha256": "60b6cca7facab200f402e8823ca4790c705df1f8085430de754987afb8e54e0b"
           },
           {
             "path": "apps/web/src/layouts/sidebarState.ts",
@@ -746,11 +746,11 @@
           },
           {
             "path": "apps/web/src/layouts/InternalNavigation.tsx",
-            "sha256": "c706e327a228a5a10b3a0b61a58bb8964d564bd30c14eb7d01a3419196a69b25"
+            "sha256": "90b853f41e355f4688dcfada59fd13b875b4491079cc498eb24c501d07c8933b"
           },
           {
             "path": "apps/web/src/layouts/shell.css",
-            "sha256": "8a28611f0de46c34d72495bbf93345bed27d833ddd5098a6fc11a4b69bf38935"
+            "sha256": "de02bf94009df6ebe1afa487581ce3524d755baed0261049305a78fcf7dce1f2"
           },
           {
             "path": "apps/web/src/console/console.css",
