@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import ExcelJS from 'exceljs';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { apiRequest, csrfToken } from '../../api/client';
+import { ApiError, apiRequest, csrfToken } from '../../api/client';
 import { CustomerLegacyQualityPage as CustomerQualityPage } from './CustomerLegacyQualityPage';
 
 vi.mock('../../api/client', async () => {
@@ -34,12 +34,23 @@ it('opens a complaint detail from a successful ledger', async () => {
   const complaint = {
     id: 'complaint-1', complaint_number: 'CUS-2026-01', complaint_type: 'AFTER_SALES',
     product_code: 'P-01', vin: null, defect_description: '异响', severity: 'HIGH',
-    status: 'OPEN', created_at: '2026-09-24T00:00:00.000Z',
+    organization_id: 'org-1', version: 1, status: 'OPEN', created_at: '2026-09-24T00:00:00.000Z',
   };
-  vi.mocked(apiRequest).mockImplementation((path) => Promise.resolve(path === '/api/v1/system/my-permissions' ? permissions : path.endsWith('/complaint-1') ? { ...complaint, currentAnalysis: null, currentDisposition: null } : [complaint]));
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path === '/api/v1/system/my-permissions') return permissions;
+    if (path.endsWith('/complaint-1')) return { ...complaint, currentAnalysis: null, currentDisposition: null };
+    if (path === '/api/v1/customer-quality/complaints/complaint-1/8d?organizationId=org-1') {
+      throw new ApiError({ code: 'CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', message: 'CUSTOMER_8D_REQUIRES_FORMAL_ISSUE' }, 409);
+    }
+    return path === '/api/v1/customer-quality/complaints' ? [complaint] : [];
+  });
   render(<CustomerQualityPage />);
   fireEvent.click(await screen.findByRole('button', { name: 'CUS-2026-01' }));
-  expect(await screen.findByText('异响')).toBeVisible();
+  const descriptionLabel = await screen.findByText('不良描述');
+  expect(within(descriptionLabel.closest('td')!).getByText('异响')).toBeVisible();
+  const history = within(screen.getByRole('region', { name: '历史客诉 8D' }));
+  expect(history.getByRole('heading', { name: '历史客诉 8D' })).toBeVisible();
+  expect(await history.findByText('暂无历史客诉 8D 报告')).toBeVisible();
   expect(apiRequest).toHaveBeenCalledWith('/api/v1/customer-quality/complaints/complaint-1');
 });
 

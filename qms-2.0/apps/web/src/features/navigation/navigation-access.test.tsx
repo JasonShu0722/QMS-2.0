@@ -1,7 +1,8 @@
 import { transferableAbortController } from 'node:util';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { components } from '@qms/contracts';
 import { App } from '../../App';
 import { InternalLayout } from '../../layouts/InternalLayout';
 import { apiRequest, getSession } from '../../api/client';
@@ -108,13 +109,28 @@ it.each([
   expect(vi.mocked(apiRequest).mock.calls.every(([url]) => url.startsWith('/api/v1/admin/console/context'))).toBe(true);
 });
 
-it('opens the separate 8D maintenance route while preserving the panels’ configuration permission checks', async () => {
-  vi.mocked(apiRequest).mockImplementation(async url => url.startsWith('/api/v1/admin/console/context')
-    ? context() : { organizationId: id, permissions: ['workflow:manage'] });
+it('opens the 8D maintenance route and loads incoming settings on demand with workflow access alone', async () => {
+  const incoming = `/api/v1/supplier-incoming/issue-configuration?organizationId=${id}`;
+  const professionals = `/api/v1/supplier-incoming/issue-configuration/professionals?organizationId=${id}&search=&pageSize=50`;
+  vi.mocked(apiRequest).mockImplementation(async url => {
+    if (url.startsWith('/api/v1/admin/console/context')) return context();
+    if (url === '/api/v1/system/my-permissions') return { organizationId: id, permissions: ['workflow:manage'] };
+    if (url === incoming) return { enabled: false, professionalUserId: null, version: 0 } satisfies components['schemas']['IncomingIssueConfigurationDto'];
+    if (url === professionals) return { items: [], total: 0, page: 1, pageSize: 50 } satisfies components['schemas']['IncomingProfessionalOptionsDto'];
+    throw new Error(`Unexpected API request: ${url}`);
+  });
   mountConsole('/console/eight-d-bindings');
   expect(await screen.findByText('当前会话无配置读取权限')).toBeVisible();
   expect(screen.getByText('当前会话无供应商配置读取权限')).toBeVisible();
   expect(screen.getByRole('link', { name: '8D 流程绑定' })).toHaveAttribute('aria-current', 'page');
   expect(screen.queryByRole('button', { name: '制程不合格台账' })).not.toBeInTheDocument();
   expect(vi.mocked(apiRequest).mock.calls.every(([url]) => url === '/api/v1/system/my-permissions' || url.startsWith('/api/v1/admin/console/context'))).toBe(true);
+
+  fireEvent.click(screen.getByRole('button', { name: '来料8D发单配置' }));
+  expect(await screen.findByRole('checkbox', { name: '量产物料中、高严重度自动发单' })).toBeEnabled();
+  await waitFor(() => {
+    const settingsRequests = vi.mocked(apiRequest).mock.calls.map(([url]) => url)
+      .filter(url => url !== '/api/v1/system/my-permissions' && !url.startsWith('/api/v1/admin/console/context'));
+    expect(settingsRequests).toEqual([incoming, professionals]);
+  });
 });

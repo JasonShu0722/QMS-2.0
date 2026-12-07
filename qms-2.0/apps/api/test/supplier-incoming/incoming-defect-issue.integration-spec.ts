@@ -21,6 +21,25 @@ describe('incoming formal issue', () => {
   }, 120_000);
   afterAll(async () => { await app?.close(); });
 
+  it('lists and configures only professionals with the permission to review deadlines', async () => {
+    const { db, f, http, outsider, sqe } = await supplierEightDFixture(app, 'HIGH', false, 'INTERNAL');
+    const deadlines = await db.permission.findUniqueOrThrow({ where: { code: 'supplier-quality:issues:deadlines' } });
+    await db.rolePermission.deleteMany({ where: { roleId: f.role.id, permissionId: deadlines.id } });
+    const professionals = 'supplier-incoming/issue-configuration/professionals?pageSize=1';
+    const configuration = 'supplier-incoming/issue-configuration';
+    const settings = { expectedVersion: 0, enabled: true, professionalUserId: outsider.actor.id };
+
+    expect((await http(sqe.cookie, 'get', professionals).expect(200)).body).toMatchObject({ total: 0, items: [] });
+    await http(sqe.cookie, 'put', configuration, settings).expect(409);
+
+    const reviewerRole = await db.role.create({ data: { organizationId: f.org.id, code: randomUUID(), name: 'Deadline reviewer',
+      permissions: { create: { permissionId: deadlines.id } },
+    } });
+    await db.userRole.create({ data: { organizationId: f.org.id, userId: outsider.actor.id, roleId: reviewerRole.id } });
+    expect((await http(sqe.cookie, 'get', professionals).expect(200)).body).toMatchObject({ total: 1, items: [{ userId: outsider.actor.id }] });
+    expect((await http(sqe.cookie, 'put', configuration, settings).expect(200)).body).toMatchObject({ professionalUserId: outsider.actor.id, version: 1 });
+  }, 90_000);
+
   it('issues through the outbox to the assigned SQE and returns the same number on authorized manual replay', async () => {
     const fixture = await supplierEightDFixture(app, 'HIGH', false, 'INTERNAL');
     for (const code of ['supplier-incoming:defects:read', 'supplier-incoming:defects:write', 'supplier-incoming:defects:issue']) {

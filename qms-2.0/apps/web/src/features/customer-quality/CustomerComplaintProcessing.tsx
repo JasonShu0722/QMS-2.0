@@ -138,6 +138,6 @@ export function CustomerComplaintProcessing({ complaint, canWrite, refresh }: { 
     {loading ? <Spin /> : events.length ? <ol>{events.map((event) => <li key={event.id}>{event.seq}. {event.event_type} · {event.note}{event.evidence_file_object_id ? ' · 附件证据' : null}</li>)}</ol> : <Typography.Text type="secondary">暂无处理记录</Typography.Text>}
     <Typography.Title level={5}>关联正式问题</Typography.Title>
     {problems.length ? <ul>{problems.map((problem) => <li key={problem.id}><a href={`/app/problem-workspace/${problem.id}?organizationId=${encodeURIComponent(String(complaint.organization_id))}`}>{problem.reportNumber}</a></li>)}</ul> : <Typography.Text type="secondary">暂无正式问题</Typography.Text>}
-    <CustomerComplaintEightDPanel key={`${complaint.organization_id}:${complaint.id}:${complaint.version}`} complaintId={complaint.id} organizationId={complaint.organization_id} title={complaint.defect_description} />
+    <CustomerComplaintEightDPanel key={`${complaint.organization_id}:${complaint.id}:${complaint.version}`} complaintId={complaint.id} organizationId={complaint.organization_id} />
   </section>;
 }

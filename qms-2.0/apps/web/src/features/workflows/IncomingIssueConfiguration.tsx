@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Checkbox, Select, Space, Typography } from 'antd';
+import { Alert, Button, Checkbox, Collapse, Select, Space } from 'antd';
 import type { components } from '@qms/contracts';
 import { useEffect, useState } from 'react';
 import { apiRequest, createAdminMutation, safeAccountError } from '../../api/client';
@@ -10,6 +10,15 @@ type Configuration = components['schemas']['IncomingIssueConfigurationDto'];
 type Options = components['schemas']['IncomingProfessionalOptionsDto'];
 
 export function IncomingIssueConfiguration({ organizationId }: { organizationId: string }) {
+  const { locale } = useLanguage();
+  return <Collapse items={[{
+    key: 'incoming-issue',
+    label: locale === 'en-US' ? 'Incoming 8D issue settings' : '来料8D发单配置',
+    children: <IncomingIssueSettings organizationId={organizationId} />,
+  }]} />;
+}
+
+function IncomingIssueSettings({ organizationId }: { organizationId: string }) {
   const { locale } = useLanguage();
   const text = (zh: string, en: string) => locale === 'en-US' ? en : zh;
   const endpoint = `/api/v1/supplier-incoming/issue-configuration?organizationId=${encodeURIComponent(organizationId)}`;
@@ -42,7 +51,11 @@ export function IncomingIssueConfiguration({ organizationId }: { organizationId:
     const query = new URLSearchParams({ organizationId, search, pageSize: '50' });
     setOptionsLoading(true); setOptionsError(undefined);
     const timer = window.setTimeout(() => void apiRequest<Options>(`/api/v1/supplier-incoming/issue-configuration/professionals?${query}`, { signal: request.signal })
-      .then(result => { if (!request.signal.aborted) setOptions(result.items); })
+      .then(result => {
+        if (request.signal.aborted) return;
+        if (!Array.isArray(result?.items)) throw new Error('Invalid incoming professional options response');
+        setOptions(result.items);
+      })
       .catch(cause => { if (!request.signal.aborted) { setOptions([]); setOptionsError(cause); } })
       .finally(() => { if (!request.signal.aborted) setOptionsLoading(false); }), 180);
     return () => { request.abort(); window.clearTimeout(timer); };
@@ -66,25 +79,22 @@ export function IncomingIssueConfiguration({ organizationId }: { organizationId:
   if (draft?.professionalUserId && !people.some(person => person.value === draft.professionalUserId)) {
     people.unshift({ value: draft.professionalUserId, label: text('已配置审核人', 'Configured reviewer') });
   }
-  return <Card>
-    <Typography.Title level={3}>{text('来料8D发单配置', 'Incoming 8D issue settings')}</Typography.Title>
-    <Space orientation="vertical" style={{ width: '100%' }}>
-      {!!error && <Alert type="error" showIcon title={safeAccountError(error)} />}
-      {!draft && !error && <QmsLoading label={text('读取来料发单配置', 'Loading incoming issue settings')} />}
-      {draft && <>
-        <Checkbox checked={draft.enabled} disabled={busy} onChange={event => setDraft({ ...draft, enabled: event.target.checked })}>
-          {text('量产物料中、高严重度自动发单', 'Automatically issue for medium and high severity production materials')}
-        </Checkbox>
-        <Select aria-label={text('来料8D专业审核人', 'Incoming 8D professional reviewer')} placeholder={text('选择专业审核人', 'Select a professional reviewer')}
-          showSearch allowClear filterOption={false} loading={optionsLoading} disabled={busy} options={people}
-          value={draft.professionalUserId ?? undefined} onSearch={setSearch} onChange={value => setDraft({ ...draft, professionalUserId: value ?? null })} />
-        {!!optionsError && <Alert type="error" showIcon title={safeAccountError(optionsError)} />}
-        {!draft.professionalUserId && <Alert type="warning" showIcon title={text('发单前请配置专业审核人', 'Configure a professional reviewer before issuing')} />}
-        <Button type="primary" disabled={!dirty} loading={busy} onClick={() => void save()}>{text('保存发单配置', 'Save issue settings')}</Button>
-      </>}
-      {error || optionsError ? <Button disabled={busy} onClick={() => leave(() => setRevision(value => value + 1), true)}>
-        {text('重新读取配置', 'Reload settings')}
-      </Button> : null}
-    </Space>
-  </Card>;
+  return <Space orientation="vertical" style={{ width: '100%' }}>
+    {!!error && <Alert type="error" showIcon title={safeAccountError(error)} />}
+    {!draft && !error && <QmsLoading label={text('读取来料发单配置', 'Loading incoming issue settings')} />}
+    {draft && <>
+      <Checkbox checked={draft.enabled} disabled={busy} onChange={event => setDraft({ ...draft, enabled: event.target.checked })}>
+        {text('量产物料中、高严重度自动发单', 'Automatically issue for medium and high severity production materials')}
+      </Checkbox>
+      <Select aria-label={text('来料8D专业审核人', 'Incoming 8D professional reviewer')} placeholder={text('选择专业审核人', 'Select a professional reviewer')}
+        showSearch allowClear filterOption={false} loading={optionsLoading} disabled={busy} options={people}
+        value={draft.professionalUserId ?? undefined} onSearch={setSearch} onChange={value => setDraft({ ...draft, professionalUserId: value ?? null })} />
+      {!!optionsError && <Alert type="error" showIcon title={safeAccountError(optionsError)} />}
+      {!draft.professionalUserId && <Alert type="warning" showIcon title={text('发单前请配置专业审核人', 'Configure a professional reviewer before issuing')} />}
+      <Button type="primary" disabled={!dirty} loading={busy} onClick={() => void save()}>{text('保存发单配置', 'Save issue settings')}</Button>
+    </>}
+    {error || optionsError ? <Button disabled={busy} onClick={() => leave(() => setRevision(value => value + 1), true)}>
+      {text('重新读取配置', 'Reload settings')}
+    </Button> : null}
+  </Space>;
 }

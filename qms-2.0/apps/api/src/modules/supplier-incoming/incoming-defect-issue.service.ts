@@ -8,7 +8,6 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import type { MaterialMasterListQueryDto } from '../material-master/material-master.dto.js';
 import { MaterialMasterService } from '../material-master/material-master.service.js';
-import { readOrganizationMemberOptions } from '../organization/organization-member-directory.read-model.js';
 import { SupplierEightDService } from '../supplier-quality/supplier-eight-d.service.js';
 import { SupplierQualityService } from '../supplier-quality/supplier-quality.service.js';
 import type { SupplierEightDIncomingIssueInput } from '../supplier-quality/supplier-eight-d.types.js';
@@ -24,6 +23,8 @@ import { fail, READ_PERMISSION } from './supplier-incoming.rules.js';
 
 export const INCOMING_ISSUE_PERMISSION = 'supplier-incoming:defects:issue';
 const workflowPermission = 'workflow:manage';
+const reviewerDeadlinePermission = 'supplier-quality:issues:deadlines';
+const professionalPermissions = ['supplier-quality:issues:read', 'workflow:act', reviewerDeadlinePermission];
 
 @Injectable()
 export class IncomingDefectIssueService implements AtomicOutboxHandler {
@@ -102,7 +103,34 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
     const organizationId = scope(actor, query.organizationId);
     return this.prisma.$transaction(async tx => {
       await assertAdminAccess(tx, actor, organizationId, workflowPermission);
-      return readOrganizationMemberOptions(tx, organizationId, 'INTERNAL', query);
+      const { page, pageSize } = query;
+      const search = query.search?.trim();
+      const contains = search ? { contains: search.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } : undefined;
+      const candidates = await tx.userPosition.findMany({
+        where: {
+          ...effectivePositionAssignmentWhere(), organizationId,
+          user: { organizationId, accountType: 'INTERNAL', status: 'ACTIVE', deletedAt: null, configurationRequired: false },
+          AND: [{ position: { departmentId: { not: null } } }, ...(contains ? [{ OR: [
+            { user: { username: contains } }, { user: { fullName: contains } },
+            { position: { name: contains } }, { position: { department: { name: contains } } },
+          ] }] : [])],
+        },
+        select: { id: true, user: { select: { id: true, username: true, fullName: true } },
+          position: { select: { name: true, department: { select: { name: true } } } } },
+        orderBy: [{ user: { username: 'asc' } }, { userId: 'asc' }, { id: 'asc' }],
+      });
+      if (!candidates.length) return { items: [], total: 0, page, pageSize };
+      const userIds = [...new Set(candidates.map(({ user }) => user.id))];
+      const qualified = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT candidate.id FROM unnest(${userIds}::uuid[]) AS candidate(id)
+        WHERE ${Prisma.join(professionalPermissions.map(code => featurePredicate(Prisma.sql`candidate.id`, Prisma.sql`${organizationId}::uuid`, Prisma.sql`${code}`)), ' AND ')}`);
+      const eligible = new Set(qualified.map(user => user.id));
+      const matches = candidates.filter(({ user }) => eligible.has(user.id));
+      const start = (page - 1) * pageSize;
+      const items = matches.slice(start, start + pageSize).map(({ id, user, position }) => ({
+        userId: user.id, assignmentId: id, username: user.username, name: user.fullName || user.username,
+        department: position.department?.name ?? null, jobTitle: position.name,
+      }));
+      return { items, total: matches.length, page, pageSize };
     });
   }
 

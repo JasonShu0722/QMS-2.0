@@ -149,6 +149,7 @@ export class SupplierEightDService {
   private async incomingProfessional(tx: Prisma.TransactionClient, organizationId: string, userId: string, lock: boolean) {
     if (!await this.responsibilities.workflowCurrentAssignment(tx, organizationId, { userId }, lock)
       || !await this.feature(tx, organizationId, userId, 'supplier-quality:issues:read')
+      || !await this.feature(tx, organizationId, userId, 'supplier-quality:issues:deadlines')
       || !await this.feature(tx, organizationId, userId, 'workflow:act')) fail('SUPPLIER_WORKFLOW_CONFIGURATION_INVALID', 409);
   }
 
@@ -827,7 +828,11 @@ export class SupplierEightDService {
           relatedEvidenceScope: { organizationId: record.supplier.supplierOrganizationId ?? record.control.organizationId, resourceType: 'supplier-quality' } } : {}) };
     }
     if (kind !== 'response') fail('FILE_RESOURCE_DENIED', 403);
-    if (action !== 'read') { this.editable(record); await this.authorizeSave(tx, actor, record); }
+    if (action !== 'read') {
+      if (record.control.incomingSourceId && !record.control.closedAt) await this.authorizeSave(tx, actor, record);
+      else await this.authorizeReply(tx, actor, record);
+      this.editable(record);
+    }
     return { organizationId: record.supplier.supplierOrganizationId ?? record.control.organizationId, version: record.supplier.version,
       ...(action === 'delete' ? { requiredEvidenceRows: completedD7EvidenceRows(this.document(record)) } : {}) };
   }
@@ -1110,16 +1115,13 @@ export class SupplierEightDService {
       const responder = await this.responsibilities.workflowCurrentAssignment(tx, c.organizationId,
         { assignmentId: input.internalResponderAssignmentId }, true);
       if (!responder) fail('SUPPLIER_EIGHT_D_RESPONDER_INVALID', 403);
-      if (!await this.feature(tx, c.organizationId, responder.userId, 'supplier-quality:responses:read')
-        || !await this.feature(tx, c.organizationId, responder.userId, 'supplier-quality:responses:write')
-        || !await this.feature(tx, c.organizationId, responder.userId, 'supplier-quality:issues:read')
-        || !await this.feature(tx, c.organizationId, responder.userId, 'workflow:act')) fail('SUPPLIER_EIGHT_D_RESPONDER_INVALID', 403);
+      await this.assertInternalResponderPermissions(tx, c.organizationId, responder.userId);
       responderId = responder.userId;
     }
     if (!replaceSqe && responderId === record.supplier.internalResponderId) fail('WORKFLOW_ACTION_INVALID', 409);
     if (c.incomingSourceId) {
       if (assignment.userId === c.professionalUserId || input.internalResponderAssignmentId !== undefined && responderId !== assignment.userId) fail('WORKFLOW_ACTION_INVALID', 409);
-      await this.internalResponder(tx, c.organizationId, assignment.userId);
+      await this.assertInternalResponderPermissions(tx, c.organizationId, assignment.userId);
       responderId = assignment.userId;
     }
     await this.authorizeAdministrativeRecovery(tx, actor, true);
@@ -1269,9 +1271,17 @@ export class SupplierEightDService {
   }
 
   private async internalResponder(tx: Prisma.TransactionClient, organizationId: string, id: string | null) {
-    if (!id || !await tx.userPosition.findFirst({ where: { organizationId, userId: id, ...effectivePositionAssignmentWhere(), user: { status: 'ACTIVE', accountType: 'INTERNAL', organizationId } } })
-      || !await this.feature(tx, organizationId, id, 'supplier-quality:responses:read') || !await this.feature(tx, organizationId, id, 'supplier-quality:responses:write')
-      || !await this.feature(tx, organizationId, id, 'supplier-quality:issues:read') || !await this.feature(tx, organizationId, id, 'workflow:act')) fail('SUPPLIER_EIGHT_D_RESPONDER_INVALID', 403);
+    if (!id || !await tx.userPosition.findFirst({ where: { organizationId, userId: id, ...effectivePositionAssignmentWhere(), user: { status: 'ACTIVE', accountType: 'INTERNAL', organizationId } } })) {
+      fail('SUPPLIER_EIGHT_D_RESPONDER_INVALID', 403);
+    }
+    await this.assertInternalResponderPermissions(tx, organizationId, id);
+  }
+
+  private async assertInternalResponderPermissions(tx: Prisma.TransactionClient, organizationId: string, userId: string) {
+    if (!await this.feature(tx, organizationId, userId, 'supplier-quality:responses:read')
+      || !await this.feature(tx, organizationId, userId, 'supplier-quality:responses:write')
+      || !await this.feature(tx, organizationId, userId, 'supplier-quality:issues:read')
+      || !await this.feature(tx, organizationId, userId, 'workflow:act')) fail('SUPPLIER_EIGHT_D_RESPONDER_INVALID', 403);
   }
 
   private async authorize(tx: Prisma.TransactionClient, actor: SupplierEightDActor, organizationId: string, permission: string) {

@@ -31,13 +31,39 @@ beforeEach(() => {
   vi.mocked(api.getWorkflow).mockResolvedValue({ ...head, versions: [version, { ...version, id: 'published', version: 1, status: 'PUBLISHED' }] });
   vi.mocked(api.getWorkflowVersion).mockResolvedValue(publishedWorkflow('customer-quality'));
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
-    if (path.includes('my-permissions')) return { organizationId: 'org', permissions: ['workflow:manage', 'configuration:read', 'configuration:manage'] };
-    if (init?.method === 'PUT') return { ...binding, version: 5 };
-    return binding;
+    if (path === '/api/v1/system/my-permissions') return { organizationId: 'org', permissions: ['workflow:manage', 'configuration:read', 'configuration:manage'] };
+    if (path === '/api/v1/supplier-quality/workflow-bindings') return { items: [] } satisfies components['schemas']['SupplierWorkflowBindingsDto'];
+    if (/^\/api\/v1\/(customer-quality|new-product-quality)\/eight-d\/(binding|activation)(\?organizationId=org)?$/.test(path)) {
+      return init?.method === 'PUT' ? { ...binding, version: 5 } : binding;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
   });
 });
 afterEach(() => vi.unstubAllGlobals());
 const mount = () => render(<MemoryRouter initialEntries={['/console/eight-d-bindings']}><LanguageProvider><UnsavedChangesProvider><ConsoleEightDBindingsPage /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
+it('keeps binding controls available and retries when the incoming reviewer list is malformed', async () => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  const settingsPath = '/api/v1/supplier-incoming/issue-configuration?organizationId=org';
+  const professionalsPath = '/api/v1/supplier-incoming/issue-configuration/professionals?organizationId=org&search=&pageSize=50';
+  const settings: components['schemas']['IncomingIssueConfigurationDto'] = { enabled: true, professionalUserId: 'reviewer', version: 3 };
+  const professionals: components['schemas']['IncomingProfessionalOptionsDto'] = {
+    items: [{ userId: 'reviewer', name: '专业审核员', username: 'reviewer', department: '质量部' }], total: 1, page: 1, pageSize: 50,
+  };
+  let reviewerReads = 0;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path === settingsPath) return settings;
+    if (path === professionalsPath) return ++reviewerReads === 1 ? settings : professionals;
+    return read(path, init);
+  });
+
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: '来料8D发单配置' }));
+  expect(await screen.findByText('请求失败，请重试')).toBeVisible();
+  expect(screen.getByLabelText('8D已发布流程版本')).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: '重新读取配置' }));
+  expect(await screen.findByText('专业审核员 · 质量部 · reviewer')).toBeVisible();
+  expect(screen.queryByText('请求失败，请重试')).not.toBeInTheDocument();
+});
 it('defaults to customer and excludes process quality from legacy binding', async () => {
   mount();
   const selector = screen.getByLabelText<HTMLSelectElement>('8D绑定领域');
@@ -117,7 +143,9 @@ it('completes binding 401 navigation past its busy guard and a parent dirty draf
   expect(screen.queryByLabelText('8D已发布流程版本')).not.toBeInTheDocument();
 });
 it('requires configuration manage in the old session even if workflow manage is present', async () => {
-  vi.mocked(apiRequest).mockImplementation(async path => path.includes('my-permissions') ? { organizationId: 'org', permissions: ['workflow:manage', 'configuration:read'] } : binding);
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => path === '/api/v1/system/my-permissions'
+    ? { organizationId: 'org', permissions: ['workflow:manage', 'configuration:read'] } : read(path, init));
   mount(); await waitFor(() => expect(screen.getByLabelText('8D已发布流程版本')).toHaveValue('published'));
   expect(screen.getByRole('button', { name: '保存8D绑定' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '启用客户8D' })).toBeDisabled();

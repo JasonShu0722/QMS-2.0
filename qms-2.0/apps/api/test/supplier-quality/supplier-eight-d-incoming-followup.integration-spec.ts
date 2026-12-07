@@ -32,6 +32,21 @@ describe('incoming supplier 8D follow-up', () => {
       professionalUserId: fixture.outsider.actor.id, analysisDueAt: new Date(analysisDueAt), traceId: randomUUID() } as const;
   }
 
+  it('requires extension review permission when selecting a reviewer and issuing a new report', async () => {
+    const fixture = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
+    const core = app.get(SupplierEightDService);
+    const input = await incomingInput(fixture);
+    const permission = await fixture.db.permission.findUniqueOrThrow({ where: { code: 'supplier-quality:issues:deadlines' } });
+    await fixture.db.rolePermission.deleteMany({ where: { roleId: fixture.f.role.id, permissionId: permission.id } });
+    const rejection = { status: 409, response: { code: 'SUPPLIER_WORKFLOW_CONFIGURATION_INVALID' } };
+    await expect(fixture.db.$transaction(tx => core.assertIncomingProfessional(tx, input.organizationId, input.professionalUserId))).rejects.toMatchObject(rejection);
+    await expect(fixture.db.$transaction(tx => core.preflightIncomingIssue(tx, input))).rejects.toMatchObject(rejection);
+    await expect(fixture.db.$transaction(tx => core.issueFromIncoming(tx, input))).rejects.toMatchObject(rejection);
+    await fixture.db.rolePermission.create({ data: { roleId: fixture.f.role.id, permissionId: permission.id } });
+    const issued = await fixture.db.$transaction(tx => core.issueFromIncoming(tx, input));
+    expect(issued.reportNumber).toMatch(/^ZX8D-IQ0-\d{4}-001$/);
+  }, 30_000);
+
   it('issues a system-attributed report and routes analysis extension approval to the independent reviewer', async () => {
     const fixture = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
     const core = app.get(SupplierEightDService), tasks = app.get(SupplierEightDTaskService);
