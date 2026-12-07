@@ -149,13 +149,17 @@ it('opens the same ledger filter from the column header and toolbar', async () =
   show();
   await screen.findByLabelText('CQ-N4-1');
   const header = screen.getByRole('button', { name: '按客户筛选' });
-  fireEvent.click(header);
-  const panel = await screen.findByRole('dialog', { name: '筛选面板' });
+  await act(async () => { fireEvent.click(header); });
+  const panel = await screen.findByLabelText('筛选面板', { selector: '[role="dialog"]' });
+  await waitFor(() => expect(panel).toBeVisible());
   expect(within(panel).getByLabelText('筛选客户')).toBeInTheDocument();
-  fireEvent.keyDown(panel, { key: 'Escape' });
-  await waitFor(() => expect(header).toHaveFocus());
-  fireEvent.click(screen.getByRole('button', { name: '筛选条件' }));
-  expect(await screen.findByRole('dialog', { name: '筛选面板' })).toBeInTheDocument();
+  await act(async () => { fireEvent.keyDown(panel, { key: 'Escape' }); });
+  expect(header).toHaveFocus();
+  const toolbar = screen.getByLabelText('筛选条件', { selector: 'button' });
+  await act(async () => { fireEvent.click(toolbar); });
+  const reopenedPanel = await screen.findByLabelText('筛选面板', { selector: '[role="dialog"]' });
+  await waitFor(() => expect(reopenedPanel).toBeVisible());
+  expect(within(reopenedPanel).getByLabelText('筛选客户')).toBeInTheDocument();
 });
 it('loads controlled deep-link detail in the target organization and exposes the analysis slot', async () => {
   show(`/app/customer-quality?complaintId=${id}&organizationId=${org}`);
