@@ -22,7 +22,7 @@ beforeEach(() => {
   useWorkTabsStore.getState().bindSession('INTERNAL:org:actor');
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [], organizationId: 'org', permissions: [
     'problem-index:read', 'task:read', 'quality-data:metrics:read', 'supplier-quality:problems:read', 'supplier-quality:issues:read',
-    'supplier-incoming:inspections:read', 'supplier-barcode:read', 'supplier-barcode:scan', 'supplier-concession:requests:read',
+    'supplier-incoming:inspections:read', 'supplier-incoming:key-materials:read', 'supplier-incoming:defects:read', 'supplier-barcode:read', 'supplier-barcode:scan', 'supplier-concession:requests:read',
     'supplier-admission:documents:read', 'supplier-pcn:requests:read', 'supplier-performance:cards:read', 'supplier-audit:records:read',
     'supplier-quality:targets:read', 'supplier-ppap:read', 'supplier-asn:read', 'process-quality:defects:read', 'customer-quality:complaints:read',
     'new-product-quality:projects:read', 'audit-management:read', 'coordinate-inspection:read', 'announcement:read', 'notification:read',
@@ -103,7 +103,8 @@ it('remembers multiple open domains across leaves, work tabs, direct navigation 
 
 it.each([
   ['/app/supplier-quality/eight-d/11111111-1111-4111-8111-111111111111', '供应商质量', '供应商问题台账'],
-  ['/app/customer-quality/problems', '客户质量', '客户问题跟进'],
+  ['/app/customer-quality', '客户质量', '客诉台账'],
+  ['/app/customer-quality/problems', '客户质量', '客诉问题跟进'],
   ['/app/problem-workspace/11111111-1111-4111-8111-111111111111', '质量数据', '问题管理面板'],
 ])('opens the ledger ancestor on detail deep link %s', async (path, domain, ledger) => {
   mount(path);

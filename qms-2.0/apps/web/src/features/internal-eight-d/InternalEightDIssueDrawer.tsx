@@ -14,8 +14,18 @@ type Preview = components['schemas']['CustomerEightDSourcePreviewDto'];
 type Options = components['schemas']['ProcessEightDAssignmentOptionsDto'];
 type Query = Pick<NonNullable<operations['ProcessEightDController_assignmentOptions']['parameters']['query']>, 'action' | 'sectionDepartmentId' | 'search'>;
 type Result = components['schemas']['ProcessIssueResultDto'];
-export type EightDIssueSource = Pick<components['schemas']['CustomerLedgerItemDto'], 'id' | 'version' | 'organizationId'> & { description: string; projectId?: components['schemas']['NewProductDefectSelectionDto']['project_id'] };
+type CustomerLedgerItem = components['schemas']['CustomerLedgerItemDto'];
+export type EightDIssueSource = Pick<CustomerLedgerItem, 'id' | 'version' | 'organizationId'> & { description: string; projectId?: components['schemas']['NewProductDefectSelectionDto']['project_id'] };
 export type InternalEightDDomain = 'customer-quality' | 'new-product-quality';
+
+export function customerIssueSource(record: CustomerLedgerItem): EightDIssueSource {
+  return { id: record.id, organizationId: record.organizationId, version: record.version,
+    description: `${record.complaintNumber} · ${record.normalized.defectDescription ?? '待补正'}` };
+}
+
+function numberingClassification(source?: Preview) {
+  return source?.numberClassification;
+}
 
 export function InternalEightDIssueDrawer({ domain, organizationId, sources, onClose, onIssued, onDenied }: { domain: InternalEightDDomain; organizationId?: string; sources: EightDIssueSource[]; onClose: () => void; onIssued: (result: Result) => void; onDenied: (cause: unknown) => void }) {
   const base = `/api/v1/${domain}/eight-d`;
@@ -43,6 +53,7 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
   const [dirty, setDirty] = useState(false);
   const [changedRelations, setChangedRelations] = useState(false);
   const [baseline, setBaseline] = useState(sources);
+  const [primarySourceId, setPrimarySourceId] = useState<string>();
   const [proposal, setProposal] = useState<{ sources: EightDIssueSource[]; context: string }>();
   const [sourceLoading, setSourceLoading] = useState(false);
   const [sourceConflict, setSourceConflict] = useState(false);
@@ -61,6 +72,12 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
   const invalidated = identityInvalidated || invalidatedRef.current;
   const ownerChoices = selectedOwner && !users.some(user => user.id === selectedOwner.id) ? [selectedOwner, ...users] : users;
   const sourceRefs = baseline.map(record => ({ sourceId: record.id, expectedVersion: record.version }));
+  const customer = domain === 'customer-quality';
+  const classes = customer && previews ? baseline.map(source => numberingClassification(previews.find(item => item.sourceId === source.id))) : [];
+  const incompleteClassification = customer && classes.includes(undefined);
+  const mixedClassification = customer && !incompleteClassification && new Set(classes).size > 1;
+  const selectedClass = mixedClassification ? classes[baseline.findIndex(source => source.id === primarySourceId)] : classes[0];
+  const classificationBlocked = customer && (incompleteClassification || !selectedClass);
   const busy = writer.busy || previewLoading || sourceLoading;
   useUnsavedChanges(dirty || writer.uncertain);
   useNavigationBusy(writer.busy || sourceLoading || (previewLoading && dirty));
@@ -137,7 +154,7 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
         if (domain === 'customer-quality') {
           const detail = await guardRead(apiRequest<components['schemas']['CustomerLedgerDetailDto']>(`/api/v1/customer-quality/ledger/${encodeURIComponent(record.id)}?${params}`, { signal }), signal, expectedContext);
           guard(signal, expectedContext);
-          value = { id: detail.id, organizationId: detail.organizationId, version: detail.version, description: `${detail.complaintNumber} · ${detail.normalized.defectDescription ?? '待补正'}` };
+          value = customerIssueSource(detail);
         } else {
           const projectId = record.projectId!;
           if (!selections.has(projectId)) selections.set(projectId, guardRead(apiRequest<components['schemas']['NewProductDefectSelectionDto'][]>(`/api/v1/new-product-quality/projects/${encodeURIComponent(projectId)}/defect-selections?${params}`, { signal }), signal, expectedContext));
@@ -160,7 +177,7 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
     try { guard(writer.signal(), proposal.context); }
     catch (cause) { setProposal(undefined); setError(cause); if (denied(cause)) onDenied(cause); return; }
     // Only explicit adoption can discard a known failed attempt; unknown writes stay exact-retry only.
-    writer.discard(); setBaseline(proposal.sources); setProposal(undefined); setPreviews(undefined); setConfirmations({}); setReasons({}); setDirty(true);
+    writer.discard(); setBaseline(proposal.sources); setPrimarySourceId(undefined); setProposal(undefined); setPreviews(undefined); setConfirmations({}); setReasons({}); setDirty(true);
     setChangedRelations(false); sourcePending.current = true;
     try { await loadPreviews(proposal.sources); }
     finally { sourcePending.current = false; }
@@ -190,7 +207,7 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
   }, [section, departmentPage, departmentSearch, userPage, userSearch, optionRevision, context, invalidated]);
 
   async function submit(values: Body) {
-    if (invalidated || submitting.current || sourcePending.current || busy || proposal || sourceConflict || !previews || !sources.length || sources.length > 100) return;
+    if (invalidated || submitting.current || sourcePending.current || busy || proposal || sourceConflict || !previews || classificationBlocked || !sources.length || sources.length > 100) return;
     const required = previews.filter(item => item.relatedProblems.length || item.hasHiddenRelations);
     if (required.some(item => !confirmations[item.sourceId] || confirmations[item.sourceId] === 'NOT_RECURRENCE' && (item.relatedProblems.length > 0 || item.hasHiddenRelations) && !reasons[item.sourceId]?.trim())) { setError(new Error('请逐来源明确选择复发或非复发；已有关联的非复发须填写说明。')); return; }
     submitting.current = true; setError(undefined);
@@ -198,14 +215,16 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
       if (!writer.uncertain) {
         setPreviewLoading(true);
         const fresh = await readPreviews(writer.signal());
-        const fingerprint = (items: Preview[]) => JSON.stringify(items.map(item => [item.sourceId, item.relatedSetToken, item.hasHiddenRelations, item.relatedProblems]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+        const fingerprint = (items: Preview[]) => JSON.stringify(items.map(item => [item.sourceId, item.relatedSetToken, item.hasHiddenRelations, item.relatedProblems, numberingClassification(item)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
         if (fingerprint(fresh) !== fingerprint(previews)) {
+          if (customer && fresh.some(item => numberingClassification(item) !== numberingClassification(previews.find(previous => previous.sourceId === item.sourceId)))) setPrimarySourceId(undefined);
           setPreviews(fresh); setConfirmations({}); setChangedRelations(true); return;
         }
         if (!ownerChoices.some(user => user.id === values.ownerUserId) || values.responsibleSectionDepartmentId !== section) throw new Error('请重新选择当前科室有效负责人。');
       }
       const sourceConfirmations: Body['sourceConfirmations'] = required.map(item => ({ sourceId: item.sourceId, relatedProblemIds: item.relatedProblems.map(problem => problem.problemId), relatedSetToken: item.relatedSetToken, recurrence: confirmations[item.sourceId], ...(reasons[item.sourceId]?.trim() ? { reason: reasons[item.sourceId].trim() } : {}) }));
-      const body: Body = { organizationId, sources: sourceRefs, severity: values.severity, responsibleSectionDepartmentId: values.responsibleSectionDepartmentId, ownerUserId: values.ownerUserId,
+      const customerNumbering: Pick<components['schemas']['IssueCustomerEightDDto'], 'primarySourceId'> = mixedClassification ? { primarySourceId } : {};
+      const body: Body = { organizationId, sources: sourceRefs, ...customerNumbering, severity: values.severity, responsibleSectionDepartmentId: values.responsibleSectionDepartmentId, ownerUserId: values.ownerUserId,
         ...(values.analysisDueAt ? { analysisDueAt: new Date(`${values.analysisDueAt}T23:59:59`).toISOString() } : {}),
         ...(values.closureDueAt ? { closureDueAt: new Date(`${values.closureDueAt}T23:59:59`).toISOString() } : {}), sourceConfirmations };
       const result = await writer.write<Result>(base, body, 'POST', () => { guard(writer.signal(), context); return !sourcePending.current; });
@@ -224,6 +243,14 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
       <Space><Button disabled={busy || writer.uncertain} onClick={() => setProposal(undefined)}>取消恢复</Button><Button type="primary" disabled={busy || writer.uncertain} onClick={() => void adoptSources()}>确认采用并预览</Button></Space>
     </section> : null}
     {changedRelations ? <Alert type="warning" title="关联集合已变化，请按最新预览重新逐条确认；已保留发单草稿。" /> : null}
+    {previews && incompleteClassification ? <Alert type="warning" title="请补齐所选客诉的登记阶段和客诉类型，再重新读取来源版本。" /> : null}
+    {previews && mixedClassification ? <fieldset disabled={busy || writer.uncertain || !!proposal}>
+      <legend>编号主来源</legend>
+      <Radio.Group value={primarySourceId} onChange={event => { setPrimarySourceId(event.target.value); setDirty(true); }}>
+        <Space orientation="vertical">{baseline.map((record, index) => <Radio key={record.id} value={record.id}>{record.description} · {classes[index]}</Radio>)}</Space>
+      </Radio.Group>
+    </fieldset> : null}
+    {previews && selectedClass && !incompleteClassification ? <Typography.Paragraph>编号分类 · ZX8D-{selectedClass}</Typography.Paragraph> : null}
     {previewLoading ? <Spin aria-label="加载来源预览" /> : !previews ? <Button disabled={invalidated} onClick={() => void loadPreviews()}>重试来源预览</Button> : <section aria-label="发单来源预览" className="process-quality-source-preview">{previews.map(item => <section key={item.sourceId} className="process-quality-card">
       <Typography.Text strong>{baseline.find(record => record.id === item.sourceId)?.description}</Typography.Text>
       {item.relatedProblems.map(problem => <div key={problem.problemId}><Link to={`/app/problem-workspace/${problem.problemId}`}>{problem.reportNumber}</Link> · <span>{problem.title}</span> <span>{problem.status}</span></div>)}
@@ -242,7 +269,7 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
       {optionsError ? <Button onClick={() => setOptionRevision(value => value + 1)}>重试责任候选</Button> : null}
       <div className="process-quality-form-grid"><Form.Item name="analysisDueAt" label="分析/对策期限"><Input type="date" /></Form.Item><Form.Item name="closureDueAt" label="关闭计划"><Input type="date" /></Form.Item></div>
 
-      <Space><Button type="primary" htmlType="submit" loading={writer.busy || previewLoading} disabled={!previews || busy || !!proposal || sourceConflict || !!optionsError || optionsLoading}>{writer.uncertain ? '同请求重试发起8D' : '确认发起8D'}</Button></Space>
+      <Space><Button type="primary" htmlType="submit" loading={writer.busy || previewLoading} disabled={!previews || busy || !!proposal || sourceConflict || classificationBlocked || !!optionsError || optionsLoading}>{writer.uncertain ? '同请求重试发起8D' : '确认发起8D'}</Button></Space>
     </Form>
   </Drawer>;
 }

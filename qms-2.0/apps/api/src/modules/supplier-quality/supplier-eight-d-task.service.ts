@@ -46,7 +46,8 @@ export class SupplierEightDTaskService {
             AND ((supplier.reply_mode = 'INTERNAL' AND supplier.internal_responder_id = ${actor.id}::uuid AND control.submitted_revision_id IS NULL)
               OR EXISTS (SELECT 1 FROM supplier_eight_d_deadline_requests request WHERE request.organization_id = control.organization_id
                 AND request.supplier_problem_id = control.supplier_problem_id
-                AND ((request.status = 'QUALITY_PENDING' AND request.sqe_user_id = ${actor.id}::uuid)
+                AND ((request.status = 'QUALITY_PENDING' AND (CASE WHEN control.incoming_source_id IS NOT NULL
+                  THEN control.professional_user_id ELSE request.sqe_user_id END) = ${actor.id}::uuid)
                   OR (request.status = 'MANAGER_PENDING' AND request.manager_user_id = ${actor.id}::uuid))))
           ORDER BY control.supplier_problem_id LIMIT 100`);
       });

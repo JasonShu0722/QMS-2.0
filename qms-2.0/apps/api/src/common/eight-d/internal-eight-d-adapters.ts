@@ -7,7 +7,7 @@ import { DomainProblemReadAdapter } from '../../modules/problem-index/domain-pro
 import type { DomainSourceResponseForm } from '../../modules/problem-index/domain-source-issue.service.js';
 import type { ProblemDomainRegistry, ProblemDomainReadAdapter, ProblemDomainReadContext, ProblemDomainSummary } from '../../modules/problem-index/problem-domain-registry.js';
 import { documentFileIds, normalizeProcessEightDDocument } from '../../modules/process-quality/process-eight-d-document.js';
-import { readProcessEightDFollowupSummaries } from '../../modules/process-quality/process-eight-d-followup.read-model.js';
+import { processEightDFollowupSql, readProcessEightDFollowupSummaries } from '../../modules/process-quality/process-eight-d-followup.read-model.js';
 import type { ProcessEightDService } from '../../modules/process-quality/process-eight-d.service.js';
 import type { ProcessEightDRecord } from '../../modules/process-quality/process-eight-d.types.js';
 import { assertWorkflowFeature, type WorkflowActor } from '../../modules/workflow/workflow-access-policy.js';
@@ -87,6 +87,9 @@ export class InternalEightDReadAdapter implements ProblemDomainReadAdapter, OnMo
   }
   onModuleInit(): void { this.registry.registerOverride(this); }
   visibilityPredicate(actor: WorkflowActor, organizationId: string) { return this.service.visibilityPredicate(actor, organizationId, this.legacy.visibilityPredicate(actor, organizationId)); }
+  followupSql(actor: WorkflowActor, organizationId: string) {
+    return { ...processEightDFollowupSql(this.domain), authorize: (tx: Prisma.TransactionClient) => this.service.authorizeOrganizationRead(tx, actor, organizationId) };
+  }
   responseFormPredicate(form: DomainSourceResponseForm): Prisma.Sql {
     const exists = Prisma.sql`EXISTS (SELECT 1 FROM ${internalEightDSql(this.domain).reports} eight_d WHERE eight_d.organization_id = p.organization_id AND eight_d.problem_id = p.id)`;
     return form === 'EIGHT_D' ? exists : Prisma.sql`NOT ${exists}`;

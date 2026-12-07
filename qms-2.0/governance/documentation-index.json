@@ -104,7 +104,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "3c5bef91e2e3954028ad5819dab577ba07f6adea4de60576ec1e1ce5239cd027"
+            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
           },
           {
             "path": "docs/OPENCLAW-OPS-HANDOFF.md",
@@ -190,7 +190,7 @@
         "sources": [
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "3c5bef91e2e3954028ad5819dab577ba07f6adea4de60576ec1e1ce5239cd027"
+            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
           },
           {
             "path": "docs/PLATFORM-HANDOFF.md",
@@ -254,7 +254,7 @@
           },
           {
             "path": "docs/CAPABILITY-STATUS.md",
-            "sha256": "b0eed883ac5f7ef832ca8d4c12a16074cf4f8fb39e48e8bca6daf74ac23a4470"
+            "sha256": "3f47dc0a66c2c84f96a4a50f813dadc98450779d44915faf9eb74f95d0099901"
           },
           {
             "path": "README.md",
@@ -266,7 +266,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "3c5bef91e2e3954028ad5819dab577ba07f6adea4de60576ec1e1ce5239cd027"
+            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
           },
           {
             "path": ".agents/skills/qms-start-development/SKILL.md",
@@ -534,7 +534,7 @@
           },
           {
             "path": "apps/web/src/i18n/Language.tsx",
-            "sha256": "2e6904ee722f28e2b8281cdc5b0e15e25c97c7cb4634c99964894294e1fff41f"
+            "sha256": "e602de3f691592b7831666d8848f59ab790756677542956f772eb872971ab828"
           },
           {
             "path": "apps/web/component-project-preview.html",
@@ -594,7 +594,7 @@
           },
           {
             "path": "apps/web/src/api/client.ts",
-            "sha256": "06c38b4196101ebde706788d881a4994cc58783e881628145afcae289c3450b0"
+            "sha256": "4c523ca01d892210f7d6ba6ec4a5253fd7db0d9fa50d48fbd5a5b9069eac14c8"
           },
           {
             "path": "apps/web/src/api/admin-request.test.ts",
@@ -602,7 +602,7 @@
           },
           {
             "path": "apps/web/src/features/tasks/MyTasksPage.tsx",
-            "sha256": "09b857f4605482d3358ff0135765f8b6d8626f92c47947712e328156145b8e1a"
+            "sha256": "c98f3a51f6ebceae6d3cba0bf5ee616001c5a57af6e3b643c5a7aaf63c253814"
           },
           {
             "path": "apps/web/src/features/tasks/ClosureTaskInbox.tsx",
@@ -630,7 +630,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "c09a35aff86cf8b46087073b967a908a2a3866ef82fe5c5430ac94472c168606"
+            "sha256": "f263b7cf23d840f0e9f39fa045c6d5aa20573d26603f021c9b767002224376b3"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-analysis-panel.tsx",
@@ -654,7 +654,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-editor.tsx",
-            "sha256": "97730a20205484b47784f4d532a2a876721de39c3560b24586323b91bbce9a0d"
+            "sha256": "d2b2489303e69a9ca030d6a4419d8cf146c5972922b70dcd57bca204631e0e77"
           },
           {
             "path": "../docs/superpowers/specs/2026-10-29-qms-management-console-design.md",
@@ -726,7 +726,7 @@
           },
           {
             "path": "apps/web/src/layouts/InternalLayout.tsx",
-            "sha256": "60b6cca7facab200f402e8823ca4790c705df1f8085430de754987afb8e54e0b"
+            "sha256": "aebf842eed16dde55f8b1bcf58a9992c34ef48a80d8dd1ca33679a88d611d6ae"
           },
           {
             "path": "apps/web/src/layouts/sidebarState.ts",
@@ -980,7 +980,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "3c5bef91e2e3954028ad5819dab577ba07f6adea4de60576ec1e1ce5239cd027"
+            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
           },
           {
             "path": "docs/OPENCLAW-OPS-HANDOFF.md",
@@ -1112,7 +1112,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "3c5bef91e2e3954028ad5819dab577ba07f6adea4de60576ec1e1ce5239cd027"
+            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
           },
           {
             "path": "docs/ENGINEERING-TOOLS.md",
@@ -1146,7 +1146,7 @@
         "sources": [
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "3c5bef91e2e3954028ad5819dab577ba07f6adea4de60576ec1e1ce5239cd027"
+            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
           },
           {
             "path": "docs/PLATFORM-HANDOFF.md",
@@ -1222,7 +1222,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "3c5bef91e2e3954028ad5819dab577ba07f6adea4de60576ec1e1ce5239cd027"
+            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
           },
           {
             "path": ".agents/skills/qms-feature-delivery/SKILL.md",

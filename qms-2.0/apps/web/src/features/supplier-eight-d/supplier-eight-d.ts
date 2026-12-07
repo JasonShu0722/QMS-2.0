@@ -2,6 +2,7 @@ import type { components } from '@qms/contracts';
 
 export type SupplierReport = components['schemas']['SupplierEightDReportDto'];
 export type SupplierWriteBody = components['schemas']['SaveSupplierEightDDto']
+  | components['schemas']['SupplierEightDCollaboratorsDto']
   | components['schemas']['SupplierEightDVersionDto'] | components['schemas']['SupplierEightDAnalysisCompleteDto']
   | components['schemas']['SupplierEightDDeadlinesDto'] | components['schemas']['SupplierDisclosurePreviewDto']
   | components['schemas']['SupplierDisclosureReleaseDto'] | components['schemas']['SupplierEightDDeadlineRequestDto']

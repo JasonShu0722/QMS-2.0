@@ -128,7 +128,7 @@ type AdminBody = components['schemas']['CreateAdminUserDto'] | components['schem
   components['schemas']['ResetAdminUserPasswordDto'] | components['schemas']['CreateAdminRoleDto'] |
   components['schemas']['UpdateAdminRoleDto'] | components['schemas']['CopyAdminRoleDto'] | components['schemas']['AssignAdminRolesDto'] |
   components['schemas']['DecideWorkflowClosureRoundDto'] | components['schemas']['CreateWorkflowClosureTemplateDto'] |
-  components['schemas']['AssignedWorkflowActionDto'] | GovernanceBody;
+  components['schemas']['AssignedWorkflowActionDto'] | components['schemas']['UpdateIncomingIssueConfigurationDto'] | GovernanceBody;
 
 export function createAdminMutation(options: { replayAfterReauthentication?: boolean } = {}) {
   let pending: { signature: string; key: string } | undefined;

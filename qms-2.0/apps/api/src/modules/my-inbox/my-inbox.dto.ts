@@ -4,7 +4,7 @@ import { IsIn, IsInt, Max, Min, ValidateIf } from 'class-validator';
 import { ProcessEightDTaskDto } from '../process-quality/process-eight-d-task.dto.js';
 import type { WorkflowAction } from '../workflow/workflow.types.js';
 
-export const MY_ASSIGNED_TASK_KINDS = ['CUSTOMER_FAE', 'PROCESS_EIGHT_D', 'CUSTOMER_EIGHT_D', 'NEW_PRODUCT_EIGHT_D', 'SUPPLIER_EIGHT_D', 'CLOSURE', 'WORKFLOW'] as const;
+export const MY_ASSIGNED_TASK_KINDS = ['CUSTOMER_FAE', 'PROCESS_EIGHT_D', 'CUSTOMER_EIGHT_D', 'NEW_PRODUCT_EIGHT_D', 'SUPPLIER_EIGHT_D', 'KEY_MATERIAL_REVIEW', 'CLOSURE', 'WORKFLOW'] as const;
 const statuses = ['PENDING', 'IN_PROGRESS', 'OVERDUE', 'FAILED'] as const;
 export type MyAssignedTaskKind = typeof MY_ASSIGNED_TASK_KINDS[number];
 export type MyAssignedTaskStatus = typeof statuses[number];

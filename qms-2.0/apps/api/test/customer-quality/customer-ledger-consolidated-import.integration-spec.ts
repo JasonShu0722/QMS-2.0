@@ -74,6 +74,66 @@ describe('Consolidated ledger creation and supplement import on real PostgreSQL'
   });
   afterAll(async () => prisma.$disconnect());
 
+  it('links unique active customer names and codes without rewriting imported raw cells', async () => {
+    const master = (code: string, name: string, active = true) => prisma.customerQualityCustomer.create({ data: {
+      organizationId, code, name, active, createdById: registrar.id, updatedById: registrar.id,
+    } });
+    const customer = await master('C-MASTER', 'Master Customer');
+    await master('C-TWIN1', 'Twin');
+    await master('C-TWIN2', 'Twin');
+    await master('C-INACTIVE', 'Inactive', false);
+    const rows: CustomerLedgerImportRowDto[] = ['  master customer  ', 'C-MASTER', 'Twin', 'Inactive', 'Unknown'].map((customerName, index) =>
+      ({ rowNumber: index + 1, action: 'ADD', fields: { customerName } }));
+    const preview = await ledger.preview(registrar, { mode: 'CONTINUE', rows });
+    expect(preview.items.map(item => item.customerId)).toEqual([customer.id, customer.id, null, null, null]);
+    expect(preview.items[0]?.warnings).not.toContainEqual({ field: 'customerName', code: 'CUSTOMER_UNRESOLVED' });
+    for (const item of preview.items.slice(2)) expect(item.warnings).toContainEqual({ field: 'customerName', code: 'CUSTOMER_UNRESOLVED' });
+    const imported = await commit({ mode: 'CONTINUE', rows });
+    expect(imported.items.map(item => item.record?.customerId)).toEqual([customer.id, customer.id, null, null, null]);
+    expect(imported.items.map(item => item.record?.raw.customerName)).toEqual(rows.map(row => row.fields.customerName));
+    expect(imported.items[1]?.record?.normalized.customerName).toBe('Master Customer');
+    const manual = await create({ customerName: 'MASTER CUSTOMER' });
+    expect(manual.customerId).toBe(customer.id);
+    const unlinked = await create({ customerName: 'C-MASTER' }, { customerId: null });
+    expect(unlinked.customerId).toBeNull();
+    const unresolved = await create({ customerName: 'Unknown' });
+    const corrected = await ledger.update(registrar, unresolved.id, { expectedVersion: unresolved.version, fields: { customerName: 'C-MASTER' } }, randomUUID(), randomUUID());
+    expect(corrected).toMatchObject({ customerId: customer.id, raw: { customerName: 'C-MASTER' }, normalized: { customerName: 'Master Customer' } });
+    await prisma.customerQualityCustomer.update({ where: { id: customer.id }, data: { name: 'Renamed Customer' } });
+    const edited = await ledger.update(registrar, corrected.id, { expectedVersion: corrected.version, fields: { quantity: 2 } }, randomUUID(), randomUUID());
+    expect(await ledger.detail(registrar, edited.id)).toMatchObject({ customerId: customer.id, raw: { customerName: 'C-MASTER' }, normalized: { customerName: 'Master Customer' } });
+  });
+
+  it.each(['manual', 'ADD'] as const)('stores selected customer B and retains raw customer A on %s creation', async entry => {
+    const customer = await prisma.customerQualityCustomer.create({ data: { organizationId, code: randomUUID(), name: 'Selected customer B', createdById: registrar.id, updatedById: registrar.id } });
+    const fields = { customerName: '  Original customer A  ' };
+    const saved = entry === 'manual' ? await create(fields, { customerId: customer.id })
+      : (await commit({ mode: 'CONTINUE', rows: [{ rowNumber: 1, action: 'ADD', fields, customerId: customer.id }] })).items[0]?.record;
+    const expected = { customerId: customer.id, raw: fields, normalized: { customerName: customer.name } };
+    expect(saved).toMatchObject(expected);
+    expect(await ledger.detail(registrar, saved!.id)).toMatchObject(expected);
+    expect((await facts(saved!.id)).row).toMatchObject({ customerId: customer.id, ledgerRaw: fields, ledgerNormalized: expected.normalized });
+  });
+
+  it.each(['manual', 'SUPPLEMENT'] as const)('snapshots reassigned customer B on %s update and preserves it through later raw edits', async entry => {
+    const [customerA, customerB] = await Promise.all(['Customer A', 'Customer B'].map(name => prisma.customerQualityCustomer.create({ data: {
+      organizationId, code: randomUUID(), name, createdById: registrar.id, updatedById: registrar.id,
+    } })));
+    const target = await create({ customerName: customerA!.name }, { customerId: customerA!.id });
+    const fields = { customerName: '  Original customer A  ' };
+    const reassigned = entry === 'manual'
+      ? await ledger.update(registrar, target.id, { expectedVersion: target.version, customerId: customerB!.id, fields }, randomUUID(), randomUUID())
+      : (await commit({ mode: 'CONTINUE', rows: [supplement(target.id, target.version, fields, { customerId: customerB!.id })] })).items[0]?.record;
+    expect(reassigned).toMatchObject({ customerId: customerB!.id, raw: fields, normalized: { customerName: customerB!.name } });
+
+    const renamed = await prisma.customerQualityCustomer.update({ where: { id: customerB!.id }, data: { name: 'Renamed customer B' } });
+    const rawCorrection = { customerName: '  Corrected source name A  ' };
+    const edited = await ledger.update(registrar, target.id, { expectedVersion: reassigned!.version, fields: rawCorrection }, randomUUID(), randomUUID());
+    expect(await ledger.detail(registrar, target.id)).toMatchObject({ customerId: customerB!.id, raw: rawCorrection, normalized: { customerName: customerB!.name } });
+    const reselected = await ledger.update(registrar, target.id, { expectedVersion: edited.version, customerId: customerB!.id, fields: {} }, randomUUID(), randomUUID());
+    expect(reselected).toMatchObject({ customerId: customerB!.id, raw: rawCorrection, normalized: { customerName: renamed.name } });
+  });
+
   it.each(['mapping', 'project'] as const)('never auto-assigns from a disabled %s on create/ADD, then fills only empty responsibility on restoration', async disabled => {
     const componentCode = randomUUID();
     const project = await components.createProject(engineer, organizationId, { code: componentCode, name: 'NEW and CQE differ', stage: 'NEW_PRODUCT',

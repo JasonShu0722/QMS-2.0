@@ -19,7 +19,7 @@ import { CustomerLedgerCreateDto, CustomerLedgerImportDto, CustomerLedgerListDto
   CustomerLedgerCandidatesQueryDto, type CustomerLedgerCandidateDto, type CustomerLedgerDetailDto, type CustomerLedgerImportItemDto, type CustomerLedgerImportResultDto,
   type CustomerLedgerImportRowDto, type CustomerLedgerItemDto } from './customer-complaint-ledger.dto.js';
 import { CUSTOMER_SOURCE_PERMISSIONS, LEDGER_PERMISSIONS, ledgerDisplayStatus, ledgerFail, mergeComplaintSupplement, normalizeComplaintFields,
-  type ComplaintFields, type CustomerLedgerCase, type LedgerOperation, type LedgerStage } from './customer-complaint-ledger.types.js';
+  type ComplaintFields, type ComplaintNormalized, type CustomerLedgerCase, type LedgerOperation, type LedgerStage } from './customer-complaint-ledger.types.js';
 
 type Row = Record<string, any>;
 const validId = (id: string) => { if (!isUUID(id)) ledgerFail('CUSTOMER_LEDGER_REFERENCE_INVALID'); return id; };
@@ -203,6 +203,7 @@ export class CustomerComplaintLedgerService {
 
   private async project(tx: AdminTransaction, row: Row, resolution?: ComponentProjectResolutionDto | null): Promise<CustomerLedgerItemDto> {
     const facts = normalizeComplaintFields(this.fields(row));
+    if (row.customer_id && row.ledger_normalized?.customerName) facts.normalized.customerName = row.ledger_normalized.customerName;
     if (row.customer_id && !facts.normalized.customerName) {
       const [customer] = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM customer_quality_customers WHERE organization_id = ${row.organization_id}::uuid AND id = ${row.customer_id}::uuid`;
       if (customer) facts.normalized.customerName = customer.name;
@@ -331,7 +332,8 @@ export class CustomerComplaintLedgerService {
         }
         if (page++ * 100 >= result.total) break;
       }
-      return dto.limit === undefined ? { items } : { items: items.slice(dto.offset ?? 0, (dto.offset ?? 0) + dto.limit), total: items.length, limit: dto.limit, offset: dto.offset ?? 0 };
+      const mapping = resolution ? { mapping: resolution } : {};
+      return dto.limit === undefined ? { items, ...mapping } : { items: items.slice(dto.offset ?? 0, (dto.offset ?? 0) + dto.limit), total: items.length, limit: dto.limit, offset: dto.offset ?? 0, ...mapping };
     }, { isolationLevel: 'ReadCommitted' });
   }
 
@@ -380,9 +382,16 @@ export class CustomerComplaintLedgerService {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
-  private async customer(tx: AdminTransaction, organizationId: string, id: string | null | undefined) {
+  private async customer(tx: AdminTransaction, organizationId: string, id: string | null | undefined, name?: ComplaintNormalized['customerName']) {
+    if (id === undefined && typeof name === 'string' && name) {
+      const matches = await tx.$queryRaw<{ id: string; name: string }[]>`SELECT id,name FROM customer_quality_customers
+        WHERE organization_id = ${organizationId}::uuid AND active = true
+          AND (lower(btrim(name)) = lower(${name}) OR lower(code) = lower(${name}))
+        ORDER BY id LIMIT 2 FOR SHARE`;
+      return matches.length === 1 ? matches[0]! : null;
+    }
     if (!id) return null;
-    const [row] = await tx.$queryRaw<Row[]>`SELECT id,name FROM customer_quality_customers WHERE organization_id = ${organizationId}::uuid AND id = ${validId(id)}::uuid AND active = true FOR SHARE`;
+    const [row] = await tx.$queryRaw<{ id: string; name: string }[]>`SELECT id,name FROM customer_quality_customers WHERE organization_id = ${organizationId}::uuid AND id = ${validId(id)}::uuid AND active = true FOR SHARE`;
     if (!row) ledgerFail('CUSTOMER_LEDGER_CUSTOMER_UNAVAILABLE', 409);
     return row;
   }
@@ -396,9 +405,9 @@ export class CustomerComplaintLedgerService {
 
   private async prepareCreation(tx: AdminTransaction, actor: AdminActor, input: CustomerLedgerCreateDto) {
     const organizationId = this.scope(actor);
-    const customer = await this.customer(tx, organizationId, input.customerId);
     const facts = normalizeComplaintFields(input.fields);
-    if (customer && !facts.normalized.customerName) facts.normalized.customerName = customer.name;
+    const customer = await this.customer(tx, organizationId, input.customerId, facts.normalized.customerName);
+    if (customer) facts.normalized.customerName = customer.name;
     const resolution = await this.mapping(tx, organizationId, facts.normalized.componentCode);
     const stage = resolution?.outcome === 'matched' ? resolution.project!.stage : null;
     const automaticId = resolution?.outcome === 'matched' ? stage === 'NEW_PRODUCT' ? resolution.projectEngineer.assignmentId : resolution.customerEngineer.assignmentId : null;
@@ -435,10 +444,18 @@ export class CustomerComplaintLedgerService {
     if (current.status === 'CLOSED' && input.qualityEngineerAssignmentId === null) ledgerFail('CUSTOMER_LEDGER_CLOSED_ENGINEER_REQUIRED', 409);
     const investigation = input.fields.investigation;
     if (investigation !== undefined && (supplement ? nonempty(investigation) : current.qualityEngineerId !== actor.id)) ledgerFail('CUSTOMER_LEDGER_RESPONSIBILITY_DENIED', 403);
-    const raw = supplement ? mergeComplaintSupplement(this.fields(row), input.fields) : { ...this.fields(row), ...input.fields };
+    const previous = this.fields(row);
+    const raw = supplement ? mergeComplaintSupplement(previous, input.fields) : { ...previous, ...input.fields };
     const facts = normalizeComplaintFields(raw);
-    const customerId = input.customerId === undefined || (supplement && !input.customerId) ? row.customer_id : input.customerId;
-    if (input.customerId) await this.customer(tx, current.organizationId, input.customerId);
+    const inferCustomer = !supplement && !row.archived_at && current.status === 'FOLLOWING' &&
+      !row.customer_id && input.customerId === undefined && input.fields.customerName !== undefined;
+    const customer = await this.customer(tx, current.organizationId, input.customerId, inferCustomer ? facts.normalized.customerName : undefined);
+    const customerId = input.customerId === undefined || (supplement && !input.customerId) ? customer?.id ?? row.customer_id : input.customerId;
+    if (customer) {
+      facts.normalized.customerName = customer.name;
+    } else if (customerId && customerId === row.customer_id && row.ledger_normalized?.customerName) {
+      facts.normalized.customerName = row.ledger_normalized.customerName;
+    }
     const resolution = await this.mapping(tx, current.organizationId, facts.normalized.componentCode);
     const stage = resolution?.outcome === 'matched' ? resolution.project!.stage : current.stage;
     const picked = input.qualityEngineerAssignmentId === undefined ? null : await this.eligible(tx, current.organizationId, input.qualityEngineerAssignmentId, stage);
@@ -605,8 +622,12 @@ export class CustomerComplaintLedgerService {
         item.similarities = await this.similarities(tx, actor, row.fields);
         if (row.action === 'ADD' || row.action === 'SUPPLEMENT') {
           try {
-            if (row.action === 'ADD') await this.prepareCreation(tx, actor, row);
-            else {
+            if (row.action === 'ADD') {
+              const { customer, facts } = await this.prepareCreation(tx, actor, row);
+              item.customerId = customer?.id ?? null;
+              item.warnings = facts.warnings.filter(warning => !(customer && warning.code === 'CUSTOMER_NOT_RECORDED'));
+              if (!customer && facts.normalized.customerName) item.warnings.push({ field: 'customerName', code: 'CUSTOMER_UNRESOLVED' });
+            } else {
               const prepared = await this.prepareUpdate(tx, actor, row.targetId!, { ...row, expectedVersion: row.expectedVersion! }, true);
               item.warnings = prepared.facts.warnings;
               if (dto.mode === 'SKIP_ERRORS' && item.warnings.some(w => ['INVALID_VALUE','BEFORE_PRODUCTION'].includes(w.code))) item.outcome = 'SKIPPED';

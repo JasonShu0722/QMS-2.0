@@ -29,6 +29,9 @@ const ProcessDefectLedgerPage = lazy(() => import('../features/process-quality/P
 const ProcessShipmentReportPage = lazy(() => import('../features/process-quality/ProcessShipmentReportPage').then(module => ({ default: module.ProcessShipmentReportPage })));
 const QualityDataPage = lazy(() => import('../features/quality-data/QualityDataPage').then(module => ({ default: module.QualityDataPage })));
 const SupplierIncomingPage = lazy(() => import('../features/supplier-incoming/SupplierIncomingPage').then(module => ({ default: module.SupplierIncomingPage })));
+const IncomingDefectLedgerPage = lazy(() => import('../features/supplier-incoming/IncomingDefectLedgerPage').then(module => ({ default: module.IncomingDefectLedgerPage })));
+const KeyMaterialInspectionPage = lazy(() => import('../features/supplier-incoming/KeyMaterialInspectionPage').then(module => ({ default: module.KeyMaterialInspectionPage })));
+const IncomingProblemFollowupPage = lazy(() => import('../features/supplier-incoming/IncomingProblemFollowupPage').then(module => ({ default: module.IncomingProblemFollowupPage })));
 const TaskStatisticsPage = lazy(() => import('../features/tasks/TaskStatisticsPage').then(module => ({ default: module.TaskStatisticsPage })));
 const CoordinateInspectionPage = lazy(() => import('../features/coordinate-inspection/CoordinateInspectionPage').then(module => ({ default: module.CoordinateInspectionPage })));
 const SupplierPerformancePage = lazy(() => import('../features/supplier-performance/SupplierPerformancePage').then(module => ({ default: module.SupplierPerformancePage })));
@@ -59,6 +62,9 @@ const pages = {
   '/app/supplier-quality/profiles': <SupplierQualityPage />,
   '/app/supplier-quality/eight-d': <SupplierQualityPage />,
   '/app/supplier-incoming': <SupplierIncomingPage />,
+  '/app/supplier-incoming/defects': <IncomingDefectLedgerPage />,
+  '/app/supplier-incoming/key-materials': <KeyMaterialInspectionPage />,
+  '/app/supplier-incoming/problems': <IncomingProblemFollowupPage />,
   '/app/supplier-concession': <SupplierConcessionPage />,
   '/app/supplier-admission': <SupplierAdmissionPage />,
   '/app/supplier-pcn': <SupplierPcnPage />,

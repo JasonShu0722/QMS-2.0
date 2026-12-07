@@ -13,7 +13,7 @@ type Permissions = components['schemas']['PermissionsResponseDto'];
 type Attempt = { path: string; body: components['schemas']['SetSupplierWorkflowBindingDto'] | components['schemas']['ActivateSupplierWorkflowBindingDto'] };
 const base = '/api/v1/supplier-quality/workflow-bindings';
 const severities: { value: Binding['severity']; label: string }[] = [{ value: 'LOW', label: '低' }, { value: 'MEDIUM', label: '中' }, { value: 'HIGH', label: '高' }, { value: 'CRITICAL', label: '重大' }];
-const fullSelector = (row: Binding, severity: Binding['severity']) => row.severity === severity && row.responseForm === 'EIGHT_D' && row.replyMode === 'SUPPLIER';
+const fullSelector = (row: Binding, severity: Binding['severity'], replyMode: Binding['replyMode']) => row.severity === severity && row.responseForm === 'EIGHT_D' && row.replyMode === replyMode;
 
 function eligible(flow: WorkflowDefinition, organizationId: string) {
   if (flow.organizationId !== organizationId || flow.version.status !== 'PUBLISHED') return false;
@@ -46,6 +46,7 @@ function BindingScope({ session, onDenied }: { session?: string; onDenied: () =>
   const [bindings, setBindings] = useState<Binding[]>([]);
   const [candidates, setCandidates] = useState<WorkflowDefinition[]>([]);
   const [severity, setSeverity] = useState<Binding['severity']>('LOW');
+  const [replyMode, setReplyMode] = useState<Binding['replyMode']>('SUPPLIER');
   const [selected, setSelected] = useState('');
   const [loading, setLoading] = useState(true);
   const [readFailed, setReadFailed] = useState(false);
@@ -108,7 +109,7 @@ function BindingScope({ session, onDenied }: { session?: string; onDenied: () =>
         if (!active()) return;
         if (saved.items.some(row => row.organizationId !== access.organizationId)) throw new ApiError({ code: 'ORGANIZATION_SCOPE_DENIED', message: '' }, 403);
         setBindings(saved.items); setCandidates(options);
-        if (!preserve.current) setSelected(saved.items.find(row => fullSelector(row, severity))?.workflowVersionId ?? '');
+        if (!preserve.current) setSelected(saved.items.find(row => fullSelector(row, severity, replyMode))?.workflowVersionId ?? '');
         preserve.current = false; setConflict(false);
       } catch (cause) { if (active()) { setReadFailed(true); report(cause); } }
       finally { if (active()) setLoading(false); }
@@ -116,7 +117,7 @@ function BindingScope({ session, onDenied }: { session?: string; onDenied: () =>
     void load();
     return () => { controller.abort(); lifetimeSignal.removeEventListener('abort', abort); };
   }, [revision, session]);
-  const binding = bindings.find(row => fullSelector(row, severity));
+  const binding = bindings.find(row => fullSelector(row, severity, replyMode));
   const legacy = !!binding && binding.controlledEightD !== true;
   const candidate = candidates.find(flow => flow.version.id === selected);
   const dirty = selected !== (binding?.workflowVersionId ?? '');
@@ -128,14 +129,14 @@ function BindingScope({ session, onDenied }: { session?: string; onDenied: () =>
     if (!current() || lock.current || (!retry && locked)) return;
     if (!retry && (activation ? !binding || dirty || (!binding.enabled && !candidate) : !candidate)) return;
     const command: Attempt = retry ?? { path: activation ? `${base}/activation` : base, body: activation
-      ? { severity, responseForm: 'EIGHT_D', replyMode: 'SUPPLIER', expectedVersion: binding!.version, enabled: !binding!.enabled }
-      : { severity, responseForm: 'EIGHT_D', replyMode: 'SUPPLIER', expectedVersion: binding?.version ?? 0, workflowVersionId: selected, enabled: false } };
+      ? { severity, responseForm: 'EIGHT_D', replyMode, expectedVersion: binding!.version, enabled: !binding!.enabled }
+      : { severity, responseForm: 'EIGHT_D', replyMode, expectedVersion: binding?.version ?? 0, workflowVersionId: selected, enabled: false } };
     lock.current = true; setAttempt(command); setError(undefined);
     try {
       const result = await writer.write<Binding>(command.path, command.body, 'PUT');
       if (!current()) return;
-      if (result.organizationId !== permissions!.organizationId || !fullSelector(result, severity)) { report(new ApiError({ code: 'ORGANIZATION_SCOPE_DENIED', message: '' }, 403)); return; }
-      setBindings(rows => [...rows.filter(row => !fullSelector(row, severity)), result]); setSelected(result.workflowVersionId); setAttempt(undefined);
+      if (result.organizationId !== permissions!.organizationId || !fullSelector(result, severity, replyMode)) { report(new ApiError({ code: 'ORGANIZATION_SCOPE_DENIED', message: '' }, 403)); return; }
+      setBindings(rows => [...rows.filter(row => !fullSelector(row, severity, replyMode)), result]); setSelected(result.workflowVersionId); setAttempt(undefined);
     } catch (cause) {
       if (!current()) return;
       report(cause);
@@ -150,11 +151,15 @@ function BindingScope({ session, onDenied }: { session?: string; onDenied: () =>
     {permissions && !permissions.permissions.includes('configuration:read') && <Alert type="warning" title={t('当前会话无供应商配置读取权限')} />}
     {permissions?.permissions.includes('configuration:read') && <Space orientation="vertical" style={{ width: '100%', minWidth: 0 }}>
       {!canManage && <Alert type="info" title={t('供应商绑定管理需要配置管理与流程管理权限。')} />}
+      <label>{t('办理方式')}<select aria-label={t('办理方式')} disabled={loading || writer.busy || writer.uncertain || conflict} value={replyMode} onChange={event => {
+        const next = event.target.value as Binding['replyMode'];
+        leave(() => { setReplyMode(next); setSelected(bindings.find(row => fullSelector(row, severity, next))?.workflowVersionId ?? ''); });
+      }}><option value="SUPPLIER">{t('供应商回复')}</option><option value="INTERNAL">{t('内部办理')}</option></select></label>
       <label>{t('供应商绑定风险')}<select aria-label={t('供应商绑定风险')} disabled={loading || writer.busy || writer.uncertain || conflict} value={severity} onChange={event => {
         const next = severities.find(item => item.value === event.target.value)?.value;
-        if (next) leave(() => { setSeverity(next); setSelected(bindings.find(row => fullSelector(row, next))?.workflowVersionId ?? ''); });
+        if (next) leave(() => { setSeverity(next); setSelected(bindings.find(row => fullSelector(row, next, replyMode))?.workflowVersionId ?? ''); });
       }}>{severities.map(item => <option key={item.value} value={item.value}>{t(item.label)}</option>)}</select></label>
-      {binding ? <p style={{ overflowWrap: 'anywhere' }}>{t(binding.enabled ? '供应商8D已启用' : '供应商8D未启用')} · {t('配置版本')} {binding.version} · <code>{binding.workflowVersionId}</code></p> : <Alert type="info" title={t('当前风险尚无供应商完整门户8D绑定。')} />}
+      {binding ? <p style={{ overflowWrap: 'anywhere' }}>{t(binding.enabled ? '供应商8D已启用' : '供应商8D未启用')} · {t('配置版本')} {binding.version} · <code>{binding.workflowVersionId}</code></p> : <Alert type="info" title={t(replyMode === 'INTERNAL' ? '当前风险尚无内部办理8D绑定。' : '当前风险尚无供应商完整门户8D绑定。')} />}
       {legacy && <Alert type="warning" title={t('旧绑定仅供只读；迁移请联系维护人员。')} />}
       {!loading && !readFailed && canManage && !candidates.length && <Alert type="warning" title={t('没有可选的供应商完整8D已发布流程。')} />}
       <label style={{ display: 'grid', minWidth: 0 }}>{t('供应商8D已发布流程版本')}<select style={{ width: '100%', minWidth: 0 }} aria-label={t('供应商8D已发布流程版本')} disabled={locked} value={selected} onChange={event => setSelected(event.target.value)}>
@@ -164,7 +169,7 @@ function BindingScope({ session, onDenied }: { session?: string; onDenied: () =>
       </select></label>
       <Space wrap><Button disabled={locked || !candidate} onClick={() => void write(false)}>{t('保存供应商8D绑定')}</Button>
         <Button disabled={locked || !binding || dirty || (!binding.enabled && !candidate)} onClick={() => void write(true)}>{t(binding?.enabled ? '停用供应商8D' : '启用供应商8D')}</Button></Space>
-      {bindings.filter(row => row.controlledEightD !== true || row.replyMode !== 'SUPPLIER' || row.responseForm !== 'EIGHT_D').length > 0 && <details><summary>{t('历史绑定（只读）')}</summary><ul>{bindings.filter(row => row.controlledEightD !== true || row.replyMode !== 'SUPPLIER' || row.responseForm !== 'EIGHT_D').map(row => <li key={row.id} style={{ overflowWrap: 'anywhere' }}>{row.severity} · {row.responseForm} · {row.replyMode} · {row.workflowVersionId} · v{row.version} · {t(row.enabled ? '已启用' : '未启用')}</li>)}</ul></details>}
+      {bindings.filter(row => row.controlledEightD !== true || row.responseForm !== 'EIGHT_D').length > 0 && <details><summary>{t('历史绑定（只读）')}</summary><ul>{bindings.filter(row => row.controlledEightD !== true || row.responseForm !== 'EIGHT_D').map(row => <li key={row.id} style={{ overflowWrap: 'anywhere' }}>{row.severity} · {row.responseForm} · {row.replyMode} · {row.workflowVersionId} · v{row.version} · {t(row.enabled ? '已启用' : '未启用')}</li>)}</ul></details>}
     </Space>}
     {writer.uncertain && <Alert type="warning" title={t('供应商配置写入结果未确认，仅可重试原请求。')} action={<Button disabled={writer.busy} onClick={() => attempt && void write(false, attempt)}>{t('重试原供应商配置请求')}</Button>} />}
     <Button disabled={loading || writer.busy || writer.uncertain} onClick={() => {

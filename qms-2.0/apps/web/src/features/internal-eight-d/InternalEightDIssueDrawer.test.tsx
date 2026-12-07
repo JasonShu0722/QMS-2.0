@@ -10,7 +10,7 @@ import { InternalEightDIssueDrawer, type EightDIssueSource, type InternalEightDD
 vi.mock('../../api/client', async original => ({ ...await original<typeof import('../../api/client')>(), apiRequest: vi.fn(), csrfToken: vi.fn(), getSession: vi.fn() }));
 const org = '22222222-2222-4222-8222-222222222222';
 const source = { id: '11111111-1111-4111-8111-111111111111', version: 3, organizationId: org, description: '已选来源' };
-const preview = [{ sourceId: source.id, relatedProblems: [{ problemId: 'old', reportNumber: 'OLD-8D', title: '旧单', status: 'CLOSED', primary: true }], hasHiddenRelations: true, relatedSetToken: 'opaque-token' }];
+const preview = [{ sourceId: source.id, relatedProblems: [{ problemId: 'old', reportNumber: 'OLD-8D', title: '旧单', status: 'CLOSED', primary: true }], hasHiddenRelations: true, relatedSetToken: 'opaque-token', numberClassification: 'CQ0' }];
 afterEach(async () => {
   cleanup();
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
@@ -38,6 +38,21 @@ async function fill() {
   fireEvent.click(screen.getByRole('radio', { name: /^复发$/ }));
   await select('风险等级', '高'); await select('责任科室', '制造科'); await select('负责人', '负责人 / 制造科（owner）');
 }
+it('requires an explicit customer numbering source for mixed classifications and submits its ID', async () => {
+  const second = { ...source, id: '33333333-3333-4333-8333-333333333333', description: '售后新品来源' };
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => path.endsWith('/sources/preview') ? [
+    preview[0], { ...preview[0], sourceId: second.id, numberClassification: 'DQ1', relatedProblems: [], hasHiddenRelations: false },
+  ] : read(path, init));
+  const { onIssued } = mount('customer-quality', vi.fn(), [source, second]);
+  await fill();
+  expect(screen.getByRole('button', { name: '确认发起8D' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('radio', { name: /售后新品来源.*DQ1/ }));
+  expect(screen.getByText('ZX8D-DQ1', { exact: false })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '确认发起8D' }));
+  await waitFor(() => expect(onIssued).toHaveBeenCalled());
+  expect(JSON.parse(String(writes()[0][1]?.body))).toMatchObject({ primarySourceId: second.id, sources: [{ sourceId: source.id, expectedVersion: 3 }, { sourceId: second.id, expectedVersion: 3 }] });
+});
 it.each(['customer-quality', 'new-product-quality'] as const)('posts %s selection identities, exact recurrence token and actual-issuer semantics', async domain => {
   const { onIssued } = mount(domain); await fill();
   fireEvent.click(screen.getByText('确认发起8D'));
@@ -91,7 +106,7 @@ it.each([401, 403])('propagates %s and never dispatches after lost preview acces
   expect(vi.mocked(apiRequest).mock.calls.some(([path, init]) => path.endsWith('/eight-d') && init?.method === 'POST')).toBe(false);
 });
 
-const ledgerPath = (id = source.id) => `/api/v1/customer-quality/ledger/${id}?organizationId=${org}`;
+const ledgerPath = (id: string = source.id) => `/api/v1/customer-quality/ledger/${id}?organizationId=${org}`;
 const writes = () => vi.mocked(apiRequest).mock.calls.filter(([path, init]) => path.endsWith('/eight-d') && init?.method === 'POST');
 const previews = () => vi.mocked(apiRequest).mock.calls.filter(([path]) => path.endsWith('/sources/preview'));
 function latestLedger(version = 5) {

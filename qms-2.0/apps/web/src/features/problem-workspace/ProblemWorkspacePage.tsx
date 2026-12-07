@@ -55,7 +55,9 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
   const workspace = denied ? undefined : state.data;
   const returnScope = location.state?.processFollowupReturnScope;
   const returnToProcessFollowup = workspace?.problem.domainCode === 'process-quality' && (returnScope === 'primary' || returnScope === 'explicit');
-  const followupState = returnToProcessFollowup ? { processFollowupReturnScope: returnScope } : undefined;
+  const customerReturnScope = location.state?.customerFollowupReturnScope;
+  const returnToCustomerFollowup = workspace?.problem.domainCode === 'customer-quality' && (customerReturnScope === 'primary' || customerReturnScope === 'explicit');
+  const followupState = returnToProcessFollowup ? { processFollowupReturnScope: returnScope } : returnToCustomerFollowup ? { customerFollowupReturnScope: customerReturnScope } : undefined;
   const revokeRead = state.revoke;
   const revoke = useCallback(() => {
     updateTabTitle(undefined, useWorkTabsStore.getState().authorizationGeneration);
@@ -74,10 +76,16 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
   const instanceSelector = workspace && <label>{t('流程实例')} <select aria-label={t('流程实例')} value={selected?.id ?? ''} onChange={(event) => { const id = event.target.value; requestLeave(() => choose(id)); }}>
     {!workspace.instances.length ? <option value={selected?.id ?? ''}>{selected?.id ?? t('暂无流程实例')}</option> : workspace.instances.map((instance) => <option key={instance.id} value={instance.id}>{instance.current ? t('当前实例') : t('历史实例')} · {new Date(instance.createdAt).toLocaleString(locale)} · {instance.id}</option>)}
   </select></label>;
+  const customerReturnLink = workspace && <Link to={{ pathname: '/app/customer-quality/problems', search: customerReturnScope === 'primary' ? '' : problemScope(workspace.problem.organizationId).toString() }}>{locale === 'en-US' ? 'Back to complaint follow-up' : '返回客诉问题跟进'}</Link>;
   if (state.loading && !workspace && !denied) return <main className="problem-workspace"><EightDWorkspaceLoading /></main>;
   if (workspace && processEightD && current) {
     return <main className="problem-workspace"><ProcessEightDWorkspace problemId={problemId} title={problemTitle}
       back={workspace.instances.some(instance => !instance.current) ? instanceSelector : undefined}
+      renderSourcePicker={props => <InternalEightDSourcePicker {...props} />} onRefresh={state.refresh} onAccessDenied={revoke} /></main>;
+  }
+  if (workspace && eightDDomain === 'customer' && current) {
+    return <main className="problem-workspace"><ProcessEightDWorkspace key={selected?.id} problemId={problemId} domain="customer" title={problemTitle}
+      back={<>{customerReturnLink}{workspace.instances.some(instance => !instance.current) ? instanceSelector : undefined}</>}
       renderSourcePicker={props => <InternalEightDSourcePicker {...props} />} onRefresh={state.refresh} onAccessDenied={revoke} /></main>;
   }
   return <main data-eight-d-loading-shell className={`problem-workspace${focused ? ' is-focused' : ''}`}><h1 className="sr-only">{t('问题处理工作空间')}</h1><div className="problem-workspace__heading"><Button disabled={denied} aria-pressed={focused} onClick={() => setFocused((value) => !value)}>{t(focused ? '退出专注' : '专注处理')}</Button></div><ProblemError cause={state.error} />
@@ -85,7 +93,7 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
     <Button disabled={denied || state.loading} onClick={() => { requestLeave(() => { setUpgrading(false); state.refresh(); }); }}>{t('刷新工作空间')}</Button>
     {workspace ? <>
       <header className="problem-header"><div><Tag>{workspace.problem.reportNumber}</Tag>{tab === 'overview' ? <h2>{current ? workspace.problem.summary.title : workspace.domain?.summary.title ?? t('历史数据不可用')}</h2> : null}</div>
-        <Link to={returnToProcessFollowup ? { pathname: '/app/process-quality/problems', search: returnScope === 'explicit' ? problemScope(workspace.problem.organizationId).toString() : '' } : `/app/problem-center?${problemScope(workspace.problem.organizationId)}`}>{t(returnToProcessFollowup ? '返回制程问题跟进' : '返回问题中心')}</Link></header>
+        {returnToCustomerFollowup ? customerReturnLink : <Link to={returnToProcessFollowup ? { pathname: '/app/process-quality/problems', search: returnScope === 'explicit' ? problemScope(workspace.problem.organizationId).toString() : '' } : `/app/problem-center?${problemScope(workspace.problem.organizationId)}`}>{t(returnToProcessFollowup ? '返回制程问题跟进' : '返回问题中心')}</Link>}</header>
       {instanceSelector}
       {selected && !current ? <Alert type="info" title={t('历史实例只读')} /> : null}
       <Tabs className="problem-tabs" aria-label={t('问题视图')} activeKey={tab} destroyOnHidden onChange={(key) => requestLeave(() => { setTab(key); setUpgrading(false); })} items={[

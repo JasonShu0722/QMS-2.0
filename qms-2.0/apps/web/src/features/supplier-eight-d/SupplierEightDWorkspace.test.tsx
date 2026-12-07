@@ -14,6 +14,7 @@ import { SupplierControlledReport } from './SupplierControlledReport';
 
 type Report = components['schemas']['SupplierEightDReportDto'];
 const previewFingerprint = 'd'.repeat(64);
+const workspaceTheme = { token: { motion: false }, zeroRuntime: true };
 const report: Report = {
   supplierProblemId: 'supplier-1', problemId: 'problem-1', organizationId: 'org-1', instanceId: 'instance-1', workflowVersionId: 'flow-1',
   title: '供应商正式整改', reportNumber: 'SQ-001', severity: 'HIGH', status: 'PROCESSING', rowVersion: 4, contentVersion: 6, instanceVersion: 2,
@@ -31,15 +32,32 @@ function json(body: unknown, status = 200) { return new Response(JSON.stringify(
 function mount(portal = false, id = 'supplier-1', onDenied = vi.fn()) {
   if (portal) actor = { accountType: 'SUPPLIER', organizationId: 'vendor-1', id: 'vendor-user' };
   useWorkTabsStore.getState().bindSession(`${actor.accountType}:${actor.organizationId}:${actor.id}`);
-  return render(<ConfigProvider theme={{ token: { motion: false } }}><LanguageProvider><MemoryRouter><UnsavedChangesProvider><SupplierEightDWorkspace supplierProblemId={id} portal={portal} onDenied={onDenied} /></UnsavedChangesProvider></MemoryRouter></LanguageProvider></ConfigProvider>);
+  return render(<ConfigProvider theme={workspaceTheme}><LanguageProvider><MemoryRouter><UnsavedChangesProvider><SupplierEightDWorkspace supplierProblemId={id} portal={portal} onDenied={onDenied} /></UnsavedChangesProvider></MemoryRouter></LanguageProvider></ConfigProvider>);
+}
+function workspaceHeader() {
+  return within(document.querySelector<HTMLElement>('[data-eight-d-workspace] > header')!);
+}
+function actionForm() {
+  return within(document.querySelector<HTMLElement>('[data-eight-d-workspace] [aria-label="操作表单"]')!);
+}
+function workspaceTabs() {
+  return within(document.querySelector<HTMLElement>('[data-eight-d-workspace] [role="tablist"]')!);
+}
+function chapterBody(chapter: string) {
+  return within(document.getElementById(`eight-d-supplier-1-${chapter}`)!);
 }
 function openChapter(chapter: string) {
-  const directory = within(screen.getByRole('navigation', { name: '8D 内容分区' }));
+  const navigation = document.getElementById('eight-d-supplier-1-chapters')!;
+  expect(navigation).toHaveAccessibleName('8D 内容分区');
+  const directory = within(navigation);
   const name = new RegExp(`^${chapter} ·`);
   const entry = directory.getByRole('button', { name });
   fireEvent.click(entry);
   expect(entry).toHaveAttribute('aria-current', 'step');
-  return within(screen.getByRole('heading', { name, level: 3 }).closest('section')!);
+  const controlledId = entry.getAttribute('aria-controls');
+  const content = controlledId ? within(document.getElementById(controlledId)!) : chapterBody(chapter);
+  expect(content.getByRole('heading', { name, level: 3 })).toBeVisible();
+  return content;
 }
 async function visibleDialog(name: string) {
   const title = await screen.findByText(name, { selector: '.ant-modal-title' });
@@ -49,11 +67,11 @@ async function visibleDialog(name: string) {
   return within(dialog);
 }
 function openFlowLog() {
-  fireEvent.click(screen.getByRole('button', { name: '流程日志' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '流程日志' }));
   return visibleDialog('流程日志');
 }
 function openReportPreview() {
-  const preview = screen.getByRole('tab', { name: '报告预览' });
+  const preview = workspaceTabs().getByRole('tab', { name: '报告预览' });
   fireEvent.click(preview);
   expect(preview).toHaveAttribute('aria-selected', 'true');
 }
@@ -81,6 +99,25 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetcher);
 });
 afterEach(() => vi.unstubAllEnvs());
+
+it('manages incoming report collaborators with the shared personnel picker', async () => {
+  current.allowedActions.push('collaborators');
+  const previous = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation((path: string, init?: RequestInit) => path.includes('/team-options?')
+    ? Promise.resolve(json({ items: [{ userId: 'helper-1', username: 'helper', name: '李工', assignmentId: 'appointment-1', department: '质量科' }], page: 1, pageSize: 10, total: 1 }))
+    : previous(path, init));
+  mount();
+  const workspace = within(await screen.findByRole('region', { name: '供应商8D工作区' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '维护协作者' }));
+  const form = within(workspace.getByRole('region', { name: '操作表单' }));
+  fireEvent.click(form.getByRole('button', { name: '添加协作者' }));
+  const picker = await visibleDialog('选择团队成员');
+  fireEvent.click(await picker.findByRole('button', { name: /选择 · helper/ }));
+  expect(form.getByText('李工', { exact: false, selector: 'li' })).toBeVisible();
+  fireEvent.click(form.getByRole('button', { name: '保存协作者' }));
+  await waitFor(() => expect(writes).toContainEqual(expect.objectContaining({ path: '/api/v1/supplier-quality/eight-d/supplier-1/collaborators',
+    body: { expectedRowVersion: 4, expectedInstanceVersion: 2, userIds: ['helper-1'] } })));
+});
 
 it.each([false, true])('shows authorized approval history and preserves the current review lock (portal=%s)', async portal => {
   current.status = 'IN_REVIEW'; current.allowedActions = ['read', 'report'];
@@ -125,7 +162,7 @@ it.each([false, true])('preserves the draft only when optional internal approval
   });
   mount(portal, 'supplier-1', denied); await screen.findByDisplayValue('供应商实际问题');
   fireEvent.change(screen.getByLabelText('D2 问题描述'), { target: { value: '未保存正文' } });
-  fireEvent.click(screen.getByRole('button', { name: '流程日志' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '流程日志' }));
   if (portal) {
     await waitFor(() => expect(denied).toHaveBeenCalledOnce());
     expect(screen.queryByDisplayValue('未保存正文')).not.toBeInTheDocument();
@@ -144,7 +181,7 @@ it('clears supplier portal content when its live approval history reports lost d
     ? json({ code: 'SUPPLIER_RECORD_NOT_FOUND', message: 'not found' }, 404) : original(path, init));
   mount(true, 'supplier-1', denied);
   fireEvent.change(await screen.findByDisplayValue('供应商实际问题'), { target: { value: '未保存正文' } });
-  fireEvent.click(screen.getByRole('button', { name: '流程日志' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '流程日志' }));
   await waitFor(() => expect(denied).toHaveBeenCalledOnce());
   expect(screen.queryByDisplayValue('未保存正文')).not.toBeInTheDocument();
 });
@@ -152,11 +189,11 @@ it('clears supplier portal content when its live approval history reports lost d
 it.each([false, true])('C SPEC idle extension copy excludes internal process introductions (portal=%s)', async portal => {
   current.allowedActions = ['read', 'deadline-extensions'];
   mount(portal); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(screen.getByRole('button', { name: '期限与延期' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
   await screen.findByText('暂无延期申请');
   expect(screen.queryByText(/低 \/ 中风险由SQE审核/) !== null).toBe(portal);
   expect(screen.queryByText('批准前原期限继续有效。')).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '提交延期申请' })).not.toBeInTheDocument();
+  expect(actionForm().queryByRole('button', { name: '提交延期申请' })).not.toBeInTheDocument();
   expect(writes).toHaveLength(0);
 });
 
@@ -169,8 +206,8 @@ it.each(['request', 'review'] as const)('C SPEC extension deadline advice accomp
       : original(path, init));
   }
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(screen.getByRole('button', { name: '期限与延期' }));
-  const button = await screen.findByRole('button', { name: kind === 'request' ? '提交延期申请' : 'SQE · 同意延期' });
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
+  const button = await actionForm().findByRole('button', { name: kind === 'request' ? '提交延期申请' : 'SQE · 同意延期' });
   const context = button.closest(kind === 'request' ? 'fieldset' : 'article')!;
   expect(within(context).getByText('批准前原期限继续有效。')).toBeVisible();
   expect(screen.queryByText(/低 \/ 中风险由SQE审核/)).not.toBeInTheDocument();
@@ -198,7 +235,7 @@ it.each([false, true])('loads the issued document and saves all D2-D8 to the cor
   expect(verification.getByLabelText('跟踪批次或单号')).toHaveValue('');
   fireEvent.change(verification.getByLabelText('跟踪批次或单号'), { target: { value: 'ORDER-1' } });
   fireEvent.change(openChapter('D8').getByLabelText('结案总结'), { target: { value: '结案总结草稿' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '保存草稿' }));
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].path).toBe(`/api/v1/${portal ? 'supplier-portal' : 'supplier-quality'}/eight-d/supplier-1`);
   expect(writes[0].body).toMatchObject({ expectedRowVersion: 4, expectedInstanceVersion: 2, document: {
@@ -209,8 +246,8 @@ it.each([false, true])('loads the issued document and saves all D2-D8 to the cor
 
 it('requires explicit submission plan on analysis-complete and never invents a deadline', async () => {
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(screen.getByRole('button', { name: '确认分析完成' }));
-  const form = within(screen.getByRole('region', { name: '操作表单' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '确认分析完成' }));
+  const form = actionForm();
   expect(form.getByRole('button', { name: '确认提交' })).toBeDisabled();
   fireEvent.change(form.getByLabelText('正式提交期限'), { target: { value: '2026-11-10T12:00' } });
   fireEvent.click(form.getByRole('button', { name: '确认提交' }));
@@ -222,23 +259,23 @@ it('requires explicit submission plan on analysis-complete and never invents a d
 it('locks in-review documents and never displays write actions absent from the GET', async () => {
   current.allowedActions = ['read']; current.status = 'IN_REVIEW';
   mount(); expect(await screen.findByLabelText('D2 问题描述')).toBeDisabled();
-  expect(screen.queryByRole('button', { name: '保存草稿' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '完整提交' })).not.toBeInTheDocument();
+  expect(workspaceHeader().queryByRole('button', { name: '保存草稿' })).not.toBeInTheDocument();
+  expect(workspaceHeader().queryByRole('button', { name: '完整提交' })).not.toBeInTheDocument();
 });
 
 it('retains the complete draft on 409 and refreshes only the baseline explicitly', async () => {
   mount(); await screen.findByDisplayValue('供应商实际问题');
   fireEvent.change(screen.getByLabelText('D2 问题描述'), { target: { value: '本地保留草稿' } });
-  failure = 409; fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
-  fireEvent.click(await screen.findByRole('button', { name: '刷新基线并保留草稿' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: '保存草稿' })).toBeEnabled());
+  failure = 409; fireEvent.click(workspaceHeader().getByRole('button', { name: '保存草稿' }));
+  fireEvent.click(await screen.findByText('刷新基线并保留草稿', { selector: 'button span' }));
+  await waitFor(() => expect(workspaceHeader().getByRole('button', { name: '保存草稿' })).toBeEnabled());
   expect(screen.getByLabelText('D2 问题描述')).toHaveValue('本地保留草稿');
 });
 
 it('freezes unknown writes, including the exact body and key, until explicit retry', async () => {
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  failure = 'network'; fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
-  const retry = await screen.findByRole('button', { name: '重试原请求' });
+  failure = 'network'; fireEvent.click(workspaceHeader().getByRole('button', { name: '保存草稿' }));
+  const retry = await screen.findByText('重试原请求', { selector: 'button span' });
   expect(screen.getByLabelText('D2 问题描述')).toBeDisabled();
   failure = undefined; fireEvent.click(retry);
   await waitFor(() => expect(writes).toHaveLength(2));
@@ -248,7 +285,7 @@ it('freezes unknown writes, including the exact body and key, until explicit ret
 
 it.each([401, 403])('clears sensitive state and aborts the scope on %s', async status => {
   const denied = vi.fn(); mount(false, 'supplier-1', denied); await screen.findByDisplayValue('供应商实际问题');
-  failure = status; fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
+  failure = status; fireEvent.click(workspaceHeader().getByRole('button', { name: '保存草稿' }));
   await screen.findByText(/敏感内容已清除/);
   expect(screen.queryByDisplayValue('供应商实际问题')).not.toBeInTheDocument();
   expect(denied).toHaveBeenCalledTimes(1);
@@ -257,15 +294,15 @@ it.each([401, 403])('clears sensitive state and aborts the scope on %s', async s
 
 it('blocks refresh while there is an unknown write', async () => {
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  failure = 'network'; fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
-  await screen.findByRole('button', { name: '重试原请求' });
-  expect(screen.getByRole('button', { name: '刷新工作区' })).toBeDisabled();
+  failure = 'network'; fireEvent.click(workspaceHeader().getByRole('button', { name: '保存草稿' }));
+  await screen.findByText('重试原请求', { selector: 'button span' });
+  expect(workspaceHeader().getByRole('button', { name: '刷新工作区' })).toBeDisabled();
 });
 
 it('protects unsaved edits on refresh and can keep editing', async () => {
   mount(); await screen.findByDisplayValue('供应商实际问题');
   fireEvent.change(screen.getByLabelText('D2 问题描述'), { target: { value: '未保存正文' } });
-  fireEvent.click(screen.getByRole('button', { name: '刷新工作区' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '刷新工作区' }));
   const dialog = within(await screen.findByRole('dialog'));
   fireEvent.click(dialog.getByRole('button', { name: '继续编辑' }));
   expect(screen.getByLabelText('D2 问题描述')).toHaveValue('未保存正文');
@@ -273,7 +310,8 @@ it('protects unsaved edits on refresh and can keep editing', async () => {
 
 it('locks the issued workspace through both stages of a detail reload', async () => {
   const id = '11111111-1111-4111-8111-111111111111';
-  const detail = { id, title: '供应商详情', stage: 'ISSUED', controlledEightD: true };
+  const detail = { id, organizationId: 'org-1', title: '供应商详情', stage: 'ISSUED', controlledEightD: true };
+  const detailPath = `/api/v1/supplier-quality/eight-d/${id}?organizationId=org-1`;
   current.supplierProblemId = id;
   const original = fetcher.getMockImplementation()!;
   let reloading = false;
@@ -283,19 +321,20 @@ it('locks the issued workspace through both stages of a detail reload', async ()
     if (path.includes(`/problems/${id}?revisionPage=`)) {
       return reloading ? new Promise<Response>(resolve => { finishDetail = resolve; }) : Promise.resolve(json(detail));
     }
-    if (reloading && path === `/api/v1/supplier-quality/eight-d/${id}`) return new Promise<Response>(resolve => { finishReport = resolve; });
+    if (reloading && path === detailPath) return new Promise<Response>(resolve => { finishReport = resolve; });
     return original(path, init);
   });
-  render(<ConfigProvider theme={{ token: { motion: false } }}><LanguageProvider><MemoryRouter initialEntries={[`/app/supplier-quality/problems/${id}`]}>
+  render(<ConfigProvider theme={workspaceTheme}><LanguageProvider><MemoryRouter initialEntries={[`/app/supplier-quality/problems/${id}`]}>
     <UnsavedChangesProvider><SupplierQualityPage /></UnsavedChangesProvider>
   </MemoryRouter></LanguageProvider></ConfigProvider>);
-  const description = await screen.findByRole('textbox', { name: 'D2 问题描述' });
+  const description = await screen.findByLabelText('D2 问题描述', { selector: 'textarea' });
   expect(description).toBeEnabled();
+  expect(fetcher).toHaveBeenCalledWith(detailPath, expect.anything());
   reloading = true;
   fireEvent.click(screen.getByRole('button', { name: '重新加载' }));
   expect(description).toBeVisible();
   expect(description).toBeDisabled();
-  expect(screen.getByRole('button', { name: '确认分析完成' })).toBeDisabled();
+  expect(workspaceHeader().getByRole('button', { name: '确认分析完成' })).toBeDisabled();
   await act(async () => finishDetail!(json(detail)));
   await waitFor(() => expect(finishReport).toBeTypeOf('function'));
   expect(description).toBeDisabled();
@@ -309,15 +348,15 @@ it('guards unsaved edits when switching to report preview and restores the saved
   const original = fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (path: string, init: RequestInit = {}) => path.endsWith('/report?view=CURRENT') ? json(savedReport()) : original(path, init));
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  const workspace = screen.getByRole('tab', { name: '工作区' });
-  const preview = screen.getByRole('tab', { name: '报告预览' });
+  const workspace = workspaceTabs().getByRole('tab', { name: '工作区' });
+  const preview = workspaceTabs().getByRole('tab', { name: '报告预览' });
   expect(workspace).toHaveAttribute('aria-selected', 'true');
-  fireEvent.change(screen.getByRole('textbox', { name: 'D2 问题描述' }), { target: { value: '切换前未保存正文' } });
+  fireEvent.change(chapterBody('D2').getByRole('textbox', { name: 'D2 问题描述' }), { target: { value: '切换前未保存正文' } });
   fireEvent.click(preview);
   const guardName = '当前草稿尚未保存，继续将放弃修改。';
   fireEvent.click((await visibleDialog(guardName)).getByRole('button', { name: '继续编辑' }));
   expect(workspace).toHaveAttribute('aria-selected', 'true');
-  expect(screen.getByRole('textbox', { name: 'D2 问题描述' })).toHaveValue('切换前未保存正文');
+  expect(chapterBody('D2').getByRole('textbox', { name: 'D2 问题描述' })).toHaveValue('切换前未保存正文');
   expect(fetcher.mock.calls.some(([path]) => String(path).includes('/report?'))).toBe(false);
 
   fireEvent.click(preview);
@@ -327,7 +366,7 @@ it('guards unsaved edits when switching to report preview and restores the saved
   expect(screen.queryByDisplayValue('切换前未保存正文')).not.toBeInTheDocument();
   fireEvent.click(workspace);
   expect(workspace).toHaveAttribute('aria-selected', 'true');
-  expect(screen.getByRole('textbox', { name: 'D2 问题描述' })).toHaveValue('供应商实际问题');
+  expect(chapterBody('D2').getByRole('textbox', { name: 'D2 问题描述' })).toHaveValue('供应商实际问题');
   expect(writes).toHaveLength(0);
 });
 
@@ -341,8 +380,8 @@ it('aborts old identity reads on session replacement', async () => {
 it('resubmits the entire saved version after a returned closure round', async () => {
   current.closure = { id: 'round-old', problemId: 'problem-1', instanceId: 'instance-1', workflowVersionId: 'flow-1', contentVersion: 5, roundNumber: 1, status: 'RETURNED', version: 3, duties: [], createdAt: '', updatedAt: '' };
   mount(); expect(await screen.findByLabelText('D2 问题描述')).toBeEnabled();
-  fireEvent.click(screen.getByRole('button', { name: '完整提交' }));
-  fireEvent.click(screen.getByRole('button', { name: '确认提交' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '完整提交' }));
+  fireEvent.click(actionForm().getByRole('button', { name: '确认提交' }));
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].path).toMatch(/\/submit$/);
   expect(writes[0].body).toEqual({ expectedRowVersion: 4, expectedInstanceVersion: 2 });
@@ -355,7 +394,7 @@ it('saves closed internal supplements only when explicitly allowed', async () =>
   expect(summary).toBeVisible();
   expect(summary).toBeEnabled();
   fireEvent.change(summary, { target: { value: '闭后内部补充' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存内部补充' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '保存内部补充' }));
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].body).toMatchObject({ document: { closureSummary: '闭后内部补充' } });
 });
@@ -364,8 +403,8 @@ it('never enables private supplement, disclosure or internal approval in portal 
   current.closedAt = '2026-10-28T00:00:00Z'; current.allowedActions = ['read', 'supplement', 'disclosure-preview', 'release'];
   mount(true); await screen.findByDisplayValue('供应商实际问题');
   expect(openChapter('D8').getByLabelText('结案总结')).toBeDisabled();
-  expect(screen.queryByRole('button', { name: '保存内部补充' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '披露预览与释放' })).not.toBeInTheDocument();
+  expect(workspaceHeader().queryByRole('button', { name: '保存内部补充' })).not.toBeInTheDocument();
+  expect(workspaceHeader().queryByRole('button', { name: '披露预览与释放' })).not.toBeInTheDocument();
   const log = await openFlowLog();
   expect(log.queryByRole('button', { name: '打开关闭职责待办' })).not.toBeInTheDocument();
 });
@@ -381,14 +420,14 @@ it('requires disclosure preview then explicit confirmation, releasing the origin
     return original(path, init);
   });
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(screen.getByRole('button', { name: '披露预览与释放' }));
-  expect(screen.queryByRole('button', { name: '确认释放给供应商' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '生成披露预览' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '披露预览与释放' }));
+  expect(actionForm().queryByRole('button', { name: '确认释放给供应商' })).not.toBeInTheDocument();
+  fireEvent.click(actionForm().getByRole('button', { name: '生成披露预览' }));
   expect(await screen.findByText('待外发事实')).toBeVisible();
   expect(screen.queryByText(/通知排队/)).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '确认释放给供应商' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('checkbox', { name: '我已核对外发事实、目标供应商与所选附件' }));
-  fireEvent.click(screen.getByRole('button', { name: '确认释放给供应商' }));
+  expect(actionForm().getByRole('button', { name: '确认释放给供应商' })).toBeDisabled();
+  fireEvent.click(actionForm().getByRole('checkbox', { name: '我已核对外发事实、目标供应商与所选附件' }));
+  fireEvent.click(actionForm().getByRole('button', { name: '确认释放给供应商' }));
   await waitFor(() => expect(writes).toHaveLength(2));
   expect(writes[1].body).toEqual({ expectedRowVersion: 4, selectedFileIds: [], previewToken: 'preview-1', confirmed: true });
   expect(writes[1].path).toMatch(/\/release$/);
@@ -397,11 +436,11 @@ it('requires disclosure preview then explicit confirmation, releasing the origin
 it('requests a supplier-specific extension with all real optimistic versions', async () => {
   current.allowedActions.push('request-extension', 'deadline-extensions');
   mount(true); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(screen.getByRole('button', { name: '期限与延期' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
   fireEvent.change(screen.getByLabelText('延期阶段'), { target: { value: 'SUBMISSION' } });
   fireEvent.change(screen.getByLabelText('申请到期时间'), { target: { value: '2026-11-12T15:00' } });
   fireEvent.change(screen.getByLabelText('延期理由'), { target: { value: '等待验证批次' } });
-  fireEvent.click(screen.getByRole('button', { name: '提交延期申请' }));
+  fireEvent.click(actionForm().getByRole('button', { name: '提交延期申请' }));
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].path).toBe('/api/v1/supplier-portal/eight-d/supplier-1/deadline-extensions');
   expect(writes[0].body).toEqual({ expectedRowVersion: 4, expectedContentVersion: 6, expectedInstanceVersion: 2, stage: 'SUBMISSION', requestedDueAt: new Date('2026-11-12T15:00').toISOString(), reason: '等待验证批次' });
@@ -454,15 +493,15 @@ it.each([
   Object.defineProperty(selected, 'arrayBuffer', { value: async () => new TextEncoder().encode('sample').buffer });
   fireEvent.change(await panel.findByLabelText('选择附件'), { target: { files: [selected] } });
   await panel.findByText('等待安全扫描');
-  expect(screen.getByRole('button', { name: closed ? '保存内部补充' : '保存草稿' })).toBeDisabled();
-  if (!closed) expect(screen.getByRole('button', { name: '完整提交' })).toBeDisabled();
+  expect(workspaceHeader().getByRole('button', { name: closed ? '保存内部补充' : '保存草稿' })).toBeDisabled();
+  if (!closed) expect(workspaceHeader().getByRole('button', { name: '完整提交' })).toBeDisabled();
   expect(writes).toHaveLength(0);
   await waitFor(() => expect(panel.getByRole('button', { name: '刷新附件' })).toBeEnabled());
   file = { ...file, version: 3, status: 'AVAILABLE', scanStatus: 'CLEAN' };
   fireEvent.click(panel.getByRole('button', { name: '刷新附件' }));
   expect(await panel.findByRole('button', { name: '下载附件' })).toBeEnabled();
-  await waitFor(() => expect(screen.getByRole('button', { name: closed ? '保存内部补充' : '保存草稿' })).toBeEnabled());
-  fireEvent.click(screen.getByRole('button', { name: closed ? '保存内部补充' : '保存草稿' }));
+  await waitFor(() => expect(workspaceHeader().getByRole('button', { name: closed ? '保存内部补充' : '保存草稿' })).toBeEnabled());
+  fireEvent.click(workspaceHeader().getByRole('button', { name: closed ? '保存内部补充' : '保存草稿' }));
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].body).toMatchObject({ document: { analysisFileIds: ['file-1'] } });
   const initialize = fetcher.mock.calls.find(([path]) => path === '/api/v1/files/uploads')!;
@@ -482,13 +521,13 @@ it('stages disclosure files separately and never releases PENDING files', async 
     return original(path, init);
   });
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(screen.getByRole('button', { name: '披露预览与释放' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '披露预览与释放' }));
   const selected = new File(['sample'], 'public.txt', { type: 'text/plain' });
   Object.defineProperty(selected, 'arrayBuffer', { value: async () => new TextEncoder().encode('sample').buffer });
   fireEvent.change(screen.getByLabelText('选择附件'), { target: { files: [selected] } });
   await screen.findByText('等待安全扫描');
-  expect(screen.getByRole('button', { name: '生成披露预览' })).toBeDisabled();
-  expect(screen.queryByRole('button', { name: '确认释放给供应商' })).not.toBeInTheDocument();
+  expect(actionForm().getByRole('button', { name: '生成披露预览' })).toBeDisabled();
+  expect(actionForm().queryByRole('button', { name: '确认释放给供应商' })).not.toBeInTheDocument();
   const initialize = fetcher.mock.calls.find(([path]) => path === '/api/v1/files/uploads')!;
   expect(JSON.parse(initialize[1].body)).toMatchObject({ resourceType: 'supplier-eight-d-disclosure', resourceId: 'supplier-1' });
 });
@@ -504,10 +543,10 @@ it.each([
     return original(path, init);
   });
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(screen.getByRole('button', { name: '期限与延期' }));
-  const approve = await screen.findByRole('button', { name: button }); expect(approve).toBeDisabled();
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
+  const approve = await actionForm().findByRole('button', { name: button }); expect(approve).toBeDisabled();
   const otherDuty = duty === 'SQE' ? '经理 · 同意延期' : 'SQE · 同意延期';
-  expect(screen.queryByRole('button', { name: otherDuty })).not.toBeInTheDocument();
+  expect(actionForm().queryByRole('button', { name: otherDuty })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('延期处理意见'), { target: { value: '核对后同意' } });
   fireEvent.click(approve); await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].path).toBe('/api/v1/supplier-quality/eight-d/supplier-1/deadline-extensions/extension-1/decide');
@@ -518,9 +557,9 @@ it('does not infer extension approval eligibility from HIGH risk and pending sta
   current.allowedActions = ['read', 'deadline-extensions'];
   const original = fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (path: string, init: RequestInit = {}) => path.endsWith('/deadline-extensions') && !init.method ? json([{ id: 'extension-1', severity: 'HIGH', stage: 'CLOSURE', status: 'QUALITY_PENDING', originalDueAt: '', requestedDueAt: '', reason: '真实延期', version: 3 }]) : original(path, init));
-  mount(); await screen.findByDisplayValue('供应商实际问题'); fireEvent.click(screen.getByRole('button', { name: '期限与延期' }));
+  mount(); await screen.findByDisplayValue('供应商实际问题'); fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
   await screen.findByText('真实延期');
-  expect(screen.queryByRole('button', { name: /同意延期|退回延期|取消延期申请/ })).not.toBeInTheDocument();
+  expect(actionForm().queryByRole('button', { name: /同意延期|退回延期|取消延期申请/ })).not.toBeInTheDocument();
 });
 
 it.each([
@@ -534,9 +573,9 @@ it.each([
     if (path.endsWith('/deadline-extensions') && !init.method) return json([{ id: 'extension-1', supplierProblemId: 'supplier-1', severity: 'HIGH', stage: 'CLOSURE', status: duty === 'MANAGER' ? 'MANAGER_PENDING' : 'QUALITY_PENDING', originalDueAt: '', requestedDueAt: '', originallyOverdue: false, reason: '真实延期', version: 3, createdAt: '', allowedActions: portal ? [action, 'approve-sqe'] : [action] }]);
     return original(path, init);
   });
-  mount(portal); await screen.findByDisplayValue('供应商实际问题'); fireEvent.click(screen.getByRole('button', { name: '期限与延期' }));
-  const button = await screen.findByRole('button', { name: label }); expect(button).toBeDisabled();
-  if (portal) expect(screen.queryByRole('button', { name: /同意延期|退回延期/ })).not.toBeInTheDocument();
+  mount(portal); await screen.findByDisplayValue('供应商实际问题'); fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
+  const button = await actionForm().findByRole('button', { name: label }); expect(button).toBeDisabled();
+  if (portal) expect(actionForm().queryByRole('button', { name: /同意延期|退回延期/ })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('延期处理意见'), { target: { value: '核对后退回或撤销' } });
   fireEvent.click(button); await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].path).toBe(`/api/v1/${portal ? 'supplier-portal' : 'supplier-quality'}/eight-d/supplier-1/deadline-extensions/extension-1/${duty ? 'decide' : 'cancel'}`);
@@ -639,7 +678,7 @@ it('aborts a dismissed history page and ignores its late response after reopenin
   });
   mount(); await screen.findByDisplayValue('供应商实际问题'); openReportPreview();
   fireEvent.click(await screen.findByRole('button', { name: '加载更多历史版本' })); await waitFor(() => expect(release).toBeTypeOf('function'));
-  fireEvent.click(screen.getByRole('tab', { name: '工作区' })); expect(signal.aborted).toBe(true);
+  fireEvent.click(workspaceTabs().getByRole('tab', { name: '工作区' })); expect(signal.aborted).toBe(true);
   openReportPreview();
   await waitFor(() => expect(within(screen.getByLabelText('报告版本')).getByRole('option', { name: /历史修订.*21/ })).toHaveValue('recent-21'));
   await act(async () => release(json({ items: [{ id: 'late-private', revision: 1, createdAt: '不应回填', approved: false }], nextBefore: null })));

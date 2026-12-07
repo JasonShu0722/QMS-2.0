@@ -17,9 +17,9 @@ it('validates optional UUID scope/history and explicit report views without acce
 });
 
 it.each([
-  [SupplierEightDReportController, 'api/v1/supplier-quality/eight-d', 'supplier-quality:issues:report'],
-  [SupplierPortalEightDReportController, 'api/v1/supplier-portal/eight-d', 'supplier-quality:responses:read'],
-])('exposes no-store authenticated JSON/PDF routes on %s', (controller, path, permission) => {
+  ['api/v1/supplier-quality/eight-d', SupplierEightDReportController, 'supplier-quality:issues:report', { source: 'query', field: 'organizationId', optional: true }],
+  ['api/v1/supplier-portal/eight-d', SupplierPortalEightDReportController, 'supplier-quality:responses:read', { source: 'session', optional: true }],
+] as const)('exposes no-store authenticated JSON/PDF routes on %s', (path, controller, permission, scope) => {
   expect(Reflect.getMetadata(PATH_METADATA, controller)).toBe(path);
   for (const [method, suffix] of [['read', ':id/report'], ['pdf', ':id/report/pdf']] as const) {
     const handler = controller.prototype[method];
@@ -27,6 +27,8 @@ it.each([
     expect(Reflect.getMetadata(HEADERS_METADATA, handler)).toEqual(expect.arrayContaining([
       { name: 'Cache-Control', value: 'no-store' }, { name: 'X-Content-Type-Options', value: 'nosniff' },
     ]));
-    expect(Reflect.getMetadata(ACCESS_CONTEXT_METADATA, handler)).toMatchObject({ featurePermission: permission, organizationScope: { source: 'session' } });
+    const access = Reflect.getMetadata(ACCESS_CONTEXT_METADATA, handler);
+    expect(access.featurePermission).toBe(permission);
+    expect(access.organizationScope).toEqual(scope);
   }
 });

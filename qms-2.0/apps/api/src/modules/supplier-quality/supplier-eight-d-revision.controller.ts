@@ -6,8 +6,9 @@ import { ErrorResponse } from '../../common/contracts/error-response.js';
 import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guards/authenticated.guard.js';
 import { RequireAccess } from '../authorization/access.decorator.js';
 import { SupplierEightDRevisionService } from './supplier-eight-d-revision.service.js';
+import { SupplierEightDReadScopeDto, supplierEightDReadScope } from './supplier-eight-d.dto.js';
 
-export class SupplierEightDRevisionQueryDto {
+export class SupplierEightDRevisionQueryDto extends SupplierEightDReadScopeDto {
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 }) @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 20;
   @ApiPropertyOptional({ minimum: 1, maximum: 2147483647 }) @ValidateIf((_object, value) => value !== undefined) @Type(() => Number) @IsInt() @Min(1) @Max(2147483647) before?: number;
 }
@@ -31,7 +32,7 @@ function actor(request: AuthorizedRequest) {
 export class SupplierEightDRevisionController {
   constructor(private readonly service: SupplierEightDRevisionService) {}
   @Get(':id/revisions') @ApiOkResponse({ type: SupplierEightDRevisionPageDto })
-  @Header('Cache-Control', 'no-store') @RequireAccess({ featurePermission: 'supplier-quality:issues:report', organizationScope: { source: 'session', optional: true } })
+  @Header('Cache-Control', 'no-store') @RequireAccess({ featurePermission: 'supplier-quality:issues:report', organizationScope: supplierEightDReadScope })
   list(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() query: SupplierEightDRevisionQueryDto) {
     return this.service.list(actor(request), id, query);
   }

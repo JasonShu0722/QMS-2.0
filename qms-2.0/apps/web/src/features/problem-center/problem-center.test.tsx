@@ -12,6 +12,7 @@ import * as api from './problem-center-api';
 vi.mock('./problem-center-api', () => ({
   getProblemOrganizationId: vi.fn(),
   getProblemIndex: vi.fn(),
+  getCustomerFollowup: vi.fn(),
   getProblemViews: vi.fn(),
   createProblemView: vi.fn(),
   updateProblemView: vi.fn(),
@@ -192,13 +193,26 @@ it('requests twenty rows by default and resets the server page when the page siz
   await waitFor(() => expect(api.getProblemIndex).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: 'organization-b', page: 1, pageSize: 50 }), expect.any(AbortSignal)));
 });
 
-it.each([['customer-quality', 'customer-complaint'], ['new-product-quality', 'new-product-defect-selection']])('keeps %s follow-up constrained after reset and foreign saved views', async (domainCode, sourceType) => {
+it.each([['new-product-quality', 'new-product-defect-selection']] as const)('keeps %s follow-up constrained after reset and foreign saved views', async (domainCode, sourceType) => {
   render(<MemoryRouter><LanguageProvider><ProblemCenterPage eightDDomain={domainCode as 'customer-quality' | 'new-product-quality'} /></LanguageProvider></MemoryRouter>);
   await waitFor(() => expect(api.getProblemIndex).toHaveBeenCalledWith(expect.objectContaining({ domainCode, sourceType, responseForm: 'EIGHT_D' }), expect.any(AbortSignal)));
   expect(screen.queryByLabelText('领域代码')).not.toBeInTheDocument();
   fireEvent.click(screen.getByText(/重\s*置/, { selector: 'button span' }));
   fireEvent.click(screen.getByText(/查\s*询/, { selector: 'button span' }));
   await waitFor(() => expect(vi.mocked(api.getProblemIndex).mock.lastCall?.[0]).toEqual(expect.objectContaining({ domainCode, sourceType, responseForm: 'EIGHT_D' })));
+});
+
+it('queries the customer 8D read model and exposes the shared anchored filters', async () => {
+  vi.mocked(api.getCustomerFollowup).mockResolvedValue({ ...emptyPage, items: [] });
+  render(<MemoryRouter initialEntries={['/app/customer-quality/problems?organizationId=organization-b']}><LanguageProvider><ProblemCenterPage eightDDomain="customer-quality" /></LanguageProvider></MemoryRouter>);
+  await waitFor(() => expect(api.getCustomerFollowup).toHaveBeenCalled());
+  const search = screen.getByLabelText('搜索报告编号或问题标题');
+  fireEvent.change(search, { target: { value: '客诉标题' } });
+  fireEvent.keyDown(search, { key: 'Enter', code: 'Enter' });
+  await waitFor(() => expect(api.getCustomerFollowup).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: 'organization-b', search: '客诉标题', page: 1, pageSize: 20 }), expect.any(AbortSignal)));
+  expect(screen.getByRole('button', { name: '按责任科室筛选' })).toBeVisible();
+  expect(api.getProblemIndex).not.toHaveBeenCalled();
+  expect(api.getProblemViews).not.toHaveBeenCalled();
 });
 
 it('uses the explicit organization query and never lets its stale response overwrite a newly selected organization', async () => {

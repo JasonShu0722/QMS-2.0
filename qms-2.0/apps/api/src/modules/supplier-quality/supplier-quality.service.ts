@@ -177,13 +177,16 @@ export class SupplierQualityService {
         const { items, total } = await this.identities.internalResponders(this.scope(actor), query, transaction);
         return { items: items.map((entry) => ({ id: entry.id, label: entry.username })), total };
       }
-      const where: Prisma.SupplierBusinessProfileWhereInput = { ownerOrganizationId: this.scope(actor), ...(query.selectedId ? { id: query.selectedId } : query.search ? { OR: [{ displayName: { contains: query.search, mode: 'insensitive' } }, { businessCode: { contains: query.search, mode: 'insensitive' } }] } : {}) };
-      const [profiles, total] = await Promise.all([
-        transaction.supplierBusinessProfile.findMany({ where, take: query.pageSize, skip: query.selectedId ? 0 : (query.page - 1) * query.pageSize, orderBy: [{ businessCode: 'asc' }, { id: 'asc' }] }),
-        transaction.supplierBusinessProfile.count({ where }),
-      ]);
-      return { items: profiles.map((entry) => ({ id: entry.id, label: `${entry.businessCode} · ${entry.displayName}` })), total };
+      return this.profileReferences(transaction, this.scope(actor), query);
     });
+  }
+
+  async profileReferences(transaction: AdminTransaction, organizationId: string, query: SupplierDirectoryQueryDto) {
+    const where: Prisma.SupplierBusinessProfileWhereInput = { ownerOrganizationId: organizationId, ...(query.selectedId ? { id: query.selectedId } : query.search ? { OR: [{ displayName: { contains: query.search, mode: 'insensitive' } }, { businessCode: { contains: query.search, mode: 'insensitive' } }] } : {}) };
+    const profiles = await transaction.supplierBusinessProfile.findMany({ where, take: query.pageSize,
+      skip: query.selectedId ? 0 : (query.page - 1) * query.pageSize, orderBy: [{ businessCode: 'asc' }, { id: 'asc' }] });
+    const total = await transaction.supplierBusinessProfile.count({ where });
+    return { items: profiles.map(entry => ({ id: entry.id, label: `${entry.businessCode} · ${entry.displayName}` })), total };
   }
 
   async supplierOptions(actor: AdminActor, query: SupplierDirectoryQueryDto) {

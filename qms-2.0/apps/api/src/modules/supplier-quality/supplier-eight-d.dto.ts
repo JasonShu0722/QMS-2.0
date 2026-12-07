@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDate, IsInt, IsOptional, IsUUID, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsDate, IsInt, IsOptional, IsUUID, Max, Min, ValidateNested } from 'class-validator';
 import { ProcessEightDDocumentDto, ProcessEightDSubmissionIssueDto } from '../process-quality/process-eight-d-document.dto.js';
 import { WorkflowClosureDutyRecordDto, WorkflowClosureRoundDto } from '../workflow/workflow-closure-round.dto.js';
 
@@ -9,6 +9,12 @@ export class SupplierPortalEightDApprovalDutyDto extends PickType(WorkflowClosur
 export class SupplierPortalEightDApprovalRoundDto extends PickType(WorkflowClosureRoundDto, ['id', 'contentVersion', 'roundNumber', 'status', 'createdAt', 'updatedAt']) {
   @ApiProperty({ type: [SupplierPortalEightDApprovalDutyDto] }) duties!: SupplierPortalEightDApprovalDutyDto[];
 }
+
+export class SupplierEightDReadScopeDto {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
+}
+
+export const supplierEightDReadScope = { source: 'query', field: 'organizationId', optional: true } as const;
 
 export class IssueSupplierEightDDto {
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) @Max(2147483647) expectedVersion!: number;
@@ -22,6 +28,10 @@ export class SupplierEightDVersionDto {
 }
 export class SaveSupplierEightDDto extends SupplierEightDVersionDto {
   @ApiProperty({ type: ProcessEightDDocumentDto }) @ValidateNested() @Type(() => ProcessEightDDocumentDto) document!: ProcessEightDDocumentDto;
+}
+export class SupplierEightDCollaboratorsDto extends SupplierEightDVersionDto {
+  @ApiProperty({ type: [String], maxItems: 100 })
+  @IsArray() @ArrayMaxSize(100) @ArrayUnique() @IsUUID('all', { each: true }) userIds!: string[];
 }
 export class SupplierEightDAnalysisCompleteDto extends SupplierEightDVersionDto {
   @ApiProperty({ type: String, format: 'date-time' }) @Type(() => Date) @IsDate() submissionDueAt!: Date;
@@ -45,6 +55,8 @@ export class SupplierEightDReportDto {
   @ApiProperty() instanceVersion!: number;
   @ApiProperty({ format: 'uuid' }) sqeUserId!: string;
   @ApiProperty({ format: 'uuid' }) sqeAssignmentId!: string;
+  @ApiPropertyOptional({ type: [String] }) collaboratorUserIds?: string[];
+  @ApiPropertyOptional({ format: 'uuid' }) professionalUserId?: string;
   @ApiProperty({ format: 'uuid' }) responsibleSectionDepartmentId!: string;
   @ApiProperty({ type: ProcessEightDDocumentDto }) document!: ProcessEightDDocumentDto;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) submittedRevisionId!: string | null;

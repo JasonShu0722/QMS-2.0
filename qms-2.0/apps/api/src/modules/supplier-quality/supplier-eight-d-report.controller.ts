@@ -6,13 +6,14 @@ import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guar
 import { RequireAccess } from '../authorization/access.decorator.js';
 import { SupplierEightDControlledReportDto, SupplierEightDReportQueryDto } from './supplier-eight-d-report.dto.js';
 import { SupplierEightDReportService } from './supplier-eight-d-report.service.js';
+import { supplierEightDReadScope } from './supplier-eight-d.dto.js';
 
 function actor(request: AuthorizedRequest) {
   const session = request[AUTHENTICATED_SESSION];
   if (!session) throw new UnauthorizedException({ code: 'AUTH_SESSION_REQUIRED', message: 'AUTH_SESSION_REQUIRED' });
   return { ...session.user, sessionId: session.id, scopeOrganizationId: request.authorizedOrganizationId };
 }
-const access = { featurePermission: 'supplier-quality:issues:report', organizationScope: { source: 'session', optional: true } } as const;
+const access = { featurePermission: 'supplier-quality:issues:report', organizationScope: supplierEightDReadScope } as const;
 
 @Controller('api/v1/supplier-quality/eight-d')
 @ApiCookieAuth('qms_session')

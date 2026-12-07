@@ -160,6 +160,7 @@ export class CustomerLedgerImportItemDto {
   @ApiProperty() rowNumber!: number;
   @ApiProperty({ enum: ['CREATED', 'SUPPLEMENTED', 'SKIPPED', 'FAILED', 'CANCELLED', 'PREVIEW'] }) outcome!: string;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) complaintId!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, format: 'uuid' }) customerId?: string | null;
   @ApiProperty({ type: String, nullable: true }) errorCode!: string | null;
   @ApiProperty({ type: [CustomerLedgerWarningDto] }) warnings!: ComplaintWarning[];
   @ApiProperty({ type: CustomerLedgerItemDto, nullable: true }) record!: CustomerLedgerItemDto | null;
@@ -188,6 +189,7 @@ export class CustomerLedgerCandidatesQueryDto extends CustomerLedgerListDto {
 }
 export class CustomerLedgerCandidatesDto {
   @ApiProperty({ type: [CustomerLedgerCandidateDto] }) items!: CustomerLedgerCandidateDto[];
+  @ApiPropertyOptional({ type: ComponentProjectResolutionDto }) mapping?: ComponentProjectResolutionDto;
   @ApiPropertyOptional() total?: number;
   @ApiPropertyOptional() limit?: number;
   @ApiPropertyOptional() offset?: number;

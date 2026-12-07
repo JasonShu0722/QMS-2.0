@@ -5,6 +5,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
 import { ProblemIndexService, type CreateProblemIndexInput } from './problem-index.service.js';
+import type { EightDNumberClassification } from './numbering.service.js';
 
 export const DOMAIN_SOURCE_RESPONSE_FORMS = ['BRIEF', 'EIGHT_D'] as const;
 export type DomainSourceResponseForm = (typeof DOMAIN_SOURCE_RESPONSE_FORMS)[number];
@@ -62,6 +63,7 @@ export interface DomainSourceIssueAdapters {
   authorize(transaction: Prisma.TransactionClient, command: DomainSourceIssueCommand, replay: boolean): Promise<void>;
   lockAndResolve(transaction: Prisma.TransactionClient, source: DomainSourceReference): Promise<DomainSourceRecord | null>;
   processEightDBoard?(sources: readonly DomainSourceRecord[]): '0' | '1';
+  eightDClassification?(sources: readonly DomainSourceRecord[]): EightDNumberClassification;
   bindWorkflow(transaction: Prisma.TransactionClient, binding: DomainSourceIssueWorkflowBinding): Promise<{ instanceId: string }>;
 }
 
@@ -182,6 +184,8 @@ export class DomainSourceIssueService {
         traceId: command.traceId,
         ...(command.source.sourceDomain === 'process-quality' && command.responseForm === 'EIGHT_D' && adapters.processEightDBoard
           ? { processEightDBoard: adapters.processEightDBoard(sources) } : {}),
+        ...(command.responseForm === 'EIGHT_D' && adapters.eightDClassification
+          ? { eightDClassification: adapters.eightDClassification(sources) } : {}),
       };
       const problem = await this.problems.createForDomainSourceIssue(tx as never, input);
       for (const reference of references) {

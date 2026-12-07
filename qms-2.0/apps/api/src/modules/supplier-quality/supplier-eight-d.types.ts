@@ -2,8 +2,44 @@ import type { Prisma, ProblemIndex, SupplierQualityProblem, SupplierResponseDraf
 import type { WorkflowActor } from '../workflow/workflow-access-policy.js';
 import type { ManagementResponsibilitiesDto } from '../organization/organization-responsibility.dto.js';
 import type { SupplierDeadlineStage } from './supplier-eight-d-deadline.policy.js';
+import type { ProblemStatus } from '../problem-index/problem.types.js';
+import type { ProcessFollowupStage } from '../problem-index/problem-index.dto.js';
 
 export type SupplierEightDActor = WorkflowActor & { scopeOrganizationId?: string };
+
+export interface IncomingFollowupQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: ProblemStatus;
+  stage?: ProcessFollowupStage;
+  responsibleSqeId?: string;
+  dueFrom?: string;
+  dueTo?: string;
+}
+
+export interface IncomingIssueReceipt {
+  id: string;
+  problemIndexId: string;
+  reportNumber: string;
+}
+
+export interface SupplierEightDIncomingIssueInput {
+  organizationId: string;
+  defectId: string;
+  sourceVersion: number;
+  profileId: string;
+  materialCode: string;
+  materialCategory: 'STRUCTURE' | 'ELECTRONIC';
+  defectDescription: string;
+  defectQuantity: number;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  responsibleSqeId: string;
+  professionalUserId: string;
+  analysisDueAt: Date;
+  issuerId?: string;
+  traceId: string;
+}
 export interface SupplierEightDControl {
   supplierProblemId: string;
   organizationId: string;
@@ -11,6 +47,9 @@ export interface SupplierEightDControl {
   sqeUserId: string;
   sqeAssignmentId: string;
   responsibleSectionDepartmentId: string;
+  incomingSourceId: string | null;
+  professionalUserId: string | null;
+  collaboratorUserIds: string[];
   rowVersion: number;
   analysisDueAt: Date | null;
   analysisCompletedAt: Date | null;
@@ -61,6 +100,7 @@ export interface SupplierEightDDeadlineContext {
   contentVersion: number;
   instanceVersion: number;
   sqeUserId: string;
+  incomingReviewerId?: string;
   sqeAssignmentId: string;
   responsibleSectionDepartmentId: string;
   sqeFingerprint: string;

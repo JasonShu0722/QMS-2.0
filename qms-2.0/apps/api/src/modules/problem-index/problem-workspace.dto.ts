@@ -43,7 +43,7 @@ export class ProblemWorkflowActionDto {
   @ApiProperty({ format: 'uuid' }) nodeId!: string;
   @ApiProperty({ enum: ['START', ...WORKFLOW_ACTIONS] }) action!: string;
   @ApiProperty() instanceVersion!: number;
-  @ApiProperty({ format: 'uuid' }) actorUserId!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) actorUserId!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }
 export class ProblemCapabilityDto {

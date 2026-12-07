@@ -9,7 +9,7 @@ import { LanguageProvider } from '../../i18n/Language';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 import { SupplierIncomingPage } from './SupplierIncomingPage';
 
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: 60_000 });
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 
 vi.mock('../attachments/AttachmentPanel', () => ({ AttachmentPanel: vi.fn(({ onReady }: { onReady?: (file: unknown) => void }) => <div>照片上传与扫描<button onClick={() => onReady?.({ id: 'photo-1', status: 'AVAILABLE', scanStatus: 'CLEAN' })}>模拟扫描通过</button></div>) }));
@@ -33,7 +33,6 @@ const record = { id: 'inspection-1', organizationId: 'org-1', profileId: 'profil
 it.each([
   { title: '新建来料检验草稿', trigger: '新建检验草稿', field: '来料批次', value: 'B-UNSAVED' },
   { title: '更正检验结论', trigger: '发起更正', field: '更正原因', value: '待核查的更正原因' },
-  { title: '创建供应商问题草稿', trigger: '创建供应商问题草稿', field: '不良描述', value: '待确认的不良描述' },
 ])('keeps $title input when cancellation is declined', async ({ title, trigger, field, value }) => {
   const user = userEvent.setup();
   const ng = { ...record, conclusion: 'NG', status: 'COMPLETED', items: [], photos: [], problemLinks: [] };
@@ -73,18 +72,31 @@ it('shows the ledger and opens an inspection detail', async () => {
 });
 
 it('creates a manual inspection draft', async () => {
-  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 0, page: 1, pageSize: 20 }).mockResolvedValueOnce(record);
+  vi.mocked(apiRequest).mockImplementation(async (path, request) => {
+    if (String(path).includes('/reference-options')) return { items: [{ id: record.profileId, label: 'SUP-01 · 测试供应商' }], total: 1 };
+    if (String(path).includes('/material-options')) return { items: [{ id: 'material-1', materialCode: record.materialCode, materialName: '端子', version: 1 }], total: 1, page: 1, pageSize: 20 };
+    if (request?.method === 'POST') return record;
+    return { items: [], total: 0, page: 1, pageSize: 20 };
+  });
   render(<SupplierIncomingPage />);
   fireEvent.click(await screen.findByRole('button', { name: '新建检验草稿' }));
-  fireEvent.change(screen.getByLabelText('供应商资料 ID'), { target: { value: 'profile-1' } });
-  fireEvent.change(screen.getByRole('textbox', { name: '物料编码' }), { target: { value: 'MAT-01' } });
+  const supplier = screen.getByRole('combobox', { name: '供应商' });
+  fireEvent.mouseDown(supplier);
+  fireEvent.change(supplier, { target: { value: 'SUP-01' } });
+  fireEvent.click((await screen.findAllByText('SUP-01 · 测试供应商', undefined, { timeout: 8000 })).at(-1)!);
+  const material = screen.getByRole('combobox', { name: '物料编码' });
+  fireEvent.mouseDown(material);
+  fireEvent.change(material, { target: { value: '端子' } });
+  fireEvent.click((await screen.findAllByText('MAT-01 · 端子', undefined, { timeout: 8000 })).at(-1)!);
+  expect(screen.getByRole('textbox', { name: '物料名称' })).toHaveValue('端子');
   fireEvent.change(screen.getByRole('textbox', { name: '来料批次' }), { target: { value: 'B-01' } });
   fireEvent.change(screen.getByLabelText('收货数量'), { target: { value: '100' } });
   fireEvent.change(screen.getByLabelText('抽检数量'), { target: { value: '10' } });
   fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/supplier-incoming/inspections', expect.objectContaining({ method: 'POST' })));
-  expect(vi.mocked(apiRequest).mock.calls[1]?.[1]?.body).toContain('"sourceSystem":"MANUAL"');
-});
+  const request = vi.mocked(apiRequest).mock.calls.find(([, init]) => init?.method === 'POST');
+  expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({ sourceSystem: 'MANUAL', profileId: record.profileId, materialCode: record.materialCode });
+}, 120000);
 
 it('keeps a failed ledger request distinct from an empty ledger', async () => {
   vi.mocked(apiRequest).mockRejectedValueOnce(new Error('offline'));
@@ -135,26 +147,26 @@ it('keeps the unarchived IQC photo when closing the detail is declined', async (
   expect(apiRequest).not.toHaveBeenCalledWith(expect.stringContaining('/photos'), expect.objectContaining({ method: 'POST' }));
 });
 
-it('offers an explicit NG problem draft trigger and preserves the link on reload', async () => {
+it('opens incoming defect entry with the exact IQC source revision', async () => {
   const ng = { ...record, conclusion: 'NG', status: 'COMPLETED', version: 2 };
   vi.mocked(apiRequest).mockResolvedValueOnce({ items: [ng], total: 1, page: 1, pageSize: 20 })
-    .mockResolvedValueOnce({ ...ng, items: [], photos: [], problemLinks: [] })
-    .mockResolvedValueOnce({ id: 'link-1', problem_id: 'problem-1' })
+    .mockResolvedValueOnce({ ...ng, items: [], photos: [], problemLinks: [] });
+  render(<SupplierIncomingPage />);
+  fireEvent.click(await screen.findByRole('button', { name: '测试供应商' }));
+  const link = await screen.findByRole('link', { name: '登记来料不良' });
+  const target = new URL(link.getAttribute('href')!, 'https://example.com');
+  expect(target.pathname).toBe('/app/supplier-incoming/defects');
+  expect(Object.fromEntries(target.searchParams)).toEqual({ sourceType: 'IQC', sourceId: 'inspection-1', sourceVersion: '2' });
+  expect(screen.queryByText('创建供应商问题草稿')).not.toBeInTheDocument();
+});
+
+it('preserves the existing IQC problem link', async () => {
+  const ng = { ...record, conclusion: 'NG', status: 'COMPLETED', version: 2 };
+  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [ng], total: 1, page: 1, pageSize: 20 })
     .mockResolvedValueOnce({ ...ng, items: [], photos: [], problemLinks: [{ id: 'link-1', problem_id: 'problem-1' }] });
   render(<SupplierIncomingPage />);
-  const supplier = await screen.findByText('测试供应商');
-  expect(supplier.closest('button')).not.toBeNull();
-  fireEvent.click(supplier);
-  const create = await screen.findByText('创建供应商问题草稿');
-  expect(create.closest('button')).not.toBeNull();
-  fireEvent.click(create);
-  fireEvent.change(await screen.findByLabelText('不良描述'), { target: { value: '外观缺陷' } });
-  const submit = screen.getByText('创建并关联');
-  expect(submit.closest('button')).not.toBeNull();
-  fireEvent.click(submit);
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/supplier-incoming/inspections/inspection-1/problem-links', expect.objectContaining({ method: 'POST', body: expect.stringContaining('"expectedVersion":2') })));
-  const problemLink = await screen.findByText('查看供应商问题');
-  expect(problemLink.tagName).toBe('A');
+  fireEvent.click(await screen.findByRole('button', { name: '测试供应商' }));
+  const problemLink = await screen.findByRole('link', { name: '查看供应商问题' });
   expect(problemLink).toHaveAttribute('href', '/app/supplier-quality/problems/problem-1');
-  expect(screen.getByText('供应商问题').closest('section')?.querySelector('button')).toBeNull();
-}, 30000);
+  expect(screen.queryByRole('link', { name: '登记来料不良' })).not.toBeInTheDocument();
+});

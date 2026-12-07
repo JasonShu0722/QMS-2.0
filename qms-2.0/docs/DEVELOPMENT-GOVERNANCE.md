@@ -120,6 +120,8 @@ REQ-0032 CP-1 的 `system-management` 只组合 Identity 的真实控制台 cont
 
 制程台账的人员名称筛选使用 Identity 公开的人员显示名称查询表达式，组织范围仍由制程台账查询约束。当前允许的依赖对以机器可读清单为准，运行以下命令检查：
 
+来料域保存来料事实与来源快照，经 TaskNotification 的公开 Outbox 接续，将已授权且版本有效的来源交由 SupplierQuality 的事务接口生成受控 8D。正式问题、流程和协作权限归 SupplierQuality；来料域通过公开读模型跟进。报告编号复用 ProblemIndex 取号，人员选项复用 Organization 的公开目录。
+
 ```powershell
 corepack pnpm check:governance
 ```

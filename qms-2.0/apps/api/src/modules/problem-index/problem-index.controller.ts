@@ -32,6 +32,14 @@ export class ProblemIndexController {
     return this.problems.listProcessFollowup({ ...authorized[AUTHENTICATED_SESSION]!.user, sessionId: authorized[AUTHENTICATED_SESSION]!.id }, { ...query, organizationId: authorized.authorizedOrganizationId! });
   }
 
+  @Get('customer-followup')
+  @ApiOkResponse({ type: ProcessFollowupPageResponseDto })
+  @ApiQuery({ name: 'organizationId', required: false, type: String })
+  customerFollowup(@Query() query: ProcessFollowupQueryDto, @Req() request: Request) {
+    const authorized = request as AuthorizedRequest;
+    return this.problems.listCustomerFollowup({ ...authorized[AUTHENTICATED_SESSION]!.user, sessionId: authorized[AUTHENTICATED_SESSION]!.id }, { ...query, organizationId: authorized.authorizedOrganizationId! });
+  }
+
   @Get(':id')
   @ApiOkResponse({ type: ProblemIndexResponseDto })
   @ApiParam({ name: 'id', type: String })

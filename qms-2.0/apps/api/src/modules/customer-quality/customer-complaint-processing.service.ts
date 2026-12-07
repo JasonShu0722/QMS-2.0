@@ -1,18 +1,24 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AdminMutationService, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
+import { readWorkflowProblem } from '../problem-index/workflow-problem-read.js';
 import { validateEightDContent, type CustomerComplaintEightDContent } from './customer-complaint-8d.rules.js';
-import { WorkflowRuntimeService } from '../workflow/workflow-runtime.service.js';
+import { workflowCapabilities } from '../workflow/workflow-capabilities.js';
+import { WorkflowRuntimeService, type WorkflowDomainMutation } from '../workflow/workflow-runtime.service.js';
 import { jsonObject } from '../workflow/workflow-runtime-policy.js';
 import { OrganizationService } from '../organization/organization.service.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { assertLegacyCustomerComplaint } from './customer-quality.service.js';
 
 type Row = Record<string, any>;
+type LegacyEightDWorkflow = {
+  problem_id: string; report_number: string; problem_version: number; instance_id: string;
+  workflow_version_id: string; instance_version: number; current_node_id: string | null; in_progress: boolean;
+};
 export type ComplaintCategory = 'PRODUCT_QUALITY' | 'DELIVERY' | 'SERVICE' | 'OTHER';
 export type TriageInput = { expectedVersion: number; category: ComplaintCategory; categoryNote?: string | null; responsibleDepartmentId: string; ownerUserId: string; note: string };
 export type ProgressInput = { expectedVersion: number; note: string; evidenceFileObjectId?: string };
@@ -172,27 +178,69 @@ export class CustomerComplaintProcessingService {
       submittedAt: row.eight_d_submitted_at?.toISOString?.() ?? null, approvedAt: row.eight_d_approved_at?.toISOString?.() ?? null };
   }
 
-  private async formalWorkflow(tx: AdminTransaction, organizationId: string, complaintId: string, actor: AdminActor, permission = 'customer-quality:complaints:write'): Promise<Row & { approvalLevel: string | null }> {
-    await assertActiveAuthentication(tx, actor);
-    await assertAdminAccess(tx, actor, organizationId, permission);
-    await this.locked(tx, organizationId, complaintId);
-    const [row] = await tx.$queryRaw<Row[]>`SELECT p.id AS problem_id, p.version AS problem_version, p.status AS problem_status, wi.id AS instance_id, wi.workflow_version_id, wi.version AS instance_version, wi.current_node_id, wd.code AS workflow_code FROM domain_source_issue_links l JOIN problem_indexes p ON p.organization_id = l.organization_id AND p.id = l.problem_index_id JOIN workflow_instances wi ON wi.organization_id = p.organization_id AND wi.id = p.workflow_instance_id JOIN workflow_definitions wd ON wd.organization_id = wi.organization_id AND wd.id = wi.workflow_definition_id WHERE l.organization_id = ${organizationId}::uuid AND l.source_domain = 'customer-quality' AND l.source_type = 'customer-complaint' AND l.source_id = ${complaintId}::uuid AND l.removed_at IS NULL AND wd.code = 'CUSTOMER_8D' ORDER BY l.linked_at DESC LIMIT 1`;
-    if (!row || row.workflow_code !== 'CUSTOMER_8D' || !row.current_node_id) fail('CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', 409);
-    const nodes = await tx.workflowNode.findMany({ where: { organizationId, workflowVersionId: row.workflow_version_id } });
-    const approval = nodes.find((node) => node.type === 'APPROVAL');
+  private async legacyEightDWorkflow(tx: AdminTransaction, organizationId: string, complaintId: string, lock = false) {
+    const [workflow] = await tx.$queryRaw<LegacyEightDWorkflow[]>(Prisma.sql`
+      SELECT p.id AS problem_id, p.report_number, p.version AS problem_version, wi.id AS instance_id,
+        wi.workflow_version_id, wi.version AS instance_version, wi.current_node_id,
+        (l.removed_at IS NULL AND p.closed_at IS NULL AND p.archived_at IS NULL AND p.status NOT IN ('CLOSED', 'ARCHIVED')
+          AND wi.status = 'RUNNING' AND wi.current_node_id IS NOT NULL) AS in_progress
+      FROM domain_source_issue_links l
+      JOIN problem_indexes p ON p.organization_id = l.organization_id AND p.id = l.problem_index_id
+      JOIN workflow_instances wi ON wi.organization_id = p.organization_id AND wi.id = p.workflow_instance_id AND wi.problem_index_id = p.id
+      JOIN workflow_definitions wd ON wd.organization_id = wi.organization_id AND wd.id = wi.workflow_definition_id
+      WHERE l.organization_id = ${organizationId}::uuid AND l.source_domain = 'customer-quality'
+        AND l.source_type = 'customer-complaint' AND l.source_id = ${complaintId}::uuid AND wd.code = 'CUSTOMER_8D'
+        AND p.domain_code = l.source_domain AND p.source_type = l.source_type
+        AND NOT EXISTS (SELECT 1 FROM customer_eight_d_reports report WHERE report.organization_id = p.organization_id AND report.problem_id = p.id)
+      ORDER BY (l.removed_at IS NULL) DESC, l.linked_at DESC, l.id DESC LIMIT 1 ${lock ? Prisma.sql`FOR UPDATE OF p, wi` : Prisma.empty}`);
+    return workflow;
+  }
+
+  private isEightDInProgress(workflow: LegacyEightDWorkflow | undefined, complaint: Row) {
+    return workflow?.in_progress === true && !complaint.archived_at &&
+      !['CLOSED', 'ARCHIVED'].includes(complaint.status) && complaint.eight_d_status !== 'APPROVED';
+  }
+
+  private assertEightDInProgress(workflow: LegacyEightDWorkflow | undefined, complaint: Row) {
+    if (!workflow) fail('CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', 409);
+    if (!this.isEightDInProgress(workflow, complaint)) fail('CUSTOMER_8D_HISTORY_READ_ONLY', 409);
+  }
+
+  private async eightDApprovalLevel(tx: AdminTransaction, organizationId: string, workflowVersionId: string) {
+    const approval = await tx.workflowNode.findFirst({ where: { organizationId, workflowVersionId, type: 'APPROVAL' }, orderBy: { id: 'asc' } });
     const approvalLevel = approval ? jsonObject(approval.config).approvalLevel : null;
-    return { ...row, approvalLevel: typeof approvalLevel === 'string' ? approvalLevel : null };
+    return typeof approvalLevel === 'string' ? approvalLevel : null;
   }
 
   async eightD(actor: AdminActor, id: string) {
     const organizationId = this.scope(actor); id = validUuid(id);
     return this.prisma.$transaction(async (tx) => {
-      await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read');
+      await assertActiveAuthentication(tx, actor);
+      const permissions = await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read');
       const [row] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid`;
       assertLegacyCustomerComplaint(row);
-      await this.formalWorkflow(tx, organizationId, id, actor, 'customer-quality:complaints:read');
-      return this.eightDDto(row);
-    });
+      const workflow = await this.legacyEightDWorkflow(tx, organizationId, id);
+      if (!workflow && row.eight_d_version === 0 && row.eight_d_status === 'DRAFT') fail('CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', 409);
+      const legacyWorkflowActive = this.isEightDInProgress(workflow, row);
+      const writable = legacyWorkflowActive && permissions.includes('customer-quality:complaints:write');
+      const draft = row.eight_d_status === 'DRAFT';
+      const independentReviewer = row.eight_d_status === 'SUBMITTED' && row.eight_d_submitted_by_id !== actor.id;
+      let canSubmit = false;
+      let canApprove = false;
+      if (workflow && writable && this.runtime && (draft || independentReviewer)) {
+        const problem = await readWorkflowProblem(tx, organizationId, workflow.problem_id, workflow.instance_id);
+        const instance = await tx.workflowInstance.findFirst({ where: { id: workflow.instance_id, organizationId, problemIndexId: workflow.problem_id } });
+        if (problem && instance) {
+          const { allowedActions } = await workflowCapabilities(tx, actor, problem, instance);
+          canSubmit = draft && allowedActions.includes('SUBMIT');
+          canApprove = independentReviewer && allowedActions.includes('APPROVE');
+        }
+      }
+      return { ...this.eightDDto(row), problemId: workflow?.problem_id ?? null, reportNumber: workflow?.report_number ?? null,
+        workflowInstanceId: workflow?.instance_id ?? null, eightDVersion: row.eight_d_version,
+        submittedById: row.eight_d_submitted_by_id, approvedById: row.eight_d_approved_by_id,
+        legacyWorkflowActive, canSaveDraft: writable && draft, canSubmit, canApprove };
+    }, { isolationLevel: 'RepeatableRead' });
   }
 
   async saveEightD(actor: AdminActor, id: string, input: { expectedVersion: number; content: unknown }, traceId: string, key?: string) {
@@ -200,38 +248,73 @@ export class CustomerComplaintProcessingService {
     try { content = validateEightDContent(input.content, 'DRAFT'); } catch { fail('CUSTOMER_8D_INPUT_INVALID', 400); }
     const organizationId = this.scope(actor); const complaintId = validUuid(id);
     return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_COMPLAINT_8D_DRAFT_SAVED', payload: { id: complaintId, ...input }, permission: 'customer-quality:complaints:write', isolationLevel: 'ReadCommitted' }, async (tx) => {
-      const complaint = await this.locked(tx, organizationId, complaintId, input.expectedVersion);
-      const workflow = await this.formalWorkflow(tx, organizationId, id, actor);
+      const lockedWorkflow = await this.legacyEightDWorkflow(tx, organizationId, complaintId, true);
+      const complaint = await this.locked(tx, organizationId, complaintId);
+      const workflow = await this.legacyEightDWorkflow(tx, organizationId, complaintId);
+      this.assertEightDInProgress(workflow, complaint);
+      if (workflow!.instance_id !== lockedWorkflow?.instance_id || complaint.version !== input.expectedVersion) fail('CONCURRENCY_CONFLICT', 409);
       if (complaint.eight_d_status !== 'DRAFT') fail('CUSTOMER_8D_LOCKED', 409);
-      const [row] = await tx.$queryRaw<Row[]>`UPDATE customer_quality_complaints SET eight_d_content = ${JSON.stringify(content)}::jsonb, eight_d_version = eight_d_version + 1, eight_d_approval_level = ${workflow.approvalLevel}, version = version + 1, updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP WHERE id = ${complaint.id}::uuid AND version = ${input.expectedVersion} RETURNING *`;
+      const approvalLevel = await this.eightDApprovalLevel(tx, organizationId, workflow!.workflow_version_id);
+      const [row] = await tx.$queryRaw<Row[]>`UPDATE customer_quality_complaints SET eight_d_content = ${JSON.stringify(content)}::jsonb, eight_d_version = eight_d_version + 1, eight_d_approval_level = ${approvalLevel}, version = version + 1, updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP WHERE id = ${complaint.id}::uuid AND version = ${input.expectedVersion} RETURNING *`;
       await this.audit.record({ organizationId: complaint.organization_id, actorUserId: actor.id, action: 'CUSTOMER_COMPLAINT_8D_DRAFT_SAVED', resourceType: 'CustomerComplaint8D', resourceId: complaintId, outcome: 'SUCCESS', traceId, metadata: { version: row!.version, eightDVersion: row!.eight_d_version } }, tx);
       return this.eightDDto(row!);
-    }, async (tx) => { await this.locked(tx, organizationId, complaintId); });
+    }, undefined, async (tx) => { await this.locked(tx, organizationId, complaintId); });
+  }
+
+  private async runLegacyEightDAction(actor: AdminActor, complaintId: string, action: 'SUBMIT' | 'APPROVE',
+    commandPayload: { complaintId: string; expectedVersion: number; note?: string }, traceId: string, key: string | undefined,
+    mutate: (organizationId: string, workflow: LegacyEightDWorkflow) => WorkflowDomainMutation) {
+    const organizationId = this.scope(actor);
+    return this.prisma.$transaction(async (tx) => {
+      await assertActiveAuthentication(tx, actor);
+      await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:write');
+      const [complaint] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid`;
+      assertLegacyCustomerComplaint(complaint);
+      if (!key || !/^[a-zA-Z0-9._:-]{8,128}$/.test(key)) fail('IDEMPOTENCY_KEY_REQUIRED', 400);
+      const lock = `workflow:${organizationId}:${actor.id}:${key}`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
+      const receipt = await tx.workflowMutation.findUnique({ where: { organizationId_actorUserId_key: { organizationId, actorUserId: actor.id, key } } });
+      const workflow = await this.legacyEightDWorkflow(tx, organizationId, complaintId);
+      if (!workflow) fail('CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', 409);
+      if (receipt) {
+        if (receipt.instanceId !== workflow.instance_id || receipt.action !== action) fail('IDEMPOTENCY_REPLAY', 409);
+      } else this.assertEightDInProgress(workflow, complaint);
+      if (!this.runtime) fail('CUSTOMER_8D_WORKFLOW_CONFIGURATION_REQUIRED', 409);
+      await this.runtime.submitAction({ organizationId, actor, problemIndexId: workflow.problem_id,
+        workflowVersionId: receipt?.workflowVersionId ?? workflow.workflow_version_id,
+        expectedProblemVersion: receipt ? Number(jsonObject(receipt.response).problemVersion) - 1 : workflow.problem_version,
+        idempotencyKey: key, traceId, instanceId: workflow.instance_id, currentNodeId: receipt?.nodeId ?? workflow.current_node_id!,
+        expectedVersion: receipt ? receipt.instanceVersion - 1 : workflow.instance_version, action, commandPayload,
+      }, tx, mutate(organizationId, workflow), async (tx, { replay }) => {
+        await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:write');
+        const currentComplaint = await this.locked(tx, organizationId, complaintId);
+        const currentWorkflow = await this.legacyEightDWorkflow(tx, organizationId, complaintId);
+        if (currentWorkflow?.instance_id !== workflow.instance_id) fail('CONCURRENCY_CONFLICT', 409);
+        if (!replay) this.assertEightDInProgress(currentWorkflow, currentComplaint);
+      });
+      const [current] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid`;
+      return this.eightDDto(current!);
+    }, { isolationLevel: 'ReadCommitted' });
   }
 
   async submitEightD(actor: AdminActor, id: string, input: { expectedVersion: number; content: unknown }, traceId: string, key?: string) {
     let content: CustomerComplaintEightDContent;
     try { content = validateEightDContent(input.content, 'SUBMIT'); } catch (error) { fail((error as Error).message === 'CUSTOMER_8D_SUBMISSION_INCOMPLETE' ? 'CUSTOMER_8D_SUBMISSION_INCOMPLETE' : 'CUSTOMER_8D_INPUT_INVALID', 400); }
-    const organizationId = this.scope(actor); const complaintId = validUuid(id); const workflow = await this.prisma.$transaction((tx) => this.formalWorkflow(tx, organizationId, complaintId, actor));
-    if (!key) fail('IDEMPOTENCY_KEY_REQUIRED', 400);
-    if (!this.runtime) fail('CUSTOMER_8D_WORKFLOW_CONFIGURATION_REQUIRED', 409);
-    await this.runtime.submitAction({ organizationId, actor, problemIndexId: workflow.problem_id, workflowVersionId: workflow.workflow_version_id, expectedProblemVersion: workflow.problem_version, idempotencyKey: key, traceId, instanceId: workflow.instance_id, currentNodeId: workflow.current_node_id, expectedVersion: workflow.instance_version, action: 'SUBMIT', commandPayload: { complaintId, expectedVersion: input.expectedVersion } }, undefined, async (tx) => {
+    const complaintId = validUuid(id);
+    return this.runLegacyEightDAction(actor, complaintId, 'SUBMIT', { complaintId, expectedVersion: input.expectedVersion }, traceId, key, (organizationId, workflow) => async (tx) => {
       const complaint = await this.locked(tx, organizationId, complaintId, input.expectedVersion);
       if (complaint.eight_d_status !== 'DRAFT') fail('CUSTOMER_8D_LOCKED', 409);
       const evidence = await this.files.readEvidence(tx, actor, [{ resource: { resourceType: 'CustomerComplaint', resourceId: complaintId }, fileIds: content.verificationEvidenceFileIds }]);
       if (evidence.length !== content.verificationEvidenceFileIds.length || evidence.some((file) => !file.downloadable)) fail('CUSTOMER_8D_EVIDENCE_INVALID', 409);
-      await tx.$executeRaw`UPDATE customer_quality_complaints SET eight_d_content = ${JSON.stringify(content)}::jsonb, eight_d_version = eight_d_version + 1, eight_d_status = 'SUBMITTED', eight_d_approval_level = ${workflow.approvalLevel}, eight_d_submitted_at = CURRENT_TIMESTAMP, eight_d_submitted_by_id = ${actor.id}::uuid, version = version + 1, updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP WHERE id = ${complaintId}::uuid AND version = ${input.expectedVersion}`;
-    }, async (tx) => { const latest = await this.formalWorkflow(tx, organizationId, complaintId, actor); if (latest.problem_id !== workflow.problem_id || latest.instance_id !== workflow.instance_id) fail('CONCURRENCY_CONFLICT', 409); });
-    const [row] = await this.prisma.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid`;
-    return this.eightDDto(row!);
+      const approvalLevel = await this.eightDApprovalLevel(tx, organizationId, workflow.workflow_version_id);
+      await tx.$executeRaw`UPDATE customer_quality_complaints SET eight_d_content = ${JSON.stringify(content)}::jsonb, eight_d_version = eight_d_version + 1, eight_d_status = 'SUBMITTED', eight_d_approval_level = ${approvalLevel}, eight_d_submitted_at = CURRENT_TIMESTAMP, eight_d_submitted_by_id = ${actor.id}::uuid, version = version + 1, updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP WHERE id = ${complaintId}::uuid AND version = ${input.expectedVersion}`;
+    });
   }
 
   async approveEightD(actor: AdminActor, id: string, input: { expectedVersion: number; note: string }, traceId: string, key?: string) {
     const noteText = note(input.note, 2000);
-    const organizationId = this.scope(actor); const complaintId = validUuid(id); const workflow = await this.prisma.$transaction((tx) => this.formalWorkflow(tx, organizationId, complaintId, actor));
-    if (!key) fail('IDEMPOTENCY_KEY_REQUIRED', 400);
-    if (!this.runtime) fail('CUSTOMER_8D_WORKFLOW_CONFIGURATION_REQUIRED', 409);
-    await this.runtime.submitAction({ organizationId, actor, problemIndexId: workflow.problem_id, workflowVersionId: workflow.workflow_version_id, expectedProblemVersion: workflow.problem_version, idempotencyKey: key, traceId, instanceId: workflow.instance_id, currentNodeId: workflow.current_node_id, expectedVersion: workflow.instance_version, action: 'APPROVE', commandPayload: { complaintId, expectedVersion: input.expectedVersion, note: noteText } }, undefined, async (tx) => {
+    const complaintId = validUuid(id);
+    return this.runLegacyEightDAction(actor, complaintId, 'APPROVE', { complaintId, expectedVersion: input.expectedVersion, note: noteText }, traceId, key, (organizationId) => async (tx) => {
       const complaint = await this.locked(tx, organizationId, complaintId, input.expectedVersion);
       if (complaint.eight_d_status !== 'SUBMITTED') fail('CUSTOMER_8D_APPROVAL_INVALID', 409);
       if (complaint.eight_d_submitted_by_id === actor.id) fail('CUSTOMER_8D_INDEPENDENT_APPROVAL_REQUIRED', 403);
@@ -240,8 +323,6 @@ export class CustomerComplaintProcessingService {
       if (evidence.length !== content.verificationEvidenceFileIds.length || evidence.some((file) => !file.downloadable)) fail('CUSTOMER_8D_EVIDENCE_INVALID', 409);
       await tx.$executeRaw`UPDATE customer_quality_complaints SET eight_d_status = 'APPROVED', eight_d_approved_at = CURRENT_TIMESTAMP, eight_d_approved_by_id = ${actor.id}::uuid, version = version + 1, updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP WHERE id = ${complaintId}::uuid AND version = ${input.expectedVersion}`;
       await this.audit.record({ organizationId, actorUserId: actor.id, action: 'CUSTOMER_COMPLAINT_8D_APPROVED', resourceType: 'CustomerComplaint8D', resourceId: complaintId, outcome: 'SUCCESS', traceId, metadata: { approvalLevel: complaint.eight_d_approval_level, note: noteText, version: complaint.version + 1 } }, tx);
-    }, async (tx) => { const latest = await this.formalWorkflow(tx, organizationId, complaintId, actor); if (latest.problem_id !== workflow.problem_id || latest.instance_id !== workflow.instance_id) fail('CONCURRENCY_CONFLICT', 409); });
-    const [row] = await this.prisma.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid`;
-    return this.eightDDto(row!);
+    });
   }
 }

@@ -17,8 +17,9 @@ export function processEightDDisplayTitle(record: ProcessEightDRecord, document:
   return (record.report.issueTitle?.trim() || document.title?.trim() || document.description?.trim() || record.problem.reportNumber).slice(0, 200);
 }
 
-export function processEightDFollowupSql(): Omit<ProblemFollowupSql, 'authorize'> {
-  const tables = internalEightDSql(INTERNAL_EIGHT_D_DOMAINS.PROCESS);
+export function processEightDFollowupSql(domain: InternalEightDDomainDescriptor = INTERNAL_EIGHT_D_DOMAINS.PROCESS): Omit<ProblemFollowupSql, 'authorize'> {
+  const tables = internalEightDSql(domain);
+  const issueTitle = domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS ? Prisma.sql`NULLIF(BTRIM(report.issue_title), ''),` : Prisma.empty;
   const sectionId = Prisma.sql`facts.section_id`;
   const stage = Prisma.sql`current_stage.code`;
   const sectionName = Prisma.sql`section.name`;
@@ -36,7 +37,7 @@ export function processEightDFollowupSql(): Omit<ProblemFollowupSql, 'authorize'
       ) facts
       CROSS JOIN LATERAL (SELECT
         COALESCE(facts.document ->> 'description', '') AS description,
-        COALESCE(NULLIF(BTRIM(report.issue_title), ''), NULLIF(BTRIM(facts.document ->> 'title'), ''),
+        COALESCE(${issueTitle} NULLIF(BTRIM(facts.document ->> 'title'), ''),
           NULLIF(BTRIM(facts.document ->> 'description'), ''), p.report_number) AS title
       ) display
       CROSS JOIN LATERAL (SELECT CASE
@@ -61,7 +62,7 @@ export function processEightDFollowupSql(): Omit<ProblemFollowupSql, 'authorize'
       WHEN 'CLOSURE_REVIEW' THEN report.closure_due_at END`,
     projection: Prisma.sql`LEFT(display.title, 200) AS title, display.description, ${sectionName} AS "sectionName", ${ownerName} AS "ownerName"`,
     search: (pattern) => Prisma.sql`display.title ILIKE ${pattern} OR display.description ILIKE ${pattern}`,
-    summarize: ({ title, description, sectionName, ownerName }) => ({ title: title.slice(0, 200), description, domainUiKey: 'process-eight-d', fields: [
+    summarize: ({ title, description, sectionName, ownerName }) => ({ title: title.slice(0, 200), description, domainUiKey: domain.resourceType, fields: [
       { key: 'responsibleSectionName', label: '责任科室', value: sectionName },
       { key: 'ownerName', label: '负责人', value: ownerName },
     ] }),

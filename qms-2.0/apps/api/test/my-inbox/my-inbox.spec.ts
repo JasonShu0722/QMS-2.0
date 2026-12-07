@@ -42,9 +42,20 @@ function fixture() {
     { id: 'workflow', problemId: 'generic', instanceId: 'instance', organizationId: 'org', reportNumber: 'W-1', name: 'Verify', status: 'IN_PROGRESS', dueAt: null as string | null,
       supplierSourceId: null as string | null, retryVersion: null as number | null },
   ] })) };
+  const keyMaterials = { listAssignedToMe: jest.fn<() => Promise<{ id: string; materialCode: string }[]>>().mockResolvedValue([]) };
   return { service: new MyInboxService(identity as never, fae as never, process as never, customer as never, newProduct as never, supplier as never,
-    closure as never, workflows as never, { listAssignedBriefReplies: async () => [] } as never), identity, fae, process, customer, newProduct, supplier, closure, workflows };
+    closure as never, workflows as never, { listAssignedBriefReplies: async () => [] } as never, keyMaterials as never), identity, fae, process, customer, newProduct, supplier, closure, workflows, keyMaterials };
 }
+
+it('links assigned SQE review to the corresponding key material check', async () => {
+  const { service, keyMaterials } = fixture();
+  keyMaterials.listAssignedToMe.mockResolvedValue([{ id: 'check', materialCode: 'M-001' }]);
+  await expect(service.list(actor, { kind: 'KEY_MATERIAL_REVIEW' })).resolves.toEqual({ total: 1, items: [{
+    id: 'KEY_MATERIAL_REVIEW:check', kind: 'KEY_MATERIAL_REVIEW', title: 'M-001', stage: 'KEY_MATERIAL_REVIEW',
+    status: 'PENDING', dueAt: null, href: '/app/supplier-incoming/key-materials?recordId=check',
+  }] });
+  expect(keyMaterials.listAssignedToMe).toHaveBeenCalledWith(actor);
+});
 
 it('sorts globally, keeps distinct duties, and returns only the public fields', async () => {
   const { service } = fixture();

@@ -63,6 +63,20 @@ describe('NumberingService', () => {
     expect(() => service.assertImmutable('QA-2609-001', 'QA-2609-002')).toThrow('NUMBER_IMMUTABLE');
   });
 
+  it.each([
+    ['CQ0', 'CUSTOMER_EIGHT_D'], ['CQ1', 'CUSTOMER_EIGHT_D'],
+    ['DQ0', 'CUSTOMER_EIGHT_D'], ['DQ1', 'CUSTOMER_EIGHT_D'],
+    ['IQ0', 'INCOMING_EIGHT_D'], ['IQ1', 'INCOMING_EIGHT_D'],
+  ] as const)('uses the business sequence and Beijing issue month for %s', async (classification, rule) => {
+    const service = new NumberingService({} as never);
+    const tx = { $queryRaw: jest.fn().mockResolvedValue([{ allocated: 7n }]) };
+
+    await expect(service.allocateEightDReportNumber(tx as never, {
+      organizationId: 'org-1', classification, at: new Date('2026-11-30T16:00:00.000Z'),
+    })).resolves.toEqual({ reportNumber: `ZX8D-${classification}-2612-007`, sequence: 7 });
+    expect(tx.$queryRaw).toHaveBeenCalledWith(expect.any(Array), expect.any(String), 'org-1', rule, '2612', null, null, 999n);
+  });
+
   it('scopes an explicit rule version to the requested organization and rule code', async () => {
     const findFirst = jest.fn().mockResolvedValue(null);
     const tx = {

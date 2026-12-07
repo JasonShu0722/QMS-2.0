@@ -5,7 +5,9 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { AdminMutationService, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
+import { MaterialMasterService } from '../material-master/material-master.service.js';
 import { SupplierQualityService } from '../supplier-quality/supplier-quality.service.js';
+import { hasIssuedInspectionProblem, requireMaterialName } from './incoming-facts.store.js';
 import type { CreateIncomingInspectionDto, CompleteIncomingInspectionDto, CorrectIncomingInspectionDto, IncomingQueryDto, LinkIncomingProblemDto } from './supplier-incoming.dto.js';
 import { READ_PERMISSION, WRITE_PERMISSION, assertQuantities, fail, normalizeItems, positive, text } from './supplier-incoming.rules.js';
 
@@ -13,7 +15,7 @@ type Row = Record<string, any>;
 
 @Injectable()
 export class SupplierIncomingService {
-  constructor(private readonly prisma: PrismaService, private readonly mutations: AdminMutationService, private readonly audit: AuditLogService, private readonly files: FileLifecycleService, private readonly supplierProblems: SupplierQualityService) {}
+  constructor(private readonly prisma: PrismaService, private readonly mutations: AdminMutationService, private readonly audit: AuditLogService, private readonly files: FileLifecycleService, private readonly supplierProblems: SupplierQualityService, private readonly materials: MaterialMasterService) {}
 
   async concessionSource(tx: AdminTransaction, organizationId: string, inspectionId: string) {
     const rows = await tx.$queryRaw<{ id: string; owner_organization_id: string; profile_id: string; supplier_organization_id: string | null; supplier_name: string; material_code: string; incoming_batch: string; received_quantity: number; conclusion: string; status: string; version: number }[]>`
@@ -31,7 +33,8 @@ export class SupplierIncomingService {
       receivedQuantity: Number(row.received_quantity), sampledQuantity: Number(row.sampled_quantity), conclusion: row.conclusion, status: row.status,
       inspectorId: row.inspector_id, inspectedAt: row.inspected_at ? new Date(row.inspected_at).toISOString() : null, sourceSystem: row.source_system,
       externalRecordKey: row.external_record_key ?? null, externalBatchKey: row.external_batch_key ?? null, observedAt: row.observed_at ? new Date(row.observed_at).toISOString() : null,
-      sourceSnapshot: row.source_snapshot, correctionReason: row.correction_reason ?? null, version: Number(row.version), createdAt: new Date(row.created_at).toISOString(), updatedAt: new Date(row.updated_at).toISOString(),
+      sourceSnapshot: row.source_snapshot, materialName: typeof row.source_snapshot?.materialName === 'string' ? row.source_snapshot.materialName : null,
+      correctionReason: row.correction_reason ?? null, version: Number(row.version), createdAt: new Date(row.created_at).toISOString(), updatedAt: new Date(row.updated_at).toISOString(),
     };
   }
 
@@ -81,8 +84,9 @@ export class SupplierIncomingService {
     const items = normalizeItems(input.items ?? []);
     return this.mutations.run({ actor, organizationId, key, traceId, action: 'SUPPLIER_INCOMING_CREATED', payload: { ...input, items }, permission: WRITE_PERMISSION, duplicateCode: 'CONCURRENCY_CONFLICT' }, async (tx) => {
       const profile = await this.supplierProblems.performanceProfile(tx, organizationId, input.profileId);
+      const materialName = await requireMaterialName(this.materials, tx, organizationId, materialCode);
       const id = randomUUID();
-      const rows = await tx.$queryRaw<Row[]>`INSERT INTO supplier_incoming_inspections (id, owner_organization_id, profile_id, supplier_organization_id, supplier_business_code, supplier_name, material_code, incoming_batch, received_quantity, sampled_quantity, inspector_id, created_by_id, source_system, source_snapshot) VALUES (${id}::uuid, ${organizationId}::uuid, ${profile.id}::uuid, ${profile.supplierOrganizationId}::uuid, ${profile.businessCode}, ${profile.displayName}, ${materialCode}, ${incomingBatch}, ${input.receivedQuantity}, ${input.sampledQuantity}, ${actor.id}::uuid, ${actor.id}::uuid, 'MANUAL', ${JSON.stringify({ source: 'MANUAL' })}::jsonb) RETURNING *`;
+      const rows = await tx.$queryRaw<Row[]>`INSERT INTO supplier_incoming_inspections (id, owner_organization_id, profile_id, supplier_organization_id, supplier_business_code, supplier_name, material_code, incoming_batch, received_quantity, sampled_quantity, inspector_id, created_by_id, source_system, source_snapshot) VALUES (${id}::uuid, ${organizationId}::uuid, ${profile.id}::uuid, ${profile.supplierOrganizationId}::uuid, ${profile.businessCode}, ${profile.displayName}, ${materialCode}, ${incomingBatch}, ${input.receivedQuantity}, ${input.sampledQuantity}, ${actor.id}::uuid, ${actor.id}::uuid, 'MANUAL', ${JSON.stringify({ source: 'MANUAL', materialName })}::jsonb) RETURNING *`;
       for (const item of items) await tx.$executeRaw`INSERT INTO supplier_incoming_items (id, inspection_id, item_order, item_name, measured_value, result) VALUES (${randomUUID()}::uuid, ${id}::uuid, ${item.order}, ${item.name}, ${item.measuredValue}, ${item.result})`;
       await this.audit.record({ organizationId, actorUserId: actor.id, action: 'SUPPLIER_INCOMING_CREATED', resourceType: 'SupplierIncomingInspection', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: 1 } }, tx);
       return this.serialize(rows[0]);
@@ -111,11 +115,13 @@ export class SupplierIncomingService {
 
   async linkProblem(actor: AdminActor, id: string, input: LinkIncomingProblemDto, traceId: string, key?: string) {
     const organizationId = this.scope(actor); positive(input.expectedVersion);
-    return this.mutations.run({ actor, organizationId, key, traceId, action: 'SUPPLIER_INCOMING_PROBLEM_LINKED', payload: { id, ...input }, permission: WRITE_PERMISSION, additionalAccess: [{ organizationId, permission: 'supplier-quality:problems:write' }] }, async (tx) => {
-      const inspection = await tx.$queryRaw<Row[]>`SELECT * FROM supplier_incoming_inspections WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid FOR UPDATE`;
+    return this.mutations.run({ actor, organizationId, key, traceId, action: 'SUPPLIER_INCOMING_PROBLEM_LINKED', payload: { id, ...input }, permission: WRITE_PERMISSION, isolationLevel: 'ReadCommitted', additionalAccess: [{ organizationId, permission: 'supplier-quality:problems:write' }] }, async (tx) => {
+      const inspection = await tx.$queryRaw<Row[]>`SELECT * FROM supplier_incoming_inspections WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid FOR NO KEY UPDATE`;
       if (!inspection[0]) fail('SUPPLIER_INCOMING_NOT_FOUND', 404);
-      const existing = await tx.$queryRaw<Row[]>`SELECT * FROM supplier_incoming_problem_links WHERE inspection_id = ${id}::uuid`;
+      const existing = await tx.$queryRaw<Row[]>`SELECT * FROM supplier_incoming_problem_links WHERE inspection_id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid`;
       if (existing[0]) return existing[0];
+      const [fact] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM supplier_incoming_defects WHERE owner_organization_id = ${organizationId}::uuid AND source_type = 'IQC' AND source_id = ${id}::uuid`;
+      if (fact || await hasIssuedInspectionProblem(tx, organizationId, id)) fail('SUPPLIER_INCOMING_DEFECT_SOURCE_ALREADY_REGISTERED', 409);
       if (Number(inspection[0].version) !== input.expectedVersion) fail('CONCURRENCY_CONFLICT', 409);
       if (inspection[0].conclusion !== 'NG' || !['COMPLETED', 'CORRECTED'].includes(inspection[0].status)) fail('SUPPLIER_INCOMING_PROBLEM_REQUIRES_NG', 409);
       const profile = await this.supplierProblems.performanceProfile(tx, organizationId, inspection[0].profile_id);

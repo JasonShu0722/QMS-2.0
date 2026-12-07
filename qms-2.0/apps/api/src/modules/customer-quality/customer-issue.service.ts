@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { assertAdminAccess, type AdminActor } from '../../common/security/admin-mutation.service.js';
+import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { DomainSourceIssueService, type DomainSourceReference, type DomainSourceResponseForm } from '../problem-index/domain-source-issue.service.js';
 import { DomainSourceLinkService } from '../problem-index/domain-source-link.service.js';
 import { WorkflowRuntimeService } from '../workflow/workflow-runtime.service.js';
@@ -51,6 +52,13 @@ export class CustomerIssueService {
     if (!idempotencyKey || !/^[a-zA-Z0-9._:-]{8,128}$/.test(idempotencyKey)) reject('IDEMPOTENCY_KEY_REQUIRED', 400);
     const digest = createHash('sha256').update(idempotencyKey ?? '').digest('hex');
     const event = await this.prisma.outboxEvent.findUnique({ where: { eventKey: `domain-source-issue:${organizationId}:${digest}` } });
+    if (!event && input.responseForm === 'EIGHT_D') {
+      await this.prisma.$transaction(async (tx) => {
+        await assertActiveAuthentication(tx, actor);
+        await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:write');
+      });
+      reject('CUSTOMER_EIGHT_D_ROUTE_REQUIRED', 409);
+    }
     const storedReferences = (event?.payload as { sourceReferences?: unknown } | undefined)?.sourceReferences;
     let references: DomainSourceReference[];
     if (event) {
@@ -73,23 +81,12 @@ export class CustomerIssueService {
       authorize: async (tx, command, replay) => {
         await assertAdminAccess(tx, actor, command.organizationId, 'customer-quality:complaints:write');
         if (replay) return;
-        const workflowCode = input.responseForm === 'EIGHT_D' ? 'CUSTOMER_8D' : 'CUSTOMER_BRIEF';
-        const definition = await tx.workflowDefinition.findUnique({ where: { organizationId_code: { organizationId, code: workflowCode } } });
-        const workflowConfigurationError = input.responseForm === 'EIGHT_D' ? 'CUSTOMER_8D_WORKFLOW_CONFIGURATION_REQUIRED' : 'CUSTOMER_BRIEF_WORKFLOW_CONFIGURATION_REQUIRED';
-        if (!definition || definition.id !== command.workflowBinding.workflowDefinitionId) reject(workflowConfigurationError, 409);
+        if (command.responseForm === 'EIGHT_D') reject('CUSTOMER_EIGHT_D_ROUTE_REQUIRED', 409);
+        const definition = await tx.workflowDefinition.findUnique({ where: { organizationId_code: { organizationId, code: 'CUSTOMER_BRIEF' } } });
+        if (!definition || definition.id !== command.workflowBinding.workflowDefinitionId) reject('CUSTOMER_BRIEF_WORKFLOW_CONFIGURATION_REQUIRED', 409);
         const version = await tx.workflowVersion.findFirst({ where: { organizationId, workflowDefinitionId: definition.id, status: 'PUBLISHED' }, orderBy: { version: 'desc' }, include: { nodes: true } });
         const closes = version?.nodes.filter((node) => node.type === 'CLOSE') ?? [];
-        if (!version || version.id !== command.workflowBinding.workflowVersionId || !version.nodes.some((node) => node.type === 'VERIFICATION') || closes.length !== 1 || jsonObject(closes[0]!.config).requireIndependentVerification !== true) reject(workflowConfigurationError, 409);
-        if (input.responseForm === 'EIGHT_D') {
-          const approvalLevels = [...new Set(references.map((reference) => {
-            const snapshot = reference.sourceSnapshot.severitySnapshot;
-            const level = snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) ? (snapshot as Prisma.InputJsonObject).approvalLevel : undefined;
-            return typeof level === 'string' && level.trim() ? level.trim() : null;
-          }).filter((level): level is string => level !== null))];
-          if (approvalLevels.length > 1) reject('CUSTOMER_8D_APPROVAL_LEVEL_CONFLICT', 409);
-          const approvalLevel = approvalLevels[0];
-          if (approvalLevel && !version.nodes.some((node) => node.type === 'APPROVAL' && jsonObject(node.config).approvalLevel === approvalLevel)) reject('CUSTOMER_8D_APPROVAL_CONFIGURATION_REQUIRED', 409);
-        }
+        if (!version || version.id !== command.workflowBinding.workflowVersionId || !version.nodes.some((node) => node.type === 'VERIFICATION') || closes.length !== 1 || jsonObject(closes[0]!.config).requireIndependentVerification !== true) reject('CUSTOMER_BRIEF_WORKFLOW_CONFIGURATION_REQUIRED', 409);
         if (input.ownerId) {
           const owner = await tx.user.findFirst({ where: { id: input.ownerId, organizationId, accountType: 'INTERNAL', status: 'ACTIVE' } });
           if (!owner) reject('CUSTOMER_ISSUE_OWNER_INVALID', 400);

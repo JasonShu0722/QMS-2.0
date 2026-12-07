@@ -4,6 +4,7 @@ import { CustomerQualityModule } from '../customer-quality/customer-quality.modu
 import { NewProductQualityModule } from '../new-product-quality/new-product-quality.module.js';
 import { ProcessQualityModule } from '../process-quality/process-quality.module.js';
 import { SupplierQualityModule } from '../supplier-quality/supplier-quality.module.js';
+import { SupplierIncomingModule } from '../supplier-incoming/supplier-incoming.module.js';
 import { TaskNotificationModule } from '../task-notification/task-notification.module.js';
 import { WorkflowModule } from '../workflow/workflow.module.js';
 import { MyInboxController } from './my-inbox.controller.js';
@@ -11,7 +12,7 @@ import { MyInboxIdentity, MyInboxService } from './my-inbox.service.js';
 import { AssignedWorkflowService } from './assigned-workflow.service.js';
 
 @Module({
-  imports: [DatabaseModule, CustomerQualityModule, NewProductQualityModule, ProcessQualityModule, SupplierQualityModule, TaskNotificationModule, WorkflowModule],
+  imports: [DatabaseModule, CustomerQualityModule, NewProductQualityModule, ProcessQualityModule, SupplierQualityModule, SupplierIncomingModule, TaskNotificationModule, WorkflowModule],
   controllers: [MyInboxController],
   providers: [MyInboxIdentity, MyInboxService, AssignedWorkflowService],
 })

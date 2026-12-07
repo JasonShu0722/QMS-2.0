@@ -19,11 +19,57 @@ const complaint = {
   id: 'complaint-1', organization_id: 'organization-1', complaint_number: 'CQ-1', status: 'IN_ANALYSIS', version: 2,
   category: 'PRODUCT_QUALITY', category_note: null, responsible_department_id: 'department-1', owner_user_id: 'user-1',
 } as unknown as components['schemas']['CustomerComplaintDetailDto'];
+const historyPath = '/api/v1/customer-quality/complaints/complaint-1/8d?organizationId=organization-1';
+const missingHistory = new ApiError({ code: 'CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', message: 'CUSTOMER_8D_REQUIRES_FORMAL_ISSUE' }, 409);
 
 beforeEach(() => {
   vi.mocked(apiRequest).mockReset();
   vi.mocked(csrfToken).mockReset().mockResolvedValue('csrf');
-  vi.mocked(apiRequest).mockImplementation((path) => Promise.resolve(path.endsWith('/events') ? [{ id: 'event-1', seq: 1, event_type: 'TRIAGED', note: '已分诊' }] : path.endsWith('/issues') || path.endsWith('/attachments') ? [] : { departments: [{ id: 'department-1', name: '质量部' }], users: [{ id: 'user-1', username: '经办人' }] }));
+  vi.mocked(apiRequest).mockImplementation((path) => path === historyPath ? Promise.reject(missingHistory) : Promise.resolve(path.endsWith('/events') ? [{ id: 'event-1', seq: 1, event_type: 'TRIAGED', note: '已分诊' }] : path.endsWith('/issues') || path.endsWith('/attachments') ? [] : { departments: [{ id: 'department-1', name: '质量部' }], users: [{ id: 'user-1', username: '经办人' }] }));
+});
+
+it('restores only the available actions in the legacy complaint detail', async () => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, init) => path === historyPath ? Promise.resolve({
+    complaintId: complaint.id, problemId: 'legacy-problem', workflowInstanceId: 'legacy-instance',
+    reportNumber: 'CQ-OLD', version: complaint.version, eightDVersion: 1, status: 'DRAFT',
+    legacyWorkflowActive: true, canSaveDraft: true, canSubmit: false, canApprove: false, rootCause: '在途根因',
+  }) : read(path, init));
+  render(<MemoryRouter><CustomerComplaintProcessing complaint={complaint} canWrite refresh={vi.fn()} /></MemoryRouter>);
+
+  const history = within(await screen.findByRole('region', { name: '历史客诉 8D' }));
+  expect(await history.findByRole('button', { name: '保存 8D 草稿' })).toBeEnabled();
+  expect(history.getByRole('textbox', { name: 'D4 根本原因' })).toHaveValue('在途根因');
+  expect(history.queryByRole('button', { name: '提交分级审批' })).not.toBeInTheDocument();
+  expect(history.queryByRole('button', { name: '审批通过' })).not.toBeInTheDocument();
+});
+
+it('shows an authorized standalone approved 8D when the complaint has no linked workflow', async () => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, init) => path === historyPath ? Promise.resolve({
+    complaintId: complaint.id, problemId: null, reportNumber: null, workflowInstanceId: null, status: 'APPROVED',
+    eightDVersion: 2, rootCause: '独立历史报告根因', approvedById: 'historical-reviewer', verificationEvidenceFileIds: [],
+  }) : read(path, init));
+  render(<MemoryRouter><CustomerComplaintProcessing complaint={{ ...complaint, status: 'CLOSED' }} canWrite refresh={vi.fn()} /></MemoryRouter>);
+
+  const history = within(await screen.findByRole('region', { name: '历史客诉 8D' }));
+  expect(await history.findByText('独立历史报告根因')).toBeVisible();
+  expect(history.getByText('已批准')).toBeVisible();
+  expect(history.getByText('historical-reviewer')).toBeVisible();
+  expect(history.queryByRole('link')).not.toBeInTheDocument();
+  expect(history.queryByRole('button')).not.toBeInTheDocument();
+  expect(apiRequest).toHaveBeenCalledWith(historyPath, { signal: expect.any(AbortSignal) });
+});
+
+it('shows a neutral empty history state while complaint processing remains usable', async () => {
+  render(<MemoryRouter><CustomerComplaintProcessing complaint={complaint} canWrite refresh={vi.fn()} /></MemoryRouter>);
+
+  const history = within(await screen.findByRole('region', { name: '历史客诉 8D' }));
+  expect(await history.findByText('暂无历史客诉 8D 报告')).toBeVisible();
+  expect(history.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByText(/已分诊/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText('处理说明'), { target: { value: '继续跟进' } });
+  expect(screen.getByRole('button', { name: '记录进展' })).toBeEnabled();
 });
 
 it('shows the event history without write controls for readers', async () => {

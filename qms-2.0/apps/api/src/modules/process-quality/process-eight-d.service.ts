@@ -51,6 +51,11 @@ type Binding = { organizationId: string; workflowDefinitionId: string; workflowV
 type ReassignmentAccess = { kind: 'OWNER' | 'MANAGEMENT' | 'CROSS_DEPARTMENT'; sectionDepartmentId: string };
 const bindingColumns = Prisma.sql`organization_id AS "organizationId", workflow_definition_id AS "workflowDefinitionId", workflow_version_id AS "workflowVersionId", enabled, version`;
 const iso = (date: Date | null) => date?.toISOString() ?? null;
+function customerEightDNumberClassification({ stage, complaintType }: Prisma.InputJsonObject) {
+  const prefix = stage === 'MASS_PRODUCTION' ? 'CQ' : stage === 'NEW_PRODUCT' ? 'DQ' : null;
+  const suffix = complaintType === 'ZERO_KM' ? '0' : complaintType === 'AFTER_SALES' ? '1' : null;
+  return prefix && suffix ? `${prefix}${suffix}` as const : null;
+}
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const flowTransitions: Record<string, string> = { START: '发起制程 8D', SUBMIT: '提交关闭审核', RETURN: '退回处理', CLOSE: '关闭制程 8D', UPGRADE: '升级为制程 8D' };
 const riskLabels: Readonly<Record<string, string>> = { LOW: '低风险', MEDIUM: '中风险', HIGH: '高风险', CRITICAL: '重大风险' };
@@ -131,7 +136,11 @@ export class ProcessEightDService {
 
   // Read-only security checks deliberately take no user/structure locks after the domain lock/resolver.
   async authorizeRead(tx: Prisma.TransactionClient, actor: ProcessEightDActor, record: ProcessEightDRecord): Promise<void> {
-    await this.authorize(tx, actor, `${this.domain.permissionPrefix}:read`, record.problem.organizationId, 'READ');
+    await this.authorizeOrganizationRead(tx, actor, record.problem.organizationId);
+  }
+
+  async authorizeOrganizationRead(tx: Prisma.TransactionClient, actor: ProcessEightDActor, organizationId: string): Promise<void> {
+    await this.authorize(tx, actor, `${this.domain.permissionPrefix}:read`, organizationId, 'READ');
   }
 
   async authorizeEdit(tx: Prisma.TransactionClient, actor: ProcessEightDActor, record: ProcessEightDRecord): Promise<void> {
@@ -498,7 +507,7 @@ export class ProcessEightDService {
     });
   }
 
-  async previewSources(actor: ProcessEightDActor, input: ProcessEightDSourcePreviewInputDto): Promise<ProcessEightDSourcePreviewDto[]> {
+  async previewSources(actor: ProcessEightDActor, input: ProcessEightDSourcePreviewInputDto) {
     this.scope(actor); assertEightDSources(input.sources);
     if (input.problemId) this.uuid(input.problemId);
     const references = await Promise.all(input.sources.map(source => this.ledger.sourceReference(actor, source.defectId)));
@@ -507,19 +516,30 @@ export class ProcessEightDService {
       await this.authorize(tx, actor, this.domain.sourceReadPermission);
       await this.authorize(tx, actor, input.problemId ? `${this.domain.permissionPrefix}:sources` : `${this.domain.permissionPrefix}:issue`);
       if (input.problemId) await this.authorizeRead(tx, actor, await this.lockRecord(tx, actor, input.problemId, 'READ'));
-      const previews: ProcessEightDSourcePreviewDto[] = [];
+      const previews: Array<ProcessEightDSourcePreviewDto & { numberClassification?: NonNullable<ReturnType<typeof customerEightDNumberClassification>> }> = [];
       for (const [index, source] of input.sources.entries()) {
         if (references[index]!.sourceVersion !== source.expectedVersion) workflowError('SOURCE_VERSION_CONFLICT', 409);
-        previews.push((await this.sourcePreview(tx, actor, source.defectId, input.problemId)).preview);
+        const { preview } = await this.sourcePreview(tx, actor, source.defectId, input.problemId);
+        const numberClassification = this.domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER
+          ? customerEightDNumberClassification(references[index]!.sourceSnapshot) : null;
+        previews.push(numberClassification ? { ...preview, numberClassification } : preview);
       }
       return previews;
     });
   }
 
-  async issue(actor: ProcessEightDActor, input: Omit<IssueProcessEightDInput, 'sourceConfirmations'> & { sourceConfirmations?: ProcessEightDSourceConfirmationDto[] }, traceId: string, key: string) {
+  async issue(actor: ProcessEightDActor, input: Omit<IssueProcessEightDInput, 'sourceConfirmations'> & { sourceConfirmations?: ProcessEightDSourceConfirmationDto[]; primarySourceId?: string }, traceId: string, key: string) {
     this.scope(actor); this.key(key); assertEightDSources(input.sources);
     const processIssue = this.domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS;
+    const customerIssue = this.domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER;
     if (!processIssue && (input.processBoardCode !== undefined || input.issueTitle !== undefined)) workflowError('PROCESS_EIGHT_D_SOURCES_INVALID', 400);
+    if (input.primarySourceId !== undefined && (!customerIssue || !input.sources.some(source => source.defectId === input.primarySourceId))) {
+      workflowError('CUSTOMER_EIGHT_D_PRIMARY_SOURCE_INVALID', 400);
+    }
+    const requestedSources = input.primarySourceId === undefined ? input.sources : [
+      input.sources.find(source => source.defectId === input.primarySourceId)!,
+      ...input.sources.filter(source => source.defectId !== input.primarySourceId),
+    ];
     this.validateConfirmations(input.sources.map(s => s.defectId), input.sourceConfirmations ?? []);
     this.uuid(input.ownerUserId); this.uuid(input.responsibleSectionDepartmentId);
     if (!['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(input.severity)) workflowError('PROCESS_ISSUE_SEVERITY_INVALID', 400);
@@ -529,11 +549,11 @@ export class ProcessEightDService {
     const previous = await this.prisma.outboxEvent.findUnique({ where: { eventKey: `domain-source-issue:${actor.organizationId}:${digest}` } });
     if (processIssue && !previous) assertProcessIssueRecurrence(input.sources.length, input.sourceConfirmations ?? []);
     const payload = jsonObject(previous?.payload);
-    const references = previous ? payload.sourceReferences as unknown as DomainSourceReference[] : await Promise.all(input.sources.map(async source => ({
+    const references = previous ? payload.sourceReferences as unknown as DomainSourceReference[] : await Promise.all(requestedSources.map(async source => ({
       ...await this.ledger.sourceReference(actor, source.defectId), sourceVersion: source.expectedVersion,
     })));
-    if (!Array.isArray(references) || references.length !== input.sources.length || references.some((s, i) => s.sourceDomain !== this.domain.sourceDomain || s.sourceType !== this.domain.sourceType
-      || s.sourceId !== input.sources[i]!.defectId || s.sourceVersion !== input.sources[i]!.expectedVersion)) workflowError('IDEMPOTENCY_REPLAY', 409);
+    if (!Array.isArray(references) || references.length !== requestedSources.length || references.some((s, i) => s.sourceDomain !== this.domain.sourceDomain || s.sourceType !== this.domain.sourceType
+      || s.sourceId !== requestedSources[i]!.defectId || s.sourceVersion !== requestedSources[i]!.expectedVersion)) workflowError('IDEMPOTENCY_REPLAY', 409);
     const activeBinding = async (tx: Prisma.TransactionClient, lock = false) => {
       if (processIssue) {
         if (!this.workflowConfiguration) return workflowError('PROCESS_EIGHT_D_WORKFLOW_NOT_READY', 409);
@@ -584,6 +604,11 @@ export class ProcessEightDService {
       ...(processIssue ? { processEightDBoard: (sources: readonly DomainSourceRecord[]) => resolveProcessIssueBoard(
         sources.map(source => ({ operationSector: source.sourceSnapshot.operationSector })), input.processBoardCode,
       ) } : {}),
+      ...(customerIssue ? { eightDClassification: (sources: readonly DomainSourceRecord[]) => {
+        const classifications = sources.map(source => customerEightDNumberClassification(source.sourceSnapshot));
+        if (new Set(classifications).size > 1 && input.primarySourceId === undefined) workflowError('CUSTOMER_EIGHT_D_PRIMARY_SOURCE_REQUIRED', 409);
+        return classifications[0] ?? workflowError('CUSTOMER_EIGHT_D_CLASSIFICATION_REQUIRED', 409);
+      } } : {}),
       bindWorkflow: async (tx, binding) => {
         // Source waits can outlive an appointment; the user lock also fences authorization writers.
         await this.lockUsers(tx, actor.organizationId, [input.ownerUserId]);

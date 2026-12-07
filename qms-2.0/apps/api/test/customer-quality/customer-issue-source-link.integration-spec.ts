@@ -95,6 +95,7 @@ describe('customer complaint issue workflow on PostgreSQL', () => {
     const replay = await service.issue(actor, request, randomUUID(), key);
     expect(replay.replayed).toBe(true);
     expect(replay.problem.id).toBe(problemId);
+    await expect(service.issue(actor, { ...request, responseForm: 'EIGHT_D' }, randomUUID(), key)).rejects.toMatchObject({ status: 409, response: { code: 'IDEMPOTENCY_REPLAY' } });
     await ledger.updateComplaint(actor, second.id, { expectedVersion: second.version, defectDescription: '客户补充描述' }, randomUUID(), randomUUID());
     expect((await service.issue(actor, request, randomUUID(), key)).replayed).toBe(true);
     const currentFirst = await ledger.detailComplaint(actor, first.id);
@@ -166,14 +167,8 @@ describe('customer complaint issue workflow on PostgreSQL', () => {
     expect(await prisma.problemIndex.count({ where: { organizationId, sourceId: source.id } })).toBe(0);
   });
 
-  it('does not label a generic workflow as 8D before the 8D stages exist', async () => {
+  it('rejects new 8D through the legacy path even with a valid historical workflow binding', async () => {
     const source = await complaint();
-    await expect(service.issue(actor, { ...input([source]), responseForm: 'EIGHT_D' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
-    expect(await prisma.problemIndex.count({ where: { organizationId, sourceId: source.id } })).toBe(0);
-  });
-
-  it('requires a workflow approval node when the severity policy declares an 8D approval level', async () => {
-    const source = await complaint(false, 'L2');
     const definitions = new WorkflowDefinitionService(prisma, new WorkflowValidationService(), audit);
     const draft = await definitions.createDraft({ organizationId, userId, code: 'CUSTOMER_8D', name: 'Customer 8D approval', draft: {
       nodes: [
@@ -183,23 +178,19 @@ describe('customer complaint issue workflow on PostgreSQL', () => {
       ], transitions: [{ id: 'submit', from: 'd1', to: 'verify' }, { id: 'verify', from: 'verify', to: 'close' }],
     } });
     const version = await definitions.publishVersion({ organizationId, userId, definitionId: draft.id });
-    await expect(service.issue(actor, { ...input([source]), responseForm: 'EIGHT_D', workflowBinding: { workflowDefinitionId: draft.id, workflowVersionId: version.id, instanceKey: randomUUID() } }, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CUSTOMER_8D_APPROVAL_CONFIGURATION_REQUIRED' } });
+    await expect(service.issue(actor, { ...input([source]), responseForm: 'EIGHT_D', workflowBinding: {
+      workflowDefinitionId: draft.id, workflowVersionId: version.id, instanceKey: randomUUID(),
+    } }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409, response: { code: 'CUSTOMER_EIGHT_D_ROUTE_REQUIRED' } });
+    expect(await prisma.problemIndex.count({ where: { organizationId, sourceId: source.id } })).toBe(0);
+    expect(await prisma.workflowInstance.count({ where: { organizationId, workflowDefinitionId: draft.id } })).toBe(0);
   }, 15000);
-
-  it('uses the response form workflow binding for 8D issuance', async () => {
-    const source = await complaint();
-    const definition = await prisma.workflowDefinition.findUniqueOrThrow({ where: { organizationId_code: { organizationId, code: 'CUSTOMER_8D' } }, include: { versions: { where: { status: 'PUBLISHED' }, orderBy: { version: 'desc' }, take: 1 } } });
-    const version = definition.versions[0]!;
-    const request = input([source]);
-    const issued = await service.issue(actor, { ...request, responseForm: 'EIGHT_D', workflowBinding: { workflowDefinitionId: definition.id, workflowVersionId: version.id, instanceKey: randomUUID() } }, randomUUID(), randomUUID());
-    expect(issued.problem.id).toBeTruthy();
-  });
 
   it('rejects source reads and issuance after permission revocation', async () => {
     const source = await complaint();
     const write = await prisma.permission.findUniqueOrThrow({ where: { code: 'customer-quality:complaints:write' } });
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId, permissionId: write.id } } });
     await expect(service.issue(actor, input([source]), randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    await expect(service.issue(actor, { ...input([source]), responseForm: 'EIGHT_D' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
     const read = await prisma.permission.findUniqueOrThrow({ where: { code: 'customer-quality:complaints:read' } });
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId, permissionId: read.id } } });
     await expect(service.problemsForComplaint(actor, source.id)).rejects.toMatchObject({ status: 403 });

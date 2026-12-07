@@ -114,6 +114,19 @@ export class CustomerComplaintEightDDto extends CustomerComplaintEightDContentDt
   @ApiPropertyOptional({ format: 'date-time', nullable: true }) approvedAt!: string | null;
 }
 
+export class CustomerComplaintEightDHistoryDto extends CustomerComplaintEightDDto {
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) problemId!: string | null;
+  @ApiProperty({ type: String, nullable: true }) reportNumber!: string | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) workflowInstanceId!: string | null;
+  @ApiProperty() eightDVersion!: number;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) submittedById!: string | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) approvedById!: string | null;
+  @ApiProperty({ description: 'The legacy workflow can still handle this report.' }) legacyWorkflowActive!: boolean;
+  @ApiProperty({ description: 'The current actor may save the legacy draft.' }) canSaveDraft!: boolean;
+  @ApiProperty({ description: 'The current actor may submit the legacy draft at the current node.' }) canSubmit!: boolean;
+  @ApiProperty({ description: 'The current actor may independently approve the legacy submission at the current node.' }) canApprove!: boolean;
+}
+
 export class CustomerMasterDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) organization_id!: string;

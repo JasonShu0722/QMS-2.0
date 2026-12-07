@@ -59,6 +59,35 @@ it('opens and saves the real controlled workspace without legacy problem or gene
   expect(requests.every(({ path }) => path === `${base}/${id}` || path.startsWith('/api/v1/auth/'))).toBe(true);
 });
 
+it('uses the target organization on cross-organization reads and clears the workspace on denial', async () => {
+  const organizationId = '33333333-3333-4333-8333-333333333333';
+  const query = `organizationId=${organizationId}`;
+  const detail = `${base}/${id}`;
+  const requests = api(({ path }) => {
+    if (path === `${detail}?${query}`) return json({ ...report, organizationId, allowedActions: ['read', 'report', 'deadline-extensions'] });
+    if (path === `${detail}/approval-history?${query}`) return json([]);
+    if (path === `${detail}/deadline-extensions?${query}`) return json([]);
+    if (path === `${detail}/revisions?pageSize=20&${query}`) return json({ items: [], nextBefore: null });
+    if (path === `${detail}/report?view=CURRENT&${query}`) return json({ code: 'FEATURE_PERMISSION_DENIED' }, 403);
+    return json({ code: 'SUPPLIER_RECORD_NOT_FOUND' }, 404);
+  });
+  mount(`/app/supplier-quality/eight-d/${id}?${query}`);
+  expect(await screen.findByDisplayValue('受控整改机密正文')).toBeDisabled();
+  expect(screen.getByText('当前组织仅可查看。')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '流程日志' }));
+  await waitFor(() => expect(screen.getByText('暂无审批轮次')).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '流程日志' })).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: '期限与延期' }));
+  await waitFor(() => expect(requests.some(({ path }) => path === `${detail}/deadline-extensions?${query}`)).toBe(true));
+  fireEvent.click(screen.getByRole('button', { name: '取消操作' }));
+  fireEvent.click(screen.getByRole('tab', { name: '报告预览' }));
+  expect(await screen.findByText('当前会话失效或无权访问，敏感内容已清除。')).toBeVisible();
+  expect(requests.map(({ path }) => path)).toEqual(expect.arrayContaining([`${detail}/revisions?pageSize=20&${query}`, `${detail}/report?view=CURRENT&${query}`]));
+  expect(screen.queryByText('受控整改机密标题')).not.toBeInTheDocument();
+  expect(screen.queryByDisplayValue('受控整改机密正文')).not.toBeInTheDocument();
+});
+
 it.each([401, 403])('clears the real workspace on a controlled refresh %s without falling back to legacy reads', async status => {
   let denied = false;
   const requests = api(({ path }) => denied && path === `${base}/${id}` ? json({ code: 'FEATURE_PERMISSION_DENIED' }, status) : undefined);
