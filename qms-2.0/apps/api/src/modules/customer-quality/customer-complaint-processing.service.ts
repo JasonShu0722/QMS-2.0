@@ -5,7 +5,9 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { AdminMutationService, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
+import { readWorkflowProblem } from '../problem-index/workflow-problem-read.js';
 import { validateEightDContent, type CustomerComplaintEightDContent } from './customer-complaint-8d.rules.js';
+import { workflowCapabilities } from '../workflow/workflow-capabilities.js';
 import { WorkflowRuntimeService, type WorkflowDomainMutation } from '../workflow/workflow-runtime.service.js';
 import { jsonObject } from '../workflow/workflow-runtime-policy.js';
 import { OrganizationService } from '../organization/organization.service.js';
@@ -194,11 +196,14 @@ export class CustomerComplaintProcessingService {
     return workflow;
   }
 
+  private isEightDInProgress(workflow: LegacyEightDWorkflow | undefined, complaint: Row) {
+    return workflow?.in_progress === true && !complaint.archived_at &&
+      !['CLOSED', 'ARCHIVED'].includes(complaint.status) && complaint.eight_d_status !== 'APPROVED';
+  }
+
   private assertEightDInProgress(workflow: LegacyEightDWorkflow | undefined, complaint: Row) {
     if (!workflow) fail('CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', 409);
-    if (!workflow.in_progress || complaint.archived_at || ['CLOSED', 'ARCHIVED'].includes(complaint.status) || complaint.eight_d_status === 'APPROVED') {
-      fail('CUSTOMER_8D_HISTORY_READ_ONLY', 409);
-    }
+    if (!this.isEightDInProgress(workflow, complaint)) fail('CUSTOMER_8D_HISTORY_READ_ONLY', 409);
   }
 
   private async eightDApprovalLevel(tx: AdminTransaction, organizationId: string, workflowVersionId: string) {
@@ -211,15 +216,31 @@ export class CustomerComplaintProcessingService {
     const organizationId = this.scope(actor); id = validUuid(id);
     return this.prisma.$transaction(async (tx) => {
       await assertActiveAuthentication(tx, actor);
-      await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read');
+      const permissions = await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read');
       const [row] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid`;
       assertLegacyCustomerComplaint(row);
       const workflow = await this.legacyEightDWorkflow(tx, organizationId, id);
       if (!workflow && row.eight_d_version === 0 && row.eight_d_status === 'DRAFT') fail('CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', 409);
+      const legacyWorkflowActive = this.isEightDInProgress(workflow, row);
+      const writable = legacyWorkflowActive && permissions.includes('customer-quality:complaints:write');
+      const draft = row.eight_d_status === 'DRAFT';
+      const independentReviewer = row.eight_d_status === 'SUBMITTED' && row.eight_d_submitted_by_id !== actor.id;
+      let canSubmit = false;
+      let canApprove = false;
+      if (workflow && writable && this.runtime && (draft || independentReviewer)) {
+        const problem = await readWorkflowProblem(tx, organizationId, workflow.problem_id, workflow.instance_id);
+        const instance = await tx.workflowInstance.findFirst({ where: { id: workflow.instance_id, organizationId, problemIndexId: workflow.problem_id } });
+        if (problem && instance) {
+          const { allowedActions } = await workflowCapabilities(tx, actor, problem, instance);
+          canSubmit = draft && allowedActions.includes('SUBMIT');
+          canApprove = independentReviewer && allowedActions.includes('APPROVE');
+        }
+      }
       return { ...this.eightDDto(row), problemId: workflow?.problem_id ?? null, reportNumber: workflow?.report_number ?? null,
         workflowInstanceId: workflow?.instance_id ?? null, eightDVersion: row.eight_d_version,
-        submittedById: row.eight_d_submitted_by_id, approvedById: row.eight_d_approved_by_id };
-    });
+        submittedById: row.eight_d_submitted_by_id, approvedById: row.eight_d_approved_by_id,
+        legacyWorkflowActive, canSaveDraft: writable && draft, canSubmit, canApprove };
+    }, { isolationLevel: 'RepeatableRead' });
   }
 
   async saveEightD(actor: AdminActor, id: string, input: { expectedVersion: number; content: unknown }, traceId: string, key?: string) {

@@ -28,6 +28,22 @@ beforeEach(() => {
   vi.mocked(apiRequest).mockImplementation((path) => path === historyPath ? Promise.reject(missingHistory) : Promise.resolve(path.endsWith('/events') ? [{ id: 'event-1', seq: 1, event_type: 'TRIAGED', note: '已分诊' }] : path.endsWith('/issues') || path.endsWith('/attachments') ? [] : { departments: [{ id: 'department-1', name: '质量部' }], users: [{ id: 'user-1', username: '经办人' }] }));
 });
 
+it('restores only the available actions in the legacy complaint detail', async () => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, init) => path === historyPath ? Promise.resolve({
+    complaintId: complaint.id, problemId: 'legacy-problem', workflowInstanceId: 'legacy-instance',
+    reportNumber: 'CQ-OLD', version: complaint.version, eightDVersion: 1, status: 'DRAFT',
+    legacyWorkflowActive: true, canSaveDraft: true, canSubmit: false, canApprove: false, rootCause: '在途根因',
+  }) : read(path, init));
+  render(<MemoryRouter><CustomerComplaintProcessing complaint={complaint} canWrite refresh={vi.fn()} /></MemoryRouter>);
+
+  const history = within(await screen.findByRole('region', { name: '历史客诉 8D' }));
+  expect(await history.findByRole('button', { name: '保存 8D 草稿' })).toBeEnabled();
+  expect(history.getByRole('textbox', { name: 'D4 根本原因' })).toHaveValue('在途根因');
+  expect(history.queryByRole('button', { name: '提交分级审批' })).not.toBeInTheDocument();
+  expect(history.queryByRole('button', { name: '审批通过' })).not.toBeInTheDocument();
+});
+
 it('shows an authorized standalone approved 8D when the complaint has no linked workflow', async () => {
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation((path, init) => path === historyPath ? Promise.resolve({

@@ -2,6 +2,7 @@ import type { components, operations } from '@qms/contracts';
 import { Alert, Button, Descriptions, Drawer, Form, Input, Select, Space, Spin, Tabs, Tag, Typography } from 'antd';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { ApiError } from '../../api/client';
 import { useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
@@ -65,7 +66,11 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
     setCreate(false);
     setQuery(next, { replace: true });
   }
-  function saved(value: Check | Requirement | Solder) { select(value.id); setSnapshot(value); read.reload(); }
+  function saved(value: Check | Requirement | Solder) {
+    if (value.id !== recordId) select(value.id);
+    setSnapshot(value);
+    read.reload();
+  }
   const actions = { organizationId, writable, onDenied: grants.reload, close: () => select(), saved };
   return <main className="supplier-incoming-page">
     <h1 className="sr-only">重点物料检查</h1>
@@ -139,21 +144,57 @@ function CheckEditor({ record, organizationId, writable, canAssign, canReview, c
   const [evidence, setEvidence] = useState(record.evidence);
   const [reviewer, setReviewer] = useState<string>();
   const [note, setNote] = useState('');
+  const [previewRequirements, setPreviewRequirements] = useState(false);
+  const canRefreshRequirements = canEdit && record.status === 'DRAFT';
+  const latestRequirements = useIncomingRead<Requirement>(canRefreshRequirements && previewRequirements
+    ? incomingUrl(`${endpoints.requirements}/${record.requirementId}`, organizationId) : undefined);
+  const latest = latestRequirements.data;
+  const candidate = latest && latest.id === record.requirementId && latest.version > record.requirementVersion ? latest : undefined;
   const mutation = useIncomingMutation(onDenied);
+  const requirementsChanged = mutation.error instanceof ApiError && mutation.error.code === 'SUPPLIER_KEY_MATERIAL_REQUIREMENT_CHANGED';
   const uploading = Object.values(pending).some(Boolean);
   const lock = mutation.busy || uploading;
   const blockSubmit = dirty || lock;
   useUnsavedChanges(dirty || uploading || !!reviewer || !!note.trim());
   const path = `${endpoints.checks}/${record.id}`;
   const run = (suffix: string, body: Schemas['UpdateKeyMaterialCheckDto'] | Schemas['AssignKeyMaterialCheckDto'] | Schemas['ReviewKeyMaterialCheckDto']) => void mutation.run<Check>(incomingUrl(`${path}${suffix}`, organizationId), 'PUT', body, saved);
+  function confirmRequirements(requirement: Requirement) {
+    if (blockSubmit) return;
+    const retained = record.evidence.filter(item => {
+      const original = record.requirements.find(entry => entry.kind === item.kind);
+      const next = requirement.requirements.find(entry => entry.kind === item.kind);
+      if (!original || !next || original.parameters !== next.parameters) return false;
+      const previousGuidance = new Set(original.guidanceFileIds ?? []);
+      const nextGuidance = new Set(next.guidanceFileIds ?? []);
+      return previousGuidance.size === nextGuidance.size && [...previousGuidance].every(fileId => nextGuidance.has(fileId));
+    });
+    setPreviewRequirements(false);
+    run('', { expectedVersion: record.version, confirmRequirementVersion: requirement.version,
+      ...(retained.length !== record.evidence.length ? { evidence: retained } : {}),
+    } satisfies Schemas['UpdateKeyMaterialCheckDto']);
+  }
   function updateEvidence(kind: Evidence['kind'], update: (item: Evidence) => Evidence) {
     setDirty(true);
     setEvidence(current => [...current.filter(item => item.kind !== kind), update(current.find(item => item.kind === kind) ?? { kind, fileIds: [] })]);
   }
   return <EditDrawer title={`重点物料检查 · ${record.materialCode}`} busy={lock} close={close}>
-    <IncomingError error={mutation.error} />
+    <IncomingError error={canRefreshRequirements && requirementsChanged ? undefined : mutation.error} />
     <Space wrap><Tag>{statusLabels[record.status]}</Tag><Tag>{barcodeLabels[record.barcodeStatus as keyof typeof barcodeLabels]}</Tag><Tag>{evidenceSummary(record)}</Tag></Space>
     <Typography.Text type="secondary">检查要求版本 {record.requirementVersion}</Typography.Text>
+    {canRefreshRequirements && <section className="supplier-incoming-detail-section">
+      {requirementsChanged && <Alert type="warning" showIcon title="检查要求已变更，请查看并确认采用新版要求" />}
+      <Button loading={latestRequirements.loading} disabled={lock} onClick={() => previewRequirements ? latestRequirements.reload() : setPreviewRequirements(true)}>查看最新检查要求</Button>
+      <IncomingError error={latestRequirements.error} retry={latestRequirements.reload} />
+      {candidate ? <Space orientation="vertical" style={{ width: '100%' }}>
+        <Typography.Title level={4}>新版检查要求（版本 {candidate.version}）</Typography.Title>
+        <Descriptions column={1} items={candidate.requirements.map(item => ({ key: item.kind, label: kindLabels[item.kind], children: item.parameters }))} />
+        {candidate.requirements.some(item => item.guidanceFileIds?.length) ? <AttachmentPanel resource={{ resourceType: 'supplier-key-material-requirement', resourceId: candidate.id }}
+          heading="新版指导附件" fileIds={[...new Set(candidate.requirements.flatMap(item => item.guidanceFileIds ?? []))]} readOnly /> : null}
+        {dirty && <Typography.Text type="secondary">请先保存当前检查记录</Typography.Text>}
+        <Typography.Text>变更或移除的检查项证据保留在原版本。请按新版要求补录证据。</Typography.Text>
+        <Button type="primary" disabled={blockSubmit} onClick={() => confirmRequirements(candidate)}>确认采用新版要求</Button>
+      </Space> : latest && <Typography.Text type="secondary">当前草稿已使用最新版检查要求</Typography.Text>}
+    </section>}
     {record.materialName && <Descriptions column={1} items={[{ key: 'materialName', label: '物料名称', children: record.materialName }]} />}
     {record.inspectionId ? <Link to={incomingUrl(incomingPath, organizationId, new URLSearchParams({ inspectionId: record.inspectionId }))}>查看来料检验</Link> : null}
     {record.reviewNote ? <Alert type="info" showIcon title="核对意见" description={record.reviewNote} /> : null}
@@ -178,7 +219,7 @@ function CheckEditor({ record, organizationId, writable, canAssign, canReview, c
             onDetach={fileId => updateEvidence(kind, old => ({ ...old, fileIds: old.fileIds.filter(id => id !== fileId) }))} />
         </section>;
       })}
-      {canEdit ? <Space wrap><Button type="primary" htmlType="submit" loading={mutation.busy} disabled={uploading}>保存检查</Button><Button disabled={blockSubmit} onClick={() => run('/submit', { expectedVersion: record.version })}>提交核对</Button></Space> : null}
+      {canEdit ? <Space wrap><Button type="primary" htmlType="submit" loading={mutation.busy} disabled={uploading}>保存检查</Button><Button disabled={blockSubmit || (canRefreshRequirements && (requirementsChanged || !!candidate))} onClick={() => run('/submit', { expectedVersion: record.version })}>提交核对</Button></Space> : null}
     </Form>
     {canAssign && (record.status === 'PENDING_REVIEW' || record.status === 'AWAITING_ASSIGNMENT') ? <Space wrap>
       <SupplierReferenceSelect placeholder="选择责任 SQE" value={reviewer ?? record.responsibleSqeId ?? undefined} onChange={setReviewer} path={referencePath('reviewers', organizationId)} disabled={lock} />

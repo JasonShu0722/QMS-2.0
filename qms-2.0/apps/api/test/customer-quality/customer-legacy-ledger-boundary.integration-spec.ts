@@ -222,7 +222,8 @@ describe('bounded legacy customer routes on PostgreSQL', () => {
     await prisma.$executeRaw`UPDATE customer_quality_complaints SET eight_d_content = ${JSON.stringify(content)}::jsonb, eight_d_status = 'APPROVED',
       eight_d_version = 2, eight_d_approved_by_id = ${actor.id}::uuid, eight_d_approved_at = CURRENT_TIMESTAMP WHERE id = ${noProcess.id}::uuid`;
     await expect(processing.eightD(actor, noProcess.id)).resolves.toMatchObject({ status: 'APPROVED', eightDVersion: 2,
-      approvedById: actor.id, verificationEvidenceFileIds: content.verificationEvidenceFileIds, problemId: null, workflowInstanceId: null });
+      approvedById: actor.id, verificationEvidenceFileIds: content.verificationEvidenceFileIds, problemId: null, workflowInstanceId: null,
+      legacyWorkflowActive: false, canSaveDraft: false, canSubmit: false, canApprove: false });
     await ledger.recordPhysicalAnalysis(actor, old.id, { summary: 'Historical analysis', status: 'COMPLETED' }, randomUUID(), randomUUID());
     for (const code of ['workflow:start', 'workflow:manage', 'workflow:act']) {
       const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
@@ -265,6 +266,25 @@ describe('bounded legacy customer routes on PostgreSQL', () => {
       uploadedById: actor.id, resourceType: 'CustomerComplaint', resourceId: old.id, resourceVersion: 1, retainUntil: new Date(Date.now() + 86400000),
     } });
     const input = { expectedVersion: before.sourceVersion, content: { ...content, verificationEvidenceFileIds: [file.id] } };
+    const draftCapabilities = { legacyWorkflowActive: true, canSaveDraft: true, canSubmit: true, canApprove: false };
+    await expect(processing.eightD(actor, old.id)).resolves.toMatchObject(draftCapabilities);
+    const instanceId = String(issued.problem.workflowInstanceId);
+    await prisma.workflowInstance.update({ where: { id: instanceId }, data: { status: 'SUSPENDED' } });
+    try {
+      await expect(processing.eightD(actor, old.id)).resolves.toMatchObject({ status: 'DRAFT', workflowInstanceId: instanceId,
+        legacyWorkflowActive: false, canSaveDraft: false, canSubmit: false, canApprove: false });
+      await expect(processing.saveEightD(actor, old.id, input, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409, response: { code: 'CUSTOMER_8D_HISTORY_READ_ONLY' } });
+    } finally { await prisma.workflowInstance.update({ where: { id: instanceId }, data: { status: 'RUNNING' } }); }
+    const { id: actPermissionId } = await prisma.permission.findUniqueOrThrow({ where: { code: 'workflow:act' } });
+    await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId, permissionId: actPermissionId } } });
+    try {
+      await expect(processing.eightD(actor, old.id)).resolves.toMatchObject({ ...draftCapabilities, canSubmit: false });
+    } finally { await prisma.rolePermission.create({ data: { roleId, permissionId: actPermissionId } }); }
+    const { id: permissionId } = await prisma.permission.findUniqueOrThrow({ where: { code: 'customer-quality:complaints:write' } });
+    await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId, permissionId } } });
+    try {
+      await expect(processing.eightD(actor, old.id)).resolves.toMatchObject({ ...draftCapabilities, canSaveDraft: false, canSubmit: false });
+    } finally { await prisma.rolePermission.create({ data: { roleId, permissionId } }); }
     const key = randomUUID();
     const saved = await processing.saveEightD(actor, old.id, input, randomUUID(), key);
     expect(saved).toMatchObject({ complaintId: old.id, what: 'Defect', status: 'DRAFT' });
@@ -279,10 +299,12 @@ describe('bounded legacy customer routes on PostgreSQL', () => {
     const submit = { ...input, expectedVersion: saved.version };
     const submitKey = randomUUID();
     await expect(processing.submitEightD(actor, old.id, submit, randomUUID(), submitKey)).resolves.toMatchObject({ status: 'SUBMITTED' });
+    await expect(processing.eightD(actor, old.id)).resolves.toMatchObject({ legacyWorkflowActive: true, canSaveDraft: false, canSubmit: false, canApprove: false });
+    await expect(processing.eightD(reviewer, old.id)).resolves.toMatchObject({ legacyWorkflowActive: true, canSaveDraft: false, canSubmit: false, canApprove: true });
     const approve = { expectedVersion: saved.version + 1, note: '独立批准' };
     const approveKey = randomUUID();
     await expect(processing.approveEightD(reviewer, old.id, approve, randomUUID(), approveKey)).resolves.toMatchObject({ status: 'APPROVED', approvalLevel: null });
-    const instanceId = String(issued.problem.workflowInstanceId);
+    await expect(processing.eightD(reviewer, old.id)).resolves.toMatchObject({ legacyWorkflowActive: false, canSaveDraft: false, canSubmit: false, canApprove: false });
     for (const [action, operator] of [['VERIFY', actor], ['CLOSE', reviewer]] as const) {
       const instance = await prisma.workflowInstance.findUniqueOrThrow({ where: { id: instanceId } });
       const problem = await prisma.problemIndex.findUniqueOrThrow({ where: { id: instance.problemIndexId } });
@@ -302,7 +324,6 @@ describe('bounded legacy customer routes on PostgreSQL', () => {
     expect(await snapshot(old.id)).toEqual(approvedSnapshot);
     await expect(issues.issue(actor, original, randomUUID(), issueKey)).resolves.toMatchObject({ replayed: true, problem: issued.problem });
     await expect(issues.issue(actor, { ...original, dueAt: new Date() }, randomUUID(), issueKey)).rejects.toMatchObject({ status: 409, response: { code: 'IDEMPOTENCY_REPLAY' } });
-    const { id: permissionId } = await prisma.permission.findUniqueOrThrow({ where: { code: 'customer-quality:complaints:write' } });
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId, permissionId } } });
     try {
       await expect(issues.issue(actor, original, randomUUID(), issueKey)).rejects.toMatchObject({ status: 403 });

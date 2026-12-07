@@ -12227,6 +12227,14 @@ export interface components {
             submittedById: string | null;
             /** Format: uuid */
             approvedById: string | null;
+            /** @description The legacy workflow can still handle this report. */
+            legacyWorkflowActive: boolean;
+            /** @description The current actor may save the legacy draft. */
+            canSaveDraft: boolean;
+            /** @description The current actor may submit the legacy draft at the current node. */
+            canSubmit: boolean;
+            /** @description The current actor may independently approve the legacy submission at the current node. */
+            canApprove: boolean;
         };
         CustomerComplaintEightDContentDto: {
             what: string;
@@ -17091,6 +17099,8 @@ export interface components {
         };
         UpdateKeyMaterialCheckDto: {
             expectedVersion: number;
+            /** @description Explicitly confirm the latest requirement version for an unsubmitted draft. */
+            confirmRequirementVersion?: number;
             /** Format: date */
             inspectedOn?: string | null;
             mesInspectionCode?: string | null;

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { IncomingEvidenceDto, IncomingPageQueryDto, IncomingVersionDto } from './incoming-defect.dto.js';
 
 export const requirementKinds = ['APPEARANCE', 'DYNE', 'ROUGHNESS', 'MATING_FIT', 'FILM_CAPACITOR_FIT'] as const;
@@ -45,6 +45,8 @@ export class CreateKeyMaterialCheckDto {
 }
 
 export class UpdateKeyMaterialCheckDto extends IncomingVersionDto {
+  @ApiPropertyOptional({ minimum: 1, description: 'Explicitly confirm the latest requirement version for an unsubmitted draft.' })
+  @ValidateIf((_object, value) => value !== undefined) @IsInt() @Min(1) confirmRequirementVersion?: number;
   @ApiPropertyOptional({ type: String, format: 'date', nullable: true }) @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) inspectedOn?: string | null;
   @ApiPropertyOptional({ type: String, maxLength: 160, nullable: true }) @IsOptional() @IsString() @MaxLength(160) mesInspectionCode?: string | null;
   @ApiPropertyOptional({ type: String, maxLength: 160, nullable: true }) @IsOptional() @IsString() @MaxLength(160) barcode?: string | null;

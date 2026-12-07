@@ -115,15 +115,32 @@ export class KeyMaterialService {
   }
 
   async updateCheck(actor: AdminActor, id: string, input: UpdateKeyMaterialCheckDto, traceId: string, key?: string) {
-    return this.changeCheck(actor, id, input, traceId, key, KEY_INSPECT, 'SUPPLIER_KEY_MATERIAL_CHECK_UPDATED', async (_tx, row) => {
+    return this.changeCheck(actor, id, input, traceId, key, KEY_INSPECT, 'SUPPLIER_KEY_MATERIAL_CHECK_UPDATED', async (tx, row) => {
       if (!['DRAFT', 'SUPPLEMENT_REQUIRED'].includes(row.status!)) fail('CONCURRENCY_CONFLICT', 409);
       const facts = { ...row.facts };
+      let requirementVersion = row.requirement_version!;
+      if (input.confirmRequirementVersion !== undefined) {
+        if (row.status !== 'DRAFT' || input.confirmRequirementVersion <= requirementVersion) fail('CONCURRENCY_CONFLICT', 409);
+        const requirement = await findFact<RequirementFacts>(tx, requirementResource, row.owner_organization_id, row.requirement_id!, true);
+        if (requirement.version !== input.confirmRequirementVersion) fail('SUPPLIER_KEY_MATERIAL_REQUIREMENT_CHANGED', 409);
+        requirementVersion = requirement.version;
+        facts.requirements = requirement.facts.requirements;
+        facts.responsibleSqeId = requirement.facts.responsibleSqeId?.toLowerCase() ?? null;
+        facts.evidence = facts.evidence.filter(({ kind }) => {
+          const previous = row.facts.requirements.find(item => item.kind === kind);
+          const next = facts.requirements.find(item => item.kind === kind);
+          if (!previous || !next || previous.parameters !== next.parameters) return false;
+          const previousGuidance = new Set(previous.guidanceFileIds ?? []);
+          const nextGuidance = new Set(next.guidanceFileIds ?? []);
+          return previousGuidance.size === nextGuidance.size && [...previousGuidance].every(fileId => nextGuidance.has(fileId));
+        });
+      }
       for (const field of ['inspectedOn', 'mesInspectionCode', 'barcode', 'expectedBarcode', 'conclusion', 'evidence'] as const) {
         if (input[field] !== undefined) Object.assign(facts, { [field]: typeof input[field] === 'string' ? input[field].trim() || null : input[field] });
       }
       if (facts.inspectedOn) incomingCalendarDate(facts.inspectedOn);
       if (!Array.isArray(facts.evidence) || new Set(facts.evidence.map(item => item.kind)).size !== facts.evidence.length || facts.evidence.some(item => !facts.requirements.some(requirement => requirement.kind === item.kind))) fail('SUPPLIER_KEY_MATERIAL_EVIDENCE_INVALID');
-      return { facts, status: row.status! };
+      return { facts, status: row.status!, requirementVersion };
     });
   }
 
@@ -168,12 +185,12 @@ export class KeyMaterialService {
   }
 
   private async changeCheck(actor: AdminActor, id: string, input: IncomingVersionDto, traceId: string, key: string | undefined, permission: string, action: string,
-    change: (tx: AdminTransaction, row: FactRow<CheckFacts>) => Promise<{ facts: CheckFacts; status: string }>) {
+    change: (tx: AdminTransaction, row: FactRow<CheckFacts>) => Promise<{ facts: CheckFacts; status: string; requirementVersion?: number }>) {
     const organizationId = scope(actor);
     return this.mutations.run({ actor, organizationId, key, traceId, action, payload: { id, ...input }, permission, isolationLevel: 'ReadCommitted' }, async tx => {
       const current = await findFact<CheckFacts>(tx, checkResource, organizationId, id, true);
       assertVersion(current, input.expectedVersion);
-      const { facts, status } = await change(tx, current);
+      const { facts, status, requirementVersion = current.requirement_version! } = await change(tx, current);
       const ids = [...new Set(facts.evidence.flatMap(item => item.fileIds))];
       if (ids.length) {
         if (permission === KEY_INSPECT) await this.files.assertAttachable(tx, actor, { resourceType: checkResource, resourceId: id }, ids);
@@ -182,7 +199,9 @@ export class KeyMaterialService {
           if (available.size !== ids.length) fail('SUPPLIER_KEY_MATERIAL_EVIDENCE_INVALID', 409);
         }
       }
-      const [row] = await tx.$queryRaw<FactRow<CheckFacts>[]>`UPDATE supplier_key_material_checks SET facts = ${JSON.stringify(facts)}::jsonb, status = ${status}, version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid RETURNING *`;
+      const [row] = await tx.$queryRaw<FactRow<CheckFacts>[]>`UPDATE supplier_key_material_checks SET facts = ${JSON.stringify(facts)}::jsonb,
+        status = ${status}, requirement_version = ${requirementVersion}, version = version + 1, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid RETURNING *`;
       return this.record(tx, actor, checkResource, row, traceId, action);
     }, undefined, permission === KEY_REVIEW ? async tx => {
       const row = await findFact<CheckFacts>(tx, checkResource, organizationId, id, true);

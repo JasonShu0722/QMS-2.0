@@ -342,6 +342,53 @@ describe('IQC NG to supplier problem draft', () => {
       snapshot: { responsibleSqeId: actorId, conclusion: 'NG' } } });
   }, 20_000);
 
+  it('recovers a stale check draft after the inspector confirms the exact requirement version', async () => {
+    const materialCode = 'KEY-REFRESH-B247';
+    await prisma.materialMaster.create({ data: { organizationId: owner, materialCode, materialName: '检查物料快照', createdById: actorId, updatedById: actorId } });
+    const appearance = { kind: 'APPEARANCE', parameters: '检视外观' };
+    const dyne = { kind: 'DYNE', parameters: '至少 42' };
+    const matingFit = { kind: 'MATING_FIT', parameters: '检查对手件适配' };
+    const oldRequirements = [appearance, dyne, matingFit, { kind: 'FILM_CAPACITOR_FIT', parameters: '检查薄膜电容' }];
+    const requirement = (await write('post', 'key-material-requirements', { materialCode, requirements: oldRequirements }).expect(201)).body;
+    const requirementPath = `key-material-requirements/${requirement.id}`;
+    const inspection = (await write('post', 'inspections', { profileId, materialCode, incomingBatch: 'KEY-REFRESH', receivedQuantity: 10, sampledQuantity: 2,
+      items: [{ order: 1, name: '外观', result: 'NG' }],
+    }).expect(201)).body;
+    const draft = (await write('post', 'key-material-checks', { materialCode, inspectionId: inspection.id }).expect(201)).body;
+    const path = `key-material-checks/${draft.id}`;
+    const fileId = await uploadEvidence('supplier-key-material-check', draft.id);
+    const evidence = oldRequirements.map(({ kind }) => ({ kind, fileIds: [fileId] }));
+    const saved = (await write('put', path, { expectedVersion: draft.version, inspectedOn: '2026-12-07', mesInspectionCode: 'MES-REFRESH',
+      barcode: 'REFRESH', expectedBarcode: 'REFRESH', conclusion: 'NG', evidence,
+    }).expect(200)).body;
+    const nextRequirements = [appearance, { kind: 'ROUGHNESS', parameters: 'Ra ≤ 1' }];
+    const nextRequirement = (await write('put', requirementPath, { materialCode, expectedVersion: requirement.version, requirements: nextRequirements }).expect(200)).body;
+    await write('put', `${path}/submit`, { expectedVersion: saved.version }).expect(409);
+    const guidanceFileId = await uploadEvidence('supplier-key-material-requirement', requirement.id);
+    const latestRequirements = [appearance, { ...dyne, parameters: '至少 44' },
+      { ...matingFit, guidanceFileIds: [guidanceFileId] }, { kind: 'ROUGHNESS', parameters: 'Ra ≤ 0.8' }];
+    const latest = (await write('put', requirementPath, { materialCode, expectedVersion: nextRequirement.version, requirements: latestRequirements }).expect(200)).body;
+    await write('put', path, { expectedVersion: saved.version, confirmRequirementVersion: nextRequirement.version }).expect(409);
+    await write('put', path, { expectedVersion: draft.version, confirmRequirementVersion: latest.version }).expect(409);
+
+    const key = randomUUID();
+    const confirm = { expectedVersion: saved.version, confirmRequirementVersion: latest.version };
+    const refreshed = (await write('put', path, confirm, cookie, key).expect(200)).body;
+    const missingEvidence = ['DYNE', 'MATING_FIT', 'ROUGHNESS'];
+    expect(refreshed).toMatchObject({ status: 'DRAFT', version: saved.version + 1, requirementId: requirement.id, requirementVersion: latest.version,
+      requirements: latestRequirements, evidence: [evidence[0]], missingEvidence, inspectionId: inspection.id,
+      profileId, materialName: '检查物料快照', mesInspectionCode: 'MES-REFRESH', barcodeStatus: 'MATCH', conclusion: 'NG',
+    });
+    expect((await write('put', path, confirm, cookie, key).expect(200)).body).toEqual(refreshed);
+    const [history] = await prisma.$queryRaw<{ snapshot: object }[]>`SELECT snapshot FROM supplier_incoming_fact_revisions
+      WHERE resource_type = 'supplier-key-material-check' AND resource_id = ${draft.id}::uuid AND version = ${saved.version}`;
+    expect(history.snapshot).toMatchObject({ requirementVersion: requirement.version, requirements: oldRequirements, evidence });
+
+    const submitted = (await write('put', `${path}/submit`, { expectedVersion: refreshed.version }).expect(200)).body;
+    expect(submitted).toMatchObject({ status: 'AWAITING_ASSIGNMENT', requirementVersion: latest.version, missingEvidence });
+    await write('put', path, { expectedVersion: submitted.version, confirmRequirementVersion: latest.version }).expect(409);
+  }, 25_000);
+
   it('records solderability independently of configured key material checks', async () => {
     const record = await write('post', 'solderability-records', { materialCode: 'SOLDER-B247', testedOn: '2026-12-07', batch: 'B247', conclusion: 'PASS' }).expect(201);
     expect(record.body).toMatchObject({ version: 1, materialCode: 'SOLDER-B247', testedOn: '2026-12-07', conclusion: 'PASS' });

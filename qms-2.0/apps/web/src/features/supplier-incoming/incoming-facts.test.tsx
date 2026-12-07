@@ -1,10 +1,11 @@
 import { transferableAbortController } from 'node:util';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ConfigProvider } from 'antd';
+import type { components } from '@qms/contracts';
 import type { ReactElement } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { apiRequest } from '../../api/client';
+import { ApiError, apiRequest } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 import { IncomingDefectLedgerPage } from './IncomingDefectLedgerPage';
@@ -128,6 +129,60 @@ it('presents the distinct barcode, evidence and review states for a key material
   expect(screen.getByText('缺少达因值')).toBeVisible();
   expect(screen.getByText('待指派')).toBeVisible();
 }, 30000);
+
+it('previews newer requirements after a rejected draft submission and keeps the recorded evidence', async () => {
+  const requirementId = '33333333-3333-4333-8333-333333333333';
+  const timestamp = '2026-12-07T00:00:00Z';
+  const check = {
+    id, organizationId: org, requirementId, requirementVersion: 2, version: 5, status: 'DRAFT', materialCode: 'MAT-2', materialName: '端子', inspectionId: null, profileId: null,
+    requirements: [{ kind: 'APPEARANCE', parameters: '原外观标准' }], evidence: [{ kind: 'APPEARANCE', observation: '原始外观记录', fileIds: [] }], missingEvidence: [],
+    inspectedOn: '2026-12-07', mesInspectionCode: 'MES-001', barcode: 'LOT-1', expectedBarcode: 'LOT-1', barcodeStatus: 'MATCH', conclusion: 'PASS',
+    responsibleSqeId: null, reviewNote: null, createdAt: timestamp, updatedAt: timestamp,
+  } satisfies components['schemas']['KeyMaterialCheckDto'];
+  const latest = {
+    id: requirementId, organizationId: org, version: 3, materialCode: check.materialCode, materialName: check.materialName, updatedAt: timestamp,
+    requirements: [{ kind: 'APPEARANCE', parameters: '新版外观标准' }, { kind: 'DYNE', parameters: '达因值至少 38' }],
+  } satisfies components['schemas']['KeyMaterialRequirementDto'];
+  const checkPath = `${api}/key-material-checks/${id}`;
+  const detailPath = `${checkPath}?organizationId=${org}`;
+  const submitPath = `${checkPath}/submit?organizationId=${org}`;
+  const latestPath = `${api}/key-material-requirements/${requirementId}?organizationId=${org}`;
+  const adopted: components['schemas']['KeyMaterialCheckDto'] = { ...check, requirements: latest.requirements, requirementVersion: latest.version, version: check.version + 1, evidence: [], missingEvidence: ['APPEARANCE', 'DYNE'] };
+  let current: components['schemas']['KeyMaterialCheckDto'] = check;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path === '/api/v1/system/my-permissions') return { organizationId: org, permissions: [...grants, 'supplier-incoming:key-materials:inspect'] };
+    if (path === latestPath) return latest;
+    if (path === detailPath) {
+      if (init?.method === 'PUT') current = adopted;
+      return current;
+    }
+    if (path === submitPath && init?.method === 'PUT') {
+      if (current === adopted) return { ...adopted, status: 'AWAITING_ASSIGNMENT', version: adopted.version + 1 };
+      throw new ApiError({ code: 'SUPPLIER_KEY_MATERIAL_REQUIREMENT_CHANGED', message: 'Requirement changed' }, 409);
+    }
+    return empty;
+  });
+  mount(<KeyMaterialInspectionPage />, `/app/supplier-incoming/key-materials?organizationId=${org}&recordId=${id}`);
+  fireEvent.click(await screen.findByRole('button', { name: '提交核对' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看最新检查要求' }));
+  expect(await screen.findByText('新版外观标准')).toBeVisible();
+  expect(screen.getByText('达因值至少 38')).toBeVisible();
+  expect(screen.getByText('原外观标准')).toBeVisible();
+  expect(screen.getByRole('textbox', { name: '外观检查记录' })).toHaveValue('原始外观记录');
+  expect(screen.getByRole('textbox', { name: 'MES 检验单编码' })).toHaveValue('MES-001');
+  const confirm = screen.getByRole('button', { name: '确认采用新版要求' });
+  expect(confirm).toBeEnabled();
+  expect(screen.getByRole('button', { name: '提交核对' })).toBeDisabled();
+  expect(vi.mocked(apiRequest).mock.calls.filter(([, init]) => init?.method === 'PUT').map(([path]) => path)).toEqual([submitPath]);
+  fireEvent.click(confirm);
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(detailPath, expect.objectContaining({ method: 'PUT', body: JSON.stringify({ expectedVersion: 5, confirmRequirementVersion: 3, evidence: [] }) })));
+  expect(await screen.findByText('检查要求版本 3')).toBeVisible();
+  expect(screen.getByRole('textbox', { name: '外观检查记录' })).toHaveValue('');
+  expect(screen.getByRole('textbox', { name: '达因值检查记录' })).toHaveValue('');
+  expect(screen.getByRole('textbox', { name: 'MES 检验单编码' })).toHaveValue('MES-001');
+  fireEvent.click(screen.getByRole('button', { name: '提交核对' }));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(submitPath, expect.objectContaining({ method: 'PUT', body: JSON.stringify({ expectedVersion: 6 }) })));
+}, 90000);
 
 it('keeps the selected organization in the follow-up request and 8D link', async () => {
   vi.mocked(apiRequest).mockResolvedValue({ ...empty, total: 1, items: [{ id, reportNumber: 'ZX8D-IQ0-2612-001', title: '来料异常', supplierName: '测试供应商', materialCode: 'MAT-3', phase: '分析', stage: 'ANALYSIS' }] });
