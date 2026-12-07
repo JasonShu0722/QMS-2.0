@@ -175,7 +175,7 @@ it('previews newer requirements after a rejected draft submission and keeps the 
   expect(screen.getByRole('button', { name: '提交核对' })).toBeDisabled();
   expect(vi.mocked(apiRequest).mock.calls.filter(([, init]) => init?.method === 'PUT').map(([path]) => path)).toEqual([submitPath]);
   fireEvent.click(confirm);
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(detailPath, expect.objectContaining({ method: 'PUT', body: JSON.stringify({ expectedVersion: 5, confirmRequirementVersion: 3, evidence: [] }) })));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(detailPath, expect.objectContaining({ method: 'PUT', body: JSON.stringify({ expectedVersion: 5, confirmRequirementVersion: 3 }) })));
   expect(await screen.findByText('检查要求版本 3')).toBeVisible();
   expect(screen.getByRole('textbox', { name: '外观检查记录' })).toHaveValue('');
   expect(screen.getByRole('textbox', { name: '达因值检查记录' })).toHaveValue('');

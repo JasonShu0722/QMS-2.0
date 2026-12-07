@@ -160,18 +160,8 @@ function CheckEditor({ record, organizationId, writable, canAssign, canReview, c
   const run = (suffix: string, body: Schemas['UpdateKeyMaterialCheckDto'] | Schemas['AssignKeyMaterialCheckDto'] | Schemas['ReviewKeyMaterialCheckDto']) => void mutation.run<Check>(incomingUrl(`${path}${suffix}`, organizationId), 'PUT', body, saved);
   function confirmRequirements(requirement: Requirement) {
     if (blockSubmit) return;
-    const retained = record.evidence.filter(item => {
-      const original = record.requirements.find(entry => entry.kind === item.kind);
-      const next = requirement.requirements.find(entry => entry.kind === item.kind);
-      if (!original || !next || original.parameters !== next.parameters) return false;
-      const previousGuidance = new Set(original.guidanceFileIds ?? []);
-      const nextGuidance = new Set(next.guidanceFileIds ?? []);
-      return previousGuidance.size === nextGuidance.size && [...previousGuidance].every(fileId => nextGuidance.has(fileId));
-    });
     setPreviewRequirements(false);
-    run('', { expectedVersion: record.version, confirmRequirementVersion: requirement.version,
-      ...(retained.length !== record.evidence.length ? { evidence: retained } : {}),
-    } satisfies Schemas['UpdateKeyMaterialCheckDto']);
+    run('', { expectedVersion: record.version, confirmRequirementVersion: requirement.version } satisfies Schemas['UpdateKeyMaterialCheckDto']);
   }
   function updateEvidence(kind: Evidence['kind'], update: (item: Evidence) => Evidence) {
     setDirty(true);

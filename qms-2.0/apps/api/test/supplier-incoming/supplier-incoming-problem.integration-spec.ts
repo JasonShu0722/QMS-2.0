@@ -373,6 +373,7 @@ describe('IQC NG to supplier problem draft', () => {
 
     const key = randomUUID();
     const confirm = { expectedVersion: saved.version, confirmRequirementVersion: latest.version };
+    await write('put', path, { ...confirm, evidence: saved.evidence }).expect(400);
     const refreshed = (await write('put', path, confirm, cookie, key).expect(200)).body;
     const missingEvidence = ['DYNE', 'MATING_FIT', 'ROUGHNESS'];
     expect(refreshed).toMatchObject({ status: 'DRAFT', version: saved.version + 1, requirementId: requirement.id, requirementVersion: latest.version,

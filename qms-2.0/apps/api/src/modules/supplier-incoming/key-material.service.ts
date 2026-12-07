@@ -120,6 +120,7 @@ export class KeyMaterialService {
       const facts = { ...row.facts };
       let requirementVersion = row.requirement_version!;
       if (input.confirmRequirementVersion !== undefined) {
+        if (input.evidence !== undefined) fail('SUPPLIER_KEY_MATERIAL_EVIDENCE_INVALID', 400);
         if (row.status !== 'DRAFT' || input.confirmRequirementVersion <= requirementVersion) fail('CONCURRENCY_CONFLICT', 409);
         const requirement = await findFact<RequirementFacts>(tx, requirementResource, row.owner_organization_id, row.requirement_id!, true);
         if (requirement.version !== input.confirmRequirementVersion) fail('SUPPLIER_KEY_MATERIAL_REQUIREMENT_CHANGED', 409);
