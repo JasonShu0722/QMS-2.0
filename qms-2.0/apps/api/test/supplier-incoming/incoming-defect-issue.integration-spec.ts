@@ -36,6 +36,10 @@ describe('incoming formal issue', () => {
       permissions: { create: { permissionId: deadlines.id } },
     } });
     await db.userRole.create({ data: { organizationId: f.org.id, userId: outsider.actor.id, roleId: reviewerRole.id } });
+    await db.user.update({ where: { id: outsider.actor.id }, data: { mustChangePassword: true } });
+    expect((await http(sqe.cookie, 'get', professionals).expect(200)).body).toMatchObject({ total: 0, items: [] });
+    await http(sqe.cookie, 'put', configuration, settings).expect(409);
+    await db.user.update({ where: { id: outsider.actor.id }, data: { mustChangePassword: false } });
     expect((await http(sqe.cookie, 'get', professionals).expect(200)).body).toMatchObject({ total: 1, items: [{ userId: outsider.actor.id }] });
     expect((await http(sqe.cookie, 'put', configuration, settings).expect(200)).body).toMatchObject({ professionalUserId: outsider.actor.id, version: 1 });
   }, 90_000);

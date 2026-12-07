@@ -9,10 +9,9 @@ import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { OrganizationResponsibilityService } from '../organization/organization-responsibility.service.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
 import { eightDError as fail, eightDRequestDigest } from '../process-quality/process-eight-d-policy.js';
-import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import { SupplierEightDService } from './supplier-eight-d.service.js';
 import type { SupplierEightDActor } from './supplier-eight-d.types.js';
-import { assertSupplierDeadlineDates, initialSupplierDeadlineStatus, nextSupplierDeadlineStatus, supplierDeadlineDuty, type SupplierDeadlineApproval, type SupplierDeadlineStage } from './supplier-eight-d-deadline.policy.js';
+import { assertSupplierDeadlineDates, initialSupplierDeadlineStatus, nextSupplierDeadlineStatus, supplierDeadlineDuty, supplierDeadlineReviewerEligible, type SupplierDeadlineApproval, type SupplierDeadlineStage } from './supplier-eight-d-deadline.policy.js';
 import type { SupplierEightDDeadlinePending } from './supplier-eight-d-task.types.js';
 import { SupplierEightDDeadlineCancelDto, SupplierEightDDeadlineDecisionDto, SupplierEightDDeadlineRequestDto, type SupplierEightDDeadlineResultDto } from './supplier-eight-d-deadline.dto.js';
 
@@ -68,12 +67,7 @@ export class SupplierEightDDeadlineService {
   }
 
   private async decisionEligible(tx: Prisma.TransactionClient, organizationId: string, userId: string) {
-    const [row] = await tx.$queryRaw<{ allowed: boolean }[]>(Prisma.sql`SELECT EXISTS (SELECT 1 FROM users u
-      JOIN organizations o ON o.id = u.organization_id WHERE u.id = ${userId}::uuid AND u.organization_id = ${organizationId}::uuid
-      AND u.account_type = 'INTERNAL' AND u.status = 'ACTIVE' AND u.must_change_password = false AND o.status = 'ACTIVE' AND o.type = 'INTERNAL'
-      AND ${featurePredicate(Prisma.sql`u.id`, Prisma.sql`${organizationId}::uuid`, Prisma.sql`'supplier-quality:issues:read'`)}
-      AND ${featurePredicate(Prisma.sql`u.id`, Prisma.sql`${organizationId}::uuid`, Prisma.sql`'supplier-quality:issues:deadlines'`)}
-      AND ${featurePredicate(Prisma.sql`u.id`, Prisma.sql`${organizationId}::uuid`, Prisma.sql`'workflow:act'`)}) AS allowed`);
+    const [row] = await tx.$queryRaw<{ allowed: boolean }[]>(Prisma.sql`SELECT ${supplierDeadlineReviewerEligible(Prisma.sql`${userId}::uuid`, Prisma.sql`${organizationId}::uuid`)} AS allowed`);
     return row?.allowed === true;
   }
 

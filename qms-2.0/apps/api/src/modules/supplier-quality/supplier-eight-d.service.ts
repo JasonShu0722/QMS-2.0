@@ -33,7 +33,7 @@ import { SupplierWorkflowBindingService } from './supplier-workflow-binding.serv
 import type { IssueSupplierEightDDto, SaveSupplierEightDDto, SupplierEightDAnalysisCompleteDto, SupplierEightDCollaboratorsDto, SupplierEightDDeadlinesDto, SupplierEightDReportDto, SupplierEightDVersionDto, SupplierPortalEightDApprovalRoundDto } from './supplier-eight-d.dto.js';
 import type { IncomingFollowupQuery, IncomingIssueReceipt, SupplierEightDActor, SupplierEightDControl, SupplierEightDDeadlineContext, SupplierEightDDisclosureContext, SupplierEightDIncomingIssueInput, SupplierEightDRecord } from './supplier-eight-d.types.js';
 import type { SupplierEightDReportRead } from './supplier-eight-d-report.model.js';
-import type { SupplierDeadlineStage } from './supplier-eight-d-deadline.policy.js';
+import { supplierDeadlineReviewerEligible, type SupplierDeadlineStage } from './supplier-eight-d-deadline.policy.js';
 import type { SupplierEightDTaskContext } from './supplier-eight-d-task.types.js';
 import { assertAdminAccess } from '../../common/security/admin-mutation.service.js';
 import type { SupplierEightDAdministrativeQueryDto, SupplierEightDAdministrativeReconfigureDto,
@@ -147,10 +147,9 @@ export class SupplierEightDService {
   }
 
   private async incomingProfessional(tx: Prisma.TransactionClient, organizationId: string, userId: string, lock: boolean) {
-    if (!await this.responsibilities.workflowCurrentAssignment(tx, organizationId, { userId }, lock)
-      || !await this.feature(tx, organizationId, userId, 'supplier-quality:issues:read')
-      || !await this.feature(tx, organizationId, userId, 'supplier-quality:issues:deadlines')
-      || !await this.feature(tx, organizationId, userId, 'workflow:act')) fail('SUPPLIER_WORKFLOW_CONFIGURATION_INVALID', 409);
+    if (!await this.responsibilities.workflowCurrentAssignment(tx, organizationId, { userId }, lock)) fail('SUPPLIER_WORKFLOW_CONFIGURATION_INVALID', 409);
+    const [reviewer] = await tx.$queryRaw<{ allowed: boolean }[]>(Prisma.sql`SELECT ${supplierDeadlineReviewerEligible(Prisma.sql`${userId}::uuid`, Prisma.sql`${organizationId}::uuid`)} AS allowed`);
+    if (!reviewer?.allowed) fail('SUPPLIER_WORKFLOW_CONFIGURATION_INVALID', 409);
   }
 
   async preflightIncomingIssue(tx: Prisma.TransactionClient, input: SupplierEightDIncomingIssueInput): Promise<void> {
