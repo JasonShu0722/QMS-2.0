@@ -37,6 +37,8 @@ export const getProblemIndex = (query: ProblemQuery, signal?: AbortSignal) =>
   apiRequest<ProblemPage>(`/api/v1/problem-index?${queryString(query)}`, { signal });
 export const getProcessFollowup = (query: ProcessFollowupQuery, signal?: AbortSignal) =>
   apiRequest<ProcessFollowupPage>(`/api/v1/problem-index/process-followup?${queryString(query)}`, { signal });
+export const getCustomerFollowup = (query: ProcessFollowupQuery, signal?: AbortSignal) =>
+  apiRequest<ProcessFollowupPage>(`/api/v1/problem-index/customer-followup?${queryString(query)}`, { signal });
 export const getProblemViews = (query: ProblemViewQuery, signal?: AbortSignal) =>
   apiRequest<ProblemViewPage>(`/api/v1/problem-views?${queryString(query)}`, { signal });
 export const createProblemView = (organizationId: string, body: CreateViewBody) =>

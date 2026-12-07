@@ -33,7 +33,7 @@ describe('portal navigation', () => {
     const childPaths = internalDomains.flatMap((domain) => domain.children.map((entry) => entry.path));
     expect([...childPaths].sort()).toEqual(internalNavigation.filter((entry) => !['/app/documents', '/app/my-tasks'].includes(entry.path)).map((entry) => entry.path).sort());
     expect(internalDomains[0]?.children.map(entry => entry.path)).toEqual(['/app/quality-data', '/app/problem-center', '/app/task-statistics', '/app/risk-dashboard']);
-    expect(internalDomains.find((domain) => domain.label === '供应商质量')?.children.map((entry) => entry.path).slice(0, 3)).toEqual(['/app/supplier-quality', '/app/supplier-incoming', '/app/site-scanning']);
+    expect(internalDomains.find((domain) => domain.label === '供应商质量')?.children.map((entry) => entry.path).slice(0, 6)).toEqual(['/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/site-scanning']);
     expect(internalDomains.find((domain) => domain.label === '制程质量')?.children.map((entry) => entry.path)).toEqual(['/app/process-quality', '/app/process-quality/problems', '/app/process-quality/shipment-reports']);
   });
 

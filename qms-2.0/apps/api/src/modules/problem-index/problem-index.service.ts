@@ -4,7 +4,7 @@ import type { Prisma, ProblemIndex } from '../../generated/prisma/client.js';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
-import { NumberingService } from './numbering.service.js';
+import { NumberingService, type EightDNumberClassification } from './numbering.service.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
 
 type ProblemStatus = 'OPEN' | 'IN_PROGRESS' | 'PENDING' | 'RESOLVED' | 'CLOSED' | 'ARCHIVED';
@@ -29,6 +29,7 @@ export interface CreateProblemIndexInput {
   createdById?: string;
   traceId?: string;
   processEightDBoard?: '0' | '1';
+  eightDClassification?: EightDNumberClassification;
 }
 
 export interface UpdateDomainSummaryInput {
@@ -187,17 +188,19 @@ export class ProblemIndexService {
   }
 
   private async insertDomainProblem(transaction: ProblemIndexClient, input: CreateProblemIndexInput): Promise<Record<string, unknown>> {
-    const issuedAt = input.processEightDBoard === undefined ? undefined : new Date();
-    const allocated = input.processEightDBoard !== undefined && issuedAt
-      ? await this.numbering.allocateProcessEightDReportNumber(transaction as never, {
-        organizationId: input.organizationId, boardCode: input.processEightDBoard, at: issuedAt, createdById: input.createdById,
+    const classification = input.eightDClassification ?? (input.processEightDBoard === undefined ? undefined : `PQ${input.processEightDBoard}` as const);
+    const issuedAt = classification ? new Date() : undefined;
+    const allocated = classification
+      ? await this.numbering.allocateEightDReportNumber(transaction as never, {
+        organizationId: input.organizationId, classification, at: issuedAt, createdById: input.createdById,
+      }).catch((error: unknown) => {
+        if (error instanceof Error && error.message === 'NUMBER_SEQUENCE_EXHAUSTED') throw new HttpException({ code: error.message }, 409);
+        throw error;
       })
       : await this.numbering.allocateReportNumber(transaction as never, {
-      organizationId: input.organizationId,
-      ruleCode: 'PROBLEM',
-      classificationCode: codeForNumbering(input.domainCode),
-      createdById: input.createdById,
-    });
+        organizationId: input.organizationId, ruleCode: 'PROBLEM',
+        classificationCode: codeForNumbering(input.domainCode), createdById: input.createdById,
+      });
     const created = await transaction.problemIndex.create({
       data: {
         id: randomUUID(), organizationId: input.organizationId, reportNumber: allocated.reportNumber,

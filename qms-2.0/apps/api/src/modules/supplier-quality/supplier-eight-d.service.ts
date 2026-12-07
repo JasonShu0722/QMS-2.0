@@ -1,6 +1,6 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import { isUUID } from 'class-validator';
+import { isISO8601, isUUID } from 'class-validator';
 import { Prisma, type WorkflowNode } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ControlledValidationException } from '../../common/contracts/controlled-validation.exception.js';
@@ -15,9 +15,12 @@ import { OrganizationResponsibilityService } from '../organization/organization-
 import { readOrganizationMemberOptions, resolveOrganizationMemberSnapshots } from '../organization/organization-member-directory.read-model.js';
 import { organizationAdministrativeAffectedAssignments } from '../organization/organization-administrative-impact.read-model.js';
 import { ProblemIndexService } from '../problem-index/problem-index.service.js';
+import { PROBLEM_STATUSES } from '../problem-index/problem.types.js';
+import { PROCESS_FOLLOWUP_STAGES, type ProcessFollowupStage } from '../problem-index/problem-index.dto.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
 import { assertWorkflowFeature, featurePredicate } from '../workflow/workflow-access-policy.js';
 import { WorkflowClosureRoundService } from '../workflow/workflow-closure-round.service.js';
+import type { WorkflowClosureRoundDto } from '../workflow/workflow-closure-round.dto.js';
 import type { WorkflowClosureContext, WorkflowClosureOperation, WorkflowSupplierSubmissionInput } from '../workflow/workflow-closure-round.types.js';
 import type { WorkflowAdministrativeInvalidationInput, WorkflowAdministrativeTarget } from '../workflow/workflow-administrative-invalidation.types.js';
 import { canonical, isClosureReviewNode, jsonObject, matchesCondition } from '../workflow/workflow-runtime-policy.js';
@@ -27,8 +30,8 @@ import { analysisCompletionIssues, analysisPlan, completedD7EvidenceIssues, comp
 import type { EightDTeamOptionsQueryDto } from '../process-quality/process-eight-d-document-team.dto.js';
 import { eightDError as fail, eightDRequestDigest } from '../process-quality/process-eight-d-policy.js';
 import { SupplierWorkflowBindingService } from './supplier-workflow-binding.service.js';
-import type { IssueSupplierEightDDto, SaveSupplierEightDDto, SupplierEightDAnalysisCompleteDto, SupplierEightDDeadlinesDto, SupplierEightDReportDto, SupplierEightDVersionDto, SupplierPortalEightDApprovalRoundDto } from './supplier-eight-d.dto.js';
-import type { SupplierEightDActor, SupplierEightDControl, SupplierEightDDeadlineContext, SupplierEightDDisclosureContext, SupplierEightDRecord } from './supplier-eight-d.types.js';
+import type { IssueSupplierEightDDto, SaveSupplierEightDDto, SupplierEightDAnalysisCompleteDto, SupplierEightDCollaboratorsDto, SupplierEightDDeadlinesDto, SupplierEightDReportDto, SupplierEightDVersionDto, SupplierPortalEightDApprovalRoundDto } from './supplier-eight-d.dto.js';
+import type { IncomingFollowupQuery, IncomingIssueReceipt, SupplierEightDActor, SupplierEightDControl, SupplierEightDDeadlineContext, SupplierEightDDisclosureContext, SupplierEightDIncomingIssueInput, SupplierEightDRecord } from './supplier-eight-d.types.js';
 import type { SupplierEightDReportRead } from './supplier-eight-d-report.model.js';
 import type { SupplierDeadlineStage } from './supplier-eight-d-deadline.policy.js';
 import type { SupplierEightDTaskContext } from './supplier-eight-d-task.types.js';
@@ -39,10 +42,15 @@ import type { SupplierEightDAdministrativeQueryDto, SupplierEightDAdministrative
 const columns = Prisma.sql`supplier_problem_id AS "supplierProblemId", organization_id AS "organizationId", problem_index_id AS "problemIndexId",
   sqe_user_id AS "sqeUserId", sqe_assignment_id AS "sqeAssignmentId", responsible_section_department_id AS "responsibleSectionDepartmentId",
   row_version AS "rowVersion", analysis_due_at AS "analysisDueAt", analysis_completed_at AS "analysisCompletedAt", submission_due_at AS "submissionDueAt",
-  closure_due_at AS "closureDueAt", submitted_revision_id AS "submittedRevisionId", approved_revision_id AS "approvedRevisionId", approved_snapshot AS "approvedSnapshot", closed_at AS "closedAt"`;
+  closure_due_at AS "closureDueAt", submitted_revision_id AS "submittedRevisionId", approved_revision_id AS "approvedRevisionId", approved_snapshot AS "approvedSnapshot", closed_at AS "closedAt",
+  incoming_source_id AS "incomingSourceId", professional_user_id AS "professionalUserId", collaborator_user_ids AS "collaboratorUserIds"`;
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 type Receipt = { supplierProblemId: string; action: string; digest: string; response: Prisma.JsonValue };
+type IncomingFollowupRow = IncomingIssueReceipt & {
+  title: string; supplierName: string; materialCode: string; phase: string; stage: ProcessFollowupStage;
+  ownerId: string; ownerName: string | null; analysisDueAt: Date | null; analysisCompletedAt: Date | null; effectiveDueAt: Date | null;
+};
 
 @Injectable()
 export class SupplierEightDService {
@@ -52,11 +60,188 @@ export class SupplierEightDService {
     private readonly audit: AuditLogService, private readonly outbox: OutboxService,
     private readonly runtime: WorkflowRuntimeService) {}
 
+  async listIncomingFollowup(actor: SupplierEightDActor, query: IncomingFollowupQuery) {
+    if (actor.accountType !== 'INTERNAL') fail('ORGANIZATION_SCOPE_DENIED', 403);
+    const { page = 1, pageSize = 20, status, stage, responsibleSqeId, dueFrom, dueTo } = query;
+    if (!Number.isInteger(page) || page < 1 || page > 1000000 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100
+      || status !== undefined && !PROBLEM_STATUSES.includes(status) || stage !== undefined && !PROCESS_FOLLOWUP_STAGES.includes(stage)
+      || query.search !== undefined && (typeof query.search !== 'string' || query.search.length > 160)) fail('SUPPLIER_INPUT_INVALID', 400);
+    if (responsibleSqeId !== undefined) this.uuid(responsibleSqeId);
+    const parseDate = (value: string | undefined) => {
+      if (value === undefined) return undefined;
+      if (typeof value !== 'string' || !isISO8601(value, { strict: true }) || !/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value)) fail('SUPPLIER_INPUT_INVALID', 400);
+      return new Date(value);
+    };
+    const from = parseDate(dueFrom), to = parseDate(dueTo);
+    if (from && to && from > to) fail('SUPPLIER_INPUT_INVALID', 400);
+    const search = query.search?.trim();
+    return this.transaction(async tx => {
+      const organizationId = actor.scopeOrganizationId ?? actor.organizationId;
+      this.uuid(organizationId);
+      await assertActiveAuthentication(tx, actor, 'SHARE');
+      await assertAdminAccess(tx, actor, organizationId, ['supplier-incoming:defects:read', 'supplier-quality:issues:read']);
+      await this.responsibilities.assertWorkflowOrganizationActive(tx, organizationId);
+      const [result] = await tx.$queryRaw<{ total: number; items: IncomingFollowupRow[] }[]>(Prisma.sql`
+        WITH matching AS MATERIALIZED (
+          SELECT supplier.id, problem.id AS "problemIndexId", problem.report_number AS "reportNumber", supplier.title,
+            profile.display_name AS "supplierName", supplier.material_code AS "materialCode", node.name AS phase, state.stage,
+            control.sqe_user_id AS "ownerId", person.name AS "ownerName", control.analysis_due_at AS "analysisDueAt",
+            control.analysis_completed_at AS "analysisCompletedAt", deadline.due_at AS "effectiveDueAt", problem.created_at AS "createdAt"
+          FROM supplier_eight_d_controls control
+          JOIN problem_indexes problem ON problem.organization_id = control.organization_id AND problem.id = control.problem_index_id
+          JOIN supplier_quality_problems supplier ON supplier.owner_organization_id = control.organization_id AND supplier.id = control.supplier_problem_id
+            AND supplier.problem_index_id = problem.id AND supplier.id = problem.source_id
+          JOIN supplier_business_profiles profile ON profile.owner_organization_id = control.organization_id AND profile.id = supplier.profile_id
+            AND profile.supplier_organization_id IS NOT DISTINCT FROM supplier.supplier_organization_id
+          JOIN workflow_instances instance ON instance.organization_id = control.organization_id AND instance.id = problem.workflow_instance_id AND instance.problem_index_id = problem.id
+          JOIN workflow_versions version ON version.organization_id = control.organization_id AND version.id = instance.workflow_version_id AND version.status = 'PUBLISHED'
+          JOIN workflow_nodes node ON node.organization_id = control.organization_id AND node.workflow_version_id = version.id AND node.id = instance.current_node_id
+          LEFT JOIN users owner ON owner.organization_id = control.organization_id AND owner.id = control.sqe_user_id
+          CROSS JOIN LATERAL (SELECT COALESCE(NULLIF(BTRIM(owner.full_name), ''), owner.username) AS name) person
+          CROSS JOIN LATERAL (SELECT CASE
+            WHEN problem.archived_at IS NOT NULL OR problem.status = 'ARCHIVED' THEN 'ARCHIVED'
+            WHEN control.closed_at IS NOT NULL OR problem.closed_at IS NOT NULL OR problem.status = 'CLOSED' THEN 'CLOSED'
+            WHEN instance.status <> 'RUNNING' THEN instance.status::text
+            WHEN node.config ? 'closureReview' THEN 'CLOSURE_REVIEW'
+            WHEN control.submitted_revision_id IS NOT NULL THEN 'CLOSURE'
+            WHEN control.analysis_completed_at IS NOT NULL THEN 'SUBMISSION'
+            ELSE 'ANALYSIS' END AS stage) state
+          CROSS JOIN LATERAL (SELECT CASE state.stage
+            WHEN 'ANALYSIS' THEN control.analysis_due_at WHEN 'SUBMISSION' THEN control.submission_due_at
+            WHEN 'CLOSURE_REVIEW' THEN control.closure_due_at WHEN 'CLOSURE' THEN control.closure_due_at END AS due_at) deadline
+          WHERE control.organization_id = ${organizationId}::uuid AND control.incoming_source_id IS NOT NULL
+            AND problem.domain_code = 'supplier-quality' AND problem.source_type = 'supplier-quality' AND problem.problem_type = 'EIGHT_D'
+            AND supplier.response_form = 'EIGHT_D' AND supplier.reply_mode = 'INTERNAL' AND problem.owner_id = control.sqe_user_id
+            ${status ? Prisma.sql`AND problem.status::text = ${status}` : Prisma.empty}
+            ${stage ? Prisma.sql`AND state.stage = ${stage}` : Prisma.empty}
+            ${responsibleSqeId ? Prisma.sql`AND control.sqe_user_id = ${responsibleSqeId}::uuid` : Prisma.empty}
+            ${from ? Prisma.sql`AND deadline.due_at >= ${from}` : Prisma.empty}
+            ${to ? Prisma.sql`AND deadline.due_at <= ${to}` : Prisma.empty}
+            ${search ? Prisma.sql`AND strpos(lower(concat_ws(' ', problem.report_number, supplier.title, supplier.material_code,
+              profile.display_name, profile.business_code, node.name, state.stage, person.name, owner.username)), lower(${search})) > 0` : Prisma.empty}
+        ), selected AS (SELECT * FROM matching ORDER BY "createdAt" DESC, id DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize})
+        SELECT (SELECT count(*)::int FROM matching) AS total,
+          COALESCE((SELECT jsonb_agg(to_jsonb(selected) - 'createdAt' ORDER BY "createdAt" DESC, id DESC) FROM selected), '[]'::jsonb) AS items`);
+      await assertAdminAccess(tx, actor, organizationId, ['supplier-incoming:defects:read', 'supplier-quality:issues:read']);
+      const { items, total } = result!;
+      const dateTime = (value: Date | null) => value === null ? null : new Date(value).toISOString();
+      return { page, pageSize, total, items: items.map(row => ({ ...row, analysisDueAt: dateTime(row.analysisDueAt),
+        analysisCompletedAt: dateTime(row.analysisCompletedAt), effectiveDueAt: dateTime(row.effectiveDueAt) })) };
+    });
+  }
+
+  async readIncomingIssue(tx: Prisma.TransactionClient, organizationId: string, defectId: string, supplierProblemId: string): Promise<IncomingIssueReceipt> {
+    for (const id of [organizationId, defectId, supplierProblemId]) this.uuid(id);
+    const [receipt] = await tx.$queryRaw<IncomingIssueReceipt[]>`SELECT control.supplier_problem_id AS id,
+        problem.id AS "problemIndexId", problem.report_number AS "reportNumber"
+      FROM supplier_eight_d_controls control JOIN problem_indexes problem ON problem.organization_id = control.organization_id AND problem.id = control.problem_index_id
+      WHERE control.organization_id = ${organizationId}::uuid AND control.incoming_source_id = ${defectId}::uuid
+        AND control.supplier_problem_id = ${supplierProblemId}::uuid`;
+    if (!receipt) fail('SUPPLIER_RECORD_NOT_FOUND', 404);
+    return receipt;
+  }
+
+  async assertIncomingProfessional(tx: Prisma.TransactionClient, organizationId: string, userId: string): Promise<void> {
+    this.uuid(organizationId); this.uuid(userId);
+    await this.incomingProfessional(tx, organizationId, userId, true);
+  }
+
+  private async incomingProfessional(tx: Prisma.TransactionClient, organizationId: string, userId: string, lock: boolean) {
+    if (!await this.responsibilities.workflowCurrentAssignment(tx, organizationId, { userId }, lock)
+      || !await this.feature(tx, organizationId, userId, 'supplier-quality:issues:read')
+      || !await this.feature(tx, organizationId, userId, 'workflow:act')) fail('SUPPLIER_WORKFLOW_CONFIGURATION_INVALID', 409);
+  }
+
+  async preflightIncomingIssue(tx: Prisma.TransactionClient, input: SupplierEightDIncomingIssueInput): Promise<void> {
+    await this.incomingIssueFacts(tx, input, false);
+  }
+
+  private async incomingIssueFacts(tx: Prisma.TransactionClient, input: SupplierEightDIncomingIssueInput, lock: boolean) {
+    const { organizationId, defectId, profileId, responsibleSqeId, professionalUserId, issuerId } = input;
+    for (const id of [organizationId, defectId, profileId, responsibleSqeId, professionalUserId, ...(issuerId === undefined ? [] : [issuerId])]) this.uuid(id);
+    this.positive(input.sourceVersion);
+    this.date(input.analysisDueAt);
+    if (!['STRUCTURE', 'ELECTRONIC'].includes(input.materialCategory) || !['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(input.severity)
+      || !Number.isInteger(input.defectQuantity) || input.defectQuantity < 1 || input.defectQuantity > 2147483647
+      || typeof input.materialCode !== 'string' || !input.materialCode.trim() || input.materialCode.trim().length > 100
+      || typeof input.defectDescription !== 'string' || !input.defectDescription.trim() || input.defectDescription.trim().length > 10000) fail('SUPPLIER_INPUT_INVALID', 400);
+    if (professionalUserId.toLowerCase() === responsibleSqeId.toLowerCase()) fail('SUPPLIER_WORKFLOW_CONFIGURATION_INVALID', 409);
+    if (lock) {
+      await this.lockUsers(tx, [responsibleSqeId, professionalUserId, ...(issuerId ? [issuerId] : [])]);
+      await tx.$queryRaw`SELECT id FROM supplier_business_profiles WHERE id = ${profileId}::uuid AND owner_organization_id = ${organizationId}::uuid FOR SHARE`;
+    }
+    await this.responsibilities.assertWorkflowOrganizationActive(tx, organizationId);
+    const profile = await tx.supplierBusinessProfile.findFirst({ where: { id: profileId, ownerOrganizationId: organizationId } });
+    if (!profile) fail('SUPPLIER_RECORD_NOT_FOUND', 404);
+    const sqe = await this.responsibilities.workflowCurrentAssignment(tx, organizationId, { userId: responsibleSqeId }, lock);
+    if (!sqe) fail('SUPPLIER_EIGHT_D_SQE_ASSIGNMENT_INVALID', 403);
+    await this.sqeAssignment(tx, organizationId, sqe.assignmentId);
+    if (!await this.feature(tx, organizationId, sqe.userId, 'supplier-quality:responses:read')
+      || !await this.feature(tx, organizationId, sqe.userId, 'supplier-quality:responses:write')) fail('SUPPLIER_EIGHT_D_SQE_ASSIGNMENT_INVALID', 403);
+    await this.incomingProfessional(tx, organizationId, professionalUserId, lock);
+    const binding = await this.bindings.resolve(tx, organizationId, { severity: input.severity, responseForm: 'EIGHT_D', replyMode: 'INTERNAL' });
+    if (!binding.controlledEightD) fail('SUPPLIER_WORKFLOW_CONFIGURATION_INVALID', 409);
+    return { profile, sqe, binding };
+  }
+
+  async issueFromIncoming(tx: Prisma.TransactionClient, input: SupplierEightDIncomingIssueInput): Promise<IncomingIssueReceipt> {
+    const { organizationId, defectId, sourceVersion, profileId, materialCode, materialCategory, defectDescription, defectQuantity, severity,
+      responsibleSqeId, professionalUserId, analysisDueAt, issuerId, traceId } = input;
+    this.uuid(organizationId); this.uuid(defectId);
+    if (issuerId !== undefined) this.uuid(issuerId);
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`supplier-eight-d-incoming:${organizationId}:${defectId}`}, 0))::text`;
+    const [existing] = await tx.$queryRaw<IncomingIssueReceipt[]>`SELECT control.supplier_problem_id AS id,
+        problem.id AS "problemIndexId", problem.report_number AS "reportNumber"
+      FROM supplier_eight_d_controls control JOIN problem_indexes problem ON problem.organization_id = control.organization_id AND problem.id = control.problem_index_id
+      WHERE control.organization_id = ${organizationId}::uuid AND control.incoming_source_id = ${defectId}::uuid`;
+    if (existing) return existing;
+    const { profile, sqe, binding } = await this.incomingIssueFacts(tx, input, true);
+    if (issuerId) {
+      const issuer = await tx.user.findUnique({ where: { id: issuerId }, select: { organizationId: true, accountType: true, status: true } });
+      if (issuer?.accountType !== 'INTERNAL' || issuer.status !== 'ACTIVE') fail('WORKFLOW_NODE_FORBIDDEN', 403);
+    }
+    const { id: supplierProblemId } = await tx.supplierQualityProblem.create({ data: {
+      ownerOrganizationId: organizationId, supplierOrganizationId: profile.supplierOrganizationId, profileId,
+      title: `${materialCode.trim()} 来料不良`, materialCode: materialCode.trim(), materialCategory, defectDescription: defectDescription.trim(), defectQuantity,
+      severity, responseForm: 'EIGHT_D', replyMode: 'INTERNAL', internalResponderId: responsibleSqeId, createdById: issuerId ?? null,
+    }, select: { id: true } });
+    const problem = await this.problems.createFromDomain(tx as never, {
+      organizationId, domainCode: 'supplier-quality', problemType: 'EIGHT_D', sourceType: 'supplier-quality', sourceId: supplierProblemId,
+      severity, responsibleParty: profile.supplierOrganizationId ?? undefined, ownerId: responsibleSqeId, createdById: issuerId, traceId,
+      eightDClassification: materialCategory === 'STRUCTURE' ? 'IQ0' : 'IQ1',
+    });
+    const problemIndexId = String(problem.id);
+    const actor = issuerId ? { id: issuerId } : null;
+    const started = await createWorkflowStart(tx, { organizationId, actor, problemIndexId, expectedProblemVersion: Number(problem.version),
+      workflowDefinitionId: binding.workflowDefinitionId, workflowVersionId: binding.workflowVersionId, instanceKey: supplierProblemId,
+      idempotencyKey: `s8d-incoming:${defectId}:${sourceVersion}`, traceId }, eightDRequestDigest({ defectId, sourceVersion }),
+      { problems: this.problems, audit: this.audit, outbox: this.outbox }, null, undefined, undefined, true);
+    const supplier = await tx.supplierQualityProblem.update({ where: { id: supplierProblemId }, data: {
+      problemIndexId, workflowBindingId: binding.bindingId, workflowBindingVersion: binding.bindingVersion, version: { increment: 1 },
+    } });
+    await tx.$executeRaw`INSERT INTO supplier_eight_d_controls
+      (supplier_problem_id, organization_id, problem_index_id, sqe_user_id, sqe_assignment_id, responsible_section_department_id,
+       analysis_due_at, updated_by, incoming_source_id, incoming_source_version, professional_user_id)
+      VALUES (${supplierProblemId}::uuid, ${organizationId}::uuid, ${problemIndexId}::uuid, ${responsibleSqeId}::uuid, ${sqe.assignmentId}::uuid,
+        ${sqe.departmentId}::uuid, ${analysisDueAt}, ${issuerId ?? null}::uuid, ${defectId}::uuid, ${sourceVersion}, ${professionalUserId}::uuid)`;
+    await tx.supplierResponseDraft.create({ data: { problemId: supplierProblemId, content: json(emptyProcessEightDDocument()), updatedById: issuerId ?? null } });
+    await this.audit.record({ organizationId, actorUserId: issuerId ?? null, action: issuerId ? 'SUPPLIER_EIGHT_D_INCOMING_MANUAL_ISSUE' : 'SUPPLIER_EIGHT_D_INCOMING_AUTO_ISSUE', resourceType: 'SupplierEightD',
+      resourceId: supplierProblemId, outcome: 'SUCCESS', traceId, metadata: { sourceId: defectId, sourceVersion, targetUserId: responsibleSqeId } }, tx);
+    const eventDigest = createHash('sha256').update(`${organizationId}:${defectId}:${sourceVersion}`).digest('hex');
+    await this.outbox.enqueue({ eventKey: `supplier-eight-d:${supplierProblemId}:ISSUE:${eventDigest}`, eventType: 'SUPPLIER_EIGHT_D_CHANGED',
+      aggregateType: 'SupplierEightD', aggregateId: supplierProblemId,
+      payload: { schemaVersion: 1, organizationId, supplierProblemId, problemId: problemIndexId, rowVersion: 1,
+        contentVersion: supplier.version, instanceVersion: started.version, action: 'ISSUE' } }, tx);
+    return { id: supplierProblemId, problemIndexId, reportNumber: String(problem.reportNumber) };
+  }
+
   async read(actor: SupplierEightDActor, id: string): Promise<SupplierEightDReportDto> {
     return this.transaction(async tx => {
       const record = await this.lockRecord(tx, actor, id, true);
       await this.authorizeRead(tx, actor, record);
-      return this.model(tx, actor, record);
+      const report = await this.model(tx, actor, record);
+      await this.authorizeRead(tx, actor, record);
+      return report;
     });
   }
 
@@ -71,6 +256,28 @@ export class SupplierEightDService {
         ? await this.files.reportEvidenceAvailableIds(tx, actor, { resourceType: 'supplier-quality', resourceId: record.supplier.id }, ids) : new Set<string>();
       const analysisCompletedAt = canonical(analysisPlan(document)) === canonical(analysisPlan(this.document(record))) ? record.control.analysisCompletedAt : null;
       return submissionIssues(document, { analysisCompletedAt, submissionDueAt: record.control.submissionDueAt }, available);
+    });
+  }
+
+  async approvalHistory(actor: SupplierEightDActor, id: string): Promise<WorkflowClosureRoundDto[]> {
+    if (actor.accountType !== 'INTERNAL') fail('ORGANIZATION_SCOPE_DENIED', 403);
+    return this.transaction(async tx => {
+      const record = await this.lockRecord(tx, actor, id, true);
+      const organizationId = record.control.organizationId;
+      await this.authorizeRead(tx, actor, record);
+      await this.authorize(tx, actor, organizationId, 'workflow:act');
+      const rounds = await this.rounds.readHistoryProjection(tx, organizationId, record.problem.id);
+      const userIds = [...new Set(rounds.flatMap(round => round.duties.map(duty => duty.userId)))];
+      const users = userIds.length ? await tx.user.findMany({ where: { organizationId, id: { in: userIds } }, select: { id: true, fullName: true } }) : [];
+      const names = new Map(users.map(user => [user.id, user.fullName?.trim() || null]));
+      await this.authorizeRead(tx, actor, record);
+      await this.authorize(tx, actor, organizationId, 'workflow:act');
+      return rounds.map(({ id, problemId, instanceId, workflowVersionId, contentVersion, roundNumber, status, version, createdAt, updatedAt, duties }) => ({
+        id, problemId, instanceId, workflowVersionId, contentVersion, roundNumber, status, version, createdAt, updatedAt,
+        duties: duties.map(({ id, duty, status, userId, decidedBy, comment, decidedAt, version }) => ({
+          id, duty, status, userId, decidedBy, comment, decidedAt, version, userDisplayName: names.get(userId) ?? null,
+        })),
+      }));
     });
   }
 
@@ -154,7 +361,8 @@ export class SupplierEightDService {
       instance: { id: record.instance.id, version: record.instance.version, status: record.instance.status },
       deadlines: { analysisDueAt: iso(record.control.analysisDueAt), submissionDueAt: iso(record.control.submissionDueAt), closureDueAt: iso(record.control.closureDueAt) },
       analysisCompletedAt: iso(record.control.analysisCompletedAt), submittedAt: null as string | null, ownerUserId: record.control.sqeUserId,
-      professionalUserId: record.control.sqeUserId, responsibleSectionDepartmentId: record.control.responsibleSectionDepartmentId, collaboratorUserIds: [], sources: [] };
+      professionalUserId: record.control.professionalUserId ?? record.control.sqeUserId, responsibleSectionDepartmentId: record.control.responsibleSectionDepartmentId,
+      collaboratorUserIds: record.control.collaboratorUserIds, sources: [] };
   }
 
   async deadlineContext(tx: Prisma.TransactionClient, actor: SupplierEightDActor, id: string, stage: SupplierDeadlineStage,
@@ -168,7 +376,7 @@ export class SupplierEightDService {
       await this.authorize(tx, actor, record.control.organizationId, 'supplier-quality:issues:deadlines');
       await this.authorize(tx, actor, record.control.organizationId, 'workflow:act');
     }
-    const context = await this.deadlineFacts(tx, record, stage, [actor.id]);
+    const context = await this.deadlineFacts(tx, record, stage, [actor.id], operation !== 'CANCEL');
     if (operation !== 'READ') await assertActiveAuthentication(tx, actor, 'SHARE');
     return context;
   }
@@ -187,7 +395,11 @@ export class SupplierEightDService {
       if (!dueAt) return null;
       if (record.supplier.replyMode === 'SUPPLIER' && !record.supplier.releasedToSupplierAt) return null;
       return await this.deadlineFacts(tx, record, stage);
-    } catch (error) { if (error instanceof HttpException && [403, 404].includes(error.getStatus())) return null; throw error; }
+    } catch (error) {
+      if (error instanceof HttpException && ([403, 404].includes(error.getStatus())
+        || jsonObject(error.getResponse()).code === 'SUPPLIER_WORKFLOW_CONFIGURATION_INVALID')) return null;
+      throw error;
+    }
   }
 
   private notificationActive(record: SupplierEightDRecord): boolean {
@@ -264,7 +476,7 @@ export class SupplierEightDService {
     return true;
   }
 
-  private async deadlineFacts(tx: Prisma.TransactionClient, record: SupplierEightDRecord, stage: SupplierDeadlineStage, users: string[] = []): Promise<SupplierEightDDeadlineContext> {
+  private async deadlineFacts(tx: Prisma.TransactionClient, record: SupplierEightDRecord, stage: SupplierDeadlineStage, users: string[] = [], checkReviewer = true): Promise<SupplierEightDDeadlineContext> {
     this.editable(record);
     if (!['ANALYSIS', 'SUBMISSION', 'CLOSURE'].includes(stage)) fail('SUPPLIER_INPUT_INVALID', 400);
     if (record.control.submittedRevisionId || stage === 'ANALYSIS' && record.control.analysisCompletedAt) fail('WORKFLOW_ACTION_INVALID', 409);
@@ -277,10 +489,12 @@ export class SupplierEightDService {
       || !await tx.organization.findFirst({ where: { id: record.supplier.supplierOrganizationId, type: 'SUPPLIER', status: 'ACTIVE' } }))) fail('ORGANIZATION_DISABLED', 403);
     const severity = record.problem.severity as SupplierEightDDeadlineContext['severity'];
     if (!['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(severity)) fail('WORKFLOW_ACTION_INVALID', 409);
-    await this.lockUsers(tx, [...users, record.control.sqeUserId]);
+    const incomingReviewerId = record.control.incomingSourceId ? record.control.professionalUserId ?? undefined : undefined;
+    const participants = [...new Set([...users, record.control.sqeUserId, ...(incomingReviewerId ? [incomingReviewerId] : [])])];
+    await this.lockUsers(tx, participants);
     const management = severity === 'HIGH' || severity === 'CRITICAL'
       ? await this.responsibilities.resolveManagementResponsibilities(tx, organizationId, record.control.responsibleSectionDepartmentId, undefined,
-        [record.control.sqeUserId, ...users.filter(userId => userId !== record.control.sqeUserId)], true) : null;
+        participants, true) : null;
     await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR SHARE`;
     if (record.supplier.supplierOrganizationId) {
       await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${record.supplier.supplierOrganizationId}::uuid FOR SHARE`;
@@ -290,10 +504,11 @@ export class SupplierEightDService {
     const sqe = await this.sqeAssignment(tx, organizationId, record.control.sqeAssignmentId);
     await tx.$queryRaw`SELECT id FROM positions WHERE id = ${sqe.positionId}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
     await tx.$queryRaw`SELECT id FROM user_positions WHERE id = ${sqe.id}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
+    if (incomingReviewerId && checkReviewer) await this.incomingProfessional(tx, organizationId, incomingReviewerId, true);
     return { organizationId, supplierProblemId: record.supplier.id, problemId: record.problem.id, severity, stage, originalDueAt,
       rowVersion: record.control.rowVersion, contentVersion: record.supplier.version, instanceVersion: record.instance.version,
       sqeUserId: record.control.sqeUserId, sqeAssignmentId: record.control.sqeAssignmentId, responsibleSectionDepartmentId: record.control.responsibleSectionDepartmentId,
-      sqeFingerprint: await this.sqeFingerprint(tx, record), management };
+      sqeFingerprint: await this.sqeFingerprint(tx, record), management, incomingReviewerId };
   }
 
   private async sqeFingerprint(tx: Prisma.TransactionClient, record: SupplierEightDRecord) {
@@ -321,7 +536,8 @@ export class SupplierEightDService {
       if (!context.management || context.management.organizationId !== context.organizationId || context.management.sectionDepartmentId !== context.responsibleSectionDepartmentId) fail('CONCURRENCY_CONFLICT', 409);
       const valid = await this.responsibilities.revalidateLockedManagementResponsibilities(tx, context.management, new Date());
       if (!context.management.responsibilities.some(source => source.responsibility === 'SECTION_MANAGER' && source.userId === actor.id && valid.has(source.bindingId))) fail('WORKFLOW_NODE_FORBIDDEN', 403);
-    } else if (actor.id !== record.control.sqeUserId) fail('WORKFLOW_NODE_FORBIDDEN', 403);
+    } else if (actor.id !== (record.control.incomingSourceId ? record.control.professionalUserId : record.control.sqeUserId)) fail('WORKFLOW_NODE_FORBIDDEN', 403);
+    if (record.control.incomingSourceId && actor.id === record.control.sqeUserId) fail('WORKFLOW_NODE_FORBIDDEN', 403);
     const column = context.stage === 'ANALYSIS' ? Prisma.sql`analysis_due_at` : context.stage === 'SUBMISSION' ? Prisma.sql`submission_due_at` : Prisma.sql`closure_due_at`;
     await this.bump(tx, actor, record, Prisma.sql`, ${column} = ${requestedDueAt}`);
     if (context.stage === 'CLOSURE') await this.problems.updateDomainSummary(tx as never, { organizationId: context.organizationId, id: context.problemId,
@@ -411,6 +627,31 @@ export class SupplierEightDService {
     catch (error) { if (error instanceof ProcessEightDDocumentError) throw new ControlledValidationException('SUPPLIER_EIGHT_D_DOCUMENT_INVALID', error.issues); throw error; }
   }
 
+  async collaborators(actor: SupplierEightDActor, id: string, input: SupplierEightDCollaboratorsDto, traceId: string, key: string) {
+    if (!Array.isArray(input.userIds) || input.userIds.length > 100) fail('SUPPLIER_INPUT_INVALID', 400);
+    input.userIds.forEach(userId => this.uuid(userId));
+    const userIds = input.userIds.map(userId => userId.toLowerCase()).sort();
+    if (new Set(userIds).size !== userIds.length) fail('SUPPLIER_INPUT_INVALID', 400);
+    return this.command(actor, id, { ...input, userIds }, 'COLLABORATORS', traceId, key, async (tx, record) => {
+      if (!record.control.incomingSourceId) fail('WORKFLOW_ACTION_INVALID', 409);
+      await this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:work');
+      this.editable(record);
+      const { organizationId, sqeUserId, professionalUserId, collaboratorUserIds } = record.control;
+      for (const userId of userIds) {
+        if (userId === sqeUserId || userId === professionalUserId || !await this.incomingCollaboratorEligible(tx, organizationId, userId)) fail('WORKFLOW_ACTION_INVALID', 409);
+      }
+      if (canonical(userIds) === canonical(collaboratorUserIds)) return;
+      await this.bump(tx, actor, record, Prisma.sql`, collaborator_user_ids = ${userIds}::uuid[]`);
+      const changes = [
+        ...userIds.filter(userId => !collaboratorUserIds.includes(userId)).map(userId => ({ userId, action: 'SUPPLIER_EIGHT_D_COLLABORATOR_ADDED' })),
+        ...collaboratorUserIds.filter(userId => !userIds.includes(userId)).map(userId => ({ userId, action: 'SUPPLIER_EIGHT_D_COLLABORATOR_REMOVED' })),
+      ];
+      await this.audit.recordMany(changes.map(({ userId, action }) => ({ organizationId, actorUserId: actor.id, action,
+        resourceType: 'SupplierEightD', resourceId: id, outcome: 'SUCCESS', traceId,
+        metadata: { resourceVersion: record.control.rowVersion + 1, targetUserId: userId } })), tx);
+    }, undefined, userIds);
+  }
+
   async save(actor: SupplierEightDActor, id: string, input: SaveSupplierEightDDto, traceId: string, key: string) {
     const document = this.normalizeDraft(input.document);
     return this.command(actor, id, input, 'SAVE', traceId, key, async (tx, record) => {
@@ -465,6 +706,7 @@ export class SupplierEightDService {
   async submit(actor: SupplierEightDActor, id: string, input: SupplierEightDVersionDto, traceId: string, key: string) {
     return this.command(actor, id, input, 'SUBMIT', traceId, key, async (tx, record) => {
       await this.authorizeReply(tx, actor, record); this.editable(record);
+      if (record.control.professionalUserId) await this.incomingProfessional(tx, record.control.organizationId, record.control.professionalUserId, false);
       const document = this.document(record), issues = submissionIssues(document, record.control);
       if (issues.length) throw new ControlledValidationException('SUPPLIER_EIGHT_D_SUBMISSION_INCOMPLETE', issues);
       const evidence = await this.evidence(tx, actor, record, documentFileIds(document), availableIds => {
@@ -479,7 +721,7 @@ export class SupplierEightDService {
         supplierProblem: { title: record.supplier.title, materialCode: record.supplier.materialCode, materialCategory: record.supplier.materialCategory,
           defectDescription: record.supplier.defectDescription, defectQuantity: record.supplier.defectQuantity, profileId: record.supplier.profileId,
           supplierOrganizationId: record.supplier.supplierOrganizationId, replyMode: record.supplier.replyMode, internalResponderId: record.supplier.internalResponderId },
-        severity: record.problem.severity, ownerUserId: record.control.sqeUserId, professionalUserId: record.control.sqeUserId,
+        severity: record.problem.severity, ownerUserId: record.control.sqeUserId, professionalUserId: record.control.professionalUserId ?? record.control.sqeUserId,
         sqeAssignmentId: record.control.sqeAssignmentId, responsibleSectionDepartmentId: record.control.responsibleSectionDepartmentId,
         submittedBy: actor.id, submittedOrganizationId: actor.organizationId, submittedAt: revision.createdAt.toISOString(),
         analysisDueAt: iso(record.control.analysisDueAt), analysisCompletedAt: iso(record.control.analysisCompletedAt),
@@ -499,8 +741,8 @@ export class SupplierEightDService {
     const supplier = await tx.supplierQualityProblem.findUnique({ where: { id } });
     if (!supplier?.problemIndexId) fail('SUPPLIER_RECORD_NOT_FOUND', 404);
     if (actor.accountType === 'INTERNAL') {
-      this.local(actor);
-      if (supplier.ownerOrganizationId !== actor.organizationId) fail('SUPPLIER_RECORD_NOT_FOUND', 404);
+      if (!readOnly) this.local(actor);
+      if (supplier.ownerOrganizationId !== (actor.scopeOrganizationId ?? actor.organizationId)) fail('SUPPLIER_RECORD_NOT_FOUND', 404);
     } else if (supplier.supplierOrganizationId !== actor.organizationId || supplier.replyMode !== 'SUPPLIER' || !supplier.releasedToSupplierAt) fail('SUPPLIER_RECORD_NOT_FOUND', 404);
     if (!readOnly) await this.responsibilities.assertWorkflowOrganizationActive(tx, supplier.ownerOrganizationId, true);
     return this.lockFacts(tx, supplier.ownerOrganizationId, supplier.problemIndexId, readOnly);
@@ -528,9 +770,14 @@ export class SupplierEightDService {
     const profile = await tx.supplierBusinessProfile.findFirst({ where: { id: record.supplier.profileId, ownerOrganizationId: record.control.organizationId } });
     if (!owner || !profile || profile.supplierOrganizationId !== record.supplier.supplierOrganizationId) fail('SUPPLIER_RECORD_NOT_FOUND', 404);
     if (actor.accountType === 'INTERNAL') {
-      this.local(actor);
-      if (actor.organizationId !== record.control.organizationId) fail('SUPPLIER_RECORD_NOT_FOUND', 404);
-      await this.authorize(tx, actor, actor.organizationId, 'supplier-quality:issues:read');
+      const organizationId = actor.scopeOrganizationId ?? actor.organizationId;
+      if (organizationId !== record.control.organizationId) fail('SUPPLIER_RECORD_NOT_FOUND', 404);
+      if (organizationId !== actor.organizationId) {
+        if (!record.control.incomingSourceId || !await hasPlatformAdministrator(tx, actor.id)) fail('SUPPLIER_RECORD_NOT_FOUND', 404);
+        await this.responsibilities.assertWorkflowOrganizationActive(tx, organizationId);
+        await assertAdminAccess(tx, actor, organizationId, 'supplier-incoming:defects:read');
+      }
+      await this.authorize(tx, actor, organizationId, 'supplier-quality:issues:read');
     } else {
       if (actor.accountType !== 'SUPPLIER' || record.supplier.replyMode !== 'SUPPLIER' || actor.organizationId !== record.supplier.supplierOrganizationId || !record.supplier.releasedToSupplierAt
         || record.problem.archivedAt || record.problem.status === 'ARCHIVED') fail('SUPPLIER_RECORD_NOT_FOUND', 404);
@@ -539,10 +786,12 @@ export class SupplierEightDService {
   }
 
   async authorizeReply(tx: Prisma.TransactionClient, actor: SupplierEightDActor, record: SupplierEightDRecord) {
+    if (actor.accountType === 'INTERNAL') this.local(actor);
     await this.responsibilities.assertWorkflowOrganizationActive(tx, record.control.organizationId);
     await this.authorizeRead(tx, actor, record);
     if (record.supplier.replyMode === 'INTERNAL') {
       if (actor.accountType !== 'INTERNAL' || actor.id !== record.supplier.internalResponderId) fail('WORKFLOW_NODE_FORBIDDEN', 403);
+      if (record.control.incomingSourceId) await this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:work');
       await this.internalResponder(tx, record.control.organizationId, actor.id);
     } else if (actor.accountType !== 'SUPPLIER' || actor.organizationId !== record.supplier.supplierOrganizationId) fail('WORKFLOW_NODE_FORBIDDEN', 403);
     await this.authorize(tx, actor, actor.organizationId, 'supplier-quality:responses:write');
@@ -566,7 +815,7 @@ export class SupplierEightDService {
     const record = await this.lockRecord(tx, actor, id, action === 'read');
     await this.authorizeRead(tx, actor, record);
     if (kind === 'supplement') {
-      this.local(actor);
+      if (actor.accountType !== 'INTERNAL') fail('FILE_RESOURCE_DENIED', 403);
       if (!record.control.closedAt) fail('FILE_RESOURCE_DENIED', 403);
       if (action !== 'read') {
         // FileLifecycle later takes this same lock: acquire it before any participant SHARE locks.
@@ -578,7 +827,7 @@ export class SupplierEightDService {
           relatedEvidenceScope: { organizationId: record.supplier.supplierOrganizationId ?? record.control.organizationId, resourceType: 'supplier-quality' } } : {}) };
     }
     if (kind !== 'response') fail('FILE_RESOURCE_DENIED', 403);
-    if (action !== 'read') { await this.authorizeReply(tx, actor, record); this.editable(record); }
+    if (action !== 'read') { this.editable(record); await this.authorizeSave(tx, actor, record); }
     return { organizationId: record.supplier.supplierOrganizationId ?? record.control.organizationId, version: record.supplier.version,
       ...(action === 'delete' ? { requiredEvidenceRows: completedD7EvidenceRows(this.document(record)) } : {}) };
   }
@@ -593,13 +842,24 @@ export class SupplierEightDService {
   }
 
   private async authorizeSave(tx: Prisma.TransactionClient, actor: SupplierEightDActor, record: SupplierEightDRecord) {
-    if (!record.control.closedAt) return this.authorizeReply(tx, actor, record);
+    if (!record.control.closedAt) {
+      const c = record.control;
+      if (c.incomingSourceId && actor.accountType === 'INTERNAL' && c.collaboratorUserIds.includes(actor.id)
+        && await this.incomingCollaboratorEligible(tx, c.organizationId, actor.id)) return this.authorizeRead(tx, actor, record);
+      return this.authorizeReply(tx, actor, record);
+    }
     this.local(actor); await this.authorizeRead(tx, actor, record);
     await this.authorize(tx, actor, record.control.organizationId, 'supplier-quality:issues:work');
     if (actor.id === record.control.sqeUserId) return this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:work');
     const management = await this.responsibilities.resolveManagementResponsibilities(tx, record.control.organizationId, record.control.responsibleSectionDepartmentId);
     const valid = await this.responsibilities.revalidateLockedManagementResponsibilities(tx, management, new Date());
     if (!management.responsibilities.some(r => r.responsibility === 'SECTION_MANAGER' && r.userId === actor.id && valid.has(r.bindingId))) fail('WORKFLOW_NODE_FORBIDDEN', 403);
+  }
+
+  private async incomingCollaboratorEligible(tx: Prisma.TransactionClient, organizationId: string, userId: string) {
+    return !!await this.responsibilities.workflowCurrentAssignment(tx, organizationId, { userId })
+      && await this.feature(tx, organizationId, userId, 'supplier-quality:issues:read')
+      && await this.feature(tx, organizationId, userId, 'supplier-quality:issues:work');
   }
 
   async closureContext(tx: Prisma.TransactionClient, actor: SupplierEightDActor, indexId: string, operation: WorkflowClosureOperation): Promise<WorkflowClosureContext> {
@@ -761,7 +1021,7 @@ export class SupplierEightDService {
     return { organizationId: record.control.organizationId, problemId: record.problem.id, instanceId: record.instance.id, workflowVersionId: record.instance.workflowVersionId,
       currentNodeId: record.node.id, instanceVersion: record.instance.version, contentVersion: record.supplier.version, content: json(origin?.snapshot ?? { document: this.document(record), supplierProblemId: record.supplier.id }),
       policy: 'SUPPLIER', severity: record.problem.severity as WorkflowClosureContext['severity'], ownerUserId: record.control.sqeUserId,
-      professionalUserId: record.control.sqeUserId, responsibleSectionDepartmentId: record.control.responsibleSectionDepartmentId };
+      professionalUserId: record.control.professionalUserId ?? record.control.sqeUserId, responsibleSectionDepartmentId: record.control.responsibleSectionDepartmentId };
   }
 
   private async origin(tx: Prisma.TransactionClient, record: SupplierEightDRecord) {
@@ -857,6 +1117,11 @@ export class SupplierEightDService {
       responderId = responder.userId;
     }
     if (!replaceSqe && responderId === record.supplier.internalResponderId) fail('WORKFLOW_ACTION_INVALID', 409);
+    if (c.incomingSourceId) {
+      if (assignment.userId === c.professionalUserId || input.internalResponderAssignmentId !== undefined && responderId !== assignment.userId) fail('WORKFLOW_ACTION_INVALID', 409);
+      await this.internalResponder(tx, c.organizationId, assignment.userId);
+      responderId = assignment.userId;
+    }
     await this.authorizeAdministrativeRecovery(tx, actor, true);
     if (responderId !== record.supplier.internalResponderId) {
       if (record.supplier.version >= 2147483647 || (await tx.supplierQualityProblem.updateMany({
@@ -865,7 +1130,7 @@ export class SupplierEightDService {
       })).count !== 1) fail('CONCURRENCY_CONFLICT', 409);
     }
     await this.bump(tx, actor, record, Prisma.sql`, sqe_user_id=${assignment.userId}::uuid, sqe_assignment_id=${assignment.assignmentId}::uuid,
-      responsible_section_department_id=${assignment.departmentId}::uuid`);
+      responsible_section_department_id=${assignment.departmentId}::uuid, collaborator_user_ids = array_remove(collaborator_user_ids, ${assignment.userId}::uuid)`);
     let problemVersion = record.problem.version;
     if (assignment.userId !== c.sqeUserId) {
       const updated = await this.problems.updateDomainSummary(tx as never, { organizationId: c.organizationId,
@@ -903,8 +1168,8 @@ export class SupplierEightDService {
     return required;
   }
 
-  private async command(actor: SupplierEightDActor, id: string, input: SupplierEightDVersionDto, action: string, traceId: string, key: string,
-    work: (tx: Prisma.TransactionClient, record: SupplierEightDRecord) => Promise<void>, beforeUsers?: (tx: Prisma.TransactionClient, record: SupplierEightDRecord) => Promise<void>) {
+  private async command<T extends SupplierEightDVersionDto>(actor: SupplierEightDActor, id: string, input: T, action: string, traceId: string, key: string,
+    work: (tx: Prisma.TransactionClient, record: SupplierEightDRecord) => Promise<void>, beforeUsers?: (tx: Prisma.TransactionClient, record: SupplierEightDRecord) => Promise<void>, additionalUserIds: string[] = []) {
     this.key(key); this.positive(input.expectedRowVersion); this.positive(input.expectedInstanceVersion);
     const digest = eightDRequestDigest({ id, action, input });
     return this.transaction(async tx => {
@@ -913,14 +1178,15 @@ export class SupplierEightDService {
       // A proven replay writes nothing and must not be reinterpreted as a new closed-stage attachment.
       const existing = await this.receipt(tx, actor, record.control.organizationId, id, action, key, digest);
       if (!existing) await beforeUsers?.(tx, record);
-      await this.lockUsers(tx, [actor.id, record.control.sqeUserId, record.supplier.internalResponderId].filter((id): id is string => !!id));
+      await this.lockUsers(tx, [actor.id, record.control.sqeUserId, record.supplier.internalResponderId, ...additionalUserIds].filter((id): id is string => !!id));
       await assertActiveAuthentication(tx, actor, 'SHARE');
       await this.authorizeRead(tx, actor, record);
       await this.receiptLock(tx, actor, record.control.organizationId, key);
       const replay = existing ?? await this.receipt(tx, actor, record.control.organizationId, id, action, key, digest);
       if (replay) {
         if (action === 'DEADLINES') await this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:deadlines');
-        else if (action === 'SAVE' && jsonObject(replay).closedAt !== null) await this.authorizeSave(tx, actor, record);
+        else if (action === 'COLLABORATORS') await this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:work');
+        else if (action === 'SAVE' && (record.control.incomingSourceId || jsonObject(replay).closedAt !== null)) await this.authorizeSave(tx, actor, record);
         else await this.authorizeReply(tx, actor, record);
         return replay as unknown as SupplierEightDReportDto;
       }
@@ -930,7 +1196,7 @@ export class SupplierEightDService {
       const current = await this.lockRecord(tx, actor, id);
       await this.authorizeRead(tx, actor, current);
       const response = await this.model(tx, actor, current);
-      await this.changed(tx, actor, current, action, traceId, key);
+      if (action !== 'COLLABORATORS') await this.changed(tx, actor, current, action, traceId, key);
       await this.storeReceipt(tx, actor, current, action, key, digest, response);
       return response;
     });
@@ -1009,7 +1275,7 @@ export class SupplierEightDService {
   }
 
   private async authorize(tx: Prisma.TransactionClient, actor: SupplierEightDActor, organizationId: string, permission: string) {
-    if (actor.scopeOrganizationId && actor.scopeOrganizationId !== actor.organizationId) fail('ORGANIZATION_SCOPE_DENIED', 403);
+    if (actor.scopeOrganizationId && actor.scopeOrganizationId !== organizationId) fail('ORGANIZATION_SCOPE_DENIED', 403);
     await assertWorkflowFeature(tx, actor, organizationId, permission);
     const session = await tx.session.findFirst({ where: { id: actor.sessionId, userId: actor.id, revokedAt: null, expiresAt: { gt: new Date() }, user: { mustChangePassword: false } }, include: { user: true } });
     if (!session || session.securityVersion !== session.user.securityVersion) fail('AUTH_SESSION_REQUIRED', 401);
@@ -1026,13 +1292,15 @@ export class SupplierEightDService {
     const submitted = c.submittedRevisionId ? await tx.supplierResponseRevision.findFirst({ where: { id: c.submittedRevisionId, problemId: record.supplier.id }, select: { createdAt: true } }) : null;
     const actions = ['read', 'deadline-extensions'];
     if (actor.accountType === 'SUPPLIER' || await this.can(async () => this.authorize(tx, actor, c.organizationId, 'supplier-quality:issues:report'))) actions.push('report');
-    if (!record.problem.archivedAt && record.problem.status !== 'ARCHIVED') {
+    if ((actor.accountType === 'SUPPLIER' || actor.organizationId === c.organizationId) && !record.problem.archivedAt && record.problem.status !== 'ARCHIVED') {
       if (c.closedAt) { if (await this.can(async () => this.authorizeSave(tx, actor, record))) actions.push('supplement'); }
       else if (record.instance.status === 'RUNNING' && !isClosureReviewNode(record.node)) {
         const canReply = await this.can(async () => this.authorizeReply(tx, actor, record));
-        if (canReply) actions.push('save', 'analysis-complete', 'submit');
+        if (canReply || await this.can(async () => this.authorizeSave(tx, actor, record))) actions.push('save');
+        if (canReply) actions.push('analysis-complete', 'submit');
         if (await this.can(async () => this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:deadlines'))) actions.push('deadlines');
         const handling = record.node.type === 'ACTION' && jsonObject(jsonObject(record.node.config).supplierEightD).schemaVersion === 1 && !c.submittedRevisionId;
+        if (handling && c.incomingSourceId && canReply) actions.push('collaborators');
         if (handling && record.supplier.replyMode === 'SUPPLIER' && record.supplier.supplierOrganizationId && !record.supplier.releasedToSupplierAt
           && await this.can(async () => this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:issue'))) actions.push('disclosure-preview', 'release');
         if (handling && canReply && (c.analysisDueAt && !c.analysisCompletedAt || c.submissionDueAt || c.closureDueAt)) actions.push('request-extension');
@@ -1047,6 +1315,7 @@ export class SupplierEightDService {
       workflowVersionId: record.instance.workflowVersionId, reportNumber: record.problem.reportNumber, title: record.supplier.title, severity: record.problem.severity,
       status: record.problem.status, rowVersion: c.rowVersion, contentVersion: record.supplier.version, instanceVersion: record.instance.version,
       sqeUserId: c.sqeUserId, sqeAssignmentId: c.sqeAssignmentId, responsibleSectionDepartmentId: c.responsibleSectionDepartmentId, document,
+      ...(c.incomingSourceId && actor.accountType === 'INTERNAL' ? { collaboratorUserIds: c.collaboratorUserIds, professionalUserId: c.professionalUserId! } : {}),
       submittedRevisionId: c.submittedRevisionId, approvedRevisionId: c.approvedRevisionId, analysisDueAt: iso(c.analysisDueAt), analysisCompletedAt: iso(c.analysisCompletedAt),
       submissionDueAt: iso(c.submissionDueAt), submittedAt: submitted?.createdAt.toISOString() ?? null, closureDueAt: iso(c.closureDueAt), closedAt: iso(c.closedAt), releasedToSupplierAt: iso(record.supplier.releasedToSupplierAt), allowedActions: actions,
       ...(issues ? { submissionIssues: issues } : {}),

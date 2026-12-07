@@ -7,6 +7,7 @@ import { CustomerComplaintAnalysisService } from '../customer-quality/customer-c
 import { ProcessEightDTaskService } from '../process-quality/process-eight-d-task.service.js';
 import { SupplierEightDTaskService } from '../supplier-quality/supplier-eight-d-task.service.js';
 import { SupplierQualityService } from '../supplier-quality/supplier-quality.service.js';
+import { KeyMaterialService } from '../supplier-incoming/key-material.service.js';
 import { ClosureInboxService } from '../task-notification/closure-inbox.service.js';
 import { TaskService } from '../task-notification/task.service.js';
 import type { WorkflowActor } from '../workflow/workflow-access-policy.js';
@@ -30,7 +31,8 @@ export class MyInboxService {
   constructor(private readonly identity: MyInboxIdentity, private readonly fae: CustomerComplaintAnalysisService,
     private readonly process: ProcessEightDTaskService, @Inject(CUSTOMER_EIGHT_D_RUNTIME) private readonly customer: InternalEightDRuntime,
     @Inject(NEW_PRODUCT_EIGHT_D_RUNTIME) private readonly newProduct: InternalEightDRuntime, private readonly supplier: SupplierEightDTaskService,
-    private readonly closure: ClosureInboxService, private readonly workflows: TaskService, private readonly supplierQuality: SupplierQualityService) {}
+    private readonly closure: ClosureInboxService, private readonly workflows: TaskService, private readonly supplierQuality: SupplierQualityService,
+    private readonly keyMaterials: KeyMaterialService) {}
 
   async readEightD(actor: WorkflowActor, key: string, problemId: string) {
     const match = /^(PROCESS_EIGHT_D|CUSTOMER_EIGHT_D|NEW_PRODUCT_EIGHT_D):((?:handling|extension-request|extension):[0-9a-f-]{36})$/.exec(key);
@@ -83,6 +85,9 @@ export class MyInboxService {
           return item(id, task.reportNumber, task.kind === 'EXTENSION' ? task.status : task.stage, task.kind === 'HANDLING' ? 'IN_PROGRESS' : 'PENDING', task.dueAt,
             `/app/my-tasks?${new URLSearchParams({ supplier: `${kind}:${id}`, supplierProblemId: task.supplierProblemId })}`);
         });
+      case 'KEY_MATERIAL_REVIEW':
+        return (await this.keyMaterials.listAssignedToMe(actor)).map(task => item(task.id, task.materialCode, 'KEY_MATERIAL_REVIEW', 'PENDING', null,
+          `/app/supplier-incoming/key-materials?${new URLSearchParams({ recordId: task.id })}`));
       case 'CLOSURE':
         return (await this.closure.listAssignedToMe(actor)).map(task => item(task.id, task.reportNumber, task.duty, 'PENDING', task.dueAt, task.href));
       case 'WORKFLOW': {

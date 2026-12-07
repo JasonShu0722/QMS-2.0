@@ -66,8 +66,9 @@ export class SupplierEightDReportService {
       || query.revisionId !== undefined && !isUUID(query.revisionId)
       || query.view !== undefined && !['CURRENT', 'APPROVED'].includes(query.view)
       || query.revisionId !== undefined && query.view === 'CURRENT') fail('QUERY_INVALID', 400);
-    if (!['INTERNAL', 'SUPPLIER'].includes(actor.accountType) || actor.scopeOrganizationId && actor.scopeOrganizationId !== actor.organizationId
-      || query.organizationId !== undefined && query.organizationId !== actor.organizationId) fail('ACCESS_DENIED', 403);
+    const scope = actor.scopeOrganizationId ?? actor.organizationId;
+    if (!['INTERNAL', 'SUPPLIER'].includes(actor.accountType) || actor.accountType === 'SUPPLIER' && scope !== actor.organizationId
+      || query.organizationId !== undefined && query.organizationId !== scope) fail('ACCESS_DENIED', 403);
   }
 
   private checkPreview(report: SupplierEightDControlledReportDto, expected?: string): string {
@@ -79,9 +80,10 @@ export class SupplierEightDReportService {
   private async select(tx: Prisma.TransactionClient, actor: SupplierEightDActor, id: string, query: SupplierEightDReportQueryDto, downloadTraceId?: string): Promise<Selection> {
     const result = await this.core.readReport(tx, actor, id, query.revisionId ?? (query.view === 'APPROVED' ? undefined : null));
     const supplier = actor.accountType === 'SUPPLIER';
+    const organizationId = supplier ? actor.organizationId : (actor.scopeOrganizationId ?? actor.organizationId);
     if (result.record.supplier.id !== id || (supplier ? result.record.supplier.supplierOrganizationId !== actor.organizationId
-      || !result.record.supplier.releasedToSupplierAt : result.record.control.organizationId !== actor.organizationId)) fail('ACCESS_DENIED', 403);
-    await assertWorkflowFeature(tx, actor, actor.organizationId, supplier ? 'supplier-quality:responses:read' : 'supplier-quality:issues:report');
+      || !result.record.supplier.releasedToSupplierAt : result.record.control.organizationId !== organizationId)) fail('ACCESS_DENIED', 403);
+    await assertWorkflowFeature(tx, actor, organizationId, supplier ? 'supplier-quality:responses:read' : 'supplier-quality:issues:report');
     const report = supplierEightDReportModel(result, query, supplier), ids = documentFileIds(report.snapshot.document);
     const privateIds = result.privateSupplementFileIds;
     if (new Set(privateIds).size !== privateIds.length || privateIds.some(fileId => !ids.includes(fileId))

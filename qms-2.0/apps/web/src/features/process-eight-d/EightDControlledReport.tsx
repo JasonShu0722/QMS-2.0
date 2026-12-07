@@ -73,12 +73,15 @@ export function ReportSources({ sources, organizationId, confirmations }: { sour
       const path = organizationId && typeof recordId === 'string' && /^[0-9a-f-]{36}$/i.test(recordId)
         ? `/app/${route}?${new URLSearchParams({ organizationId, [customer ? 'complaintId' : 'defectId']: recordId })}` : undefined;
       const description = normalized.defectDescription ?? source.description;
+      const complaintType = source.complaintType ?? normalized.complaintType;
+      const complaintTypeLabel = complaintType === 'ZERO_KM' ? text('零公里', 'Zero mileage') : complaintType === 'AFTER_SALES' ? text('售后', 'After-sales') : complaintType;
+      const stageLabel = source.stage === 'MASS_PRODUCTION' ? text('量产', 'Mass production') : source.stage === 'NEW_PRODUCT' ? text('新品', 'Pre-production') : source.stage;
       return <section key={sourceId} className={previewStyles.source}>
         <h4>{text('来源', 'Source')} {index + 1} · {path ? <Link to={path}>{reference}</Link> : reference}</h4>
         {hasValue(description) && <p className={previewStyles.narrative}>{String(description)}</p>}
         <ReportFacts entries={[
           [text('客户名称', 'Customer'), source.customerName],
-          [text('客诉类型', 'Complaint type'), source.complaintType], [text('登记阶段', 'Registered stage'), source.stage],
+          [text('客诉类型', 'Complaint type'), complaintTypeLabel], [text('登记阶段', 'Registered stage'), stageLabel],
           [text('发生时间', 'Occurrence time'), normalized.occurredOn ?? source.occurredAt], [text('不良数量', 'Defect quantity'), normalized.quantity ?? source.defectQuantity],
           [text('工序', 'Operation'), source.operationName ?? source.operationCode], [text('产线', 'Line'), source.lineName ?? source.lineCode],
           [text('追溯码', 'Trace code'), normalized.barcode ?? (reference === source.traceCode ? undefined : source.traceCode)],

@@ -211,7 +211,7 @@ function ProblemDetail({ id, portal }: { id: string; portal: boolean }) {
       {!portal && record.canEditFacts ? <ProblemForm record={record} saved={saved} onDenied={denied} onIssued={() => { reload(); setNotice('正式8D已发起，资料释放需另行确认。'); }} /> : null}
       {!portal && !record.canEditFacts && record.controlledEightD && record.stage === 'DRAFT' ? <SupplierEightDIssueButton id={record.id} version={record.version}
         onIssued={() => { reload(); setNotice('正式8D已发起，资料释放需另行确认。'); }} onDenied={denied} /> : null}
-      {record.controlledEightD ? record.stage === 'ISSUED' ? <SupplierEightDWorkspace supplierProblemId={record.id} portal={portal} onDenied={denied} refreshingDetail={refreshingEightD} refreshRevision={result.loadedRevision} /> : null : <>
+      {record.controlledEightD ? record.stage === 'ISSUED' ? <SupplierEightDWorkspace supplierProblemId={record.id} organizationId={record.organizationId} portal={portal} onDenied={denied} refreshingDetail={refreshingEightD} refreshRevision={result.loadedRevision} /> : null : <>
         <ResponseForm record={record} portal={portal} saved={saved} />
         {!portal ? <SupplierWorkflowActions record={record} changed={saved} reload={reload} /> : null}
         <SupplierResponseHistory record={record} page={revisionPage} changePage={setRevisionPage} />
@@ -228,10 +228,11 @@ export function SupplierQualityPage({ portal = false }: { portal?: boolean }) {
   const base = supplierPath(portal);
   const suffix = location.pathname.slice(base.length);
   const direct = !portal && (suffix === '/eight-d' || suffix.startsWith('/eight-d/'));
+  const organizationId = new URLSearchParams(location.search).get('organizationId') || undefined;
   const directMatch = /^\/eight-d\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(suffix);
   const match = /^\/problems\/([0-9a-f-]{36})$/i.exec(suffix);
   if (direct) return <main className="supplier-quality-page">{directMatch
-    ? <SupplierEightDWorkspace key={JSON.stringify([sessionScope, directMatch[1]])} supplierProblemId={directMatch[1]} portal={false} />
+    ? <SupplierEightDWorkspace supplierProblemId={directMatch[1]} organizationId={organizationId} portal={false} />
     : <Alert role="alert" type="error" showIcon title={t('无效的供应商8D问题标识')} />}</main>;
   return <main className="supplier-quality-page"><div className="supplier-heading">{portal ? <div><Typography.Title level={1}>问题与整改</Typography.Title></div> : <h1 className="sr-only">{t('供应商问题台账')}</h1>}
     {!portal ? <Space wrap><Link to={base}>问题台账</Link><Link to={`${base}/profiles`}>供应商资料</Link></Space> : null}</div>

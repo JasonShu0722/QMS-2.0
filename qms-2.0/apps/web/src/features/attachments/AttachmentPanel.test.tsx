@@ -649,24 +649,19 @@ it('keeps a readable attachment accessible after a write-only denial', async () 
   expect(await screen.findByRole('button', { name: '下载附件' })).toBeEnabled();
 });
 
-it('preserves the real legacy customer consumer void onReady callback and saved evidence', async () => {
+it('keeps saved legacy customer evidence accessible in the historical read-only panel', async () => {
   vi.stubGlobal('crypto', webcrypto);
-  const draft = { complaintId: 'complaint-1', version: 1, status: 'DRAFT', archiveChecklist: [], verificationEvidenceFileIds: [] };
+  const draft = { complaintId: 'complaint-1', version: 1, status: 'DRAFT', archiveChecklist: [], verificationEvidenceFileIds: [file.id] };
   const clean = { ...file, status: 'AVAILABLE', scanStatus: 'CLEAN', version: 3 };
   const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
     if (path.endsWith('/csrf')) return json({ csrfToken: 'csrf' });
-    if (path.endsWith('/8d/draft')) return json({ ...draft, ...JSON.parse(init!.body as string).content, version: 2 });
     if (path.endsWith('/8d')) return json(draft);
-    if (path.endsWith('/uploads')) return json({ file, uploadUrl: 'https://objects.example.test/upload', headers: {} });
-    if (path.startsWith('https:')) return new Response(null);
     return json(clean);
   });
   vi.stubGlobal('fetch', fetchMock);
-  render(<LanguageProvider><CustomerComplaintEightDPanel complaintId="complaint-1" canWrite /></LanguageProvider>);
-  fireEvent.change(await screen.findByLabelText('选择附件'), { target: { files: [sample()] } });
-  await screen.findByText('扫描通过，可作为证据');
-  await waitFor(() => expect(screen.getByRole('button', { name: '保存 8D 草稿' })).toBeEnabled());
-  fireEvent.click(screen.getByRole('button', { name: '保存 8D 草稿' }));
-  await waitFor(() => expect(fetchMock.mock.calls.find(([path]) => path.endsWith('/8d/draft'))?.[1]?.body).toContain(`"verificationEvidenceFileIds":["${file.id}"]`));
-  expect(fetchMock.mock.calls.filter(([path]) => path.endsWith('/complete'))).toHaveLength(1);
+  render(<LanguageProvider><CustomerComplaintEightDPanel complaintId="complaint-1" /></LanguageProvider>);
+  expect(await screen.findByRole('button', { name: '下载附件' })).toBeEnabled();
+  expect(screen.queryByLabelText('选择附件')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '保存 8D 草稿' })).not.toBeInTheDocument();
+  expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true);
 });

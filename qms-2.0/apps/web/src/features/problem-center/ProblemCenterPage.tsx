@@ -17,6 +17,7 @@ import { emptyFollowupGroup, followupFields, followupFilterError, followupMaxIte
 import {
   createProblemView,
   deleteProblemView,
+  getCustomerFollowup,
   getProblemIndex,
   getProblemOrganizationId,
   getProblemViews,
@@ -47,11 +48,17 @@ const processColumns = ['reportNumber', 'title', 'processStage', 'severity', 're
 const processHeaderFilters: Partial<Record<LayoutKey, FollowupField>> = {
   processStage: 'stage', severity: 'severity', responsibleParty: 'responsibleSectionName', ownerId: 'ownerName', dueAt: 'dueAt',
 };
-const followupPath = '/app/process-quality/problems';
-type FollowupSnapshot = { scope: string; page: number; filters: ProblemFilters; sort: ProblemSort };
-let followupSnapshot: FollowupSnapshot | undefined;
+const processFollowupPath = '/app/process-quality/problems';
+const customerFollowupPath = '/app/customer-quality/problems';
+type FollowupSnapshot = { page: number; filters: ProblemFilters; sort: ProblemSort };
+const followupSnapshots = new Map<string, FollowupSnapshot>();
 useWorkTabsStore.subscribe((next, previous) => {
-  if (next.sessionScope !== previous.sessionScope || previous.tabs.some(tab => tab.id === followupPath) && !next.tabs.some(tab => tab.id === followupPath)) followupSnapshot = undefined;
+  if (next.sessionScope !== previous.sessionScope) followupSnapshots.clear();
+  for (const path of [processFollowupPath, customerFollowupPath]) {
+    if (previous.tabs.some(tab => tab.id === path) && !next.tabs.some(tab => tab.id === path)) {
+      for (const key of followupSnapshots.keys()) if (key.startsWith(`${path}:`)) followupSnapshots.delete(key);
+    }
+  }
 });
 const defaultConfiguration: ProblemViewConfiguration = {
   schemaVersion: 1,
@@ -132,25 +139,33 @@ export function ProblemCenterPage({ processQuality = false, eightDDomain }: { pr
   const session = useWorkTabsStore(state => state.sessionScope);
   const explicitOrganization = searchParams.get('organizationId')?.trim() ?? '';
   const scope = `${session}:${explicitOrganization || 'session-primary-organization'}`;
-  return <ProblemCenterScope key={`${scope}:${processQuality}:${eightDDomain}`} explicitOrganization={explicitOrganization} processQuality={processQuality} eightDDomain={eightDDomain} followupScope={session && processQuality && !eightDDomain ? scope : undefined} />;
+  const path = eightDDomain === 'customer-quality' ? customerFollowupPath : processQuality && !eightDDomain ? processFollowupPath : undefined;
+  const receiptSearch = path === customerFollowupPath ? searchParams.get('search')?.trim().slice(0, 100) || '' : '';
+  return <ProblemCenterScope key={`${scope}:${processQuality}:${eightDDomain}:${receiptSearch}`} explicitOrganization={explicitOrganization} processQuality={processQuality} eightDDomain={eightDDomain} followupScope={session && path ? `${path}:${scope}` : undefined} receiptSearch={receiptSearch} />;
 }
 
-function ProblemCenterScope({ explicitOrganization, processQuality: processOnly, eightDDomain, followupScope }: { explicitOrganization: string; processQuality: boolean; eightDDomain?: EightDDomain; followupScope?: string }) {
-  const processQuality = processOnly || !!eightDDomain;
-  const followupTitle = eightDDomain === 'customer-quality' ? '客户问题跟进' : eightDDomain === 'new-product-quality' ? '新品问题跟进' : '制程问题跟进';
+function ProblemCenterScope({ explicitOrganization, processQuality: processOnly, eightDDomain, followupScope, receiptSearch }: { explicitOrganization: string; processQuality: boolean; eightDDomain?: EightDDomain; followupScope?: string; receiptSearch: string }) {
+  const customerFollowup = eightDDomain === 'customer-quality';
+  const compactFollowup = processOnly || customerFollowup;
+  const processQuality = compactFollowup || !!eightDDomain;
+  const followupTitle = customerFollowup ? '客诉问题跟进' : eightDDomain === 'new-product-quality' ? '新品问题跟进' : '制程问题跟进';
+  const sectionLabel = customerFollowup ? '责任科室' : '责任板块';
   const { locale, t } = useLanguage();
   const severityText = useEightDSeverityText();
   const [searchParams, setSearchParams] = useSearchParams();
   const [organizationId, setOrganizationId] = useState<string>();
   const [organizationInput, setOrganizationInput] = useState(explicitOrganization);
   const [organizationError, setOrganizationError] = useState<ErrorState>();
-  const [restored] = useState(() => followupScope && followupSnapshot?.scope === followupScope ? followupSnapshot : undefined);
+  const [restored] = useState(() => {
+    const snapshot = followupScope ? followupSnapshots.get(followupScope) : undefined;
+    return receiptSearch && snapshot?.filters.search !== receiptSearch ? { page: 1, filters: { search: receiptSearch }, sort: defaultConfiguration.sort } : snapshot;
+  });
   const [filters, setFilters] = useState<ProblemFilters>(restored?.filters ?? {});
   const [appliedFilters, setAppliedFilters] = useState<ProblemFilters>(restored?.filters ?? {});
   const [searchInput, setSearchInput] = useState(restored?.filters.search ?? '');
   const [sort, setSort] = useState<ProblemSort>(restored?.sort ?? defaultConfiguration.sort);
   const [draftSort, setDraftSort] = useState(sort);
-  const [viewLayout, setViewLayout] = useState<ColumnLayout>(() => normalizeColumnLayout(undefined, processOnly));
+  const [viewLayout, setViewLayout] = useState<ColumnLayout>(() => normalizeColumnLayout(undefined, compactFollowup));
   const [page, setPage] = useState(restored?.page ?? 1);
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
@@ -176,7 +191,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   const ledgerScope = useLedgerScope(organizationId);
   const layoutKey = organizationId ? preferenceKey(ledgerScope, ledgerId, 'columns', 'default-layout') : undefined;
   const layoutStateKey = layoutKey ?? JSON.stringify([ledgerScope, ledgerId, 'default-layout']);
-  const [defaultLayout, setDefaultLayout] = usePreference(layoutKey, ledgerScope.sessionScope, input => normalizeColumnLayout(input, processOnly), layoutStateKey);
+  const [defaultLayout, setDefaultLayout] = usePreference(layoutKey, ledgerScope.sessionScope, input => normalizeColumnLayout(input, compactFollowup), layoutStateKey);
   const activeLayout = useRef({ key: layoutStateKey, viewId: selectedViewId, value: defaultLayout });
   activeLayout.current = { key: layoutStateKey, viewId: selectedViewId, value: defaultLayout };
   const { order: columnOrder, visible: visibleColumns } = selectedViewId ? viewLayout : defaultLayout;
@@ -197,7 +212,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   const processReads = useRef(new Set<AbortController>());
   const revokeProcessAccess = useCallback(() => {
     if (!scopeActive.current) return;
-    if (followupScope && followupSnapshot?.scope === followupScope) followupSnapshot = undefined;
+    if (followupScope) followupSnapshots.delete(followupScope);
     scopeActive.current = false;
     problemResource.current = ''; viewResource.current = ''; viewGeneration.current += 1;
     processReads.current.forEach(controller => controller.abort()); processReads.current.clear();
@@ -206,7 +221,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   }, [followupScope]);
   useEffect(() => {
     if (followupScope && organizationId && !accessLost) {
-      followupSnapshot = { scope: followupScope, page, filters: appliedFilters, sort };
+      followupSnapshots.set(followupScope, { page, filters: appliedFilters, sort });
     }
   }, [followupScope, organizationId, accessLost, page, appliedFilters, sort]);
   useEffect(() => {
@@ -274,15 +289,15 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   }, [processQuality, revokeProcessAccess]);
 
   useEffect(() => {
-    if (!organizationId || accessLost || processOnly) return;
+    if (!organizationId || accessLost || compactFollowup) return;
     const controller = new AbortController();
     void loadViews(organizationId, viewOffset, controller.signal);
     return () => controller.abort();
-  }, [loadViews, organizationId, viewOffset, accessLost, processOnly]);
+  }, [loadViews, organizationId, viewOffset, accessLost, compactFollowup]);
 
   const query = useMemo<ProblemQuery | ProcessFollowupQuery | undefined>(() => {
     if (!organizationId || accessLost) return undefined;
-    if (processOnly) {
+    if (compactFollowup) {
       const { search, overdueAt, processFollowupFilters } = appliedFilters;
       const serverFilters = toServerFollowupFilters(processFollowupFilters);
       return { organizationId, page, pageSize, ...(search ? { search } : {}), ...(overdueAt ? { overdueAt } : {}),
@@ -292,13 +307,13 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
     if (processQuality) {
       value.domainCode = eightDDomain ?? 'process-quality';
       if (eightDDomain) {
-        value.sourceType = eightDDomain === 'customer-quality' ? 'customer-complaint' : 'new-product-defect-selection';
+        value.sourceType = 'new-product-defect-selection';
         delete value.problemType;
       } else value.problemType = 'PROCESS_DEFECT';
       value.responseForm = 'EIGHT_D';
     }
     return value;
-  }, [appliedFilters, organizationId, page, pageSize, sort, processOnly, processQuality, eightDDomain, accessLost]);
+  }, [appliedFilters, organizationId, page, pageSize, sort, compactFollowup, processQuality, eightDDomain, accessLost]);
 
   useEffect(() => {
     if (!query || processQuality && !scopeActive.current) return;
@@ -309,7 +324,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
     setResult(undefined);
     setResultError(undefined);
     setResultLoading(true);
-    const request = processOnly ? getProcessFollowup : getProblemIndex;
+    const request = customerFollowup ? getCustomerFollowup : compactFollowup ? getProcessFollowup : getProblemIndex;
     void request(query, controller.signal).then((response) => {
       if (problemResource.current === key && !controller.signal.aborted) setResult(response);
     }).catch((cause) => {
@@ -323,7 +338,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
       if (problemResource.current === key && !controller.signal.aborted) setResultLoading(false);
     });
     return () => { controller.abort(); processReads.current.delete(controller); };
-  }, [query, revision, processOnly, processQuality, revokeProcessAccess]);
+  }, [query, revision, customerFollowup, compactFollowup, processQuality, revokeProcessAccess]);
 
   const selectedView = views.find((view) => view.id === selectedViewId);
   function changeColumnLayout(next: Partial<ColumnLayout>) {
@@ -518,7 +533,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
 
   const columns = (() => {
     const definitions: Record<ColumnKey, TableColumnsType<ProblemItem>[number]> = {
-      reportNumber: { title: t('报告编号'), dataIndex: 'reportNumber', render: (value: string, item) => <Link to={`/app/problem-workspace/${item.id}?organizationId=${encodeURIComponent(item.organizationId)}`} state={processOnly ? { processFollowupReturnScope: explicitOrganization ? 'explicit' : 'primary' } : undefined}>{value}</Link> },
+      reportNumber: { title: t('报告编号'), dataIndex: 'reportNumber', render: (value: string, item) => <Link to={`/app/problem-workspace/${item.id}?organizationId=${encodeURIComponent(item.organizationId)}`} state={customerFollowup ? { customerFollowupReturnScope: explicitOrganization ? 'explicit' : 'primary' } : processOnly ? { processFollowupReturnScope: explicitOrganization ? 'explicit' : 'primary' } : undefined}>{value}</Link> },
       title: { title: t('标题'), dataIndex: ['summary', 'title'], render: (value: string, item) => processQuality ? <ProcessProblemTitle summary={item.summary} /> : value },
       domainCode: { title: t('领域'), dataIndex: 'domainCode' },
       problemType: { title: t('问题类型'), dataIndex: 'problemType' },
@@ -529,17 +544,17 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
       dueAt: { title: t(processQuality ? '问题截止时间' : '截止时间'), dataIndex: 'dueAt', render: (value: string | null) => value ? new Date(value).toLocaleString(locale) : '—' },
       updatedAt: { title: t('更新时间'), dataIndex: 'updatedAt', render: (value: string) => new Date(value).toLocaleString(locale) },
     };
-    if (processOnly) {
+    if (compactFollowup) {
       definitions.severity = {
         title: t('风险'), dataIndex: 'severity',
         onCell: () => ({ style: { verticalAlign: 'middle' } }),
         render: (value: string) => <EightDRiskBadge severity={value} />,
       };
-      definitions.responsibleParty = { ...definitions.responsibleParty, title: t('责任板块') };
+      definitions.responsibleParty = { ...definitions.responsibleParty, title: t(sectionLabel) };
       definitions.title = { title: t('问题标题'), ellipsis: { showTitle: false }, render: (_, item: ProblemItem) => {
         const { summary, reportNumber } = item;
         const title = summary.title && summary.title !== reportNumber && summary.title !== summary.description.slice(0, 200) ? summary.title : summary.description || summary.title;
-        return <ProcessProblemTitle summary={{ ...summary, description: title }} />;
+        return <ProcessProblemTitle summary={{ ...summary, description: customerFollowup ? summary.title || summary.description : title }} />;
       } };
       definitions.dueAt = { title: t('办理期限'), render: (_, item: ProblemItem) => {
         const value = item.dueAt;
@@ -602,12 +617,12 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
       {viewTotal > 100 ? <Space className="problem-center__view-pages"><Button disabled={viewOffset === 0} onClick={() => setViewOffset(Math.max(0, viewOffset - 100))}>{t('上一页')}</Button><span>{viewOffset + 1}–{Math.min(viewOffset + 100, viewTotal)} / {viewTotal}</span><Button disabled={viewOffset + 100 >= viewTotal} onClick={() => setViewOffset(viewOffset + 100)}>{t('下一页')}</Button></Space> : null}
     </>;
   const statusCounts = result?.statusCounts.length ? <Space wrap className="problem-center__counts">{result.statusCounts.map((entry) => <Tag key={entry.status}>{t(statusLabels[entry.status])}: {entry.count}</Tag>)}</Space> : null;
-  const isLayoutColumn = (key: string): key is LayoutKey => (processOnly ? processColumns : allColumns).some(column => column === key);
+  const isLayoutColumn = (key: string): key is LayoutKey => (compactFollowup ? processColumns : allColumns).some(column => column === key);
   const updateColumnOrder = (keys: string[]) => changeColumnLayout({ order: keys.filter(isLayoutColumn) });
   const updateVisibleColumns = (keys: string[]) => changeColumnLayout({ visible: keys.filter(isLayoutColumn) });
-  const emptyText = <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={page > 1 && (result?.total ?? 0) > 0 ? t('本页暂无问题') : t(processOnly && Object.keys(appliedFilters).length ? '没有匹配的问题' : '暂无问题')} />;
+  const emptyText = <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={page > 1 && (result?.total ?? 0) > 0 ? t('本页暂无问题') : t(compactFollowup && Object.keys(appliedFilters).length ? '没有匹配的问题' : '暂无问题')} />;
   const refresh = () => {
-    if (processOnly && appliedFilters.overdueAt) {
+    if (compactFollowup && appliedFilters.overdueAt) {
       const overdueAt = new Date().toISOString();
       const advanceOverdueCutoff = (current: ProblemFilters) => current.overdueAt && current.overdueAt !== overdueAt ? { ...current, overdueAt } : current;
       setAppliedFilters(advanceOverdueCutoff);
@@ -615,7 +630,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
     }
     setRevision(value => value + 1);
   };
-  if (processOnly) return <main className="problem-center process-quality-page">
+  if (compactFollowup) return <main className="problem-center process-quality-page">
     <h1 className="sr-only">{t(followupTitle)}</h1>
     <Feedback error={organizationError} t={t} />
     <section aria-label={t('问题列表')} className="process-quality-card process-quality-compact-ledger">
@@ -642,7 +657,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
                   const updateValue = (value?: string) => updateCondition(index, { ...item, value });
                   return <LedgerFilterCondition key={index} index={index} field={field} operator={operator} label={t}
                     fieldRef={filterRow === index ? filterControl : undefined}
-                    fields={followupFields.map(([value, text]) => [value, t(text)])}
+                    fields={followupFields.map(([value, text]) => [value, t(value === 'responsibleSectionName' ? sectionLabel : text)])}
                     operators={followupOperators(field).map(([value, text]) => [value, t(text)])}
                     onFieldChange={value => { if (value !== field) updateCondition(index, newCondition(value as FollowupField)); }}
                     onOperatorChange={value => updateCondition(index, { ...item, operator: value as FollowupCondition['operator'] })}

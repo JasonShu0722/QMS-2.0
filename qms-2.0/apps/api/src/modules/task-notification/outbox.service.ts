@@ -20,6 +20,10 @@ interface OutboxWriter {
 export class OutboxService {
   constructor(@Inject(PrismaService) private readonly prisma: OutboxWriter) {}
 
+  deliveryState(transaction: Pick<Prisma.TransactionClient, 'outboxEvent'>, eventKey: string) {
+    return transaction.outboxEvent.findUnique({ where: { eventKey }, select: { status: true, lastError: true } });
+  }
+
   async enqueue(input: EnqueueOutboxEventInput, transaction?: OutboxWriter): Promise<unknown> {
     const writer = transaction ?? this.prisma;
     return writer.outboxEvent.create({

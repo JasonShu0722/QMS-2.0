@@ -47,6 +47,15 @@ export interface AllocateProcessEightDReportNumberInput {
   createdById?: string;
 }
 
+const EIGHT_D_SEQUENCE_RULE = {
+  PQ0: 'PROCESS_EIGHT_D', PQ1: 'PROCESS_EIGHT_D',
+  CQ0: 'CUSTOMER_EIGHT_D', CQ1: 'CUSTOMER_EIGHT_D',
+  DQ0: 'CUSTOMER_EIGHT_D', DQ1: 'CUSTOMER_EIGHT_D',
+  IQ0: 'INCOMING_EIGHT_D', IQ1: 'INCOMING_EIGHT_D',
+} as const;
+
+export type EightDNumberClassification = keyof typeof EIGHT_D_SEQUENCE_RULE;
+
 export interface AllocatedReportNumber {
   reportNumber: string;
   ruleVersionId: string;
@@ -130,10 +139,20 @@ export class NumberingService {
     { organizationId, boardCode, at = new Date(), createdById }: AllocateProcessEightDReportNumberInput,
   ): Promise<{ reportNumber: string; sequence: number }> {
     if (boardCode !== '0' && boardCode !== '1') throw new Error('NUMBER_CLASSIFICATION_INVALID');
+    return this.allocateEightDReportNumber(tx, { organizationId, classification: `PQ${boardCode}`, at, createdById });
+  }
+
+  async allocateEightDReportNumber(
+    tx: Pick<NumberingClient, '$queryRaw'>,
+    { organizationId, classification, at = new Date(), createdById }: {
+      organizationId: string; classification: EightDNumberClassification; at?: Date; createdById?: string;
+    },
+  ): Promise<{ reportNumber: string; sequence: number }> {
+    if (!Object.hasOwn(EIGHT_D_SEQUENCE_RULE, classification)) throw new Error('NUMBER_CLASSIFICATION_INVALID');
     const period = this.formatPeriod(new Date(at.getTime() + BEIJING_OFFSET_MS));
-    const sequence = await this.allocateSequence(tx, { organizationId, ruleCode: 'PROCESS_EIGHT_D', createdById }, period);
+    const sequence = await this.allocateSequence(tx, { organizationId, ruleCode: EIGHT_D_SEQUENCE_RULE[classification], createdById }, period);
     return {
-      reportNumber: this.render(DEFAULT_PATTERN, `ZX8D-PQ${boardCode}`, period, sequence),
+      reportNumber: this.render(DEFAULT_PATTERN, `ZX8D-${classification}`, period, sequence),
       sequence,
     };
   }

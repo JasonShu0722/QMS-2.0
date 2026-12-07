@@ -99,6 +99,24 @@ it('uses component-scoped candidates, not the broad list, without requesting on 
   expect(JSON.parse(String(writes()[0][1]?.body))).toMatchObject({ fields: { componentCode: ' A & B ' }, qualityEngineerAssignmentId: 'project' });
 });
 
+it('shows the existing project, stage and mapped assignee for the entered component', async () => {
+  const assignedEngineer = { ...project, positionId: null, departmentId: null, valid: true, issues: [] };
+  readCandidates.mockResolvedValue({ items: [project], mapping: {
+    outcome: 'matched', componentCode: 'B', mapping: null,
+    project: { id, organizationId: org, status: 'ACTIVE', version: 1, code: 'PR-17', name: '已有项目', stage: 'NEW_PRODUCT',
+      createdByUserId: project.userId, updatedByUserId: project.userId, createdAt: detail.createdAt, updatedAt: detail.createdAt,
+      projectEngineerAssignmentId: project.assignmentId, customerEngineerAssignmentId: cqe.assignmentId },
+    projectEngineer: assignedEngineer, customerEngineer: { ...assignedEngineer, ...cqe },
+    suggestedQualityEngineerId: project.userId, effectiveQualityEngineerId: project.userId, engineerDifference: false, issues: [],
+  } });
+  editor();
+  changeCode('B');
+  const mapping = await screen.findByRole('status', { name: '组件项目映射' });
+  expect(mapping).toHaveTextContent('PR-17 · 已有项目');
+  expect(mapping).toHaveTextContent('新品');
+  expect(mapping).toHaveTextContent('项目质量');
+});
+
 it('uses saved-stage candidates until the raw component changes, then accepts MASS scoped CQE', async () => {
   editor(detail, [project, legacy]);
   expect(readCandidates).not.toHaveBeenCalled();

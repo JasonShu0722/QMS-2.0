@@ -10,4 +10,7 @@
 .supplier-incoming-detail { display: grid; gap: var(--qms-section-gap); }
 .supplier-incoming-detail-section { border-top: 1px solid var(--qms-border, #dce3ea); padding-top: var(--qms-section-gap); }
 .supplier-incoming-detail-section h4 { margin: 0 0 var(--qms-section-gap); }
+.supplier-incoming-filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 8px; width: min(480px, calc(100vw - 60px)); max-height: 50vh; overflow-y: auto; margin-block-end: 8px; }
+.supplier-incoming-filter-fields label { display: grid; gap: 4px; min-width: 0; }
+.supplier-incoming-detail .ant-input-number, .supplier-incoming-detail .ant-picker { width: 100%; }
 @media (max-width: 720px) { .supplier-incoming-page { padding: 0;  min-width: 0; } .supplier-incoming-heading { flex-direction: column; } .supplier-incoming-card { padding: var(--qms-card-padding); } }

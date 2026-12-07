@@ -86,6 +86,7 @@ export class IncomingInspectionDto {
   @ApiProperty() supplierBusinessCode!: string;
   @ApiProperty() supplierName!: string;
   @ApiProperty() materialCode!: string;
+  @ApiProperty({ type: String, nullable: true }) materialName!: string | null;
   @ApiProperty() incomingBatch!: string;
   @ApiProperty() receivedQuantity!: number;
   @ApiProperty() sampledQuantity!: number;

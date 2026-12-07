@@ -114,6 +114,15 @@ export class CustomerComplaintEightDDto extends CustomerComplaintEightDContentDt
   @ApiPropertyOptional({ format: 'date-time', nullable: true }) approvedAt!: string | null;
 }
 
+export class CustomerComplaintEightDHistoryDto extends CustomerComplaintEightDDto {
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) problemId!: string | null;
+  @ApiProperty({ type: String, nullable: true }) reportNumber!: string | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) workflowInstanceId!: string | null;
+  @ApiProperty() eightDVersion!: number;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) submittedById!: string | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) approvedById!: string | null;
+}
+
 export class CustomerMasterDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) organization_id!: string;

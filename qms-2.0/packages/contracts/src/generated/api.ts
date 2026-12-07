@@ -3191,6 +3191,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/problem-index/customer-followup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProblemIndexController_customerFollowup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/problem-index/{id}": {
         parameters: {
             query?: never;
@@ -5879,6 +5895,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplier-quality/eight-d/{id}/approval-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDController_approvalHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supplier-quality/eight-d/{id}/team-options": {
         parameters: {
             query?: never;
@@ -5888,6 +5920,22 @@ export interface paths {
         };
         get: operations["SupplierEightDController_teamOptions"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/collaborators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SupplierEightDController_collaborators"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6272,6 +6320,438 @@ export interface paths {
         };
         get: operations["SupplierPortalEightDRevisionController_list"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/inspections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierIncomingController_list"];
+        put?: never;
+        post: operations["SupplierIncomingController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/inspections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierIncomingController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/inspections/{id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierIncomingController_source"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/inspections/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SupplierIncomingController_complete"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/inspections/{id}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SupplierIncomingController_correct"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/inspections/{id}/problem-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierIncomingController_linkProblem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/inspections/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierIncomingController_attachPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/defects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncomingDefectController_list"];
+        put?: never;
+        post: operations["IncomingDefectController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/defects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncomingDefectController_detail"];
+        put: operations["IncomingDefectController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/defects/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["IncomingDefectController_submit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/defects/{id}/source-refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["IncomingDefectController_refreshSource"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/reference-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncomingDefectIssueController_references"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/material-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncomingDefectIssueController_materials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/problems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncomingDefectIssueController_followup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/defects/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IncomingDefectIssueController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/defects/{id}/issue-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncomingDefectIssueController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/issue-configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncomingDefectIssueController_configuration"];
+        put: operations["IncomingDefectIssueController_configure"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/issue-configuration/professionals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncomingDefectIssueController_professionals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/key-material-requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["KeyMaterialController_listRequirements"];
+        put?: never;
+        post: operations["KeyMaterialController_createRequirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/key-material-requirements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["KeyMaterialController_requirement"];
+        put: operations["KeyMaterialController_updateRequirement"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/key-material-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["KeyMaterialController_listChecks"];
+        put?: never;
+        post: operations["KeyMaterialController_createCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/key-material-checks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["KeyMaterialController_check"];
+        put: operations["KeyMaterialController_updateCheck"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/key-material-checks/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["KeyMaterialController_submitCheck"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/key-material-checks/{id}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["KeyMaterialController_assignCheck"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/key-material-checks/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["KeyMaterialController_reviewCheck"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/solderability-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["KeyMaterialController_listSolderability"];
+        put?: never;
+        post: operations["KeyMaterialController_createSolderability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/solderability-records/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["KeyMaterialController_solderability"];
+        put: operations["KeyMaterialController_updateSolderability"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7665,118 +8145,6 @@ export interface paths {
         get: operations["QualityDataController_managementReport"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-incoming/inspections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierIncomingController_list"];
-        put?: never;
-        post: operations["SupplierIncomingController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-incoming/inspections/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierIncomingController_detail"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-incoming/inspections/{id}/source": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierIncomingController_source"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-incoming/inspections/{id}/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["SupplierIncomingController_complete"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-incoming/inspections/{id}/correct": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["SupplierIncomingController_correct"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-incoming/inspections/{id}/problem-links": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierIncomingController_linkProblem"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-incoming/inspections/{id}/photos": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierIncomingController_attachPhoto"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11438,7 +11806,7 @@ export interface components {
         MyAssignedTaskDto: {
             id: string;
             /** @enum {string} */
-            kind: "CUSTOMER_FAE" | "PROCESS_EIGHT_D" | "CUSTOMER_EIGHT_D" | "NEW_PRODUCT_EIGHT_D" | "SUPPLIER_EIGHT_D" | "CLOSURE" | "WORKFLOW";
+            kind: "CUSTOMER_FAE" | "PROCESS_EIGHT_D" | "CUSTOMER_EIGHT_D" | "NEW_PRODUCT_EIGHT_D" | "SUPPLIER_EIGHT_D" | "KEY_MATERIAL_REVIEW" | "CLOSURE" | "WORKFLOW";
             title: string;
             stage: string;
             /** @enum {string} */
@@ -11822,6 +12190,67 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        CustomerComplaintEightDHistoryDto: {
+            what: string;
+            why: string;
+            where: string;
+            when: string;
+            who: string;
+            how: string;
+            howMuch: string;
+            containment: string;
+            rootCause: string;
+            verification: string;
+            preventiveAction: string;
+            horizontalDeployment: string;
+            lessonsLearned: string;
+            verificationEvidenceFileIds: string[];
+            archiveChecklist: string[];
+            /** Format: uuid */
+            complaintId: string;
+            version: number;
+            /** @enum {string} */
+            status: "DRAFT" | "SUBMITTED" | "APPROVED";
+            /** @enum {string|null} */
+            approvalLevel?: "L1" | "L2" | "L3" | null;
+            /** Format: date-time */
+            submittedAt?: Record<string, never> | null;
+            /** Format: date-time */
+            approvedAt?: Record<string, never> | null;
+            /** Format: uuid */
+            problemId: string | null;
+            reportNumber: string | null;
+            /** Format: uuid */
+            workflowInstanceId: string | null;
+            eightDVersion: number;
+            /** Format: uuid */
+            submittedById: string | null;
+            /** Format: uuid */
+            approvedById: string | null;
+        };
+        CustomerComplaintEightDContentDto: {
+            what: string;
+            why: string;
+            where: string;
+            when: string;
+            who: string;
+            how: string;
+            howMuch: string;
+            containment: string;
+            rootCause: string;
+            verification: string;
+            preventiveAction: string;
+            horizontalDeployment: string;
+            lessonsLearned: string;
+            verificationEvidenceFileIds: string[];
+            archiveChecklist: string[];
+        };
+        SaveCustomerComplaintEightDDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            content: components["schemas"]["CustomerComplaintEightDContentDto"];
+        };
         CustomerComplaintEightDDto: {
             what: string;
             why: string;
@@ -11849,29 +12278,6 @@ export interface components {
             submittedAt?: Record<string, never> | null;
             /** Format: date-time */
             approvedAt?: Record<string, never> | null;
-        };
-        CustomerComplaintEightDContentDto: {
-            what: string;
-            why: string;
-            where: string;
-            when: string;
-            who: string;
-            how: string;
-            howMuch: string;
-            containment: string;
-            rootCause: string;
-            verification: string;
-            preventiveAction: string;
-            horizontalDeployment: string;
-            lessonsLearned: string;
-            verificationEvidenceFileIds: string[];
-            archiveChecklist: string[];
-        };
-        SaveCustomerComplaintEightDDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            expectedVersion: number;
-            content: components["schemas"]["CustomerComplaintEightDContentDto"];
         };
         SubmitCustomerComplaintEightDDto: {
             /** Format: uuid */
@@ -12183,6 +12589,7 @@ export interface components {
         };
         CustomerLedgerCandidatesDto: {
             items: components["schemas"]["CustomerLedgerCandidateDto"][];
+            mapping?: components["schemas"]["ComponentProjectResolutionDto"];
             total?: number;
             limit?: number;
             offset?: number;
@@ -12216,6 +12623,8 @@ export interface components {
             outcome: "CREATED" | "SUPPLEMENTED" | "SKIPPED" | "FAILED" | "CANCELLED" | "PREVIEW";
             /** Format: uuid */
             complaintId: string | null;
+            /** Format: uuid */
+            customerId?: string | null;
             errorCode: string | null;
             warnings: components["schemas"]["CustomerLedgerWarningDto"][];
             record: components["schemas"]["CustomerLedgerItemDto"] | null;
@@ -12758,6 +13167,11 @@ export interface components {
             closureDueAt?: string;
             sources: components["schemas"]["InternalEightDHttpSourceDto"][];
             sourceConfirmations?: components["schemas"]["InternalEightDHttpSourceConfirmationDto"][];
+            /**
+             * Format: uuid
+             * @description Required when the selected sources have different numbering classifications.
+             */
+            primarySourceId?: string;
         };
         ProcessIssueProblemDto: {
             /** Format: uuid */
@@ -12793,6 +13207,8 @@ export interface components {
             relatedSetToken: string;
             /** Format: uuid */
             sourceId: string;
+            /** @enum {string} */
+            numberClassification?: "CQ0" | "CQ1" | "DQ0" | "DQ1";
         };
         WorkflowClosureDepartmentOptionDto: {
             /** Format: uuid */
@@ -13114,7 +13530,7 @@ export interface components {
             action: "START" | "SUBMIT" | "APPROVE" | "VERIFY" | "REJECT" | "RETURN" | "REOPEN" | "CLOSE";
             instanceVersion: number;
             /** Format: uuid */
-            actorUserId: string;
+            actorUserId: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -16030,6 +16446,9 @@ export interface components {
             sqeUserId: string;
             /** Format: uuid */
             sqeAssignmentId: string;
+            collaboratorUserIds?: string[];
+            /** Format: uuid */
+            professionalUserId?: string;
             /** Format: uuid */
             responsibleSectionDepartmentId: string;
             document: components["schemas"]["ProcessEightDDocumentDto"];
@@ -16059,6 +16478,11 @@ export interface components {
             expectedRowVersion: number;
             expectedInstanceVersion: number;
             document: components["schemas"]["ProcessEightDDocumentDto"];
+        };
+        SupplierEightDCollaboratorsDto: {
+            expectedRowVersion: number;
+            expectedInstanceVersion: number;
+            userIds: string[];
         };
         SupplierEightDAnalysisCompleteDto: {
             expectedRowVersion: number;
@@ -16229,6 +16653,520 @@ export interface components {
         SupplierEightDRevisionPageDto: {
             items: components["schemas"]["SupplierEightDRevisionDto"][];
             nextBefore: number | null;
+        };
+        IncomingInspectionItemDto: {
+            order: number;
+            name: string;
+            measuredValue?: string;
+            /** @enum {string} */
+            result: "PASS" | "NG" | "NA";
+            /** Format: uuid */
+            id: string;
+        };
+        IncomingInspectionPhotoDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            file_id: string;
+            purpose: string;
+            note: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        IncomingInspectionProblemLinkDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            problem_id: string;
+            /** @enum {string} */
+            conclusion_snapshot: "PASS" | "NG";
+            /** Format: date-time */
+            created_at: string;
+        };
+        IncomingInspectionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            profileId: string;
+            /** Format: uuid */
+            supplierOrganizationId: string | null;
+            supplierBusinessCode: string;
+            supplierName: string;
+            materialCode: string;
+            materialName: string | null;
+            incomingBatch: string;
+            receivedQuantity: number;
+            sampledQuantity: number;
+            /** @enum {string} */
+            conclusion: "PENDING" | "PASS" | "NG";
+            /** @enum {string} */
+            status: "DRAFT" | "COMPLETED" | "CORRECTED";
+            /** Format: uuid */
+            inspectorId: string;
+            /** Format: date-time */
+            inspectedAt: string | null;
+            /** @enum {string} */
+            sourceSystem: "MANUAL" | "MES";
+            externalRecordKey: string | null;
+            externalBatchKey: string | null;
+            /** Format: date-time */
+            observedAt: string | null;
+            sourceSnapshot: {
+                [key: string]: unknown;
+            };
+            correctionReason: string | null;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            items?: components["schemas"]["IncomingInspectionItemDto"][];
+            photos?: components["schemas"]["IncomingInspectionPhotoDto"][];
+            problemLinks?: components["schemas"]["IncomingInspectionProblemLinkDto"][];
+        };
+        IncomingInspectionPageDto: {
+            items: components["schemas"]["IncomingInspectionDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        IncomingItemDto: {
+            order: number;
+            name: string;
+            measuredValue?: string;
+            /** @enum {string} */
+            result: "PASS" | "NG" | "NA";
+        };
+        CreateIncomingInspectionDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            profileId: string;
+            materialCode: string;
+            incomingBatch: string;
+            receivedQuantity: number;
+            sampledQuantity: number;
+            /**
+             * @default MANUAL
+             * @enum {string}
+             */
+            sourceSystem: "MANUAL" | "MES";
+            externalRecordKey?: string;
+            externalBatchKey?: string;
+            /** Format: date-time */
+            observedAt?: string;
+            items?: components["schemas"]["IncomingItemDto"][];
+        };
+        CompleteIncomingInspectionDto: {
+            expectedVersion: number;
+            /** @enum {string} */
+            conclusion: "PASS" | "NG";
+        };
+        CorrectIncomingInspectionDto: {
+            expectedVersion: number;
+            /** @enum {string} */
+            conclusion: "PASS" | "NG";
+            reason: string;
+        };
+        LinkIncomingProblemDto: {
+            expectedVersion: number;
+            title: string;
+            defectDescription: string;
+            defectQuantity: number;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** @enum {string} */
+            responseForm: "BRIEF" | "EIGHT_D";
+            /** @enum {string} */
+            replyMode: "SUPPLIER" | "INTERNAL";
+            /** Format: uuid */
+            internalResponderId?: string;
+        };
+        AttachIncomingPhotoDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            fileId: string;
+            expectedVersion: number;
+        };
+        IncomingDefectSourceDto: {
+            /** @enum {string} */
+            type: "IQC" | "KEY_MATERIAL_CHECK";
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** Format: uuid */
+            organizationId: string;
+            snapshot: {
+                [key: string]: unknown;
+            };
+            evidenceFileIds: string[];
+        };
+        IncomingDefectDto: {
+            evidenceFileIds?: string[];
+            /** Format: uuid */
+            profileId?: string | null;
+            oaNumber?: string | null;
+            materialCode?: string | null;
+            incomingBatch?: string | null;
+            reelCode?: string | null;
+            /** @enum {string|null} */
+            arrivalCategory?: "MASS_PRODUCTION" | "NEW_PRODUCT" | null;
+            /** @enum {string|null} */
+            materialCategory?: "STRUCTURE" | "ELECTRONIC" | null;
+            defectDescription?: string | null;
+            /** @enum {string|null} */
+            severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | null;
+            /** Format: uuid */
+            responsibleSqeId?: string | null;
+            /** Format: date */
+            reportReplyDueOn?: string | null;
+            receivedQuantity?: number | null;
+            sampledQuantity?: number | null;
+            defectQuantity?: number | null;
+            /** @enum {string} */
+            disposition?: "OPEN" | "CONCESSION" | "RETURN" | "SORT" | "SCRAP" | "CLOSED";
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            /** @enum {string} */
+            status: "DRAFT" | "SUBMITTED";
+            materialName: string | null;
+            supplierName: string | null;
+            supplierBusinessCode: string | null;
+            source: components["schemas"]["IncomingDefectSourceDto"] | null;
+            /** Format: uuid */
+            problemId: string | null;
+            /** Format: uuid */
+            legacyProblemId: string | null;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            submittedAt: string | null;
+        };
+        IncomingDefectPageDto: {
+            items: components["schemas"]["IncomingDefectDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        IncomingSourceRefDto: {
+            /** @enum {string} */
+            type: "IQC" | "KEY_MATERIAL_CHECK";
+            /** Format: uuid */
+            id: string;
+            version: number;
+        };
+        CreateIncomingDefectDto: {
+            evidenceFileIds?: string[];
+            /** Format: uuid */
+            profileId?: string | null;
+            oaNumber?: string | null;
+            materialCode?: string | null;
+            incomingBatch?: string | null;
+            reelCode?: string | null;
+            /** @enum {string|null} */
+            arrivalCategory?: "MASS_PRODUCTION" | "NEW_PRODUCT" | null;
+            /** @enum {string|null} */
+            materialCategory?: "STRUCTURE" | "ELECTRONIC" | null;
+            defectDescription?: string | null;
+            /** @enum {string|null} */
+            severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | null;
+            /** Format: uuid */
+            responsibleSqeId?: string | null;
+            /** Format: date */
+            reportReplyDueOn?: string | null;
+            receivedQuantity?: number | null;
+            sampledQuantity?: number | null;
+            defectQuantity?: number | null;
+            /** @enum {string} */
+            disposition?: "OPEN" | "CONCESSION" | "RETURN" | "SORT" | "SCRAP" | "CLOSED";
+            /** Format: uuid */
+            organizationId?: string;
+            source?: components["schemas"]["IncomingSourceRefDto"];
+        };
+        UpdateIncomingDefectDto: {
+            evidenceFileIds?: string[];
+            /** Format: uuid */
+            profileId?: string | null;
+            oaNumber?: string | null;
+            materialCode?: string | null;
+            incomingBatch?: string | null;
+            reelCode?: string | null;
+            /** @enum {string|null} */
+            arrivalCategory?: "MASS_PRODUCTION" | "NEW_PRODUCT" | null;
+            /** @enum {string|null} */
+            materialCategory?: "STRUCTURE" | "ELECTRONIC" | null;
+            defectDescription?: string | null;
+            /** @enum {string|null} */
+            severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | null;
+            /** Format: uuid */
+            responsibleSqeId?: string | null;
+            /** Format: date */
+            reportReplyDueOn?: string | null;
+            receivedQuantity?: number | null;
+            sampledQuantity?: number | null;
+            defectQuantity?: number | null;
+            /** @enum {string} */
+            disposition?: "OPEN" | "CONCESSION" | "RETURN" | "SORT" | "SCRAP" | "CLOSED";
+            expectedVersion: number;
+        };
+        IncomingVersionDto: {
+            expectedVersion: number;
+        };
+        IncomingSourceRefreshRefDto: {
+            version: number;
+        };
+        IncomingSourceRefreshDto: {
+            expectedVersion: number;
+            source: components["schemas"]["IncomingSourceRefreshRefDto"];
+        };
+        IncomingFollowupItemDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            problemIndexId: string;
+            reportNumber: string;
+            title: string;
+            supplierName: string;
+            materialCode: string;
+            phase: string;
+            /** @enum {string} */
+            stage: "ANALYSIS" | "SUBMISSION" | "CLOSURE" | "CLOSURE_REVIEW" | "CLOSED" | "ARCHIVED" | "CANCELLED" | "SUSPENDED" | "FAILED" | "COMPLETED";
+            /** Format: uuid */
+            ownerId: string;
+            ownerName: string | null;
+            /** Format: date-time */
+            analysisDueAt: string | null;
+            /** Format: date-time */
+            analysisCompletedAt: string | null;
+            /** Format: date-time */
+            effectiveDueAt: string | null;
+        };
+        IncomingFollowupPageDto: {
+            items: components["schemas"]["IncomingFollowupItemDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        IncomingIssueResultDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            problemIndexId: string;
+            reportNumber: string;
+        };
+        IncomingIssueStatusDto: {
+            /** @enum {string} */
+            status: "NOT_APPLICABLE" | "PENDING" | "BLOCKED" | "ISSUED" | "LEGACY";
+            reason?: string;
+        };
+        IncomingIssueConfigurationDto: {
+            enabled: boolean;
+            /** Format: uuid */
+            professionalUserId: string | null;
+            version: number;
+        };
+        IncomingProfessionalOptionDto: {
+            /** Format: uuid */
+            userId: string;
+            name: string;
+            username: string;
+            department: string | null;
+        };
+        IncomingProfessionalOptionsDto: {
+            items: components["schemas"]["IncomingProfessionalOptionDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        UpdateIncomingIssueConfigurationDto: {
+            enabled: boolean;
+            /** Format: uuid */
+            professionalUserId: string | null;
+            expectedVersion: number;
+        };
+        KeyMaterialRequirementItemDto: {
+            /** @enum {string} */
+            kind: "APPEARANCE" | "DYNE" | "ROUGHNESS" | "MATING_FIT" | "FILM_CAPACITOR_FIT";
+            parameters: string;
+            guidanceFileIds?: string[];
+        };
+        KeyMaterialRequirementDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            materialCode: string;
+            requirements: components["schemas"]["KeyMaterialRequirementItemDto"][];
+            /** Format: uuid */
+            responsibleSqeId?: string | null;
+            materialName: string | null;
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        KeyMaterialRequirementPageDto: {
+            items: components["schemas"]["KeyMaterialRequirementDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateKeyMaterialRequirementDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            materialCode: string;
+            requirements: components["schemas"]["KeyMaterialRequirementItemDto"][];
+            /** Format: uuid */
+            responsibleSqeId?: string | null;
+        };
+        UpdateKeyMaterialRequirementDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            materialCode: string;
+            requirements: components["schemas"]["KeyMaterialRequirementItemDto"][];
+            /** Format: uuid */
+            responsibleSqeId?: string | null;
+            expectedVersion: number;
+        };
+        KeyMaterialEvidenceDto: {
+            /** @enum {string} */
+            kind: "APPEARANCE" | "DYNE" | "ROUGHNESS" | "MATING_FIT" | "FILM_CAPACITOR_FIT";
+            observation?: string;
+            fileIds: string[];
+        };
+        KeyMaterialCheckDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            materialCode: string;
+            materialName: string | null;
+            inspectionId: string | null;
+            profileId: string | null;
+            /** Format: uuid */
+            requirementId: string;
+            requirementVersion: number;
+            requirements: components["schemas"]["KeyMaterialRequirementItemDto"][];
+            inspectedOn: string | null;
+            mesInspectionCode: string | null;
+            barcode: string | null;
+            expectedBarcode: string | null;
+            /** @enum {string} */
+            barcodeStatus: "MATCH" | "MISMATCH" | "UNVERIFIED";
+            /** @enum {string|null} */
+            conclusion: "PASS" | "NG" | null;
+            evidence: components["schemas"]["KeyMaterialEvidenceDto"][];
+            missingEvidence: ("APPEARANCE" | "DYNE" | "ROUGHNESS" | "MATING_FIT" | "FILM_CAPACITOR_FIT")[];
+            /** @enum {string} */
+            status: "DRAFT" | "AWAITING_ASSIGNMENT" | "PENDING_REVIEW" | "SUPPLEMENT_REQUIRED" | "CONFIRMED";
+            responsibleSqeId: string | null;
+            reviewNote: string | null;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        KeyMaterialCheckPageDto: {
+            items: components["schemas"]["KeyMaterialCheckDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateKeyMaterialCheckDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            materialCode: string;
+            /** Format: uuid */
+            inspectionId?: string | null;
+            /** Format: uuid */
+            profileId?: string | null;
+        };
+        UpdateKeyMaterialCheckDto: {
+            expectedVersion: number;
+            /** Format: date */
+            inspectedOn?: string | null;
+            mesInspectionCode?: string | null;
+            barcode?: string | null;
+            expectedBarcode?: string | null;
+            /** @enum {string|null} */
+            conclusion?: "PASS" | "NG" | null;
+            evidence?: components["schemas"]["KeyMaterialEvidenceDto"][];
+        };
+        AssignKeyMaterialCheckDto: {
+            expectedVersion: number;
+            /** Format: uuid */
+            responsibleSqeId: string;
+        };
+        ReviewKeyMaterialCheckDto: {
+            expectedVersion: number;
+            /** @enum {string} */
+            decision: "CONFIRM" | "SUPPLEMENT";
+            note?: string;
+        };
+        SolderabilityRecordDto: {
+            evidenceFileIds?: string[];
+            /** Format: uuid */
+            organizationId?: string;
+            materialCode: string;
+            /** Format: uuid */
+            profileId?: string;
+            /** Format: date */
+            testedOn: string;
+            batch?: string;
+            /** @enum {string} */
+            conclusion: "PASS" | "NG";
+            observation?: string;
+            materialName: string | null;
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SolderabilityRecordPageDto: {
+            items: components["schemas"]["SolderabilityRecordDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateSolderabilityRecordDto: {
+            evidenceFileIds?: string[];
+            /** Format: uuid */
+            organizationId?: string;
+            materialCode: string;
+            /** Format: uuid */
+            profileId?: string;
+            /** Format: date */
+            testedOn: string;
+            batch?: string;
+            /** @enum {string} */
+            conclusion: "PASS" | "NG";
+            observation?: string;
+        };
+        UpdateSolderabilityRecordDto: {
+            evidenceFileIds?: string[];
+            /** Format: uuid */
+            organizationId?: string;
+            materialCode: string;
+            /** Format: uuid */
+            profileId?: string;
+            /** Format: date */
+            testedOn: string;
+            batch?: string;
+            /** @enum {string} */
+            conclusion: "PASS" | "NG";
+            observation?: string;
+            expectedVersion: number;
         };
         ConsoleHomeSourceDto: {
             /** @enum {string} */
@@ -18152,142 +19090,6 @@ export interface components {
             evidence: string[];
             /** @enum {string} */
             generatedBy: "RULE_BASED";
-        };
-        IncomingInspectionItemDto: {
-            order: number;
-            name: string;
-            measuredValue?: string;
-            /** @enum {string} */
-            result: "PASS" | "NG" | "NA";
-            /** Format: uuid */
-            id: string;
-        };
-        IncomingInspectionPhotoDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            file_id: string;
-            purpose: string;
-            note: string | null;
-            /** Format: date-time */
-            created_at: string;
-        };
-        IncomingInspectionProblemLinkDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            problem_id: string;
-            /** @enum {string} */
-            conclusion_snapshot: "PASS" | "NG";
-            /** Format: date-time */
-            created_at: string;
-        };
-        IncomingInspectionDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            /** Format: uuid */
-            profileId: string;
-            /** Format: uuid */
-            supplierOrganizationId: string | null;
-            supplierBusinessCode: string;
-            supplierName: string;
-            materialCode: string;
-            incomingBatch: string;
-            receivedQuantity: number;
-            sampledQuantity: number;
-            /** @enum {string} */
-            conclusion: "PENDING" | "PASS" | "NG";
-            /** @enum {string} */
-            status: "DRAFT" | "COMPLETED" | "CORRECTED";
-            /** Format: uuid */
-            inspectorId: string;
-            /** Format: date-time */
-            inspectedAt: string | null;
-            /** @enum {string} */
-            sourceSystem: "MANUAL" | "MES";
-            externalRecordKey: string | null;
-            externalBatchKey: string | null;
-            /** Format: date-time */
-            observedAt: string | null;
-            sourceSnapshot: {
-                [key: string]: unknown;
-            };
-            correctionReason: string | null;
-            version: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            items?: components["schemas"]["IncomingInspectionItemDto"][];
-            photos?: components["schemas"]["IncomingInspectionPhotoDto"][];
-            problemLinks?: components["schemas"]["IncomingInspectionProblemLinkDto"][];
-        };
-        IncomingInspectionPageDto: {
-            items: components["schemas"]["IncomingInspectionDto"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        IncomingItemDto: {
-            order: number;
-            name: string;
-            measuredValue?: string;
-            /** @enum {string} */
-            result: "PASS" | "NG" | "NA";
-        };
-        CreateIncomingInspectionDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            profileId: string;
-            materialCode: string;
-            incomingBatch: string;
-            receivedQuantity: number;
-            sampledQuantity: number;
-            /**
-             * @default MANUAL
-             * @enum {string}
-             */
-            sourceSystem: "MANUAL" | "MES";
-            externalRecordKey?: string;
-            externalBatchKey?: string;
-            /** Format: date-time */
-            observedAt?: string;
-            items?: components["schemas"]["IncomingItemDto"][];
-        };
-        CompleteIncomingInspectionDto: {
-            expectedVersion: number;
-            /** @enum {string} */
-            conclusion: "PASS" | "NG";
-        };
-        CorrectIncomingInspectionDto: {
-            expectedVersion: number;
-            /** @enum {string} */
-            conclusion: "PASS" | "NG";
-            reason: string;
-        };
-        LinkIncomingProblemDto: {
-            expectedVersion: number;
-            title: string;
-            defectDescription: string;
-            defectQuantity: number;
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** @enum {string} */
-            responseForm: "BRIEF" | "EIGHT_D";
-            /** @enum {string} */
-            replyMode: "SUPPLIER" | "INTERNAL";
-            /** Format: uuid */
-            internalResponderId?: string;
-        };
-        AttachIncomingPhotoDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            fileId: string;
-            expectedVersion: number;
         };
         CoordinateInspectionRequestDto: {
             /** Format: uuid */
@@ -24938,7 +25740,7 @@ export interface operations {
     MyInboxController_list: {
         parameters: {
             query?: {
-                kind?: "CUSTOMER_FAE" | "PROCESS_EIGHT_D" | "CUSTOMER_EIGHT_D" | "NEW_PRODUCT_EIGHT_D" | "SUPPLIER_EIGHT_D" | "CLOSURE" | "WORKFLOW";
+                kind?: "CUSTOMER_FAE" | "PROCESS_EIGHT_D" | "CUSTOMER_EIGHT_D" | "NEW_PRODUCT_EIGHT_D" | "SUPPLIER_EIGHT_D" | "KEY_MATERIAL_REVIEW" | "CLOSURE" | "WORKFLOW";
                 status?: "PENDING" | "IN_PROGRESS" | "OVERDUE" | "FAILED";
                 pageSize?: number;
                 offset?: number;
@@ -25632,7 +26434,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CustomerComplaintEightDDto"];
+                    "application/json": components["schemas"]["CustomerComplaintEightDHistoryDto"];
                 };
             };
             default: {
@@ -27737,6 +28539,53 @@ export interface operations {
         };
     };
     ProblemIndexController_processFollowup: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: number;
+                pageSize?: number;
+                status?: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
+                severity?: string;
+                ownerId?: string;
+                search?: string;
+                dueFrom?: string;
+                dueTo?: string;
+                overdueAt?: string;
+                sortBy?: "createdAt" | "updatedAt" | "dueAt" | "reportNumber" | "status" | "severity";
+                sortDirection?: "asc" | "desc";
+                stage?: "ANALYSIS" | "SUBMISSION" | "CLOSURE" | "CLOSURE_REVIEW" | "CLOSED" | "ARCHIVED" | "CANCELLED" | "SUSPENDED" | "FAILED" | "COMPLETED";
+                responsibleSectionDepartmentId?: string;
+                responsibleSectionName?: string;
+                ownerName?: string;
+                /** @description ProcessFollowupFiltersDto 的 JSON 字符串。 */
+                filters?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessFollowupPageResponseDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ProblemIndexController_customerFollowup: {
         parameters: {
             query?: {
                 organizationId?: string;
@@ -34425,7 +35274,9 @@ export interface operations {
     };
     SupplierEightDController_read: {
         parameters: {
-            query?: never;
+            query?: {
+                organizationId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -34489,6 +35340,37 @@ export interface operations {
             };
         };
     };
+    SupplierEightDController_approvalHistory: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowClosureRoundDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     SupplierEightDController_teamOptions: {
         parameters: {
             query?: {
@@ -34510,6 +35392,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EightDTeamOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDController_collaborators: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierEightDCollaboratorsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierEightDReportDto"];
                 };
             };
             default: {
@@ -35008,7 +35927,9 @@ export interface operations {
     };
     SupplierEightDDeadlineController_history: {
         parameters: {
-            query?: never;
+            query?: {
+                organizationId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -35399,6 +36320,7 @@ export interface operations {
     SupplierEightDRevisionController_list: {
         parameters: {
             query?: {
+                organizationId?: string;
                 pageSize?: components["schemas"]["Object"];
                 before?: number;
             };
@@ -35431,6 +36353,7 @@ export interface operations {
     SupplierPortalEightDRevisionController_list: {
         parameters: {
             query?: {
+                organizationId?: string;
                 pageSize?: components["schemas"]["Object"];
                 before?: number;
             };
@@ -35448,6 +36371,1256 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupplierEightDRevisionPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierIncomingController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                profileId?: string;
+                materialCode?: string;
+                status?: "DRAFT" | "COMPLETED" | "CORRECTED";
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingInspectionPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierIncomingController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIncomingInspectionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierIncomingController_detail: {
+        parameters: {
+            query: {
+                organizationId: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingInspectionDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierIncomingController_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierIncomingController_complete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteIncomingInspectionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierIncomingController_correct: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectIncomingInspectionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierIncomingController_linkProblem: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkIncomingProblemDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierIncomingController_attachPhoto: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachIncomingPhotoDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectController_list: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+                profileId?: string;
+                oaNumber?: string;
+                materialCode?: string;
+                incomingBatch?: string;
+                reelCode?: string;
+                arrivalCategory?: "MASS_PRODUCTION" | "NEW_PRODUCT";
+                materialCategory?: "STRUCTURE" | "ELECTRONIC";
+                severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+                responsibleSqeId?: string;
+                reportReplyDueOn?: string;
+                createdOn?: string;
+                disposition?: "OPEN" | "CONCESSION" | "RETURN" | "SORT" | "SCRAP" | "CLOSED";
+                status?: "DRAFT" | "SUBMITTED";
+                problemId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingDefectPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIncomingDefectDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingDefectDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingDefectDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIncomingDefectDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingDefectDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectController_submit: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomingVersionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingDefectDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectController_refreshSource: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomingSourceRefreshDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingDefectDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectIssueController_references: {
+        parameters: {
+            query: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+                kind: "profiles" | "sqes" | "reviewers";
+                selectedId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierReferenceOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectIssueController_materials: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialMasterPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectIssueController_followup: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+                status?: "OPEN" | "IN_PROGRESS" | "PENDING" | "RESOLVED" | "CLOSED" | "ARCHIVED";
+                stage?: "ANALYSIS" | "SUBMISSION" | "CLOSURE" | "CLOSURE_REVIEW" | "CLOSED" | "ARCHIVED" | "CANCELLED" | "SUSPENDED" | "FAILED" | "COMPLETED";
+                responsibleSqeId?: string;
+                dueFrom?: string;
+                dueTo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingFollowupPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectIssueController_issue: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomingVersionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingIssueResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectIssueController_status: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingIssueStatusDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectIssueController_configuration: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingIssueConfigurationDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectIssueController_configure: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIncomingIssueConfigurationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingIssueConfigurationDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectIssueController_professionals: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingProfessionalOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_listRequirements: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                materialCode?: string;
+                status?: "DRAFT" | "AWAITING_ASSIGNMENT" | "PENDING_REVIEW" | "SUPPLEMENT_REQUIRED" | "CONFIRMED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialRequirementPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_createRequirement: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateKeyMaterialRequirementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialRequirementDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_requirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialRequirementDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_updateRequirement: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateKeyMaterialRequirementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialRequirementDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_listChecks: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                materialCode?: string;
+                status?: "DRAFT" | "AWAITING_ASSIGNMENT" | "PENDING_REVIEW" | "SUPPLEMENT_REQUIRED" | "CONFIRMED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialCheckPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_createCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateKeyMaterialCheckDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialCheckDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialCheckDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_updateCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateKeyMaterialCheckDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialCheckDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_submitCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomingVersionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialCheckDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_assignCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignKeyMaterialCheckDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialCheckDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_reviewCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewKeyMaterialCheckDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialCheckDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_listSolderability: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                materialCode?: string;
+                status?: "DRAFT" | "AWAITING_ASSIGNMENT" | "PENDING_REVIEW" | "SUPPLEMENT_REQUIRED" | "CONFIRMED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolderabilityRecordPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_createSolderability: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSolderabilityRecordDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolderabilityRecordDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_solderability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolderabilityRecordDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_updateSolderability: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSolderabilityRecordDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolderabilityRecordDto"];
                 };
             };
             default: {
@@ -38987,266 +41160,6 @@ export interface operations {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                     "application/pdf": string;
                 };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierIncomingController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                profileId?: string;
-                materialCode?: string;
-                status?: "DRAFT" | "COMPLETED" | "CORRECTED";
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IncomingInspectionPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierIncomingController_create: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateIncomingInspectionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierIncomingController_detail: {
-        parameters: {
-            query: {
-                organizationId: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IncomingInspectionDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierIncomingController_source: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierIncomingController_complete: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CompleteIncomingInspectionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierIncomingController_correct: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CorrectIncomingInspectionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierIncomingController_linkProblem: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LinkIncomingProblemDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierIncomingController_attachPhoto: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttachIncomingPhotoDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             default: {
                 headers: {

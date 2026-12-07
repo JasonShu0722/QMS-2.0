@@ -18,4 +18,5 @@ it.each([['customer-quality', 'customer-eight-d', 'customer'], ['new-product-qua
   expect(screen.queryByRole('button', { name: '领取任务' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '释放任务' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '升级预览' })).not.toBeInTheDocument();
+  if (domain === 'customer') expect(screen.queryByRole('button', { name: '刷新工作空间' })).not.toBeInTheDocument();
 });

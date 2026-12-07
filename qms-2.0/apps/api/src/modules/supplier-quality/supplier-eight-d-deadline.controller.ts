@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { ApiCookieAuth, ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiResponse } from '@nestjs/swagger';
 import { ErrorResponse } from '../../common/contracts/error-response.js';
 import { requestTraceId } from '../../common/contracts/request-trace.js';
@@ -6,6 +6,7 @@ import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guar
 import { RequireAccess } from '../authorization/access.decorator.js';
 import { SupplierEightDDeadlineCancelDto, SupplierEightDDeadlineDecisionDto, SupplierEightDDeadlineRequestDto, SupplierEightDDeadlineResultDto } from './supplier-eight-d-deadline.dto.js';
 import { SupplierEightDDeadlineService } from './supplier-eight-d-deadline.service.js';
+import { SupplierEightDReadScopeDto, supplierEightDReadScope } from './supplier-eight-d.dto.js';
 
 function actor(request: AuthorizedRequest) {
   const session = request[AUTHENTICATED_SESSION]!;
@@ -18,8 +19,8 @@ export class SupplierEightDDeadlineController {
   constructor(private readonly service: SupplierEightDDeadlineService) {}
 
   @Get() @ApiOkResponse({ type: SupplierEightDDeadlineResultDto, isArray: true })
-  @RequireAccess({ featurePermission: 'supplier-quality:issues:read', organizationScope: { source: 'session', optional: true } })
-  history(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string) {
+  @RequireAccess({ featurePermission: 'supplier-quality:issues:read', organizationScope: supplierEightDReadScope })
+  history(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() _query: SupplierEightDReadScopeDto) {
     return this.service.history(actor(request), id);
   }
 

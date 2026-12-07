@@ -3,7 +3,6 @@ import type { components } from '@qms/contracts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiRequest, csrfToken, safeAccountError } from '../../api/client';
 import { importFields, readComplaintWorkbook, serializeComplaintImport, type ImportError } from './customer-quality-import';
-import { CustomerMasterSection } from './CustomerMasterSection';
 import { CustomerComplaintProcessing } from './CustomerComplaintProcessing';
 import { CustomerComplaintEntry } from './CustomerComplaintEntry';
 import './customer-quality.css';
@@ -109,7 +108,6 @@ export function CustomerLegacyQualityPage() {
       ]} />}
     </section>
     {permissionError && !(error instanceof ApiError && error.status === 403) ? <Alert type="warning" showIcon title="无法验证客诉导入权限" action={<Button onClick={() => void loadPermissions()}>重试</Button>} /> : null}
-    <CustomerMasterSection />
     {permissions?.permissions.includes('customer-quality:complaints:write') ? <section className="customer-quality-card"><CustomerComplaintEntry onCreated={async (id) => { await load(); requestLeave(() => { setSelected(undefined); void openDetail(id); }); }} /></section> : null}
     {permissions?.permissions.includes('customer-quality:complaints:write') && !(error instanceof ApiError && error.status === 403) ? <section className="customer-quality-card customer-quality-import" aria-live="polite">
       <Typography.Title level={3}>Excel 批量导入</Typography.Title>

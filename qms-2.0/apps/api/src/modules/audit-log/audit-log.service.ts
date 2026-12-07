@@ -148,9 +148,13 @@ export class AuditLogService {
     const manualProcessDefectUpdate = event?.action === PROCESS_DEFECT_MANUAL_UPDATE && event.resourceType === 'ProcessDefect' && event.outcome === 'SUCCESS';
     const eightDReportPrefix = event?.outcome === 'SUCCESS' && Object.hasOwn(eightDReportPrefixes, event.resourceType)
       ? eightDReportPrefixes[event.resourceType] : undefined;
+    const incomingIssue = event?.resourceType === 'SupplierEightD' && event.outcome === 'SUCCESS'
+      && ['SUPPLIER_EIGHT_D_INCOMING_AUTO_ISSUE', 'SUPPLIER_EIGHT_D_INCOMING_MANUAL_ISSUE'].includes(event.action);
     return Object.fromEntries(
       Object.entries(metadata)
         .filter(([key, value]) => {
+          if (incomingIssue && key === 'sourceId') return typeof value === 'string' && isUUID(value);
+          if (incomingIssue && key === 'sourceVersion') return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 2147483647;
           if (eightDReportPrefix && event?.action === `${eightDReportPrefix}_RISK` && (key === 'previousSeverity' || key === 'severity')) {
             return typeof value === 'string' && ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(value);
           }

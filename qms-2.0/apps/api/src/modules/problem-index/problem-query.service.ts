@@ -126,12 +126,20 @@ export class ProblemQueryService {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
-  async listProcessFollowup(actor: WorkflowActor, query: ProcessFollowupQueryDto): Promise<ProcessFollowupPageResponseDto> {
+  listProcessFollowup(actor: WorkflowActor, query: ProcessFollowupQueryDto) {
+    return this.listFollowup(actor, query, 'process-quality', 'process-defect');
+  }
+
+  listCustomerFollowup(actor: WorkflowActor, query: ProcessFollowupQueryDto) {
+    return this.listFollowup(actor, query, 'customer-quality', 'customer-complaint');
+  }
+
+  private async listFollowup(actor: WorkflowActor, query: ProcessFollowupQueryDto, domainCode: string, sourceType: string): Promise<ProcessFollowupPageResponseDto> {
     const checked = Object.assign(new ProcessFollowupQueryDto(), query);
     if (validateSync(checked, { whitelist: true, forbidNonWhitelisted: true }).length || (query.dueFrom && query.dueTo && new Date(query.dueFrom) > new Date(query.dueTo))) throw new BadRequestException();
     const filterGroup = parseProcessFollowupFilters(checked.filters);
     const organizationId = query.organizationId ?? actor.organizationId;
-    const { sql, predicate } = this.registry.followup('process-quality', 'process-defect', actor, organizationId);
+    const { sql, predicate } = this.registry.followup(domainCode, sourceType, actor, organizationId);
     const conditions = [Prisma.sql`p.organization_id = ${organizationId}::uuid`, predicate];
     if (query.status) conditions.push(Prisma.sql`p.status::text = ${query.status}`);
     if (query.severity !== undefined) conditions.push(Prisma.sql`p.severity = ${query.severity}`);

@@ -53,7 +53,7 @@ export class SupplierEightDDeadlineService {
       const management = await this.managementFacts(tx, context);
       if (!management) continue;
       if (!this.matches(row, context, management)) continue;
-      const duty = supplierDeadlineDuty(row.severity, row.status), userId = duty === 'SQE' ? row.sqeUserId : duty === 'MANAGER' ? row.managerUserId : null;
+      const duty = supplierDeadlineDuty(row.severity, row.status), userId = duty ? this.reviewer(row, context, duty) : null;
       if (!userId || !await this.decisionEligible(tx, organizationId, userId)) continue;
       result.push({ id: row.id, version: row.version, stage: row.stage, status: row.status as SupplierEightDDeadlinePending['status'],
         originalDueAt: row.originalDueAt.toISOString(), requestedDueAt: row.requestedDueAt.toISOString(), updatedAt: row.updatedAt.toISOString(), pendingUserId: userId });
@@ -89,14 +89,14 @@ export class SupplierEightDDeadlineService {
         const actions: string[] = [];
         if (pending(row)) {
           try {
-            // READ must stay SHARE-only; never call a write context from concurrent history requests.
-            const context = await this.core.deadlineContext(tx, actor, id, row.stage, 'READ');
             if (actor.id === row.applicantUserId && actor.organizationId === row.applicantOrganizationId) {
               await this.core.authorizeReply(tx, actor, record);
               actions.push('cancel');
             }
+            // READ must stay SHARE-only; never call a write context from concurrent history requests.
+            const context = await this.core.deadlineContext(tx, actor, id, row.stage, 'READ');
             const manager = await this.management(tx, context);
-            const userId = row.status === 'QUALITY_PENDING' ? row.sqeUserId : row.managerUserId;
+            const userId = this.reviewer(row, context, row.status === 'QUALITY_PENDING' ? 'SQE' : 'MANAGER');
             if (this.matches(row, context, manager) && actor.accountType === 'INTERNAL' && actor.id === userId
               && actor.organizationId === row.organizationId && await this.decisionEligible(tx, row.organizationId, actor.id)) {
               const duty = row.status === 'QUALITY_PENDING' ? 'sqe' : 'manager';
@@ -108,6 +108,7 @@ export class SupplierEightDDeadlineService {
         }
         results.push({ ...this.result(row), allowedActions: actions });
       }
+      await this.core.authorizeRead(tx, actor, record);
       return results;
     });
   }
@@ -117,9 +118,12 @@ export class SupplierEightDDeadlineService {
     const digest = eightDRequestDigest({ action: 'REQUEST', id, input });
     return this.transaction(async tx => {
       const context = await this.core.deadlineContext(tx, actor, id, input.stage, 'REQUEST');
+      if (context.incomingReviewerId && (context.incomingReviewerId === actor.id
+        || !await this.decisionEligible(tx, context.organizationId, context.incomingReviewerId))) fail('WORKFLOW_NODE_FORBIDDEN', 403);
       await this.receiptLock(tx, context, actor, key);
       const receipt = await this.receipt(tx, context, actor, key, 'REQUEST', digest);
       const management = await this.management(tx, context);
+      if (context.incomingReviewerId && management.userId === actor.id) fail('WORKFLOW_NODE_FORBIDDEN', 403);
       if (receipt) {
         const row = await this.row(tx, context.organizationId, id, receipt.requestId);
         this.current(row, context, management);
@@ -173,7 +177,7 @@ export class SupplierEightDDeadlineService {
       else if (!pending(row)) fail('CONCURRENCY_CONFLICT', 409);
       const decisionInput = action === 'DECIDE' ? input as SupplierEightDDeadlineDecisionDto : null;
       if (decisionInput) {
-        const userId = decisionInput.duty === 'SQE' ? row.sqeUserId : row.managerUserId;
+        const userId = this.reviewer(row, context, decisionInput.duty);
         if (actor.accountType !== 'INTERNAL' || actor.organizationId !== row.organizationId || actor.id !== userId) fail('WORKFLOW_NODE_FORBIDDEN', 403);
       } else if (actor.id !== row.applicantUserId || actor.organizationId !== row.applicantOrganizationId) fail('WORKFLOW_NODE_FORBIDDEN', 403);
       const receipt = await this.receipt(tx, context, actor, key, action, digest);
@@ -185,7 +189,7 @@ export class SupplierEightDDeadlineService {
       let status: SupplierDeadlineApproval = 'CANCELLED';
       if (decisionInput) {
         try { status = nextSupplierDeadlineStatus({ severity: row.severity, status: row.status, decision: decisionInput.decision,
-          duty: decisionInput.duty, actorUserId: actor.id, sqeUserId: row.sqeUserId, managerUserId: row.managerUserId }); }
+          duty: decisionInput.duty, actorUserId: actor.id, sqeUserId: context.incomingReviewerId ?? row.sqeUserId, managerUserId: row.managerUserId }); }
         catch { fail('WORKFLOW_NODE_FORBIDDEN', 403); }
       }
       const changed = await tx.$executeRaw`UPDATE supplier_eight_d_deadline_requests SET status = ${status}, version = version + 1, updated_at = CURRENT_TIMESTAMP
@@ -224,6 +228,11 @@ export class SupplierEightDDeadlineService {
 
   private current(row: Row, context: Context, manager: { userId: string | null; fingerprint: string | null }) {
     if (!this.matches(row, context, manager)) fail('CONCURRENCY_CONFLICT', 409);
+  }
+
+  private reviewer(row: Row, context: Context, duty: 'SQE' | 'MANAGER') {
+    const userId = duty === 'SQE' ? context.incomingReviewerId ?? row.sqeUserId : row.managerUserId;
+    return context.incomingReviewerId && userId === row.applicantUserId ? null : userId;
   }
 
   private matches(row: Row, context: Context, manager: { userId: string | null; fingerprint: string | null }) {

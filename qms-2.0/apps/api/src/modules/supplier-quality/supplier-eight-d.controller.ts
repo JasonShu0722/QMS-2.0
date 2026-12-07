@@ -7,8 +7,10 @@ import { RequireAccess } from '../authorization/access.decorator.js';
 import { EightDTeamOptionsDto, EightDTeamOptionsQueryDto } from '../process-quality/process-eight-d-document-team.dto.js';
 import { ProcessEightDSubmissionIssueDto } from '../process-quality/process-eight-d-document.dto.js';
 import { ProcessEightDClosureCheckDto } from '../process-quality/process-eight-d.dto.js';
-import { IssueSupplierEightDDto, SaveSupplierEightDDto, SupplierEightDAnalysisCompleteDto, SupplierEightDDeadlinesDto, SupplierEightDReportDto, SupplierEightDVersionDto, SupplierPortalEightDApprovalRoundDto } from './supplier-eight-d.dto.js';
+import { WorkflowClosureRoundDto } from '../workflow/workflow-closure-round.dto.js';
+import { IssueSupplierEightDDto, SaveSupplierEightDDto, SupplierEightDAnalysisCompleteDto, SupplierEightDCollaboratorsDto, SupplierEightDDeadlinesDto, SupplierEightDReportDto, SupplierEightDVersionDto, SupplierPortalEightDApprovalRoundDto } from './supplier-eight-d.dto.js';
 import { SupplierEightDService } from './supplier-eight-d.service.js';
+import { SupplierEightDReadScopeDto, supplierEightDReadScope } from './supplier-eight-d.dto.js';
 
 function actor(request: AuthorizedRequest) {
   const session = request[AUTHENTICATED_SESSION]!;
@@ -29,8 +31,14 @@ export class SupplierEightDController {
   }
 
   @Get(':id') @ApiOkResponse({ type: SupplierEightDReportDto })
-  @RequireAccess({ featurePermission: 'supplier-quality:issues:read', organizationScope: { source: 'session', optional: true } })
-  read(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.service.read(actor(request), id); }
+  @RequireAccess({ featurePermission: 'supplier-quality:issues:read', organizationScope: supplierEightDReadScope })
+  read(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() _query: SupplierEightDReadScopeDto) { return this.service.read(actor(request), id); }
+
+  @Get(':id/approval-history') @Header('Cache-Control', 'no-store') @ApiOkResponse({ type: [WorkflowClosureRoundDto] })
+  @RequireAccess({ featurePermission: 'workflow:act', organizationScope: supplierEightDReadScope })
+  approvalHistory(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() _query: SupplierEightDReadScopeDto) {
+    return this.service.approvalHistory(actor(request), id);
+  }
 
   @Get(':id/team-options') @ApiOkResponse({ type: EightDTeamOptionsDto })
   @RequireAccess({ featurePermission: 'supplier-quality:issues:read', organizationScope: { source: 'session', optional: true } })
@@ -41,6 +49,13 @@ export class SupplierEightDController {
   @RequireAccess({ featurePermission: 'supplier-quality:issues:read', organizationScope: { source: 'session', optional: true } })
   save(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: SaveSupplierEightDDto, @Headers('idempotency-key') key: string) {
     return this.service.save(actor(request), id, body, requestTraceId(request), key);
+  }
+
+  @Put(':id/collaborators') @ApiOkResponse({ type: SupplierEightDReportDto })
+  @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
+  @RequireAccess({ featurePermission: 'supplier-quality:issues:work', organizationScope: { source: 'session', optional: true } })
+  collaborators(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: SupplierEightDCollaboratorsDto, @Headers('idempotency-key') key: string) {
+    return this.service.collaborators(actor(request), id, body, requestTraceId(request), key);
   }
 
   @Post(':id/closure-check') @HttpCode(200) @ApiOkResponse({ type: [ProcessEightDSubmissionIssueDto] })

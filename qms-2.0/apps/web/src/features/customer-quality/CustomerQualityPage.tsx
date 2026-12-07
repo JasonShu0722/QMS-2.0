@@ -6,17 +6,17 @@ import { ApiError, apiRequest, getSession, type SessionView } from '../../api/cl
 import { useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
-import { CustomerMasterSection } from './CustomerMasterSection';
+import { LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
 import { CustomerLegacyQualityPage } from './CustomerLegacyQualityPage';
 import { CustomerAnalysisPanel } from './customer-analysis-panel';
 import { CustomerLedgerDetail } from './customer-ledger-detail';
 import { CustomerLedgerEditor } from './customer-ledger-editor';
 import { CustomerLedgerImportPanel } from './customer-ledger-import-panel';
 import { ledgerDenied } from './customer-ledger-write';
-import { InternalEightDIssueDrawer } from '../internal-eight-d/InternalEightDIssueDrawer';
-import { SupplierSourceCopyDialog } from '../supplier-eight-d-source/SupplierSourceCopyDialog';
+import { customerIssueSource, InternalEightDIssueDrawer } from '../internal-eight-d/InternalEightDIssueDrawer';
 import { candidateLabel, LedgerError, LedgerWarnings, ledgerBase, scopedLedger, stageLabel, typeLabel, uuid, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 import './customer-quality.css';
+import '../process-quality/process-quality.css';
 
 type LedgerPage = components['schemas']['CustomerLedgerPageDto'];
 type Permissions = components['schemas']['PermissionsResponseDto'];
@@ -52,7 +52,11 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, renderAnaly
   const [legacy, setLegacy] = useState(false);
   const [selectedSources, setSelectedSources] = useState<LedgerItem[]>([]);
   const [issueOpen, setIssueOpen] = useState(false);
-  const [copyOpen, setCopyOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const filterAnchor = useRef<HTMLElement>(undefined);
+  const filterTarget = useRef<string>(undefined);
+  const filterPanel = useRef<HTMLDivElement>(null);
   const [issued, setIssued] = useState<components['schemas']['ProcessIssueResultDto']>();
   const life = useRef<AbortController>(undefined); const detailController = useRef<AbortController>(undefined);
   const selectedId = useRef<string | undefined>(undefined); const detailSequence = useRef(0);
@@ -61,7 +65,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, renderAnaly
     life.current?.abort(); detailController.current?.abort(); detailSequence.current++;
     selectedId.current = undefined; setAccessLost(true); setAuthorized(false); setPermissions([]); setSession(undefined);
     setResult(undefined); setDetail(undefined); setCandidates([]); setCustomers([]); setEditorOpen(false); setImportOpen(false); setLegacy(false);
-    setSelectedSources([]); setIssueOpen(false); setCopyOpen(false); setIssued(undefined);
+    setSelectedSources([]); setIssueOpen(false); setFilterOpen(false); setIssued(undefined);
     setSearchDraft(''); setSearch(''); setError(cause); setDetailError(undefined); setPermissionError(undefined); setLoading(false); setDetailLoading(false); setAuxiliaryError(undefined); setAuxiliaryLoading(false);
   }, []);
   const loadAuxiliary = useCallback(async (controller: AbortController, revalidate = false) => {
@@ -139,14 +143,32 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, renderAnaly
   }
   function refresh() { requestLeave(() => { setRevision(current => current + 1); if (selectedId.current) void openDetail(selectedId.current).catch(() => undefined); }); }
   function chooseView(next: typeof view) { requestLeave(() => { setView(next); setPage(1); setDetail(undefined); selectedId.current = undefined; detailController.current?.abort(); }); }
+  function focusFilter() {
+    const controls = filterPanel.current?.querySelectorAll<HTMLElement>('select, input');
+    if (!controls?.length) return;
+    (Array.from(controls).find(control => control.getAttribute('aria-label') === filterTarget.current) ?? controls[0]).focus({ preventScroll: true });
+  }
+  function openFilters(anchor: HTMLElement, target?: string) {
+    filterAnchor.current = anchor;
+    filterTarget.current = target;
+    if (filterOpen) focusFilter();
+    else setFilterOpen(true);
+  }
+  function closeFilters(restoreFocus: boolean) {
+    setFilterOpen(false);
+    if (restoreFocus) filterAnchor.current?.focus({ preventScroll: true });
+  }
+  function filterHeader(label: string, triggerLabel: string, target: string, active: boolean) {
+    return <LedgerFilterHeader aria-label={label} triggerLabel={triggerLabel} active={active} expanded={filterOpen && filterAnchor.current?.getAttribute('aria-label') === triggerLabel} onOpen={anchor => openFilters(anchor, target)} />;
+  }
   const canIssue = permissions.includes('customer-quality:issues:issue');
-  const canCopy = permissions.includes('supplier-quality:issues:copy');
+  const staleSelected = (result?.items ?? []).filter(row => selectedSources.some(source => source.id === row.id && source.version !== row.version));
   const columns: TableColumnsType<LedgerItem> = [
-    ...(canIssue || canCopy ? [{ title: '选择', width: 65, key: 'eight-d-select', render: (_: unknown, row: LedgerItem) => <Checkbox aria-label={`选择客诉 ${row.complaintNumber}`} checked={selectedSources.some(source => source.id === row.id)} disabled={selectedSources.length >= 100 && !selectedSources.some(source => source.id === row.id)} onChange={event => setSelectedSources(current => event.target.checked ? [...current.filter(source => source.id !== row.id), row] : current.filter(source => source.id !== row.id))} /> }] : []),
+    ...(canIssue ? [{ title: '选择', width: 65, key: 'eight-d-select', render: (_: unknown, row: LedgerItem) => <Checkbox aria-label={`选择客诉 ${row.complaintNumber}`} checked={selectedSources.some(source => source.id === row.id)} disabled={selectedSources.length >= 100 && !selectedSources.some(source => source.id === row.id)} onChange={event => setSelectedSources(current => event.target.checked ? [...current.filter(source => source.id !== row.id), row] : current.filter(source => source.id !== row.id))} /> }] : []),
     { title: '客诉编号', key: 'complaintNumber', width: 180, render: (_, row) => <Space><Button className="customer-ledger-number" aria-label={row.complaintNumber} type="link" onClick={() => requestLeave(() => { void openDetail(row.id).catch(() => undefined); })}>{row.complaintNumber}</Button><LedgerWarnings label={row.complaintNumber} warnings={row.warnings} raw={row.raw} /></Space> },
-    { title: '客户 / 类型', key: 'customerType', width: 180, render: (_, row) => <><div>{row.normalized.customerName ?? '客户待匹配'}</div><Typography.Text type="secondary">{typeLabel(row.normalized.complaintType)}</Typography.Text></> },
-    { title: '组件 / 项目 / 阶段', key: 'componentProjectStage', width: 210, render: (_, row) => <><div>{row.normalized.componentCode ?? '组件待补'}</div><div>{row.mapping?.project ? `${row.mapping.project.code} · ${row.mapping.project.name}` : '未检索到映射关系'}</div><div>{row.mapping?.mapping?.productCategory ?? '分类待匹配'}{row.mapping?.mapping?.productSubcategory ? ` / ${row.mapping.mapping.productSubcategory}` : ''}</div><Tag>{stageLabel(row.stage)}</Tag></> },
-    { title: '发生日期', key: 'occurredOn', width: 120, render: (_, row) => row.normalized.occurredOn ?? '未填写' },
+    { title: filterHeader('客户 / 类型', '按客户筛选', '筛选客户', !!customerId), onHeaderCell: () => ({ 'aria-label': '客户 / 类型' }), key: 'customerType', width: 180, render: (_, row) => <><div>{row.normalized.customerName ?? '客户待匹配'}</div><Typography.Text type="secondary">{typeLabel(row.normalized.complaintType)}</Typography.Text></> },
+    { title: filterHeader('组件 / 项目 / 阶段', '按组件、项目或阶段筛选', '筛选组件号', !!(component || project || stage)), onHeaderCell: () => ({ 'aria-label': '组件 / 项目 / 阶段' }), key: 'componentProjectStage', width: 210, render: (_, row) => <><div>{row.normalized.componentCode ?? '组件待补'}</div><div>{row.mapping?.project ? `${row.mapping.project.code} · ${row.mapping.project.name}` : '未检索到映射关系'}</div><div>{row.mapping?.mapping?.productCategory ?? '分类待匹配'}{row.mapping?.mapping?.productSubcategory ? ` / ${row.mapping.mapping.productSubcategory}` : ''}</div><Tag>{stageLabel(row.stage)}</Tag></> },
+    { title: filterHeader('发生日期', '按发生日期筛选', '发生日期从', !!(from || to)), onHeaderCell: () => ({ 'aria-label': '发生日期' }), key: 'occurredOn', width: 120, render: (_, row) => row.normalized.occurredOn ?? '未填写' },
     { title: '详细故障描述', key: 'defectDescription', width: 250, render: (_, row) => <span className="customer-ledger-raw">{row.normalized.defectDescription ?? '待补正'}</span> },
     { title: '登记件数', key: 'quantity', width: 90, render: (_, row) => row.normalized.quantity ?? '待补正' },
     ...(view === 'ZERO_KM' ? [
@@ -156,28 +178,34 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, renderAnaly
       { title: '里程分档 / MIS', key: 'mileageMis', width: 160, render: (_: unknown, row: LedgerItem) => <>{row.mileageBand ?? '未计算'}<br />{row.misTag ?? '未计算'} / {row.serviceMonths === null ? '月数未计算' : `${row.serviceMonths} 月`}</> },
       { title: '收件', key: 'receipt', width: 150, render: (_: unknown, row: LedgerItem) => <>{row.courierNumber ?? '未填写'}<br />{row.receivedOn ?? '日期未填写'}</> },
     ] : []),
-    { title: '实际工程师', key: 'qualityEngineer', width: 180, render: (_, row) => { const person = candidates.find(candidate => candidate.assignmentId === row.qualityEngineerAssignmentId && candidate.userId === row.qualityEngineerId); return person ? candidateLabel(person) : row.qualityEngineerId ? '原跟进人（任职待核对）' : '待分配'; } },
-    { title: '台账状态', key: 'status', width: 100, render: (_, row) => <Tag>{row.status === 'CLOSED' ? '已关闭' : '跟进中'}</Tag> },
+    { title: filterHeader('实际工程师', '按实际工程师筛选', '筛选工程师', !!(engineer || mine)), onHeaderCell: () => ({ 'aria-label': '实际工程师' }), key: 'qualityEngineer', width: 180, render: (_, row) => { const person = candidates.find(candidate => candidate.assignmentId === row.qualityEngineerAssignmentId && candidate.userId === row.qualityEngineerId); return person ? candidateLabel(person) : row.qualityEngineerId ? '原跟进人（任职待核对）' : '待分配'; } },
+    { title: filterHeader('台账状态', '按台账状态筛选', '筛选台账状态', !!status), onHeaderCell: () => ({ 'aria-label': '台账状态' }), key: 'status', width: 100, render: (_, row) => <Tag>{row.status === 'CLOSED' ? '已关闭' : '跟进中'}</Tag> },
   ];
   if (accessLost) return <main className="customer-quality-page"><Alert type="warning" showIcon title="访问已失效，当前列表、详情和草稿已清除。请重新登录或确认目标组织权限后重新进入。" /><LedgerError cause={error} /></main>;
   if (legacy) return <><div className="customer-ledger-legacy-banner"><Button onClick={() => requestLeave(() => setLegacy(false))}>返回正式台账</Button></div><CustomerLegacyQualityPage /></>;
-  return <main className="customer-quality-page">
+  return <main className="customer-quality-page process-quality-page">
     <h1 className="sr-only">客诉台账</h1>
-    <Space wrap className="customer-quality-toolbar"><Button onClick={refresh} loading={loading}>刷新</Button><Button onClick={() => requestLeave(() => { detailController.current?.abort(); setDetail(undefined); setLegacy(true); })}>历史台账</Button></Space>
     <LedgerError cause={permissionError} /><LedgerError cause={error} />
-    {issued ? <Alert type="success" showIcon title={`问题 ${issued.problem.reportNumber} 已发起`} action={<Link to={`/app/problem-workspace/${encodeURIComponent(issued.problem.id)}`}>查看问题</Link>} /> : null}
+    {issued ? <Alert type="success" showIcon title={`问题 ${issued.problem.reportNumber} 已发起`} action={<Space wrap>
+      <Link to={scopedLedger(`/app/problem-workspace/${encodeURIComponent(issued.problem.id)}`, organizationId)}>查看问题</Link>
+      <Link to={scopedLedger(`/app/customer-quality/problems?${new URLSearchParams({ search: issued.problem.reportNumber })}`, organizationId)}>在客诉问题跟进中查看</Link>
+    </Space>} /> : null}
     <LedgerError cause={auxiliaryError} />{auxiliaryError || auxiliaryLoading ? <Button loading={auxiliaryLoading} disabled={auxiliaryLoading} onClick={() => { if (life.current) void loadAuxiliary(life.current, true); }}>重试候选人员与客户</Button> : null}
     {authorized ? <>
-      <section className="customer-quality-card">
-        <LedgerTable<LedgerItem> actionBar={<>
+      <section className="process-quality-card process-quality-compact-ledger">
+        {canIssue && selectedSources.length > 0 ? <div className="process-quality-selection-bar" role="toolbar" aria-label="台账批量操作">
+          <span aria-live="polite">已选择 {selectedSources.length}/100 条（跨页保留）</span>
+          <Button onClick={() => setSelectedSources([])}>清空发单选择</Button>
+          <Button disabled={filterOpen || loading || !!error || !!staleSelected.length} onClick={() => requestLeave(() => setIssueOpen(true))}>发起客户8D</Button>
+        </div> : null}
+        {staleSelected.length ? <Alert type="warning" title="所选来源版本已更新。" action={<Button onClick={() => setSelectedSources(current => current.map(row => staleSelected.find(latest => latest.id === row.id) ?? row))}>更新所选版本</Button>} /> : null}
+        <LedgerTable<LedgerItem> compactHeaders compactLayout pinnedHorizontalScroll actionBar={<div className="process-quality-toolbar-main" role="group" aria-label="台账工具栏">
         <div className="customer-ledger-views" role="group" aria-label="台账视图">{([['ALL', '全部'], ['ZERO_KM', '零公里'], ['AFTER_SALES', '售后']] as const).map(([value, label]) => <Button key={value} aria-label={label} type={view === value ? 'primary' : 'default'} aria-pressed={view === value} onClick={() => chooseView(value)}>{label}</Button>)}</div>
-        <Space wrap className="customer-quality-toolbar"><Input.Search aria-label="搜索客诉" placeholder="编号、客户、描述或原填写" value={searchDraft} onChange={event => setSearchDraft(event.target.value)} onSearch={() => requestLeave(() => { setSearch(searchDraft); setPage(1); })} /><Checkbox checked={mine} onChange={event => { setMine(event.target.checked); setPage(1); }}>我负责的</Checkbox><Typography.Text type="secondary">权限范围内共 {result?.total ?? '—'} 条</Typography.Text>
-          {canIssue ? <Button disabled={!selectedSources.length} onClick={() => requestLeave(() => setIssueOpen(true))}>发起客户8D</Button> : null}
-          {canCopy ? <Button disabled={!selectedSources.length || loading || !!error} onClick={() => requestLeave(() => setCopyOpen(true))}>复制为供应商草稿</Button> : null}
-          {canIssue || canCopy ? <><Typography.Text>已选择 {selectedSources.length}/100 条（跨页保留）</Typography.Text>{selectedSources.length ? <Button onClick={() => setSelectedSources([])}>清空发单选择</Button> : null}</> : null}
+        <Input.Search aria-label="搜索客诉" placeholder="编号、客户、描述或原填写" allowClear value={searchDraft} onChange={event => setSearchDraft(event.target.value)} onSearch={value => requestLeave(() => { setSearch(value.trim()); setPage(1); })} />
           {permissions.includes('customer-quality:complaints:write') ? <><Button aria-label="人工登记客诉" type="primary" onClick={() => requestLeave(() => setEditorOpen(true))}>人工登记客诉</Button><Button aria-label="粘贴 / Excel 导入" onClick={() => requestLeave(() => setImportOpen(true))}>粘贴 / Excel 导入</Button></> : null}
-        </Space>
-        <details className="customer-ledger-filters"><summary>筛选客户、组件 / 项目、阶段、日期、工程师及状态</summary><div className="customer-ledger-form">
+        <LedgerFilterPopover open={filterOpen} trigger={filterTrigger} label="筛选条件" count={[customerId, component, project, stage, from, to, engineer, status, mine].filter(Boolean).length} onOpen={openFilters} onDismiss={closeFilters} onFocus={focusFilter}>
+          <LedgerFilterPanel anchor={filterAnchor} trigger={filterTrigger} label="筛选面板" title="筛选条件" closeLabel="关闭筛选" onDismiss={closeFilters}>
+          <div className="customer-ledger-form" ref={filterPanel}>
           <label><span>客户</span><select aria-label="筛选客户" value={customerId} onChange={event => { setCustomerId(event.target.value); setPage(1); }}><option value="">全部客户</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></label>
           <label><span>组件号</span><Input aria-label="筛选组件号" value={component} onChange={event => { setComponent(event.target.value); setPage(1); }} /></label>
           <label><span>项目代码</span><Input aria-label="筛选项目代码" value={project} onChange={event => { setProject(event.target.value); setPage(1); }} /></label>
@@ -186,17 +214,18 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, renderAnaly
           <label><span>发生日期至</span><Input type="date" aria-label="发生日期至" value={to} onChange={event => { setTo(event.target.value); setPage(1); }} /></label>
           <label><span>工程师</span><select aria-label="筛选工程师" value={engineer} onChange={event => { setEngineer(event.target.value); setPage(1); }}><option value="">全部工程师</option>{[...new Map(candidates.map(person => [person.userId, person])).values()].map(person => <option key={person.userId} value={person.userId}>{candidateLabel({ ...person, departmentName: [...new Set(candidates.filter(candidate => candidate.userId === person.userId).map(candidate => candidate.departmentName).filter(Boolean))].join('、') })}</option>)}</select></label>
           <label><span>台账状态</span><select aria-label="筛选台账状态" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}><option value="">全部状态</option><option value="FOLLOWING">跟进中</option><option value="CLOSED">已关闭</option></select></label>
-        </div></details>
-        </>} bodyFallback={loading ? <div className="customer-quality-loading"><Spin /></div> : error ? <Button onClick={refresh}>重试台账读取</Button> : undefined} ledgerId="customer-quality-ledger" organizationId={targetOrganizationId} viewId={view} requiredColumnKeys={['eight-d-select', 'complaintNumber']} className="customer-ledger-table" tableLayout="fixed" rowKey="id" dataSource={result?.items ?? []} columns={columns} scroll={{ x: view === 'ALL' ? 1350 : 1650 }} locale={{ emptyText: <Empty description="权限范围内暂无符合条件的客诉" /> }} pagination={{ current: page, pageSize, total: result?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => requestLeave(() => { setPage(size === pageSize ? next : 1); setPageSize(size); }) }} />
+          <Checkbox checked={mine} onChange={event => { setMine(event.target.checked); setPage(1); }}>我负责的</Checkbox>
+        </div></LedgerFilterPanel></LedgerFilterPopover>
+        <Button aria-label="刷新" onClick={refresh} loading={loading}>刷新</Button>
+        <Button onClick={() => requestLeave(() => { detailController.current?.abort(); setDetail(undefined); setLegacy(true); })}>历史台账</Button>
+        </div>} bodyFallback={loading ? <div className="customer-quality-loading"><Spin /></div> : error ? <Button onClick={refresh}>重试台账读取</Button> : undefined} ledgerId="customer-quality-ledger" organizationId={targetOrganizationId} viewId={view} requiredColumnKeys={['eight-d-select', 'complaintNumber']} className="customer-ledger-table" tableLayout="fixed" rowKey="id" dataSource={result?.items ?? []} columns={columns} locale={{ emptyText: <Empty description="权限范围内暂无符合条件的客诉" /> }} pagination={{ current: page, pageSize, total: result?.total ?? 0, showTotal: total => <Typography.Text>共 {total} 条</Typography.Text>, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => requestLeave(() => { setPage(size === pageSize ? next : 1); setPageSize(size); }) }} />
       </section>
       {detailLoading && !detail ? <Spin aria-label="正在加载客诉详情" /> : null}<LedgerError cause={detailError} />
       {detailError && selectedId.current ? <Button onClick={() => { void openDetail(selectedId.current!).catch(() => undefined); }}>重试详情读取</Button> : null}
       {detail ? <CustomerLedgerDetail key={detail.id} record={detail} candidates={candidates} customers={customers} userId={session?.userId} permissions={permissions} organizationId={organizationId} onDenied={revoke} onSaved={saved} refreshDetail={() => openDetail(detail.id, true)} renderAnalysis={renderAnalysis} /> : null}
-      <section className="customer-quality-card"><details><summary>客户主数据</summary><CustomerMasterSection organizationId={organizationId} organizationPermissions={permissions} embedded /></details></section>
       {editorOpen ? <CustomerLedgerEditor organizationId={organizationId} candidates={candidates} customers={customers} onDenied={revoke} onClose={() => setEditorOpen(false)} onSaved={saved} refreshDetail={async () => undefined} /> : null}
       {importOpen ? <CustomerLedgerImportPanel organizationId={organizationId} existing={result?.items ?? []} customers={customers} candidates={candidates} onDenied={revoke} onClose={() => setImportOpen(false)} onCommitted={() => setRevision(current => current + 1)} /> : null}
-      {issueOpen ? <InternalEightDIssueDrawer domain="customer-quality" organizationId={organizationId} sources={selectedSources.map(row => ({ id: row.id, version: row.version, organizationId: row.organizationId, description: `${row.complaintNumber} · ${row.normalized.defectDescription ?? '待补正'}` }))} onClose={() => setIssueOpen(false)} onDenied={revoke} onIssued={value => { setIssued(value); setIssueOpen(false); setSelectedSources([]); setRevision(current => current + 1); }} /> : null}
-      {canCopy && copyOpen ? <SupplierSourceCopyDialog organizationId={organizationId} sources={selectedSources.map(row => ({ kind: 'CUSTOMER_LEDGER', sourceId: row.id, sourceVersion: row.version }))} onClose={() => setCopyOpen(false)} onDenied={revoke} /> : null}
+      {issueOpen ? <InternalEightDIssueDrawer domain="customer-quality" organizationId={organizationId} sources={selectedSources.map(customerIssueSource)} onClose={() => setIssueOpen(false)} onDenied={revoke} onIssued={value => { setIssued(value); setIssueOpen(false); setSelectedSources([]); setRevision(current => current + 1); }} /> : null}
     </> : loading ? <Spin aria-label="正在读取客诉台账权限" /> : <Typography.Paragraph>权限读取未完成，台账未加载。请重新进入页面重试。</Typography.Paragraph>}
   </main>;
 }

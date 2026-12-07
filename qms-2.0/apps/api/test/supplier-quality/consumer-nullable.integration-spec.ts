@@ -110,6 +110,7 @@ describe('unbound supplier profile consumers on real PostgreSQL and HTTP', () =>
   });
 
   it('links an unbound NG inspection to an internal problem and creates a concession', async () => {
+    await prisma.materialMaster.create({ data: { organizationId: ownerId, materialCode: 'MAT-NULL', materialName: 'Concession fixture material', createdById: userId, updatedById: userId } });
     const inspection = await post('supplier-incoming/inspections', { profileId, materialCode: 'MAT-NULL', incomingBatch: randomUUID(), receivedQuantity: 10, sampledQuantity: 2, sourceSystem: 'MANUAL', items: [{ order: 1, name: 'Dimension', result: 'PASS' }] }).expect(201);
     expect(inspection.body.supplierOrganizationId).toBeNull();
     await put(`supplier-incoming/inspections/${inspection.body.id}/complete`, { expectedVersion: 1, conclusion: 'NG' }).expect(200);
@@ -149,6 +150,7 @@ describe('unbound supplier profile consumers on real PostgreSQL and HTTP', () =>
   });
 
   it('rejects external performance publication while unbound and lazily fills only the draft after binding', async () => {
+    await prisma.materialMaster.create({ data: { organizationId: ownerId, materialCode: 'PERF-NULL', materialName: 'Performance fixture material', createdById: userId, updatedById: userId } });
     const inspection = await post('supplier-incoming/inspections', { profileId, materialCode: 'PERF-NULL', incomingBatch: randomUUID(), receivedQuantity: 10, sampledQuantity: 2, sourceSystem: 'MANUAL', items: [{ order: 1, name: 'Dimension', result: 'PASS' }] }).expect(201);
     await put(`supplier-incoming/inspections/${inspection.body.id}/complete`, { expectedVersion: 1, conclusion: 'PASS' }).expect(200);
     const month = new Date().toISOString().slice(0, 7);

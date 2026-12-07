@@ -55,7 +55,8 @@ export function CustomerLedgerImportPanel({ organizationId, existing, customers 
       const input = rows.length ? rows : parseLedgerTsv(text);
       if (!writer.uncertain) attempt.current = 'PREVIEW';
       const value = await writer.write<ImportResult>(`${ledgerBase}/import/preview`, { organizationId, mode: 'CONTINUE', rows: input }, 'POST');
-      setRows(input); setPreview(value); setConfirmed(new Set());
+      const explicitCustomers = new Set(input.filter(row => row.customerId !== undefined).map(row => row.rowNumber));
+      setRows(input); setPreview({ ...value, items: value.items.map(item => explicitCustomers.has(item.rowNumber) ? { ...item, customerId: undefined } : item) }); setConfirmed(new Set());
     } catch (cause) { if (!writer.signal().aborted) setError(cause); }
   }
   function changeRow(rowNumber: number, patch: Partial<ImportRow>) {
@@ -107,7 +108,14 @@ export function CustomerLedgerImportPanel({ organizationId, existing, customers 
         <Table<ImportRow> rowKey="rowNumber" dataSource={rows} size="small" pagination={{ placement: ['topStart'], pageSize: 10 }} scroll={{ x: 1150 }} columns={[
           { title: '原行号', dataIndex: 'rowNumber' },
           { title: '原填写', render: (_, row) => <details><summary>{rawText(row.fields.customerName) || '客户待补'} · 件数 {rawText(row.fields.quantity) || '待补'}</summary><dl className="customer-ledger-facts">{ledgerFields.filter(([key]) => key in row.fields).map(([key, label]) => <div key={key}><dt>{label}</dt><dd className="customer-ledger-raw">{rawText(row.fields[key]) || '（空）'}</dd></div>)}</dl></details> },
-          { title: '客户关联（可选）', render: (_, row) => <select aria-label={`第 ${row.rowNumber} 行关联客户`} value={row.customerId ?? ''} disabled={locked} onChange={event => changeRow(row.rowNumber, { customerId: event.target.value || null })}><option value="">未关联</option>{customers.filter(customer => customer.active).map(customer => <option key={customer.id} value={customer.id}>{customer.code} · {customer.name}</option>)}</select> },
+          { title: '客户关联（可选）', render: (_, row) => {
+            const automatic = row.action === 'ADD';
+            const matched = preview.items.find(item => item.rowNumber === row.rowNumber)?.customerId;
+            return <select aria-label={`第 ${row.rowNumber} 行关联客户`} value={row.customerId === undefined && automatic ? '__AUTO__' : row.customerId ?? ''} disabled={locked} onChange={event => changeRow(row.rowNumber, { customerId: event.target.value === '__AUTO__' ? undefined : event.target.value || null })}>
+              {automatic ? <option value="__AUTO__">{matched ? `自动匹配：${customerLabel(matched)}` : '按客户名称或代码匹配'}</option> : null}
+              <option value="">{row.action === 'SUPPLEMENT' ? '保留原客户关联' : '未关联'}</option>{customers.filter(customer => customer.active).map(customer => <option key={customer.id} value={customer.id}>{customer.code} · {customer.name}</option>)}
+            </select>;
+          } },
           { title: '字段问题', render: (_, row) => { const receipt = preview.items.find(item => item.rowNumber === row.rowNumber); return <><LedgerWarnings warnings={receipt?.warnings ?? []} raw={row.fields} label={`第 ${row.rowNumber} 行`} />{receipt?.errorCode ? <span>{receipt.errorCode}</span> : null}{!receipt?.warnings.length && !receipt?.errorCode ? '无字段问题' : null}</>; } },
           { title: '疑似已有条目', render: (_, row) => { const similar = preview.items.find(item => item.rowNumber === row.rowNumber)?.similarities ?? []; return similar.length ? similar.map(item => <div key={item.id}>{item.complaintNumber} · {item.normalized.customerName ?? '客户待补'} · 件数 {item.normalized.quantity ?? '待补'} · v{item.version}</div>) : '未发现疑似条目'; } },
           { title: '逐行决定', render: (_, row) => <select aria-label={`第 ${row.rowNumber} 行操作`} value={row.action} disabled={locked} onChange={event => {

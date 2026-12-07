@@ -47,20 +47,27 @@ export class MaterialMasterService {
     return this.prisma.$transaction(async (tx) => {
       await assertAdminAccess(tx, actor, organizationId, 'material-master:read');
       await this.assertInternalOrganization(tx, organizationId);
-      const filter = Prisma.sql`organization_id = ${organizationId}::uuid ${query.search ? Prisma.sql`AND (strpos(lower(material_code), lower(${query.search})) > 0 OR strpos(lower(material_name), lower(${query.search})) > 0)` : Prisma.empty}`;
-      const items = await tx.$queryRaw<MaterialMasterDto[]>(Prisma.sql`SELECT id, material_code AS "materialCode", material_name AS "materialName", version FROM material_masters WHERE ${filter} ORDER BY material_code, id LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`);
-      const [count] = await tx.$queryRaw<{ total: number }[]>(Prisma.sql`SELECT count(*)::int AS total FROM material_masters WHERE ${filter}`);
-      return { items, total: count!.total, page: query.page, pageSize: query.pageSize };
+      return this.listForOrganization(tx, organizationId, query);
     });
   }
 
-  async findByCode(transaction: AdminTransaction, actor: AdminActor, materialCode: string): Promise<{ id: string; version: number; materialCode: string; materialName: string } | null> {
+  async listForOrganization(tx: AdminTransaction, organizationId: string, query: MaterialMasterListQueryDto): Promise<MaterialMasterPageDto> {
+    const filter = Prisma.sql`organization_id = ${organizationId}::uuid ${query.search ? Prisma.sql`AND (strpos(lower(material_code), lower(${query.search})) > 0 OR strpos(lower(material_name), lower(${query.search})) > 0)` : Prisma.empty}`;
+    const items = await tx.$queryRaw<MaterialMasterDto[]>(Prisma.sql`SELECT id, material_code AS "materialCode", material_name AS "materialName", version FROM material_masters WHERE ${filter} ORDER BY material_code, id LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`);
+    const [count] = await tx.$queryRaw<{ total: number }[]>(Prisma.sql`SELECT count(*)::int AS total FROM material_masters WHERE ${filter}`);
+    return { items, total: count!.total, page: query.page, pageSize: query.pageSize };
+  }
+
+  async findByCode(transaction: AdminTransaction, actor: AdminActor, materialCode: string): Promise<MaterialMasterDto | null> {
     const organizationId = this.scope(actor);
     await assertAdminAccess(transaction, actor, organizationId, 'material-master:read');
     await this.assertInternalOrganization(transaction, organizationId);
-    const code = materialCode.trim();
-    if (!code || code.length > 100) fail('MATERIAL_MASTER_INPUT_INVALID', 400);
-    const [row] = await transaction.$queryRaw<{ id: string; version: number; materialCode: string; materialName: string }[]>`SELECT id, version, material_code AS "materialCode", material_name AS "materialName" FROM material_masters WHERE organization_id=${organizationId}::uuid AND material_code=${code}`;
+    return this.findActiveByCode(transaction, organizationId, materialCode);
+  }
+
+  async findActiveByCode(tx: AdminTransaction, organizationId: string, materialCode: string): Promise<MaterialMasterDto | null> {
+    const code = text(materialCode, 100);
+    const [row] = await tx.$queryRaw<MaterialMasterDto[]>`SELECT id, version, material_code AS "materialCode", material_name AS "materialName" FROM material_masters WHERE organization_id=${organizationId}::uuid AND material_code=${code}`;
     return row ?? null;
   }
 

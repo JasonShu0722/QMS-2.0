@@ -5,6 +5,7 @@ import { useLocation } from 'react-router-dom';
 import { ApiError, apiRequest, csrfToken, safeAccountError } from '../api/client';
 import { ProcessEightDBinding, type EightDBindingDomain } from '../features/workflows/ProcessEightDBinding';
 import { SupplierEightDBinding } from '../features/workflows/SupplierEightDBinding';
+import { IncomingIssueConfiguration } from '../features/workflows/IncomingIssueConfiguration';
 import { useLanguage } from '../i18n/Language';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../work-tabs/workTabsStore';
@@ -70,9 +71,12 @@ export function ConsoleWorkflowPage() {
 
 export function ConsoleEightDBindingsPage() {
   const [domain, setDomain] = useState<EightDBindingDomain>('customer-quality');
+  const { context } = useConsoleContext();
+  const organizationId = context.targetOrganization.id;
   return <WorkflowScope path="/console/eight-d-bindings">{() => <section className="workflow-bindings">
     <ProcessEightDBinding domain={domain} onDomainChange={setDomain} allowedDomains={['customer-quality', 'new-product-quality']} />
     <SupplierEightDBinding />
+    <IncomingIssueConfiguration key={organizationId} organizationId={organizationId} />
   </section>}</WorkflowScope>;
 }
 

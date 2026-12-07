@@ -31,6 +31,7 @@ import { AuditManagementModule } from './modules/audit-management/audit-manageme
 import { NewProductQualityModule } from './modules/new-product-quality/new-product-quality.module.js';
 import { QualityDataModule } from './modules/quality-data/quality-data.module.js';
 import { SupplierIncomingModule } from './modules/supplier-incoming/supplier-incoming.module.js';
+import { IncomingDefectIssueService } from './modules/supplier-incoming/incoming-defect-issue.service.js';
 import { CoordinateInspectionModule } from './modules/coordinate-inspection/coordinate-inspection.module.js';
 import { SupplierPerformanceModule } from './modules/supplier-performance/supplier-performance.module.js';
 import { SupplierConcessionModule } from './modules/supplier-concession/supplier-concession.module.js';
@@ -56,9 +57,9 @@ import { MyInboxModule } from './modules/my-inbox/my-inbox.module.js';
 
 @Module({
   controllers: [AdministrativeReconfigurationController, AdministrativeProblemReconfigurationController],
-  providers: [AdministrativeProblemReconfigurationService, { provide: APPLICATION_OUTBOX_HANDLER, inject: [WorkflowEventHandler, ClosureEventHandler, ProcessEightDReminderService, CUSTOMER_EIGHT_D_RUNTIME, NEW_PRODUCT_EIGHT_D_RUNTIME, SupplierEightDReminderService],
-    useFactory: (legacy: WorkflowEventHandler, closure: ClosureEventHandler, process: ProcessEightDReminderService, customer: InternalEightDRuntime, newProduct: InternalEightDRuntime, supplier: SupplierEightDReminderService): AtomicOutboxHandler =>
-      internalEightDReminderHandler([process, customer.reminders, newProduct.reminders, supplier, closure, legacy]) }],
+  providers: [AdministrativeProblemReconfigurationService, { provide: APPLICATION_OUTBOX_HANDLER, inject: [WorkflowEventHandler, ClosureEventHandler, ProcessEightDReminderService, CUSTOMER_EIGHT_D_RUNTIME, NEW_PRODUCT_EIGHT_D_RUNTIME, SupplierEightDReminderService, IncomingDefectIssueService],
+    useFactory: (legacy: WorkflowEventHandler, closure: ClosureEventHandler, process: ProcessEightDReminderService, customer: InternalEightDRuntime, newProduct: InternalEightDRuntime, supplier: SupplierEightDReminderService, incoming: IncomingDefectIssueService): AtomicOutboxHandler =>
+      internalEightDReminderHandler([process, customer.reminders, newProduct.reminders, supplier, incoming, closure, legacy]) }],
   imports: [
     AdministrativeLifecycleModule,
     AdminMutationModule,

@@ -54,6 +54,21 @@ describe('N4 ledger HTTP with real guards and PostgreSQL', () => {
     await post('', { fields: { defectDescription: 'x'.repeat(20001) } }).expect(400);
     await request(app.getHttpServer()).post(path).set('Cookie',cookie).set('Idempotency-Key',randomUUID()).send({ fields: {} }).expect(403);
   });
+  it('resolves component project metadata with the existing customer ledger permission', async () => {
+    const componentCode = 'PART-CUSTOMER-17';
+    const projectId = randomUUID();
+    const projectCode = 'PROJECT-CUSTOMER-17';
+    await prisma.$executeRaw`INSERT INTO component_project_records (id, organization_id, code, name, stage, created_by_user_id, updated_by_user_id)
+      VALUES (${projectId}::uuid, ${organizationId}::uuid, ${projectCode}, 'Customer project', 'MASS_PRODUCTION', ${userId}::uuid, ${userId}::uuid)`;
+    await prisma.$executeRaw`INSERT INTO component_project_mappings (organization_id, component_code, project_record_id, product_category, created_by_user_id, updated_by_user_id)
+      VALUES (${organizationId}::uuid, ${componentCode}, ${projectId}::uuid, 'controller', ${userId}::uuid, ${userId}::uuid)`;
+    const endpoint = `${path}/candidates`;
+    await request(app.getHttpServer()).get(endpoint).query({ componentCode }).expect(401);
+    const scoped = await request(app.getHttpServer()).get(endpoint).set('Cookie', cookie).query({ componentCode, limit: 10 }).expect(200);
+    expect(scoped.body).toMatchObject({ mapping: { outcome: 'matched', componentCode, project: { code: projectCode, stage: 'MASS_PRODUCTION' } } });
+    const broad = await request(app.getHttpServer()).get(endpoint).set('Cookie', cookie).expect(200);
+    expect(broad.body).not.toHaveProperty('mapping');
+  });
   it('receiving cannot smuggle quantity and technical retries do not create another complaint', async () => {
     const key = randomUUID(); const body = { fields: { quantity: 2 } };
     const first = await post('',body,key).expect(201);

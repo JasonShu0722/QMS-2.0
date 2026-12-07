@@ -8,8 +8,8 @@ import styles from './supplier-eight-d.module.css';
 type Round = components['schemas']['WorkflowClosureRoundDto'];
 type LogRound = Round | components['schemas']['SupplierPortalEightDApprovalRoundDto'];
 
-export function SupplierWorkflowLog({ report, base, portal, read }: {
-  report: SupplierReport; base: string; portal: boolean; read: EightDRead;
+export function SupplierWorkflowLog({ report, base, portal, scoped, read }: {
+  report: SupplierReport; base: string; portal: boolean; scoped: boolean; read: EightDRead;
 }) {
   const text = useEightDText();
   const [rounds, setRounds] = useState<LogRound[]>();
@@ -18,7 +18,7 @@ export function SupplierWorkflowLog({ report, base, portal, read }: {
   useEffect(() => {
     let active = true;
     setRounds(undefined); setError(false);
-    const path = portal ? `${base}/approval-history` : roundPath(report.problemId);
+    const path = portal || scoped ? `${base}/approval-history` : roundPath(report.problemId);
     read<LogRound[]>(path).then(value => {
       if (active) setRounds(value);
     }).catch(cause => {
@@ -26,9 +26,9 @@ export function SupplierWorkflowLog({ report, base, portal, read }: {
       setError(true);
     });
     return () => { active = false; };
-  }, [base, portal, read, report.problemId, retry]);
+  }, [base, portal, scoped, read, report.problemId, retry]);
 
-  const duty = (value: string) => ({ PROFESSIONAL: 'SQE', SECTION_MANAGER: text('科室经理', 'Section manager'), MINISTER: text('部长', 'Minister') })[value] ?? value;
+  const duty = (value: string) => ({ PROFESSIONAL: report.professionalUserId ? text('专业审核', 'Professional review') : 'SQE', SECTION_MANAGER: text('科室经理', 'Section manager'), MINISTER: text('部长', 'Minister') })[value] ?? value;
   const status = (value: string) => ({ PENDING: text('待处理', 'Pending'), WAITING: text('等待前序', 'Waiting'), APPROVED: text('已通过', 'Approved'), RETURNED: text('已退回', 'Returned'), CANCELLED: text('已取消', 'Cancelled'), SKIPPED_SAME_PERSON: text('同人跳过并留痕', 'Skipped: same person, audited') })[value] ?? value;
   return <section className={styles.section} aria-label={text('审批历史', 'Approval history')}>
     <h3>{text('审批历史', 'Approval history')}</h3>
