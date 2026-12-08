@@ -275,13 +275,12 @@ export class ProblemIndexService {
     return result;
   }
 
-  async archive(transaction: ProblemIndexClient, organizationId: string, id: string, expectedVersion: number, actorUserId?: string): Promise<Record<string, unknown>> {
+  async archive(transaction: Prisma.TransactionClient, organizationId: string, id: string, expectedVersion: number, actorUserId?: string): Promise<void> {
     const result = await transaction.problemIndex.updateMany({
       where: { organizationId, id, version: expectedVersion, archivedAt: null },
       data: { status: 'ARCHIVED', archivedAt: new Date(), version: { increment: 1 }, updatedById: actorUserId ?? null },
     });
-    if (result.count !== 1) throw new Error('PROBLEM_VERSION_CONFLICT');
-    return this.findById(id, organizationId, transaction);
+    if (result.count !== 1) throw new HttpException({ code: 'CONCURRENCY_CONFLICT' }, 409);
   }
 
   private assertCreateInput(input: CreateProblemIndexInput): void {

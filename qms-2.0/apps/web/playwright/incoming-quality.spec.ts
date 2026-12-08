@@ -48,6 +48,7 @@ test('opens customer and incoming quality ledgers under a real internal session 
     for (const [path, title] of [
       ['/app/customer-quality', '客诉台账'],
       ['/app/customer-quality/problems', '客诉问题跟进'],
+      ['/app/supplier-quality', '供应商问题台账'],
       ['/app/supplier-incoming', '来料检验台账'],
       ['/app/supplier-incoming/key-materials', '重点物料检查'],
       ['/app/supplier-incoming/defects', '来料不良台账'],
@@ -58,6 +59,20 @@ test('opens customer and incoming quality ledgers under a real internal session 
       await expect(main.getByRole('heading', { name: title, exact: true })).toBeAttached();
       await expect(main.getByText('无权访问此页面', { exact: true })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+      if (!path.endsWith('/problems')) {
+        const headings = main.locator('thead th > .qms-ledger__heading');
+        await expect(headings.first()).toBeAttached();
+        await expect.poll(() => headings.evaluateAll(elements => elements.flatMap(heading => {
+          const cell = heading.parentElement!.getBoundingClientRect();
+          const group = heading.querySelector('.process-quality-filter-title');
+          const title = group?.querySelector('span') ?? heading.querySelector('.qms-ledger__title')!;
+          const text = document.createRange();
+          text.selectNodeContents(title);
+          const left = text.getBoundingClientRect().left;
+          const right = group?.querySelector('button')?.getBoundingClientRect().right ?? text.getBoundingClientRect().right;
+          return Math.abs((left + right - cell.left - cell.right) / 2) > 1.5 ? [title.textContent] : [];
+        })), `${title} at ${width}px`).toEqual([]);
+      }
     }
   }
 

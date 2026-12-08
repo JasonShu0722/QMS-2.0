@@ -3,6 +3,7 @@ import { Alert, Button, Input, Modal, Select } from 'antd';
 import { useState } from 'react';
 import { ApiError, apiRequest } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
+import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { ledgerFields, ledgerRegions, rawText, type LedgerFields } from './customer-ledger-import';
 import { CustomerLedgerMasterSelect } from './customer-ledger-master-select';
 import { LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, ledgerMappedProject, scopedLedger, stageLabel, type LedgerConflict, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
@@ -46,10 +47,13 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
   const [conflicts, setConflicts] = useState<LedgerConflict[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [continueToAttachments, setContinueToAttachments] = useState(false);
+  const [created, setCreated] = useState<LedgerItem>();
+  const [attachmentPending, setAttachmentPending] = useState(false);
   const writer = useCustomerLedgerWrite(onDenied);
   const requestLeave = useNavigationGuard();
   useNavigationBusy(writer.busy || refreshing);
-  useUnsavedChanges(dirty || writer.uncertain);
+  useUnsavedChanges(dirty || writer.uncertain || attachmentPending);
   const conflictPending = !!conflicts.length && !confirmed;
   const locked = writer.busy || writer.uncertain || refreshing;
   const type = complaintType(fields.complaintType);
@@ -72,12 +76,15 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
   const changed = record ? ledgerChanges(values(baseline), draftValues()) : draftValues();
   const hiddenDrafts = record ? ledgerFields.filter(([key]) => key in changed && !visible(key)) : [];
   const incompatibleProject = !!mappedCode && changed.projectCode !== undefined && rawText(changed.projectCode).trim() !== mappedCode;
+  const saveDisabled = refreshing || conflictPending || sourcePending || incompatibleProject || !!hiddenDrafts.length || !!record && version === undefined;
   function markDirty() { setConfirmed(false); setDirty(true); }
   function changeField(key: keyof LedgerFields, value: LedgerFields[keyof LedgerFields]) {
     setFields(current => ({ ...current, [key]: value }));
     markDirty();
   }
-  function close() { if (!writer.busy && !refreshing) requestLeave(onClose, true); }
+  function close() {
+    if (!writer.busy && !refreshing) requestLeave(created ? () => onSaved(created) : onClose, true);
+  }
   async function refreshVersion() {
     setRefreshing(true);
     try {
@@ -115,8 +122,10 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
       if (!writer.signal().aborted) setRefreshing(false);
     }
   }
-  async function save() {
-    if (writer.busy || refreshing || conflictPending || sourcePending || incompatibleProject || hiddenDrafts.length || (record && version === undefined)) return;
+  async function save(withAttachments = false) {
+    if (created || writer.busy || saveDisabled) return;
+    const openAttachments = writer.uncertain ? continueToAttachments : withAttachments;
+    setContinueToAttachments(openAttachments);
     setError(undefined);
     const editable: LedgerFields = Object.fromEntries(ledgerFields.filter(([key]) => key in changed && visible(key)).map(([key]) => [key, changed[key]]));
     if (record && canInvestigate && 'investigation' in changed) editable.investigation = changed.investigation;
@@ -127,7 +136,9 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
       const value = record
         ? await writer.write<LedgerItem>(`${ledgerBase}/${record.id}`, { ...body, expectedVersion: version! }, 'PUT', canDispatch)
         : await writer.write<LedgerItem>(ledgerBase, body, 'POST', canDispatch);
-      setDirty(false); onSaved(value);
+      setDirty(false);
+      if (openAttachments) setCreated(value);
+      else onSaved(value);
     } catch (cause) {
       if (!writer.signal().aborted) {
         setError(cause);
@@ -136,6 +147,15 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
           await refreshVersion();
         }
       }
+    }
+  }
+  async function recheckAttachmentRead() {
+    if (!created) return;
+    const signal = writer.signal();
+    try {
+      await apiRequest(scopedLedger(`${ledgerBase}/${created.id}/attachments`, organizationId), { signal }, { replayAfterReauthentication: false });
+    } catch (cause) {
+      if (!signal.aborted && ledgerDenied(cause)) onDenied(cause);
     }
   }
   function renderField([key, label]: typeof ledgerFields[number]) {
@@ -151,7 +171,16 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     </label>;
   }
   const mainFields = ledgerFields.filter(([key]) => !['complaintType', 'customerName', 'componentCode', 'projectCode', 'productModel'].includes(key) && !supplemental.has(key) && visible(key));
-  return <Modal open title={record ? '编辑台账' : '人工登记客诉'} width={820} onCancel={close} keyboard={!writer.busy} mask={{ closable: !writer.busy }} closable={!writer.busy} footer={<div className="qms-dialog-actions"><Button onClick={close} disabled={writer.busy || refreshing}>取消</Button><Button aria-label={record ? '保存台账' : '登记'} type="primary" loading={writer.busy} disabled={refreshing || conflictPending || sourcePending || incompatibleProject || !!hiddenDrafts.length || !!record && version === undefined} onClick={() => void save()}>{writer.uncertain ? '核对并重试原请求' : record ? '保存台账' : '登记'}</Button></div>}>
+  if (created) return <Modal open title="人工登记客诉" width={820} onCancel={close} footer={<Button aria-label="完成" type="primary" onClick={close}>完成</Button>}>
+    <AttachmentPanel heading="客诉来源附件" resource={{ resourceType: 'CustomerComplaint', resourceId: created.id }} fileIds={[]}
+      beforeUpload={<Alert type="success" showIcon title={`客诉 ${created.complaintNumber} 已登记`} />}
+      onLocalPendingChange={setAttachmentPending} onAccessDenied={onDenied} onWriteAccessDenied={() => void recheckAttachmentRead()} />
+  </Modal>;
+  return <Modal open title={record ? '编辑台账' : '人工登记客诉'} width={820} onCancel={close} keyboard={!writer.busy} mask={{ closable: !writer.busy }} closable={!writer.busy} footer={<div className="qms-dialog-actions">
+    <Button onClick={close} disabled={writer.busy || refreshing}>取消</Button>
+    {!record && !writer.uncertain ? <Button onClick={() => void save(true)} disabled={writer.busy || saveDisabled}>登记并添加附件</Button> : null}
+    <Button aria-label={record ? '保存台账' : '登记'} type="primary" loading={writer.busy} disabled={saveDisabled} onClick={() => void save()}>{writer.uncertain ? '核对并重试原请求' : record ? '保存台账' : '登记'}</Button>
+  </div>}>
     <LedgerError cause={error} />
     {conflict ? <Alert type="warning" showIcon title="已刷新服务器版本，草稿保留；请核对变更后再次保存。" /> : null}
     <LedgerConflicts conflicts={conflicts} confirmed={confirmed} onConfirm={setConfirmed} disabled={locked} />

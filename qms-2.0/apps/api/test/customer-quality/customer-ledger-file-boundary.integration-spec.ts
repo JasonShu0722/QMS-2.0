@@ -56,6 +56,30 @@ describe('formal customer ledger file authorization on PostgreSQL', () => {
     await expect(prisma.$transaction(tx => resources.authorizeAndLock(tx, f.engineer, { resourceType: 'CustomerComplaint', resourceId: f.row.id }, 'upload'))).resolves.toMatchObject({ organizationId: f.engineer.organizationId });
   });
 
+  it.each(['ZERO_KM', 'AFTER_SALES'] as const)('allows %s registrars to upload and complete source files when a different engineer is assigned', async complaintType => {
+    const f = await fixture();
+    const original = await prisma.customerQualityComplaint.findUniqueOrThrow({ where: { id: f.row.id } });
+    const row = await ledger.create(f.other, { fields: { complaintType, defectDescription: 'Initial evidence', quantity: 1 } }, randomUUID(), randomUUID());
+    await prisma.customerQualityComplaint.update({ where: { id: row.id }, data: {
+      qualityEngineerId: f.engineer.id, qualityEngineerAssignmentId: original.qualityEngineerAssignmentId, qualityEngineerSource: 'MAPPING',
+    } });
+    const resource = { resourceType: 'CustomerComplaint', resourceId: row.id };
+    const access = (action: Parameters<FileResourceAccess['authorizeAndLock']>[3]) => prisma.$transaction(tx => resources.authorizeAndLock(tx, f.other, resource, action));
+    await expect(access('upload')).resolves.toMatchObject({ organizationId: f.other.organizationId, version: row.version });
+    await expect(access('complete')).resolves.toMatchObject({ organizationId: f.other.organizationId, version: row.version });
+    await expect(access('delete')).rejects.toMatchObject({ status: 403 });
+    await expect(access('attach')).rejects.toMatchObject({ status: 403 });
+    const closed = await ledger.close(f.engineer, row.id, { expectedVersion: row.version, note: 'Investigation complete' }, randomUUID(), randomUUID());
+    expect(closed.status).toBe('CLOSED');
+    await expect(access('complete')).rejects.toMatchObject({ status: 403 });
+    await ledger.reopen(f.engineer, row.id, { expectedVersion: closed.version, note: 'Review again' }, randomUUID(), randomUUID());
+    const role = await prisma.userRole.findFirstOrThrow({ where: { userId: f.other.id, organizationId: f.other.organizationId } });
+    const write = await prisma.permission.findUniqueOrThrow({ where: { code: 'customer-quality:complaints:write' } });
+    await prisma.rolePermission.deleteMany({ where: { roleId: role.roleId, permissionId: write.id } });
+    await expect(access('complete')).rejects.toMatchObject({ status: 403 });
+    await expect(access('read')).resolves.toMatchObject({ organizationId: f.other.organizationId });
+  });
+
   it('honors closed-edit permission independently of the retained legacy status', async () => {
     const f = await fixture();
     const closed = await ledger.close(f.engineer, f.row.id, { expectedVersion: f.row.version, note: 'Investigation complete' }, randomUUID(), randomUUID());

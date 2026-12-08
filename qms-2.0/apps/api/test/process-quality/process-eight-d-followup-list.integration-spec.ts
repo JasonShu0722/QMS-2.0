@@ -117,6 +117,62 @@ describe('process 8D follow-up list on PostgreSQL', () => {
     return request(app.getHttpServer()).get(followup).set('Cookie', who.cookie).query(query);
   }
 
+  it('deletes only with scoped authority, cancels active work, preserves the source and replays the receipt', async () => {
+    const local = await fixture();
+    const ordinary = local.owner;
+    const admin = await person(local.org.id, ['platform:admin']);
+    await prisma.userRole.create({ data: { organizationId: local.org.id, userId: admin.user.id, roleId: ordinary.role.id } });
+    const problem = await local.create('DELETE-1');
+    const other = await local.create('DELETE-2');
+    const instance = await prisma.workflowInstance.findFirstOrThrow({ where: { problemIndexId: problem.id } });
+    const task = await prisma.workflowTask.create({ data: { organizationId: local.org.id, workflowInstanceId: instance.id,
+      workflowVersionId: instance.workflowVersionId, workflowNodeId: instance.currentNodeId!, assigneeUserId: ordinary.user.id } });
+    const csrf = randomUUID();
+    const deletionKey = randomUUID();
+    const capability = (who: { cookie: string }) => request(app.getHttpServer()).get(`${base}/followup-deletion-capability`)
+      .set('Cookie', who.cookie).query({ organizationId: local.org.id });
+    const send = (who: { cookie: string }, preview: boolean, payload: object, key = randomUUID()) => request(app.getHttpServer())
+      .post(`${base}/followup-deletions${preview ? '/preview' : ''}`).set('Cookie', `${who.cookie}; qms_csrf=${csrf}`)
+      .set('x-csrf-token', csrf).set('Idempotency-Key', key).send(payload);
+    const items = [{ id: problem.id, expectedVersion: problem.version }];
+    const selection = { organizationId: local.org.id, items };
+    const command = { ...selection, reason: '排除重复发单' };
+    await capability(ordinary).expect(200, { organizationId: local.org.id, allowed: false });
+    await capability(admin).expect(200, { organizationId: local.org.id, allowed: true });
+    await send(ordinary, false, command).expect(403);
+    await send(admin, true, selection).expect(201, { allowed: true, items: [{ id: problem.id, reportNumber: problem.reportNumber }] });
+    const stale = { ...selection, items: [...items, { id: other.id, expectedVersion: other.version + 1 }] };
+    const blocked = await send(admin, true, stale).expect(201);
+    expect(blocked.body).toMatchObject({ allowed: false, items: [expect.objectContaining({ id: problem.id }),
+      expect.objectContaining({ id: other.id, blocker: 'VERSION_CHANGED' })] });
+    await send(admin, false, { ...stale, reason: command.reason }).expect(409);
+    expect(await prisma.workflowTask.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({ status: 'PENDING' });
+    const legacy = await local.create('DELETE-LEGACY', { legacy: true });
+    const legacyInstance = await prisma.workflowInstance.create({ data: { organizationId: local.org.id, problemIndexId: legacy.id,
+      workflowDefinitionId: instance.workflowDefinitionId, workflowVersionId: instance.workflowVersionId, currentNodeId: instance.currentNodeId, instanceKey: randomUUID() } });
+    await prisma.problemIndex.update({ where: { id: legacy.id }, data: { workflowInstanceId: legacyInstance.id } });
+    await send(admin, true, { ...selection, items: [{ id: legacy.id, expectedVersion: legacy.version }] })
+      .expect(201, { allowed: false, items: [{ id: legacy.id, blocker: 'NOT_AVAILABLE' }] });
+    await send(admin, false, command, deletionKey).expect(201, { deletedIds: [problem.id] });
+    await send(admin, false, command, deletionKey).expect(201, { deletedIds: [problem.id] });
+    expect(await prisma.workflowTask.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({ status: 'CANCELLED', version: 2 });
+    expect(await prisma.workflowInstance.findUniqueOrThrow({ where: { id: instance.id } })).toMatchObject({ status: 'CANCELLED', version: 2 });
+    expect(await prisma.problemIndex.findUniqueOrThrow({ where: { id: problem.id } })).toMatchObject({ status: 'ARCHIVED', sourceId: problem.sourceId, version: problem.version + 1 });
+    const audits = await prisma.auditEvent.findMany({ where: { resourceId: problem.id, action: 'PROBLEM_FOLLOWUP_DELETED' } });
+    expect(audits).toHaveLength(1);
+    expect(audits[0]!.metadata).toMatchObject({ deletionReason: command.reason });
+    const listAfter = await followupRequest(ordinary).expect(200);
+    expect(listAfter.body.items.map((item: { id: string }) => item.id)).toEqual([other.id]);
+    for (const logic of ['ALL', 'ANY']) {
+      const filters = JSON.stringify({ logic, items: [{ field: 'status', operator: 'EQ', value: 'ARCHIVED' }] });
+      const archived = await followupRequest(ordinary, { filters }).expect(200);
+      expect(archived.body.items.map((item: { id: string }) => item.id)).toEqual([problem.id]);
+    }
+    const archivedIndex = await generalList(ordinary, { domainCode: 'process-quality', excludeArchived: 'true', status: 'ARCHIVED' });
+    expect(archivedIndex.body.items.map((item: { id: string }) => item.id)).toEqual([problem.id]);
+    await request(app.getHttpServer()).get(`${base}/${problem.id}`).set('Cookie', ordinary.cookie).expect(200);
+  }, 30000);
+
   it('returns the authorized 8D display title in the general problem summary', async () => {
     const local = await fixture();
     const issued = await local.create('TITLE-1', { title: 'Draft title' });

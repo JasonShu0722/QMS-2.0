@@ -8,7 +8,7 @@ export const LEDGER_PERMISSIONS = {
   project: 'new-product-quality:projects:write',
 } as const;
 export const CUSTOMER_SOURCE_PERMISSIONS = ['customer-quality:issues:issue', 'customer-quality:issues:sources'] as const;
-export type LedgerOperation = 'read' | 'update' | 'analysis' | 'receiving' | 'close' | 'reopen' | 'closed-edit';
+export type LedgerOperation = 'read' | 'update' | 'analysis' | 'source-upload' | 'receiving' | 'close' | 'reopen' | 'closed-edit';
 export type LedgerStatus = 'FOLLOWING' | 'CLOSED';
 export type LedgerStage = 'NEW_PRODUCT' | 'MASS_PRODUCTION';
 export const COMPLAINT_TEXT_LIMITS = {

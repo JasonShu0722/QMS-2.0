@@ -61,6 +61,12 @@ it('sends process follow-up names, stage and effective-deadline filters to the d
   expect(response.total).toBe(70);
 });
 
+it('serializes the new-product archive exclusion as a boolean query value', async () => {
+  globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(json({ items: [], total: 0 }));
+  await getProblemIndex({ organizationId: 'organization-b', excludeArchived: true });
+  expect(fetch).toHaveBeenCalledWith('/api/v1/problem-index?organizationId=organization-b&excludeArchived=true', expect.anything());
+});
+
 it('lists saved views in the selected organization with offset pagination', async () => {
   globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(json({ items: [], total: 0 }));
 

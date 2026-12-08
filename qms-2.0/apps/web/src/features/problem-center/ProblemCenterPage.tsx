@@ -13,6 +13,7 @@ import { useLedgerScope, usePreference } from '../../ui/ledger/preferences';
 import { ProcessProblemDeadlines, ProcessProblemTitle, processSummaryValue } from '../process-quality/ProcessProblemSummary';
 import { useEightDSeverityText } from '../process-eight-d/eight-d';
 import { EightDRiskBadge } from '../internal-eight-d/EightDRiskBadge';
+import { useFollowupDeletion } from './FollowupDeletion';
 import { emptyFollowupGroup, followupFields, followupFilterError, followupMaxItems, followupOperators, followupSeverities, followupStageGroups, followupStageLabel, normalizeFollowupFilters, toServerFollowupFilters, withoutValue, type FollowupCondition, type FollowupField, type FollowupGroup } from './process-followup-filters';
 import {
   createProblemView,
@@ -308,6 +309,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
       value.domainCode = eightDDomain ?? 'process-quality';
       if (eightDDomain) {
         value.sourceType = 'new-product-defect-selection';
+        value.excludeArchived = true;
         delete value.problemType;
       } else value.problemType = 'PROCESS_DEFECT';
       value.responseForm = 'EIGHT_D';
@@ -339,6 +341,18 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
     });
     return () => { controller.abort(); processReads.current.delete(controller); };
   }, [query, revision, customerFollowup, compactFollowup, processQuality, revokeProcessAccess]);
+
+  const deletion = useFollowupDeletion<ProblemItem>({
+    organizationId: processQuality && !accessLost ? organizationId : undefined,
+    pageScope: JSON.stringify([query, selectedViewId]), rows: result?.items ?? [],
+    disabled: !result || resultLoading || !!resultError,
+    itemFor: row => row.organizationId.toLowerCase() === organizationId?.toLowerCase() ? { id: row.id, expectedVersion: row.version } : undefined,
+    refreshList: () => setRevision(value => value + 1),
+    onDeleted: count => {
+      setPage(current => Math.min(current, Math.max(1, Math.ceil(((result?.total ?? 0) - count) / pageSize))));
+      setRevision(value => value + 1);
+    },
+  });
 
   const selectedView = views.find((view) => view.id === selectedViewId);
   function changeColumnLayout(next: Partial<ColumnLayout>) {
@@ -622,6 +636,8 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   const updateVisibleColumns = (keys: string[]) => changeColumnLayout({ visible: keys.filter(isLayoutColumn) });
   const emptyText = <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={page > 1 && (result?.total ?? 0) > 0 ? t('本页暂无问题') : t(compactFollowup && Object.keys(appliedFilters).length ? '没有匹配的问题' : '暂无问题')} />;
   const refresh = () => {
+    if (deletion.locked) return;
+    deletion.prepareRefresh();
     if (compactFollowup && appliedFilters.overdueAt) {
       const overdueAt = new Date().toISOString();
       const advanceOverdueCutoff = (current: ProblemFilters) => current.overdueAt && current.overdueAt !== overdueAt ? { ...current, overdueAt } : current;
@@ -634,6 +650,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
     <h1 className="sr-only">{t(followupTitle)}</h1>
     <Feedback error={organizationError} t={t} />
     <section aria-label={t('问题列表')} className="process-quality-card process-quality-compact-ledger">
+      {deletion.feedback}
       <span className="sr-only" role="status">{resultLoading ? t('加载中') : ''}</span>
       <LedgerTable<ProblemItem> compactHeaders compactLayout fillWidth pinnedHorizontalScroll className="process-quality-ledger"
         actionBar={<div className="process-quality-toolbar-main" role="group" aria-label={t('台账工具栏')}>
@@ -696,14 +713,15 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
             </LedgerFilterPanel>}>
             <Button ref={sortTrigger} aria-label={t('排序')} aria-haspopup="dialog" aria-expanded={sortOpen} disabled={!organizationId} icon={<ArrowDownUp size={14} />}>{t('排序')}</Button>
           </Popover>
-          <Button aria-label={t('刷新')} loading={resultLoading} disabled={!organizationId} onClick={refresh}>{t('刷新')}</Button>
+          <Button aria-label={t('刷新')} loading={resultLoading} disabled={!organizationId || deletion.locked} onClick={refresh}>{t('刷新')}</Button>
+          {deletion.actions}
         </div>}
         ledgerId={ledgerId} organizationId={organizationId} viewId="default" requiredColumnKeys={['reportNumber']}
         columnOrder={columnOrder} visibleColumnKeys={visibleColumns} onColumnOrderChange={updateColumnOrder} onVisibleColumnKeysChange={updateVisibleColumns}
-        rowKey="id" loading={resultLoading} columns={columns} dataSource={result?.items ?? []} locale={{ emptyText: resultLoading ? null : emptyText }}
+        rowKey="id" rowSelection={deletion.rowSelection} loading={resultLoading} columns={columns} dataSource={result?.items ?? []} locale={{ emptyText: resultLoading ? null : emptyText }}
         bodyFallback={resultError ? <Space wrap><Feedback error={resultError} t={t} /><Button onClick={refresh}>{t('重试')}</Button></Space> : undefined}
         pagination={{ current: page, pageSize, total: result?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], showTotal: total => <Typography.Text>{t('总数')}: {total}</Typography.Text>,
-          onChange: (next, size) => { setPageSize(size); setPage(size === pageSize ? Math.min(10001, next) : 1); } }} />
+          disabled: deletion.locked, onChange: (next, size) => { setPageSize(size); setPage(size === pageSize ? Math.min(10001, next) : 1); } }} />
     </section>
   </main>;
 
@@ -712,17 +730,19 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
       <h1 className="sr-only">{t(processQuality ? followupTitle : '问题管理面板')}</h1>
       <Space wrap>
         {organizationControl}
-        {processQuality ? <Button loading={resultLoading} onClick={refresh}>{t('刷新')}</Button> : null}
+        {processQuality ? <Button loading={resultLoading} disabled={deletion.locked} onClick={refresh}>{t('刷新')}</Button> : null}
+        {deletion.actions}
       </Space>
     </div>
     <Feedback error={organizationError} t={t} />
     <Card title={t('保存视图')} loading={!organizationId && !organizationError}>{viewControls}</Card>
 
     <section aria-label={t('问题列表')}>
+      {deletion.feedback}
       <span className="sr-only" role="status">{resultLoading ? t('加载中') : ''}</span>
       {statusCounts}
       <Feedback error={resultError} t={t} />
-      <LedgerTable<ProblemItem> actionBar={<details className="problem-center__query" open={true}><summary>{t('筛选与排序')}</summary>
+      <LedgerTable<ProblemItem> rowSelection={deletion.rowSelection} actionBar={<details className="problem-center__query" open={true}><summary>{t('筛选与排序')}</summary>
       <div className="problem-center__filters">
         <label>{t('报告编号检索')}<Input aria-label={t('报告编号检索')} value={filters.search ?? ''} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value || undefined }))} /></label>
         {!processQuality ? <label>{t('领域代码')}<Input aria-label={t('领域代码')} value={filters.domainCode ?? ''} onChange={(event) => setFilters((current) => ({ ...current, domainCode: event.target.value || undefined }))} /></label> : null}
@@ -741,7 +761,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
         <Button type="primary" onClick={() => { setAppliedFilters({ ...filters }); setPage(1); }}>{t('查询')}</Button>
         <Button onClick={() => applyConfiguration(defaultConfiguration, '')}>{t('重置')}</Button>
       </Space>
-      </details>} ledgerId={ledgerId} organizationId={organizationId} viewId={selectedViewId || 'default'} toolbarContent={!resultError && result ? <><Typography.Text>{t('总数')}: {result.total}</Typography.Text><Pagination current={page} pageSize={pageSize} total={result.total} showSizeChanger pageSizeOptions={[10, 20, 50, 100]} onChange={(nextPage, nextPageSize) => { setPageSize(nextPageSize); setPage(Math.min(10001, nextPageSize === pageSize ? nextPage : 1)); }} /></> : null} requiredColumnKeys={processQuality ? ['reportNumber', 'processStage', 'processDeadlines'] : ['reportNumber']} columnOrder={columnOrder} visibleColumnKeys={visibleColumns} onColumnOrderChange={keys => changeColumnLayout({ order: keys.filter((key): key is ColumnKey => allColumns.includes(key as ColumnKey)) })} onVisibleColumnKeysChange={keys => changeColumnLayout({ visible: keys.filter((key): key is ColumnKey => allColumns.includes(key as ColumnKey)) })} rowKey="id" loading={resultLoading} columns={columns} showHeader={!resultError} dataSource={resultError ? [] : result?.items ?? []} pagination={false} locale={{ emptyText: resultError || resultLoading ? null : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={page > 1 && (result?.total ?? 0) > 0 ? t('本页暂无问题') : t('暂无问题')} /> }} scroll={{ x: 'max-content' }} />
+      </details>} ledgerId={ledgerId} organizationId={organizationId} viewId={selectedViewId || 'default'} toolbarContent={!resultError && result ? <><Typography.Text>{t('总数')}: {result.total}</Typography.Text><Pagination current={page} pageSize={pageSize} total={result.total} disabled={deletion.locked} showSizeChanger pageSizeOptions={[10, 20, 50, 100]} onChange={(nextPage, nextPageSize) => { setPageSize(nextPageSize); setPage(Math.min(10001, nextPageSize === pageSize ? nextPage : 1)); }} /></> : null} requiredColumnKeys={processQuality ? ['reportNumber', 'processStage', 'processDeadlines'] : ['reportNumber']} columnOrder={columnOrder} visibleColumnKeys={visibleColumns} onColumnOrderChange={keys => changeColumnLayout({ order: keys.filter((key): key is ColumnKey => allColumns.includes(key as ColumnKey)) })} onVisibleColumnKeysChange={keys => changeColumnLayout({ visible: keys.filter((key): key is ColumnKey => allColumns.includes(key as ColumnKey)) })} rowKey="id" loading={resultLoading} columns={columns} showHeader={!resultError} dataSource={resultError ? [] : result?.items ?? []} pagination={false} locale={{ emptyText: resultError || resultLoading ? null : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={page > 1 && (result?.total ?? 0) > 0 ? t('本页暂无问题') : t('暂无问题')} /> }} scroll={{ x: 'max-content' }} />
     </section>
   </main>;
 }

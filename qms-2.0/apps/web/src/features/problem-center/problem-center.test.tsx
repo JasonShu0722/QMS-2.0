@@ -2,16 +2,21 @@ import type { components } from '@qms/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ApiError } from '../../api/client';
+import { ApiError, apiRequest } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { preferenceKey } from '../../ui/ledger/model';
 import { ProblemCenterPage } from './ProblemCenterPage';
 import * as api from './problem-center-api';
 
+vi.mock('../../api/client', async importOriginal => ({
+  ...await importOriginal<typeof import('../../api/client')>(), apiRequest: vi.fn(),
+}));
+
 vi.mock('./problem-center-api', () => ({
   getProblemOrganizationId: vi.fn(),
   getProblemIndex: vi.fn(),
+  getProcessFollowup: vi.fn(),
   getCustomerFollowup: vi.fn(),
   getProblemViews: vi.fn(),
   createProblemView: vi.fn(),
@@ -65,8 +70,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   localStorage.clear();
   useWorkTabsStore.getState().reset();
+  vi.mocked(apiRequest).mockResolvedValue(undefined);
   vi.mocked(api.getProblemOrganizationId).mockResolvedValue('organization-a');
   vi.mocked(api.getProblemIndex).mockResolvedValue(emptyPage);
+  vi.mocked(api.getProcessFollowup).mockResolvedValue({ ...emptyPage, items: [] });
+  vi.mocked(api.getCustomerFollowup).mockResolvedValue({ ...emptyPage, items: [] });
   vi.mocked(api.getProblemViews).mockResolvedValue({ items: [], total: 0 });
 });
 afterEach(() => useWorkTabsStore.getState().reset());
@@ -74,6 +82,34 @@ afterEach(() => useWorkTabsStore.getState().reset());
 const renderPage = (path = '/app/problem-center') => render(
   <MemoryRouter initialEntries={[path]}><LanguageProvider><ProblemCenterPage /></LanguageProvider></MemoryRouter>,
 );
+
+it.each([
+  { processQuality: true }, { eightDDomain: 'customer-quality' }, { eightDDomain: 'new-product-quality' },
+] as const)('only exposes follow-up selection for an allowed target organization (%j)', async props => {
+  vi.mocked(apiRequest).mockResolvedValue({ organizationId: 'organization-b', allowed: true });
+  const current = problem('problem-1', '8D-001');
+  const archived = { ...problem('problem-2', '8D-002'), status: 'ARCHIVED' } as const;
+  vi.mocked(api.getProblemIndex).mockResolvedValue({ ...emptyPage, items: [current, archived], total: 2 });
+  const followupRows = [
+    { ...current, stage: 'ANALYSIS', responsibleSectionDepartmentId: 'section-1' },
+    { ...archived, stage: 'ARCHIVED', responsibleSectionDepartmentId: 'section-1' },
+  ] as const;
+  vi.mocked(api.getProcessFollowup).mockResolvedValue({ ...emptyPage, items: [...followupRows], total: 2 });
+  vi.mocked(api.getCustomerFollowup).mockResolvedValue({ ...emptyPage, items: [...followupRows], total: 2 });
+  render(<MemoryRouter initialEntries={['/app/followup?organizationId=organization-b']}><LanguageProvider><ProblemCenterPage {...props} /></LanguageProvider></MemoryRouter>);
+  expect(await screen.findByRole('checkbox', { name: '选择 8D-001' })).toBeEnabled();
+  expect(screen.getByRole('checkbox', { name: '选择 8D-002' })).toBeDisabled();
+  expect(apiRequest).toHaveBeenCalledWith('/api/v1/problem-index/followup-deletion-capability?organizationId=organization-b', expect.anything(), expect.anything());
+});
+
+it('keeps selection out of the generic problem center', async () => {
+  vi.mocked(apiRequest).mockResolvedValue({ organizationId: 'organization-a', allowed: true });
+  vi.mocked(api.getProblemIndex).mockResolvedValue({ ...emptyPage, items: [problem('problem-1', '8D-001')], total: 1 });
+  renderPage();
+  expect(await screen.findByRole('link', { name: '8D-001' })).toBeVisible();
+  expect(apiRequest).not.toHaveBeenCalled();
+  expect(screen.queryByRole('checkbox', { name: '选择当前页' })).toBeNull();
+});
 
 const preferenceSession = 'INTERNAL:organization-a:problem-preferences';
 const defaultColumnKeys = ['reportNumber', 'title', 'domainCode', 'problemType', 'status', 'severity', 'responsibleParty', 'ownerId', 'dueAt', 'updatedAt'];
@@ -195,11 +231,11 @@ it('requests twenty rows by default and resets the server page when the page siz
 
 it.each([['new-product-quality', 'new-product-defect-selection']] as const)('keeps %s follow-up constrained after reset and foreign saved views', async (domainCode, sourceType) => {
   render(<MemoryRouter><LanguageProvider><ProblemCenterPage eightDDomain={domainCode as 'customer-quality' | 'new-product-quality'} /></LanguageProvider></MemoryRouter>);
-  await waitFor(() => expect(api.getProblemIndex).toHaveBeenCalledWith(expect.objectContaining({ domainCode, sourceType, responseForm: 'EIGHT_D' }), expect.any(AbortSignal)));
+  await waitFor(() => expect(api.getProblemIndex).toHaveBeenCalledWith(expect.objectContaining({ domainCode, sourceType, responseForm: 'EIGHT_D', excludeArchived: true }), expect.any(AbortSignal)));
   expect(screen.queryByLabelText('领域代码')).not.toBeInTheDocument();
   fireEvent.click(screen.getByText(/重\s*置/, { selector: 'button span' }));
   fireEvent.click(screen.getByText(/查\s*询/, { selector: 'button span' }));
-  await waitFor(() => expect(vi.mocked(api.getProblemIndex).mock.lastCall?.[0]).toEqual(expect.objectContaining({ domainCode, sourceType, responseForm: 'EIGHT_D' })));
+  await waitFor(() => expect(vi.mocked(api.getProblemIndex).mock.lastCall?.[0]).toEqual(expect.objectContaining({ domainCode, sourceType, responseForm: 'EIGHT_D', excludeArchived: true })));
 });
 
 it('queries the customer 8D read model and exposes the shared anchored filters', async () => {

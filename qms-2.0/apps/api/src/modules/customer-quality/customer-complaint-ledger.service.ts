@@ -293,7 +293,7 @@ export class CustomerComplaintLedgerService {
 
   // Server-only seam. An analysis lock grants no right to write FAE/SQE facts.
   async readCase(tx: AdminTransaction, actor: AdminActor, id: string, operation: LedgerOperation = 'read'): Promise<CustomerLedgerCase> {
-    if (!['read', 'update', 'analysis', 'receiving', 'close', 'reopen', 'closed-edit'].includes(operation)) ledgerFail('CUSTOMER_LEDGER_OPERATION_INVALID');
+    if (!['read', 'update', 'analysis', 'source-upload', 'receiving', 'close', 'reopen', 'closed-edit'].includes(operation)) ledgerFail('CUSTOMER_LEDGER_OPERATION_INVALID');
     const [isolation] = await tx.$queryRaw<{ transaction_isolation: string }[]>`SHOW transaction_isolation`;
     if (isolation?.transaction_isolation !== 'read committed') ledgerFail('WORKFLOW_TRANSACTION_ISOLATION_UNSUPPORTED', 409);
     const organizationId = await this.authorize(tx, actor);
@@ -307,9 +307,11 @@ export class CustomerComplaintLedgerService {
       if (operation === 'receiving') {
         if (row.created_by_id !== actor.id && !corresponding) ledgerFail('CUSTOMER_LEDGER_RESPONSIBILITY_DENIED', 403);
       } else {
-        if (!corresponding && !(operation === 'update' && !item.qualityEngineerId && row.created_by_id === actor.id && item.status !== 'CLOSED')) ledgerFail('CUSTOMER_LEDGER_RESPONSIBILITY_DENIED', 403);
+        const registrar = row.created_by_id === actor.id && item.status === 'FOLLOWING'
+          && (operation === 'source-upload' || (operation === 'update' && !item.qualityEngineerId));
+        if (!corresponding && !registrar) ledgerFail('CUSTOMER_LEDGER_RESPONSIBILITY_DENIED', 403);
         if (operation === 'close' || operation === 'reopen') await assertAdminAccess(tx, actor, organizationId, LEDGER_PERMISSIONS.close);
-        if ((operation === 'update' && item.status === 'CLOSED') || operation === 'closed-edit') await assertAdminAccess(tx, actor, organizationId, LEDGER_PERMISSIONS.closedEdit);
+        if (((operation === 'update' || operation === 'source-upload') && item.status === 'CLOSED') || operation === 'closed-edit') await assertAdminAccess(tx, actor, organizationId, LEDGER_PERMISSIONS.closedEdit);
       }
     }
     return { id: item.id, organizationId, version: item.version, status: item.status, legacyStatus: item.legacyStatus,

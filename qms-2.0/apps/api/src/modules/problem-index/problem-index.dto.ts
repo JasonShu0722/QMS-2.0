@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { PROBLEM_STATUSES, type ProblemStatus } from './problem.types.js';
 import { DOMAIN_SOURCE_RESPONSE_FORMS, type DomainSourceResponseForm } from './domain-source-issue.service.js';
 import { PROCESS_FOLLOWUP_FILTER_MAX_LENGTH, PROCESS_FOLLOWUP_STAGES } from './process-followup-filter.dto.js';
@@ -14,6 +14,8 @@ export class ProblemScopeQueryDto {
 }
 
 export class ProblemIndexQueryDto extends ProblemScopeQueryDto {
+  @ApiPropertyOptional({ type: Boolean }) @IsOptional() @Transform(({ value }) => value === 'true' ? true : value === 'false' ? false : value)
+  @IsBoolean() excludeArchived?: boolean;
   @ApiPropertyOptional({ minimum: 1, maximum: 10001, default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(10001) page?: number;
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
   @ApiPropertyOptional({ maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) domainCode?: string;

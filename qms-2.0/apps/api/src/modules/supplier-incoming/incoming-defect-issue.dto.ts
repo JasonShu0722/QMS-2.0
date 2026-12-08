@@ -61,6 +61,7 @@ export class IncomingProfessionalOptionsDto {
 }
 
 export class IncomingFollowupItemDto extends IncomingIssueResultDto {
+  @ApiProperty({ minimum: 1 }) version!: number;
   @ApiProperty() title!: string;
   @ApiProperty() supplierName!: string;
   @ApiProperty() materialCode!: string;

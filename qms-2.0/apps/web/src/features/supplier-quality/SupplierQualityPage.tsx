@@ -37,7 +37,7 @@ function ProblemLedger({ portal }: { portal: boolean }) {
   const result = useSupplierData<ProblemPage>(`${supplierApi(portal)}/problems?${query}`);
   return <>
     <LoadError error={result.error} retry={result.reload} />
-    <LedgerTable<SupplierProblem> ledgerId="supplier-quality" requiredColumnKeys={['title']} rowKey="id" loading={result.loading} dataSource={result.data?.items ?? []} scroll={{ x: 850 }} actionBar={<Space wrap className="supplier-filters">
+    <LedgerTable<SupplierProblem> className={portal ? undefined : 'supplier-problem-ledger'} ledgerId="supplier-quality" requiredColumnKeys={['title']} rowKey="id" loading={result.loading} dataSource={result.data?.items ?? []} scroll={{ x: 850 }} actionBar={<Space wrap className="supplier-filters">
       <Input.Search aria-label="搜索问题" placeholder="搜索问题标题或物料号" maxLength={100} allowClear onSearch={(value) => { setSearch(value); setPage(1); }} />
       <Select aria-label="筛选严重度" placeholder="全部严重度" allowClear value={severity} onChange={(value) => { setSeverity(value); setPage(1); }} options={Object.entries(severityLabels).map(([value, label]) => ({ value, label }))} />
       <Select aria-label="筛选回复形式" placeholder="全部回复形式" allowClear value={responseForm} onChange={(value) => { setResponseForm(value); setPage(1); }} options={[{ value: 'BRIEF', label: '简报' }, { value: 'EIGHT_D', label: '8D' }]} />

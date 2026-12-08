@@ -149,10 +149,16 @@ export class CustomerComplaintProcessingService {
     return this.mutate(actor, id, input.expectedVersion, 'CUSTOMER_COMPLAINT_CLOSED', { expectedVersion: input.expectedVersion, note: description }, traceId, key, async (tx, organizationId, complaint) => {
       if (complaint.status !== 'RESOLVED') fail('CUSTOMER_COMPLAINT_TRANSITION_INVALID', 409);
       if (complaint.resolved_by_id === actor.id) fail('CUSTOMER_COMPLAINT_INDEPENDENT_REVIEW_REQUIRED', 403);
-      const problems = await tx.$queryRaw<Row[]>`SELECT p.status AS problem_status, wi.status AS workflow_status FROM domain_source_issue_links l JOIN problem_indexes p ON p.id = l.problem_index_id AND p.organization_id = l.organization_id LEFT JOIN workflow_instances wi ON wi.id = p.workflow_instance_id AND wi.organization_id = p.organization_id WHERE l.organization_id = ${organizationId}::uuid AND l.source_domain = 'customer-quality' AND l.source_type = 'customer-complaint' AND l.source_id = ${complaint.id}::uuid AND l.removed_at IS NULL FOR UPDATE OF l, p`;
-      if (problems.some((problem) => !['CLOSED', 'ARCHIVED'].includes(problem.problem_status) || problem.workflow_status !== 'COMPLETED')) fail('CUSTOMER_COMPLAINT_ISSUE_OPEN', 409);
-      const eightD = await tx.$queryRaw<Row[]>`SELECT c.eight_d_status, wd.code AS workflow_code FROM customer_quality_complaints c JOIN domain_source_issue_links l ON l.organization_id = c.organization_id AND l.source_domain = 'customer-quality' AND l.source_type = 'customer-complaint' AND l.source_id = c.id AND l.removed_at IS NULL JOIN problem_indexes p ON p.organization_id = l.organization_id AND p.id = l.problem_index_id JOIN workflow_instances wi ON wi.organization_id = p.organization_id AND wi.id = p.workflow_instance_id JOIN workflow_definitions wd ON wd.organization_id = wi.organization_id AND wd.id = wi.workflow_definition_id WHERE c.organization_id = ${organizationId}::uuid AND c.id = ${complaint.id}::uuid AND wd.code = 'CUSTOMER_8D'`;
-      if (eightD.some((entry) => entry.eight_d_status !== 'APPROVED')) fail('CUSTOMER_8D_APPROVAL_REQUIRED', 409);
+      const problems = await tx.$queryRaw<Row[]>`SELECT p.status AS problem_status, p.archived_at, wi.status AS workflow_status,
+        wd.code AS workflow_code FROM domain_source_issue_links l
+        JOIN problem_indexes p ON p.id = l.problem_index_id AND p.organization_id = l.organization_id
+        LEFT JOIN workflow_instances wi ON wi.id = p.workflow_instance_id AND wi.organization_id = p.organization_id
+        LEFT JOIN workflow_definitions wd ON wd.id = wi.workflow_definition_id AND wd.organization_id = wi.organization_id
+        WHERE l.organization_id = ${organizationId}::uuid AND l.source_domain = 'customer-quality' AND l.source_type = 'customer-complaint'
+          AND l.source_id = ${complaint.id}::uuid AND l.removed_at IS NULL FOR UPDATE OF l, p`;
+      const activeProblems = problems.filter(problem => problem.problem_status !== 'ARCHIVED' && !problem.archived_at);
+      if (activeProblems.some(problem => problem.problem_status !== 'CLOSED' || problem.workflow_status !== 'COMPLETED')) fail('CUSTOMER_COMPLAINT_ISSUE_OPEN', 409);
+      if (complaint.eight_d_status !== 'APPROVED' && activeProblems.some(problem => problem.workflow_code === 'CUSTOMER_8D')) fail('CUSTOMER_8D_APPROVAL_REQUIRED', 409);
       const rows = await tx.$queryRaw<Row[]>`UPDATE customer_quality_complaints SET status = 'CLOSED', closed_at = CURRENT_TIMESTAMP, closed_by_id = ${actor.id}::uuid, closure_note = ${description}, version = version + 1, updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP WHERE id = ${complaint.id}::uuid RETURNING *`;
       await this.append(tx, organizationId, complaint, actor, 'CLOSED', 'CLOSED', description);
       return rows[0]!;
