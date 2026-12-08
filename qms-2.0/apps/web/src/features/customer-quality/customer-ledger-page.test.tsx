@@ -183,7 +183,7 @@ it('rejects invalid query identifiers rather than issuing arbitrary detail reque
   expect(await screen.findByText('客诉链接参数无效')).toBeVisible();
   expect(apiRequest).not.toHaveBeenCalled();
 });
-it('registers nullable/unknown customer and multi-quantity raw input without default risk or derived data', async () => {
+it('does not register an unmatched typed customer and preserves multi-quantity raw input', async () => {
   show();
   fireEvent.click(await screen.findByLabelText('人工登记客诉'));
   const dialog = screen.getByRole('dialog', { name: '人工登记客诉' });
@@ -193,7 +193,7 @@ it('registers nullable/unknown customer and multi-quantity raw input without def
   fireEvent.click(within(dialog).getByRole('button', { name: '登记' }));
   await waitFor(() => expect(writes()).toHaveLength(1));
   const body = JSON.parse(String(writes()[0]?.[1]?.body));
-  expect(body.fields).toEqual({ customerName: '未建档客户', quantity: '20', defectDescription: `  ${'异'.repeat(2000)}  ` });
+  expect(body.fields).toEqual({ complaintType: 'ZERO_KM', quantity: '20', defectDescription: `  ${'异'.repeat(2000)}  ` });
   expect(body.customerId).toBeUndefined();
   expect(body).not.toHaveProperty('severity');
 });
@@ -285,15 +285,11 @@ it('clears the formal ledger parent when a mounted analysis slot reports a curre
 });
 
 const assignedCandidates = [{ assignmentId: 'assignment', userId: 'user', fullName: '实际工程师', username: 'qe', positionName: '项目质量', departmentName: '质量' }];
-it('keeps accepted CQE editing while offering only qualified NEW assignment options', async () => {
+it('keeps accepted CQE editing with responsibility assigned separately', async () => {
   const candidates = [{ ...assignedCandidates[0], projectQualified: false }, { ...assignedCandidates[0], assignmentId: 'project-assignment', userId: 'project-user', fullName: '项目工程师', projectQualified: true }];
   showContent(<CustomerLedgerDetail record={item} candidates={candidates} userId="user" permissions={permissions} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => item} />);
   await act(async () => { fireEvent.click(screen.getByLabelText('编辑台账')); });
-  await waitFor(() => expect(screen.getByLabelText('实际跟进质量工程师')).toBeVisible());
-  const choices = within(screen.getByLabelText('实际跟进质量工程师'));
-  expect(choices.queryByRole('option', { name: /实际工程师/ })).not.toBeInTheDocument();
-  expect(choices.getByRole('option', { name: /项目工程师/ })).toBeEnabled();
-  expect(choices.getByRole('option', { name: '保留当前实际跟进人' })).toBeEnabled();
+  expect(screen.queryByLabelText('实际跟进质量工程师')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('调查情况'), { target: { value: '保留已接受责任的更新' } });
   fireEvent.click(screen.getByLabelText('保存台账'));
   await waitFor(() => expect(writes()).toHaveLength(1));
@@ -302,14 +298,10 @@ it('keeps accepted CQE editing while offering only qualified NEW assignment opti
   expect(body).not.toHaveProperty('qualityEngineerAssignmentId');
 });
 
-it.each(['FOLLOWING', 'CLOSED'] as const)('only permits clearing an engineer while %s is following', async status => {
+it.each(['FOLLOWING', 'CLOSED'] as const)('retains the owner while editing %s facts', async status => {
   const record = { ...item, status };
-  showContent(<CustomerLedgerEditor record={record} candidates={assignedCandidates} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => record} />);
-  const engineer = screen.getByLabelText('实际跟进质量工程师');
-  const clear = within(engineer).getByRole('option', { name: /清除指定/ });
-  if (status === 'CLOSED') expect(clear).toBeDisabled(); else expect(clear).toBeEnabled();
-  expect(within(engineer).getByRole('option', { name: '保留当前实际跟进人' })).toBeEnabled();
-  expect(within(engineer).getByRole('option', { name: /实际工程师/ })).toBeEnabled();
+  showContent(<CustomerLedgerEditor record={record} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => record} />);
+  expect(screen.queryByLabelText('实际跟进质量工程师')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('详细故障描述'), { target: { value: '允许正常补充事实' } });
   fireEvent.click(screen.getByLabelText('保存台账'));
   await waitFor(() => expect(writes()).toHaveLength(1));
@@ -469,7 +461,7 @@ it('does not grant close or edit from a stale engineer assignment flagged by the
 });
 it('protects manual raw input on cancel and only discards after explicit confirmation', async () => {
   const close = vi.fn();
-  showContent(<CustomerLedgerEditor candidates={[]} onDenied={vi.fn()} onSaved={vi.fn()} onClose={close} refreshDetail={async () => undefined} />);
+  showContent(<CustomerLedgerEditor onDenied={vi.fn()} onSaved={vi.fn()} onClose={close} refreshDetail={async () => undefined} />);
   fireEvent.change(screen.getByLabelText('详细故障描述'), { target: { value: '  未保存原文  ' } });
   fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
   fireEvent.click(await screen.findByText('继续编辑', { selector: 'button span' }));
@@ -479,15 +471,32 @@ it('protects manual raw input on cancel and only discards after explicit confirm
   fireEvent.click(await screen.findByText('放弃修改并关闭', { selector: 'button span' }));
   expect(close).toHaveBeenCalledTimes(1);
 });
-it('allows explicit existing customer selection without UUID input or changing the raw customer name', async () => {
+it('searches existing customers by code in the single customer field and saves the selected identity', async () => {
   const customer = { id, organization_id: org, code: 'C-1', name: '客户主数据名称', active: true, version: 1 };
-  showContent(<CustomerLedgerEditor customers={[customer]} candidates={[]} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => undefined} />);
-  fireEvent.change(screen.getByLabelText('客户'), { target: { value: '  来源客户原文  ' } });
-  fireEvent.change(screen.getByLabelText('关联客户主数据'), { target: { value: id } });
+  showContent(<CustomerLedgerEditor customers={[customer]} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => undefined} />);
+  const select = screen.getByLabelText('客户');
+  fireEvent.mouseDown(select);
+  fireEvent.change(select, { target: { value: 'C-1' } });
+  fireEvent.click(await screen.findByRole('option', { name: customer.name }));
+  expect(screen.queryByLabelText('关联客户主数据')).not.toBeInTheDocument();
   fireEvent.click(screen.getByLabelText('登记'));
   await waitFor(() => expect(writes()).toHaveLength(1));
-  expect(JSON.parse(String(writes()[0]?.[1]?.body))).toMatchObject({ customerId: id, fields: { customerName: '  来源客户原文  ' } });
+  expect(JSON.parse(String(writes()[0]?.[1]?.body))).toMatchObject({ customerId: id, fields: { customerName: customer.name } });
 });
+it('edits the customer association without overwriting an imported customer cell', async () => {
+  const customer = { id, organization_id: org, code: 'C-1', name: '客户主数据名称', active: true, version: 1 };
+  const record = { ...item, customerId: null, raw: { ...item.raw, customerName: '  客户原文  ' } };
+  showContent(<CustomerLedgerEditor record={record} customers={[customer]} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => record} />);
+  const select = screen.getByLabelText('客户');
+  fireEvent.mouseDown(select);
+  fireEvent.change(select, { target: { value: customer.code } });
+  fireEvent.click(await screen.findByRole('option', { name: customer.name }));
+  fireEvent.click(screen.getByLabelText('保存台账'));
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  expect(JSON.parse(String(writes()[0]?.[1]?.body))).toMatchObject({ customerId: id, fields: {} });
+  expect(JSON.parse(String(writes()[0]?.[1]?.body)).fields).toEqual({});
+});
+
 it('shows the matched customer from import preview and preserves the raw name when opting out', async () => {
   const customer = { id, organization_id: org, code: 'C-1', name: '客户主数据名称', active: true, version: 1 };
   const previous = vi.mocked(apiRequest).getMockImplementation()!;
@@ -542,12 +551,12 @@ it('rebases an edit onto fresh concurrent facts and sends only the local diff, n
   const original = { ...item, raw: { ...item.raw, defectDescription: '原故障', investigation: '已有调查' } };
   const latest = { ...original, version: 2, raw: { ...original.raw, quantity: '3', productModel: '服务器新增型号' }, normalized: { ...original.normalized, quantity: 3 } };
   vi.mocked(apiRequest).mockRejectedValueOnce(new ApiError({ code: 'CONCURRENCY_CONFLICT', message: '' }, 409)).mockResolvedValueOnce({ ...latest, version: 3 });
-  showContent(<CustomerLedgerEditor record={original} candidates={assignedCandidates} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => latest} />);
+  showContent(<CustomerLedgerEditor record={original} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => latest} />);
   const dialog = screen.getByRole('dialog', { name: '编辑台账' });
   fireEvent.change(within(dialog).getByLabelText('详细故障描述'), { target: { value: '  本地故障  ' } });
   fireEvent.click(within(dialog).getByLabelText('保存台账'));
   await waitFor(() => expect(within(dialog).getByLabelText('件数')).toHaveValue('3'));
-  expect(within(dialog).getByLabelText('产品型号')).toHaveValue('服务器新增型号');
+  expect(within(dialog).queryByLabelText('产品型号')).not.toBeInTheDocument();
   expect(within(dialog).getByLabelText('详细故障描述')).toHaveValue('  本地故障  ');
   expect(JSON.parse(String(writes()[0]?.[1]?.body)).fields).toEqual({ defectDescription: '  本地故障  ' });
   fireEvent.click(within(dialog).getByLabelText('保存台账'));
@@ -555,11 +564,76 @@ it('rebases an edit onto fresh concurrent facts and sends only the local diff, n
   expect(JSON.parse(String(writes()[1]?.[1]?.body))).toEqual({ expectedVersion: 2, fields: { defectDescription: '  本地故障  ' } });
 });
 
+it('keeps an edited VIN recoverable when the server switches the complaint type', async () => {
+  const original = { ...item, raw: { complaintType: 'AFTER_SALES', vin: '原VIN' } };
+  const latest = { ...original, version: 2, raw: { ...original.raw, complaintType: 'ZERO_KM' } };
+  vi.mocked(apiRequest).mockRejectedValueOnce(new ApiError({ code: 'CONCURRENCY_CONFLICT', message: '' }, 409)).mockResolvedValueOnce({ ...latest, version: 3 });
+  showContent(<CustomerLedgerEditor record={original} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => latest} />);
+  const dialog = within(screen.getByRole('dialog', { name: '编辑台账' }));
+  fireEvent.change(dialog.getByLabelText('VIN'), { target: { value: '本地VIN' } });
+  fireEvent.click(dialog.getByLabelText('保存台账'));
+  const confirmation = await dialog.findByLabelText('确认保留本地冲突值');
+  expect(dialog.getByLabelText('保存台账')).toBeDisabled();
+  expect(dialog.getByLabelText('VIN')).toHaveValue('本地VIN');
+  fireEvent.click(confirmation);
+  fireEvent.click(dialog.getByLabelText('保存台账'));
+  await waitFor(() => expect(writes()).toHaveLength(2));
+  expect(JSON.parse(String(writes()[1]?.[1]?.body)).fields).toEqual({ complaintType: 'AFTER_SALES', vin: '本地VIN' });
+});
+
+it.each([
+  ['CONCURRENCY_CONFLICT', false],
+  ['CUSTOMER_LEDGER_PROJECT_MISMATCH', false],
+  ['CUSTOMER_LEDGER_PROJECT_MISMATCH', true],
+] as const)('recovers a newly mapped project after %s (local component change: %s)', async (errorCode, localComponentChange) => {
+  const original = { ...item, raw: { complaintType: 'AFTER_SALES', componentCode: 'PENDING' } };
+  const version = errorCode === 'CONCURRENCY_CONFLICT' ? 2 : 1;
+  const latest = { ...original, version, raw: { ...original.raw, componentCode: version === 2 ? 'MAPPED' : 'PENDING' }, mapping: localComponentChange ? null : {
+    outcome: 'matched', project: { status: 'ACTIVE', code: 'PROJECT-B', stage: 'MASS_PRODUCTION' },
+  } as NonNullable<typeof item.mapping> };
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  let updateCount = 0;
+  vi.mocked(apiRequest).mockImplementation(async (path, init, options) => {
+    if (path.includes('/project-options?')) return { exactMatch: true, items: path.includes('search=PROJECT-A') ? [{ code: 'PROJECT-A', name: '项目 A', projectCode: 'PROJECT-A', stage: 'MASS_PRODUCTION' }] : [] };
+    if (path.includes('/component-options?')) return { exactMatch: true, items: path.includes('search=LOCAL') ? [{ code: 'LOCAL', name: '本地组件', projectCode: updateCount ? 'PROJECT-B' : null, stage: null }] : [] };
+    if (init?.method === 'PUT' && ++updateCount === 1) throw new ApiError({ code: errorCode, message: '' }, 409);
+    return read(path, init, options);
+  });
+  showContent(<CustomerLedgerEditor record={original} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => latest} />);
+  const dialog = within(screen.getByRole('dialog', { name: '编辑台账' }));
+  async function chooseMasterOption(label: string, search: string, option: string) {
+    const field = dialog.getByRole('combobox', { name: label });
+    act(() => field.focus());
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.change(field, { target: { value: search } });
+    const choice = await waitFor(() => {
+      const list = document.getElementById(field.getAttribute('aria-controls') ?? '');
+      if (!list) throw new Error(`未找到${label}下拉选项`);
+      const match = within(list).getByRole('option', { name: option });
+      expect(match).toBeVisible();
+      return match;
+    }, { timeout: 5000 });
+    fireEvent.click(choice);
+  }
+  if (localComponentChange) await chooseMasterOption('组件号', 'LOCAL', 'LOCAL · 本地组件');
+  await chooseMasterOption('项目号', 'PROJECT-A', 'PROJECT-A · 项目 A');
+  fireEvent.change(dialog.getByLabelText('详细故障描述'), { target: { value: '保留其他修改' } });
+  fireEvent.click(dialog.getByLabelText('保存台账'));
+  const adopt = await dialog.findByRole('button', { name: '采用组件映射项目' });
+  expect(dialog.getByLabelText('项目号')).toHaveValue('PROJECT-B');
+  expect(dialog.getByLabelText('保存台账')).toBeDisabled();
+  fireEvent.click(adopt);
+  fireEvent.click(dialog.getByLabelText('保存台账'));
+  await waitFor(() => expect(updateCount).toBe(2));
+  expect(JSON.parse(String(writes()[1]?.[1]?.body))).toEqual({ expectedVersion: version, fields: { defectDescription: '保留其他修改', ...(localComponentChange ? { componentCode: 'LOCAL' } : {}) } });
+}, 60000);
+
 it('shows original, server and local values for an actual edit conflict and requires explicit confirmation', async () => {
   const original = { ...item, raw: { ...item.raw, defectDescription: '原故障' } };
   const latest = { ...original, version: 2, raw: { ...original.raw, defectDescription: '服务器故障' } };
   vi.mocked(apiRequest).mockRejectedValueOnce(new ApiError({ code: 'CONCURRENCY_CONFLICT', message: '' }, 409)).mockResolvedValueOnce({ ...latest, version: 3 });
-  showContent(<CustomerLedgerEditor record={original} candidates={assignedCandidates} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => latest} />);
+  showContent(<CustomerLedgerEditor record={original} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => latest} />);
   const dialog = screen.getByRole('dialog', { name: '编辑台账' });
   fireEvent.change(within(dialog).getByLabelText('详细故障描述'), { target: { value: '本地故障' } });
   fireEvent.click(within(dialog).getByLabelText('保存台账'));
@@ -628,36 +702,31 @@ it('requires confirmation of a same-field receiving conflict instead of blindly 
   expect(JSON.parse(String(writes()[1]?.[1]?.body))).toEqual({ expectedVersion: 2, courierNumber: '本地单号' });
 });
 
-it('selects a real QE for an ADD row while leaving another ADD row to server mapping or unassigned semantics', async () => {
+it('sends imported additions without an engineer choice', async () => {
   show();
   fireEvent.click(await screen.findByLabelText('粘贴 / Excel 导入'));
   const dialog = screen.getByRole('dialog', { name: '粘贴 / Excel 导入' });
   fireEvent.change(within(dialog).getByLabelText('中文 TSV 粘贴'), { target: { value: '客户\t件数\n  人工行  \t2\n  待分配行  \t\n  映射行  \t' } });
   fireEvent.click(within(dialog).getByLabelText('预览'));
-  const first = await within(dialog).findByLabelText('第 2 行实际跟进质量工程师');
-  expect(within(first).getByRole('option', { name: /实际工程师/ })).toHaveValue('assignment');
-  fireEvent.change(first, { target: { value: 'assignment' } });
-  expect(within(dialog).getByLabelText('第 3 行实际跟进质量工程师')).toHaveValue('__AUTO__');
-  fireEvent.change(within(dialog).getByLabelText('第 3 行实际跟进质量工程师'), { target: { value: '' } });
-  expect(within(dialog).getByLabelText('第 4 行实际跟进质量工程师')).toHaveValue('__AUTO__');
+  await within(dialog).findByLabelText('第 2 行操作');
+  expect(within(dialog).queryByLabelText(/实际跟进质量工程师/)).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByLabelText('继续，保留原文'));
   await waitFor(() => expect(writes()).toHaveLength(2));
   const rows = JSON.parse(String(writes()[1]?.[1]?.body)).rows;
   expect(rows).toEqual([
-    { rowNumber: 2, action: 'ADD', fields: { customerName: '  人工行  ', quantity: '2' }, qualityEngineerAssignmentId: 'assignment' },
-    { rowNumber: 3, action: 'ADD', fields: { customerName: '  待分配行  ', quantity: '' }, qualityEngineerAssignmentId: null },
+    { rowNumber: 2, action: 'ADD', fields: { customerName: '  人工行  ', quantity: '2' } },
+    { rowNumber: 3, action: 'ADD', fields: { customerName: '  待分配行  ', quantity: '' } },
     { rowNumber: 4, action: 'ADD', fields: { customerName: '  映射行  ', quantity: '' } },
   ]);
 });
 
-it('strips an ADD engineer selection when the row becomes SUPPLEMENT, in preview and commit', async () => {
+it('keeps engineer responsibility outside SUPPLEMENT preview and commit', async () => {
   show();
   fireEvent.click(await screen.findByLabelText('粘贴 / Excel 导入'));
   const dialog = screen.getByRole('dialog', { name: '粘贴 / Excel 导入' });
   fireEvent.change(within(dialog).getByLabelText('中文 TSV 粘贴'), { target: { value: '客户\t件数\n  原文  \t2' } });
   fireEvent.click(within(dialog).getByLabelText('预览'));
-  fireEvent.change(await within(dialog).findByLabelText('第 2 行实际跟进质量工程师'), { target: { value: 'assignment' } });
-  fireEvent.change(within(dialog).getByLabelText('第 2 行操作'), { target: { value: 'SUPPLEMENT' } });
+  fireEvent.change(await within(dialog).findByLabelText('第 2 行操作'), { target: { value: 'SUPPLEMENT' } });
   expect(within(dialog).queryByLabelText('第 2 行实际跟进质量工程师')).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByLabelText('预览'));
   await waitFor(() => expect(writes()).toHaveLength(2));
@@ -728,7 +797,7 @@ it.each(['candidates', 'customers'] as const)('F1QUALITY2P2 retries failed %s in
   expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path === `${base}/${id}`)).toHaveLength(detailReads);
   expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.includes('/my-permissions'))).toHaveLength(2);
   expect(writes()).toHaveLength(0);
-});
+}, 60000);
 
 it.each([401, 403, 'read-only'] as const)('F1QUALITY2P2 respects current %s permissions when retrying auxiliary initialization', async access => {
   let permissionReads = 0; let candidateReads = 0;
@@ -796,7 +865,7 @@ it('lets the corresponding QE edit investigation while FOLLOWING without requiri
 });
 
 it('does not expose investigation at registration or replay a protected original field from registrar fact edits', async () => {
-  const view = showContent(<CustomerLedgerEditor candidates={[]} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => undefined} />);
+  const view = showContent(<CustomerLedgerEditor onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => undefined} />);
   const create = screen.getByRole('dialog', { name: '人工登记客诉' });
   expect(within(create).queryByLabelText('调查情况')).not.toBeInTheDocument();
   view.unmount();

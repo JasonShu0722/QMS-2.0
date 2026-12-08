@@ -43,6 +43,7 @@ export class IncomingProfessionalOptionsQueryDto extends IncomingPageQueryDto {
 export class IncomingReferenceQueryDto extends IncomingProfessionalOptionsQueryDto {
   @ApiProperty({ enum: ['profiles', 'sqes', 'reviewers'] }) @IsIn(['profiles', 'sqes', 'reviewers']) kind!: 'profiles' | 'sqes' | 'reviewers';
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() selectedId?: string;
+  @ApiPropertyOptional({ maxLength: 100, description: 'Exact supplier business code for kind=profiles' }) @IsOptional() @IsString() @MaxLength(100) businessCode?: string;
 }
 
 export class IncomingProfessionalOptionDto {

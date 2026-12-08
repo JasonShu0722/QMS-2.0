@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AdminMutationService, adminError, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { hasPlatformAdministrator } from '../../common/security/platform-administrator.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
@@ -110,7 +111,7 @@ export class ProcessLedgerWorkflowConfigurationService {
   private async allowedBoards(tx: AdminTransaction, actor: AdminActor, organizationId: string, requested: ProcessLedgerBoard[]): Promise<ProcessLedgerBoard[]> {
     if (!requested.length) return [];
     const configuration = await this.read(tx, organizationId);
-    if (configuration.version === 0) return requested;
+    if (configuration.version === 0 || await hasPlatformAdministrator(tx, actor.id)) return requested;
     if (actor.organizationId !== organizationId) return [];
     const selected = [...new Set(requested.flatMap(board => configuration.boards[board] ?? []))];
     if (!selected.length) return [];

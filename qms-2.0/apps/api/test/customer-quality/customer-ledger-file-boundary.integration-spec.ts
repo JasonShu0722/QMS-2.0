@@ -43,7 +43,10 @@ describe('formal customer ledger file authorization on PostgreSQL', () => {
     const department = await prisma.department.create({ data: { organizationId: organization.id, code: randomUUID(), name: 'Quality section' } });
     const position = await prisma.position.create({ data: { organizationId: organization.id, departmentId: department.id, code: randomUUID(), name: 'Not an authorization rule' } });
     const assignment = await prisma.userPosition.create({ data: { organizationId: organization.id, userId: engineer.id, positionId: position.id, startedAt: new Date(Date.now() - 3600000) } });
-    const row = await ledger.create(engineer, { fields: { complaintType: 'AFTER_SALES', defectDescription: 'File boundary', quantity: 1 }, qualityEngineerAssignmentId: assignment.id }, randomUUID(), randomUUID());
+    const row = await ledger.create(engineer, { fields: { complaintType: 'AFTER_SALES', defectDescription: 'File boundary', quantity: 1 } }, randomUUID(), randomUUID());
+    await prisma.customerQualityComplaint.update({ where: { id: row.id }, data: {
+      qualityEngineerId: engineer.id, qualityEngineerAssignmentId: assignment.id, qualityEngineerSource: 'MANUAL',
+    } });
     return { engineer, other, row };
   }
 

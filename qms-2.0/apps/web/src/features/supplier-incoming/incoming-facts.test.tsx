@@ -1,5 +1,6 @@
 import { transferableAbortController } from 'node:util';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { webcrypto } from 'node:crypto';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ConfigProvider } from 'antd';
 import type { components } from '@qms/contracts';
 import type { ReactElement } from 'react';
@@ -42,6 +43,119 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 it.each(['profiles', 'sqes', 'reviewers'] as const)('uses the scoped incoming reference endpoint for %s', kind => {
   expect(referencePath(kind, org)).toBe(`${api}/reference-options?kind=${kind}&organizationId=${org}`);
 });
+
+it('resolves Reel master records, keeps conflicting manual input until confirmation and saves the raw Reel', async () => {
+  const reel = 'part&date&SUP-1&LOT-1&MAT-1&qty';
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (String(path).includes('my-permissions')) return { organizationId: org, permissions: grants };
+    if (String(path).includes('/material-options')) return { ...empty, total: 1, items: [{ materialCode: 'MAT-1', materialName: '端子' }] };
+    if (String(path).includes('/reference-options?kind=profiles')) return { total: 1, items: [{ id, label: 'SUP-1 · 测试供应商' }] };
+    if (init?.method === 'POST') return { id, organizationId: org, materialCode: 'MAT-1', status: 'DRAFT', version: 1, evidenceFileIds: [] };
+    return empty;
+  });
+  mount(<IncomingDefectLedgerPage />, `/app/supplier-incoming/defects?organizationId=${org}`);
+  fireEvent.click(await screen.findByRole('button', { name: '登记来料不良' }));
+  const dialog = within(screen.getByRole('dialog', { name: '登记来料不良' }));
+  const batch = dialog.getByRole('textbox', { name: '来料批次' });
+  fireEvent.change(batch, { target: { value: 'MANUAL' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Reel / 追溯码' }), { target: { value: reel } });
+  fireEvent.click(screen.getByRole('button', { name: '识别条码' }));
+  const confirm = await screen.findByRole('button', { name: '采用条码信息' });
+  expect(apiRequest).toHaveBeenCalledWith(`${referencePath('profiles', org)}&businessCode=SUP-1`, expect.objectContaining({ signal: expect.anything() }));
+  expect(batch).toHaveValue('MANUAL');
+  fireEvent.click(confirm);
+  expect(batch).toHaveValue('LOT-1');
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '物料名称' })).toHaveValue('端子'));
+  fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
+  await waitFor(() => expect(JSON.parse(String(vi.mocked(apiRequest).mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body))).toMatchObject({ materialCode: 'MAT-1', profileId: id, incomingBatch: 'LOT-1', reelCode: reel }));
+}, 120000);
+
+it('uses the unsaved state when closing an incoming registration from its mask', async () => {
+  mount(<IncomingDefectLedgerPage />, '/app/supplier-incoming/defects');
+  fireEvent.click(await screen.findByRole('button', { name: '登记来料不良' }));
+  const dialog = screen.getByRole('dialog', { name: '登记来料不良' });
+  fireEvent.change(within(dialog).getByRole('textbox', { name: '来料批次' }), { target: { value: 'LOT-1' } });
+  fireEvent.click(dialog.closest('.ant-drawer')!.querySelector('.ant-drawer-mask')!);
+  await screen.findByRole('button', { name: '继续编辑' });
+  fireEvent.click(screen.getByRole('button', { name: '放弃修改并关闭' }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+}, 120000);
+
+it('uploads selected PNG guidance, replays the original write and confirms the latest requirement after a conflict', async () => {
+  const fileId = '33333333-3333-4333-8333-333333333333';
+  const path = `${api}/key-material-requirements`;
+  let scanStatus: 'PENDING' | 'ERROR' | 'CLEAN' = 'PENDING';
+  let body = {};
+  let writes = 0;
+  let canConfigure = true;
+  const file = { id: fileId, version: 1, originalName: '外观样本.png', contentType: 'image/png', sizeBytes: 3, resourceType: 'supplier-key-material-requirement', resourceId: id, status: 'QUARANTINED', scanStatus: 'PENDING' };
+  const latest = { id, materialCode: 'MAT-1', responsibleSqeId: null, version: 2, requirements: [{ kind: 'APPEARANCE', parameters: '他人修订后的检查参数' }] };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+  vi.stubGlobal('crypto', webcrypto);
+  vi.mocked(apiRequest).mockImplementation(async (url, init) => {
+    if (String(url).includes('my-permissions')) return { permissions: canConfigure ? [...grants, 'supplier-incoming:key-materials:configure'] : grants };
+    if (String(url).includes('/material-options')) return { ...empty, total: 1, items: [{ materialCode: 'MAT-1', materialName: '端子' }] };
+    if (url === path && init?.method === 'POST') { body = JSON.parse(String(init.body)); return { ...body, id, version: 1 }; }
+    if (url === '/api/v1/files/uploads') return { file: { ...file, scanStatus: 'WAITING_UPLOAD' }, uploadUrl: 'https://example.invalid/file', headers: {} };
+    if (url === `/api/v1/files/${fileId}/complete`) return file;
+    if (url === `/api/v1/files/${fileId}/retry-scan`) { scanStatus = 'CLEAN'; return file; }
+    if (url === `/api/v1/files/${fileId}`) return { ...file, status: scanStatus === 'CLEAN' ? 'AVAILABLE' : file.status, scanStatus, version: scanStatus === 'CLEAN' ? 2 : 1 };
+    if (url === `${path}/${id}` && init?.method === 'PUT') {
+      body = JSON.parse(String(init.body));
+      writes += 1;
+      if (writes === 1) throw new TypeError('Network connection lost');
+      if (writes === 2) throw new ApiError({ code: 'CONCURRENCY_CONFLICT', message: '版本冲突' }, 409);
+      return { ...body, id, version: 3 };
+    }
+    if (url === `${path}/${id}`) return writes < 3 ? latest : { ...body, id, version: 3 };
+    return empty;
+  });
+  const router = mount(<KeyMaterialInspectionPage />, '/app/supplier-incoming/key-materials?view=requirements');
+  fireEvent.click(await screen.findByRole('button', { name: '新建检查要求' }));
+  const material = screen.getByRole('combobox', { name: '物料编码' });
+  fireEvent.mouseDown(material);
+  fireEvent.click((await screen.findAllByText('MAT-1 · 端子')).at(-1)!);
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '适用检查项' }));
+  fireEvent.click((await screen.findAllByText('外观', { exact: true })).at(-1)!);
+  fireEvent.change(screen.getByRole('textbox', { name: '外观检查参数' }), { target: { value: '按样本检查' } });
+  const image = new File(['png'], '外观样本.png', { type: 'image/png' });
+  Object.defineProperty(image, 'arrayBuffer', { value: async () => new TextEncoder().encode('png').buffer });
+  fireEvent.change(screen.getByLabelText('外观指导图片'), { target: { files: [image] } });
+  expect(await screen.findByText(image.name)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '保存检查要求' }));
+  await waitFor(() => {
+    expect(screen.queryByText(/上传或读取失败/)).not.toBeInTheDocument();
+    expect(apiRequest).toHaveBeenCalledWith(`/api/v1/files/${fileId}/complete`, expect.objectContaining({ method: 'POST' }));
+  }, { timeout: 12000 });
+  expect(body).toMatchObject({ requirements: [{ kind: 'APPEARANCE', parameters: '按样本检查' }] });
+  expect(apiRequest).not.toHaveBeenCalledWith(`${path}/${id}`, expect.objectContaining({ method: 'PUT' }));
+  scanStatus = 'ERROR';
+  expect(await screen.findByText(/扫描服务暂不可用/, {}, { timeout: 6000 })).toBeVisible();
+  expect(apiRequest).not.toHaveBeenCalledWith(`${path}/${id}`, expect.objectContaining({ method: 'PUT' }));
+  fireEvent.click(screen.getByRole('button', { name: '完成图片关联' }));
+  await waitFor(() => expect(body).toMatchObject({ expectedVersion: 1, requirements: [{ kind: 'APPEARANCE', guidanceFileIds: [fileId] }] }), { timeout: 6000 });
+  expect(apiRequest).toHaveBeenCalledWith(`/api/v1/files/${fileId}/retry-scan`, expect.objectContaining({ method: 'POST' }));
+  const retry = await screen.findByRole('button', { name: '重放原保存请求' }, { timeout: 6000 });
+  expect(screen.getByLabelText('外观指导图片')).toBeDisabled();
+  const associationCalls = () => vi.mocked(apiRequest).mock.calls.filter(([url, init]) => url === `${path}/${id}` && init?.method === 'PUT');
+  await act(async () => { fireEvent.click(retry); });
+  expect(associationCalls()).toHaveLength(2);
+  expect(associationCalls()[1]).toEqual(associationCalls()[0]);
+  expect(apiRequest).toHaveBeenCalledWith(`${path}/${id}`, expect.objectContaining({ signal: expect.anything() }));
+  const editor = within(screen.getByRole('dialog', { name: '适用物料与检查要求' }));
+  expect(editor.getByText('他人修订后的检查参数')).toBeVisible();
+  await act(async () => { fireEvent.click(editor.getByRole('button', { name: '确认按新版要求关联图片' })); });
+  await waitFor(() => expect(new URLSearchParams(router.state.location.search).get('recordId')).toBe(id), { timeout: 8000 });
+  expect(body).toMatchObject({ expectedVersion: 2, requirements: [{ kind: 'APPEARANCE', parameters: '他人修订后的检查参数', guidanceFileIds: [fileId] }] });
+  expect(associationCalls()).toHaveLength(3);
+  expect(vi.mocked(apiRequest).mock.calls.filter(([url]) => url === '/api/v1/files/uploads')).toHaveLength(1);
+  cleanup();
+  canConfigure = false;
+  mount(<KeyMaterialInspectionPage />, `/app/supplier-incoming/key-materials?view=requirements&recordId=${id}`);
+  const detail = await screen.findByRole('dialog', { name: '适用物料与检查要求' }, { timeout: 8000 });
+  expect(await within(detail).findByRole('button', { name: `预览附件 ${file.originalName}` }, { timeout: 8000 })).toBeVisible();
+  expect(within(detail).queryByRole('group', { name: '上传附件' })).not.toBeInTheDocument();
+}, 120000);
 
 it('saves a manual defect draft without inventing the actual defect count', async () => {
   const record = { id, organizationId: org, materialCode: 'MAT-1', status: 'DRAFT', disposition: 'OPEN', version: 1, evidenceFileIds: [], createdAt: '2026-12-07T00:00:00Z' };

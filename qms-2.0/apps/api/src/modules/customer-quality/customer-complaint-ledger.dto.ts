@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, type ApiPropertyOptions } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { Allow, ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateBy, ValidateIf, ValidateNested } from 'class-validator';
+import { Allow, ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateBy, ValidateIf, ValidateNested } from 'class-validator';
 import { boundedComplaintRaw, type ComplaintFields, type ComplaintNormalized, type ComplaintWarning, type LedgerStage, type LedgerStatus } from './customer-complaint-ledger.types.js';
 import { ComponentProjectResolutionDto } from '../platform-configuration/component-project.dto.js';
 
@@ -21,6 +21,7 @@ export class CustomerLedgerFieldsDto {
   @ApiPropertyOptional(rawCell) @Allow() customerName?: unknown;
   @ApiPropertyOptional(rawCell) @Allow() terminalCustomerName?: unknown;
   @ApiPropertyOptional(rawCell) @Allow() componentCode?: unknown;
+  @ApiPropertyOptional(rawCell) @Allow() projectCode?: unknown;
   @ApiPropertyOptional(rawCell) @Allow() productModel?: unknown;
   @ApiPropertyOptional(rawCell) @Allow() defectDescription?: unknown;
   @ApiPropertyOptional(rawCell) @Allow() quantity?: unknown;
@@ -46,10 +47,11 @@ export class CustomerLedgerCreateDto extends CustomerLedgerScopeDto {
   @IsObject() @ValidateBy({ name: 'boundedComplaintRaw', validator: { validate: boundedComplaintRaw } })
   fields!: ComplaintFields;
   @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() customerId?: string | null;
-  @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() qualityEngineerAssignmentId?: string | null;
+  @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() registerPendingComponent?: boolean;
 }
 export class CustomerLedgerUpdateDto extends CustomerLedgerCreateDto {
   @ApiProperty({ minimum: 1, maximum: 2147483647 }) @IsInt() @Min(1) @Max(2147483647) expectedVersion!: number;
+  @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true, description: 'Explicit owner handoff only, with empty fields and no other edits.' }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() qualityEngineerAssignmentId?: string | null;
 }
 export class CustomerLedgerReassignDto extends CustomerLedgerScopeDto {
   @ApiProperty({ minimum: 1, maximum: 2147483647 }) @IsInt() @Min(1) @Max(2147483647) expectedVersion!: number;
@@ -58,6 +60,7 @@ export class CustomerLedgerReassignDto extends CustomerLedgerScopeDto {
   @ValidateBy({ name: 'nonblankReason', validator: { validate: (value: unknown) => typeof value === 'string' && value.trim().length > 0 && !value.includes('\u0000') } }) reason!: string;
 }
 export class CustomerLedgerImportRowDto extends CustomerLedgerCreateDto {
+  @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true, deprecated: true, description: 'Legacy ADD input. Ignored for assignment. Omit for SUPPLEMENT.' }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() qualityEngineerAssignmentId?: string | null;
   @ApiProperty({ minimum: 1, maximum: 2147483647 }) @IsInt() @Min(1) @Max(2147483647) rowNumber!: number;
   @ApiProperty({ enum: ['ADD', 'SKIP', 'SUPPLEMENT'] }) @IsIn(['ADD', 'SKIP', 'SUPPLEMENT']) action!: 'ADD' | 'SKIP' | 'SUPPLEMENT';
   @ApiPropertyOptional({ format: 'uuid' }) @ValidateIf((o, v) => o.action === 'SUPPLEMENT' || v !== undefined) @IsUUID() targetId?: string;
@@ -103,6 +106,7 @@ export class CustomerLedgerNormalizedDto {
   @ApiProperty({ type: String, nullable: true }) customerName!: string | null;
   @ApiProperty({ type: String, nullable: true }) terminalCustomerName!: string | null;
   @ApiProperty({ type: String, nullable: true }) componentCode!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) projectCode?: string | null;
   @ApiProperty({ type: String, nullable: true }) productModel!: string | null;
   @ApiProperty({ type: String, nullable: true }) defectDescription!: string | null;
   @ApiProperty({ type: Number, nullable: true }) quantity!: number | null;
@@ -155,6 +159,19 @@ export class CustomerLedgerPageDto {
   @ApiProperty() total!: number;
   @ApiProperty() page!: number;
   @ApiProperty() pageSize!: number;
+}
+export class CustomerLedgerMasterOptionsQueryDto extends CustomerLedgerScopeDto {
+  @ApiPropertyOptional({ maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) search?: string;
+}
+export class CustomerLedgerMasterOptionDto {
+  @ApiProperty() code!: string;
+  @ApiProperty({ type: String, nullable: true }) name!: string | null;
+  @ApiProperty({ type: String, nullable: true }) projectCode!: string | null;
+  @ApiProperty({ type: String, nullable: true, enum: ['NEW_PRODUCT', 'MASS_PRODUCTION'] }) stage!: LedgerStage | null;
+}
+export class CustomerLedgerMasterOptionsDto {
+  @ApiProperty({ type: [CustomerLedgerMasterOptionDto] }) items!: CustomerLedgerMasterOptionDto[];
+  @ApiProperty({ type: Boolean }) exactMatch!: boolean;
 }
 export class CustomerLedgerImportItemDto {
   @ApiProperty() rowNumber!: number;

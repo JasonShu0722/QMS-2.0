@@ -61,6 +61,14 @@ describe('incoming formal issue', () => {
     await http(sqe.cookie, 'get', 'supplier-quality/reference-options?kind=profiles').expect(403);
     const profiles = (await http(sqe.cookie, 'get', `supplier-incoming/reference-options?kind=profiles&selectedId=${profile.id}`).expect(200)).body;
     expect(profiles.items).toEqual([{ id: profile.id, label: `${profile.businessCode} · ${profile.displayName}` }]);
+    const partial = `${profile.businessCode} · suffix`;
+    await db.supplierBusinessProfile.create({ data: { ownerOrganizationId: fixture.f.org.id, businessCode: partial, displayName: 'Similar supplier' } });
+    const findExact = (businessCode: string) => `supplier-incoming/reference-options?kind=profiles&businessCode=${encodeURIComponent(businessCode)}`;
+    expect((await http(sqe.cookie, 'get', findExact(profile.businessCode)).expect(200)).body).toEqual(profiles);
+    expect((await http(sqe.cookie, 'get', findExact(partial)).expect(200)).body.items).toEqual([expect.objectContaining({ label: `${partial} · Similar supplier` })]);
+    expect((await http(sqe.cookie, 'get', findExact('Similar supplier')).expect(200)).body).toEqual({ items: [], total: 0 });
+    await http(sqe.cookie, 'get', `${findExact(profile.businessCode)}&search=Similar`).expect(400);
+    expect((await http(fixture.vendor.cookie, 'get', findExact(profile.businessCode)).expect(403)).body.code).toBe('ORGANIZATION_SCOPE_DENIED');
     const candidates = (await http(sqe.cookie, 'get', `supplier-incoming/reference-options?kind=sqes&selectedId=${sqe.actor.id}`).expect(200)).body;
     expect(candidates.items).toMatchObject([{ id: sqe.actor.id }]);
     await http(fixture.vendor.cookie, 'get', 'supplier-incoming/reference-options?kind=profiles').expect(403);

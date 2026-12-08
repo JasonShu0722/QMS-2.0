@@ -5,20 +5,13 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { apiRequest, ApiError } from '../../api/client';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { ProcessTraceScanner } from './ProcessTraceScanner';
+import { parseMaterialBatchLabel } from './materialBatchLabel';
 import './process-material-entry.css';
 
 type Material = components['schemas']['ProcessDefectMaterialInputDto'];
 type MaterialMasterPage = components['schemas']['MaterialMasterPageDto'];
 type Supplier = components['schemas']['SupplierProfileDto'];
 type EntryFields = Pick<Material, 'materialCode' | 'materialName' | 'materialBatch' | 'supplierProfileId' | 'supplierOrganizationId'>;
-
-function batchLabel(value: string) {
-  const fields = value.split('&');
-  if (fields.length !== 6) return;
-  const [supplierCode, materialBatch, materialCode] = fields.slice(2, 5).map(field => field.trim());
-  if (!supplierCode || !materialBatch || !materialCode || [supplierCode, materialBatch, materialCode].some(field => field.length > 100)) return;
-  return { supplierCode, materialBatch, materialCode };
-}
 
 async function findMaterial(code: string, organizationId: string | undefined, signal: AbortSignal) {
   const query = new URLSearchParams({ search: code, pageSize: '100' });
@@ -111,7 +104,7 @@ export function ProcessMaterialEntry({ number, value, suppliers, canReadSupplier
 
   function scan(raw: string) {
     if (disabled || !canReadSuppliers) return;
-    const label = batchLabel(raw);
+    const label = parseMaterialBatchLabel(raw);
     if (!label) { setScanWarning('批次标签格式无效或缺少编码、批次，请重新扫描。'); return; }
     const supplier = suppliers.find(item => item.businessCode === label.supplierCode);
     if (!supplier) {

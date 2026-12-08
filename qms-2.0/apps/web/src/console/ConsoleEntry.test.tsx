@@ -159,43 +159,39 @@ it('uses the current language without persisting authorization context', async (
   expect(Object.keys(localStorage)).toEqual(['qms:locale:v1']);
 });
 
-it.each(['focus', 'visible', 'signal'] as const)('rechecks naturally expired entry capability on %s without remounting account settings', async trigger => {
+it('keeps the account draft and management link on window resume, and rechecks on an explicit signal', async () => {
   const pending = deferred();
   getContext.mockResolvedValueOnce(context()).mockReturnValueOnce(pending.promise);
   render(<><input aria-label="account setting draft" defaultValue="unsaved setting" /><ConsoleEntry profile={profile} /></>);
-  await screen.findByRole('link', { name: '管理控制台' });
-  if (trigger === 'focus') fireEvent.focus(window);
-  else if (trigger === 'visible') { vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible'); fireEvent(document, new Event('visibilitychange')); }
-  else act(() => publishSessionSignal('revalidate'));
+  const entry = await screen.findByRole('link', { name: '管理控制台' });
+  const draft = screen.getByLabelText('account setting draft');
+  draft.focus();
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      fireEvent.focus(window);
+      fireEvent(document, new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(50);
+    });
+  } finally { visibility.mockRestore(); vi.useRealTimers(); }
+  expect(getContext).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('link', { name: '管理控制台' })).toBe(entry);
+  expect(draft).toHaveFocus();
+  act(() => publishSessionSignal('revalidate'));
   await waitFor(() => expect(getContext).toHaveBeenCalledTimes(2));
-  if (trigger === 'signal') expect(screen.queryByRole('link', { name: '管理控制台' })).not.toBeInTheDocument();
-  else expect(screen.getByRole('link', { name: '管理控制台' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: '管理控制台' })).not.toBeInTheDocument();
   expect(screen.getByLabelText('account setting draft')).toHaveValue('unsaved setting');
   await act(async () => pending.resolve({ ...context(), modules: [] }));
   expect(screen.queryByRole('link', { name: '管理控制台' })).not.toBeInTheDocument();
   expect(screen.getByLabelText('account setting draft')).toHaveValue('unsaved setting');
 });
 
-it('silently resumes the same entry node through a network failure and retry', async () => {
-  getContext.mockResolvedValueOnce(context()).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(context());
-  render(<><input aria-label="account setting draft" defaultValue="unsaved setting" /><ConsoleEntry profile={profile} /></>);
-  const entry = await screen.findByRole('link', { name: '管理控制台' });
-  const draft = screen.getByLabelText('account setting draft'); draft.focus();
-  fireEvent.focus(window);
-  await screen.findByRole('alert');
-  expect(screen.getByRole('link', { name: '管理控制台' })).toBe(entry);
-  expect(draft).toHaveFocus(); expect(draft).toHaveValue('unsaved setting');
-  fireEvent.click(screen.getByRole('button', { name: '重试' }));
-  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-  expect(screen.getByRole('link', { name: '管理控制台' })).toBe(entry);
-  expect(draft).toHaveFocus();
-});
-
 it('does not let an old entry response undo a newer hard-invalidation refusal', async () => {
   const old = deferred(); const fresh = deferred();
   getContext.mockResolvedValueOnce(context()).mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
   render(<ConsoleEntry profile={profile} />); await screen.findByRole('link', { name: '管理控制台' });
-  fireEvent.focus(window);
+  act(() => publishSessionSignal('revalidate'));
   await waitFor(() => expect(getContext).toHaveBeenCalledTimes(2));
   act(() => publishSessionSignal('invalidate'));
   expect(getContext).toHaveBeenCalledTimes(3);

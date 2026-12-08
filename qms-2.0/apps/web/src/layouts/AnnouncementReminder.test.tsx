@@ -22,7 +22,7 @@ it('shows the global mandatory-read count and refreshes after a reading receipt'
   fireEvent(window, new Event('qms:announcement-read'));
   await waitFor(() => expect(screen.queryByRole('link', { name: '2 条必读公告未读' })).not.toBeInTheDocument());
   expect(vi.mocked(apiRequest)).toHaveBeenCalledTimes(2);
-  expect(apiRequest).toHaveBeenCalledWith('/api/v1/announcements/mine/unread-count', { signal: expect.any(AbortSignal) });
+  expect(apiRequest).toHaveBeenCalledWith('/api/v1/announcements/mine/unread-count', { signal: expect.any(AbortSignal) }, { handleForbiddenLocally: true });
 });
 
 it('coalesces ambient refreshes but starts one fresh request after a receipt', async () => {

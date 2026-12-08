@@ -50,9 +50,14 @@ function mount(path: string, nextPath?: string) {
 }
 async function resumeWindow() {
   vi.useFakeTimers();
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   try {
-    await act(async () => { fireEvent.focus(window); vi.advanceTimersByTime(50); });
-  } finally { vi.useRealTimers(); }
+    await act(async () => {
+      fireEvent.focus(window);
+      fireEvent(document, new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(50);
+    });
+  } finally { visibility.mockRestore(); vi.useRealTimers(); }
 }
 
 beforeEach(() => {
@@ -173,6 +178,22 @@ it.each(['denied', 'allowed'] as const)('removes previously authorized target ro
   }
 });
 
+it('keeps the scoped problem table mounted without permission probes on window resume', async () => {
+  vi.mocked(apiRequest).mockImplementation(async request => {
+    if (request.startsWith(`${followupApi}?`)) return result();
+    if (request.startsWith('/api/v1/problem-views?')) return { items: [], total: 0 };
+    return ownPermissions();
+  });
+  await act(async () => { mount(`${followup}?organizationId=${target}`); });
+  const link = await content().findByText(problem.reportNumber, reportLink, { timeout: 5000 });
+  link.focus();
+  const previousReads = vi.mocked(apiRequest).mock.calls.filter(([request]) => request === permissionsPath || request.startsWith(`${followupApi}?`)).length;
+  await resumeWindow();
+  expect(vi.mocked(apiRequest).mock.calls.filter(([request]) => request === permissionsPath || request.startsWith(`${followupApi}?`))).toHaveLength(previousReads);
+  expect(content().getByText(problem.reportNumber, reportLink)).toBe(link);
+  expect(link).toHaveFocus();
+});
+
 it('does not mount a home deep link or show it in either menu before or after denial', async () => {
   let resolve!: (result: ReturnType<typeof ownPermissions>) => void;
   vi.mocked(apiRequest).mockReturnValueOnce(new Promise(done => { resolve = done; }));
@@ -210,37 +231,7 @@ it('opens a permitted route, then retires its access and navigation on revalidat
   expect(menu().queryByRole('link', { name: '问题管理面板' })).not.toBeInTheDocument();
 });
 
-it('hides protected content but retains disabled navigation during a window resume permission check', async () => {
-  let finishRefresh!: (value: ReturnType<typeof ownPermissions>) => void;
-  const readPermissions = vi.fn()
-    .mockResolvedValueOnce(ownPermissions('problem-index:read'))
-    .mockImplementation(() => new Promise(resolve => { finishRefresh = resolve; }));
-  vi.mocked(apiRequest).mockImplementation(async request => {
-    if (request === permissionsPath) return readPermissions();
-    if (request.startsWith(`${indexApi}?`)) return result([]);
-    if (request.startsWith('/api/v1/problem-views?')) return { items: [], total: 0 };
-    return ownPermissions();
-  });
-  mount(ledger);
-  expect(await screen.findByRole('heading', { name: '问题管理面板' })).toBeVisible();
-  expect(menu().getByRole('link', { name: '问题管理面板' })).toBeVisible();
-
-  await resumeWindow();
-  expect(readPermissions).toHaveBeenCalledTimes(2);
-  expect(screen.queryByRole('heading', { name: '问题管理面板' })).not.toBeInTheDocument();
-  const entry = sidebar().getByText('问题管理面板', sidebarLink);
-  expect(entry).toBeVisible();
-  expect(entry).toHaveAttribute('aria-disabled', 'true');
-  expect(entry).not.toHaveAttribute('href');
-  expect(entry.tabIndex).toBeLessThan(0);
-  expect(sidebar().getByText('质量数据统计', sidebarLink)).toHaveAttribute('href', '/app/quality-data');
-
-  await act(async () => finishRefresh(ownPermissions()));
-  expect(await screen.findByText('无权访问此页面')).toBeVisible();
-  expect(sidebar().queryByText('问题管理面板', sidebarLink)).not.toBeInTheDocument();
-});
-
-it('restores unchanged permissions, remembers the latest grants, and clears them when refresh fails', async () => {
+it('refreshes the visible navigation on explicit authorization changes and clears it when verification fails', async () => {
   let finishRefresh!: (value: ReturnType<typeof ownPermissions>) => void;
   let failRefresh!: (reason: Error) => void;
   const readPermissions = vi.fn().mockResolvedValueOnce(ownPermissions('problem-index:read', 'supplier-quality:problems:read'))
@@ -248,34 +239,34 @@ it('restores unchanged permissions, remembers the latest grants, and clears them
   vi.mocked(apiRequest).mockImplementation(async request => request === permissionsPath ? readPermissions() : ownPermissions());
   await act(async () => { mount('/app/quality-data'); });
   const navigation = sidebar();
-  const supplier = () => navigation.getByText('供应商质量').closest('button');
+  const supplier = () => navigation.queryByText('供应商质量')?.closest('button');
   expect(navigation.getByText('问题管理面板', sidebarLink)).toHaveAttribute('href', ledger);
   expect(supplier()).toBeEnabled();
 
-  await resumeWindow();
-  expect(navigation.getByText('问题管理面板', sidebarLink)).toHaveAttribute('aria-disabled', 'true');
-  expect(supplier()).toBeDisabled();
+  await act(async () => publishSessionSignal('revalidate'));
+  expect(navigation.queryByText('问题管理面板', sidebarLink)).not.toBeInTheDocument();
+  expect(supplier()).toBeUndefined();
   expect(navigation.queryByText('任务统计', sidebarLink)).not.toBeInTheDocument();
   await act(async () => finishRefresh(ownPermissions('problem-index:read', 'supplier-quality:problems:read')));
   expect(navigation.getByText('问题管理面板', sidebarLink)).toHaveAttribute('href', ledger);
   expect(supplier()).toBeEnabled();
 
-  await resumeWindow();
+  await act(async () => publishSessionSignal('revalidate'));
   expect(readPermissions).toHaveBeenCalledTimes(3);
   await act(async () => finishRefresh(ownPermissions('task:read')));
   expect(navigation.queryByText('问题管理面板', sidebarLink)).not.toBeInTheDocument();
   expect(navigation.queryByText('供应商质量')).not.toBeInTheDocument();
   expect(navigation.getByText('任务统计', sidebarLink)).toHaveAttribute('href', '/app/task-statistics');
 
-  await resumeWindow();
-  expect(navigation.getByText('任务统计', sidebarLink)).toHaveAttribute('aria-disabled', 'true');
+  await act(async () => publishSessionSignal('revalidate'));
+  expect(navigation.queryByText('任务统计', sidebarLink)).not.toBeInTheDocument();
   expect(navigation.queryByText('问题管理面板', sidebarLink)).not.toBeInTheDocument();
   await act(async () => failRefresh(new Error('Offline')));
   expect(navigation.queryByText('任务统计', sidebarLink)).not.toBeInTheDocument();
   expect(navigation.getByText('质量数据统计', sidebarLink)).toHaveAttribute('href', '/app/quality-data');
 });
 
-it.each(['revalidate', 'invalidate', 'identity'] as const)('discards disabled entries and ignores a superseded resume response on %s', async (change) => {
+it.each(['revalidate', 'invalidate', 'identity'] as const)('ignores a superseded authorization response on %s', async (change) => {
   let finishRefresh!: (value: ReturnType<typeof ownPermissions>) => void;
   const readPermissions = vi.fn().mockResolvedValueOnce(ownPermissions('problem-index:read'))
     .mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve; }))
@@ -284,8 +275,8 @@ it.each(['revalidate', 'invalidate', 'identity'] as const)('discards disabled en
   await act(async () => { mount('/app/quality-data'); });
   expect(sidebar().getByText('问题管理面板', sidebarLink)).toHaveAttribute('href', ledger);
 
-  await resumeWindow();
-  expect(sidebar().getByText('问题管理面板', sidebarLink)).toHaveAttribute('aria-disabled', 'true');
+  await act(async () => publishSessionSignal('revalidate'));
+  expect(sidebar().queryByText('问题管理面板', sidebarLink)).not.toBeInTheDocument();
   await act(async () => {
     if (change === 'identity') useWorkTabsStore.getState().bindSession(`INTERNAL:${target}:other`);
     else publishSessionSignal(change);
@@ -302,7 +293,7 @@ it('does not give an unmapped lookalike path the protected page mount', async ()
   expect(screen.queryByRole('heading', { name: '问题管理面板' })).not.toBeInTheDocument();
 });
 
-it.each(['allowed', 'denied', 'unavailable'] as const)('hides a supplier draft during resume and keeps it only if authorized (%s)', async outcome => {
+it.each(['allowed', 'denied', 'unavailable'] as const)('retains an active draft on window resume and gates it on an explicit authorization event (%s)', async outcome => {
   const grant = ownPermissions('supplier-quality:problems:write', 'supplier-quality:problems:read');
   let finishRefresh!: (value: ReturnType<typeof ownPermissions>) => void;
   let failRefresh!: (error: Error) => void;
@@ -313,15 +304,24 @@ it.each(['allowed', 'denied', 'unavailable'] as const)('hides a supplier draft d
   mount('/app/supplier-quality/new');
   const title = await screen.findByRole('textbox', { name: '问题标题' }, { timeout: 5000 });
   fireEvent.change(title, { target: { value: 'Unsaved draft' } });
+  title.focus();
+  const navigation = document.querySelector<HTMLElement>('.qms-primary-navigation')!;
+  navigation.scrollTop = 123;
+  fireEvent.scroll(navigation);
+
+  await resumeWindow();
+  expect(readPermissions).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('textbox', { name: '问题标题' })).toBe(title);
   expect(title).toHaveValue('Unsaved draft');
+  expect(title).toHaveFocus();
+  expect(navigation.scrollTop).toBe(123);
   expect(menu().getByRole('link', { name: '供应商问题台账' })).toHaveAttribute('aria-current', 'page');
 
-  fireEvent.focus(window);
-  await waitFor(() => expect(readPermissions).toHaveBeenCalledTimes(2));
+  await act(async () => publishSessionSignal('revalidate'));
+  expect(readPermissions).toHaveBeenCalledTimes(2);
   expect(title).not.toBeVisible();
   expect(screen.queryByRole('button', { name: '保存问题草稿' })).not.toBeInTheDocument();
-  expect(menu().getByRole('button', { name: '供应商质量' })).toBeDisabled();
-  expect(menu().getByRole('link', { name: '供应商问题台账' })).toHaveAttribute('aria-current', 'page');
+  expect(menu().queryByRole('button', { name: '供应商质量' })).not.toBeInTheDocument();
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
 
   if (outcome === 'unavailable') await act(async () => failRefresh(new Error('Network unavailable')));

@@ -3,20 +3,18 @@ import { Alert, Button, Input, Modal, Space, Table, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { ApiError, apiRequest } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
-import { ledgerFields, parseLedgerTsv, rawText, readLedgerWorkbook } from './customer-ledger-import';
-import { LedgerError, LedgerWarnings, ledgerBase, scopedLedger, type LedgerCandidate, type LedgerItem } from './customer-ledger-ui';
+import { ledgerFields, ledgerRegions, parseLedgerTsv, rawText, readLedgerWorkbook } from './customer-ledger-import';
+import { LedgerError, LedgerWarnings, ledgerBase, scopedLedger, type LedgerItem } from './customer-ledger-ui';
 import { ledgerDenied, useCustomerLedgerWrite } from './customer-ledger-write';
-import { CustomerEngineerSelect } from './CustomerEngineerSelect';
 
 type ImportBody = components['schemas']['CustomerLedgerImportDto'];
 type ImportRow = components['schemas']['CustomerLedgerImportRowDto'];
 type ImportResult = components['schemas']['CustomerLedgerImportResultDto'];
 const outcomeLabels: Record<ImportResult['items'][number]['outcome'], string> = { PREVIEW: '预览，尚未保存', CREATED: '已新增', SUPPLEMENTED: '已补充', SKIPPED: '已跳过', FAILED: '失败', CANCELLED: '已取消' };
 
-export function CustomerLedgerImportPanel({ organizationId, existing, customers = [], candidates = [], onDenied, onClose, onCommitted }: {
+export function CustomerLedgerImportPanel({ organizationId, existing, customers = [], onDenied, onClose, onCommitted }: {
   organizationId?: string; existing: LedgerItem[]; onDenied: (cause: unknown) => void; onClose: () => void; onCommitted: () => void;
   customers?: components['schemas']['CustomerMasterDto'][];
-  candidates?: LedgerCandidate[];
 }) {
   const [text, setText] = useState(''); const [filename, setFilename] = useState('');
   const [rows, setRows] = useState<ImportRow[]>([]); const [preview, setPreview] = useState<ImportResult>();
@@ -96,7 +94,7 @@ export function CustomerLedgerImportPanel({ organizationId, existing, customers 
   return <Modal open title="粘贴 / Excel 导入" width={1120} onCancel={close} closable={!writer.busy && !reading} keyboard={!writer.busy && !reading} mask={{ closable: !writer.busy && !reading }} footer={<Button onClick={close} disabled={writer.busy || reading}>关闭导入窗口</Button>}>
     <div className="customer-quality-import">
       <Typography.Paragraph>首行为中文表头，每次最多 100 行；每行默认新增，请核对疑似重复条目。</Typography.Paragraph>
-      <details><summary>中文列说明与选项</summary><p>{ledgerFields.map(([, label]) => label).join('、')}</p><p>类型：零公里 / 售后；服务方式：远程指导 / 现场现调 / 未接到通知；拦截状态：是，已发备件 / 否，索赔件 / 否，不索赔。日期 YYYY-MM-DD，各日期不互相替代。</p></details>
+      <details><summary>中文列说明与选项</summary><p>{ledgerFields.filter(([key]) => key !== 'productModel').map(([, label]) => label).join('、')}</p><p>类型：零公里 / 售后。发生区域：{ledgerRegions.join('、')}。日期：YYYY-MM-DD。旧表头「产品型号」保存为历史型号。</p></details>
       <label>中文 TSV 粘贴<Input.TextArea aria-label="中文 TSV 粘贴" rows={4} value={text} disabled={locked || !!result} placeholder={'客户\t客诉类型\t件数\t详细故障描述\n客户原文\t售后\t2\t故障原文'} onChange={event => { setText(event.target.value); setRows([]); setFilename(''); setPreview(undefined); setResult(undefined); setConfirmed(new Set()); }} /></label>
       <label className="customer-quality-import__picker">选择客诉 Excel 文件<input type="file" aria-label="选择客诉 Excel 文件" accept=".xlsx" disabled={locked || !!result} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void selectFile(file); }} /></label>
       {filename ? <p>当前文件：{filename}；数据行：{rows.length}</p> : null}
@@ -119,9 +117,8 @@ export function CustomerLedgerImportPanel({ organizationId, existing, customers 
           { title: '字段问题', render: (_, row) => { const receipt = preview.items.find(item => item.rowNumber === row.rowNumber); return <><LedgerWarnings warnings={receipt?.warnings ?? []} raw={row.fields} label={`第 ${row.rowNumber} 行`} />{receipt?.errorCode ? <span>{receipt.errorCode}</span> : null}{!receipt?.warnings.length && !receipt?.errorCode ? '无字段问题' : null}</>; } },
           { title: '疑似已有条目', render: (_, row) => { const similar = preview.items.find(item => item.rowNumber === row.rowNumber)?.similarities ?? []; return similar.length ? similar.map(item => <div key={item.id}>{item.complaintNumber} · {item.normalized.customerName ?? '客户待补'} · 件数 {item.normalized.quantity ?? '待补'} · v{item.version}</div>) : '未发现疑似条目'; } },
           { title: '逐行决定', render: (_, row) => <select aria-label={`第 ${row.rowNumber} 行操作`} value={row.action} disabled={locked} onChange={event => {
-            const action = event.target.value; if (action === 'ADD' || action === 'SKIP' || action === 'SUPPLEMENT') changeRow(row.rowNumber, { action, targetId: undefined, expectedVersion: undefined, qualityEngineerAssignmentId: undefined });
+            const action = event.target.value; if (action === 'ADD' || action === 'SKIP' || action === 'SUPPLEMENT') changeRow(row.rowNumber, { action, targetId: undefined, expectedVersion: undefined });
           }}><option value="ADD">新增</option><option value="SKIP">跳过</option><option value="SUPPLEMENT">补充已有</option></select> },
-          { title: '实际跟进质量工程师（仅新增）', render: (_, row) => row.action === 'ADD' ? <CustomerEngineerSelect label={`第 ${row.rowNumber} 行实际跟进质量工程师`} value={row.qualityEngineerAssignmentId === undefined ? '__AUTO__' : row.qualityEngineerAssignmentId ?? ''} candidates={candidates} organizationId={organizationId} componentCode={rawText(row.fields.componentCode).trim()} disabled={locked} onDenied={onDenied} onChange={value => changeRow(row.rowNumber, { qualityEngineerAssignmentId: value === '__AUTO__' ? undefined : value || null })}><option value="__AUTO__">按映射分配（无匹配时待分配）</option><option value="">未指定（按映射分配）</option></CustomerEngineerSelect> : '保留原实际跟进人' },
           { title: '明确补充目标与变更', render: (_, row) => {
             if (row.action !== 'SUPPLEMENT') return '—';
             const options = [...new Map([...(preview.items.find(item => item.rowNumber === row.rowNumber)?.similarities ?? []), ...targets].map(item => [item.id, item])).values()];

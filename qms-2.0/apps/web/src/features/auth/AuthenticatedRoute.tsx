@@ -97,9 +97,10 @@ export function AuthenticatedRoute({ accountType, children }: AuthenticatedRoute
     verify();
     return () => active.current.controller?.abort();
   }, [verify, retryCount]);
-  useEffect(() => subscribeWindowResume(() => {
-    if (state.status === 'authenticated' && verified?.scope === scope) verify(true);
-  }), [scope, state.status, verified, verify]);
+  useEffect(() => {
+    if (accountType !== 'SUPPLIER' || state.status !== 'authenticated' || verified?.scope !== scope) return;
+    return subscribeWindowResume(() => verify(true));
+  }, [accountType, scope, state.status, verified, verify]);
 
   let status: ReactNode;
   if (state.status === 'loading') {

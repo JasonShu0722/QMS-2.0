@@ -2583,6 +2583,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-quality/ledger/component-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerComplaintLedgerController_componentOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-quality/ledger/project-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerComplaintLedgerController_projectOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-quality/ledger/import/preview": {
         parameters: {
             query?: never;
@@ -12418,6 +12450,7 @@ export interface components {
             customerName: string | null;
             terminalCustomerName: string | null;
             componentCode: string | null;
+            projectCode?: string | null;
             productModel: string | null;
             defectDescription: string | null;
             quantity: number | null;
@@ -12458,6 +12491,10 @@ export interface components {
             }) | null;
             /** @description Original JSON cell; max string length 20000, max depth 4, max 500 nodes and 64000 UTF-8 bytes per row. */
             componentCode?: (string | number | boolean | unknown[] | {
+                [key: string]: unknown;
+            }) | null;
+            /** @description Original JSON cell; max string length 20000, max depth 4, max 500 nodes and 64000 UTF-8 bytes per row. */
+            projectCode?: (string | number | boolean | unknown[] | {
                 [key: string]: unknown;
             }) | null;
             /** @description Original JSON cell; max string length 20000, max depth 4, max 500 nodes and 64000 UTF-8 bytes per row. */
@@ -12602,6 +12639,17 @@ export interface components {
             limit?: number;
             offset?: number;
         };
+        CustomerLedgerMasterOptionDto: {
+            code: string;
+            name: string | null;
+            projectCode: string | null;
+            /** @enum {string|null} */
+            stage: "NEW_PRODUCT" | "MASS_PRODUCTION" | null;
+        };
+        CustomerLedgerMasterOptionsDto: {
+            items: components["schemas"]["CustomerLedgerMasterOptionDto"][];
+            exactMatch: boolean;
+        };
         CustomerLedgerImportRowDto: {
             /** Format: uuid */
             organizationId?: string;
@@ -12609,7 +12657,12 @@ export interface components {
             fields: components["schemas"]["CustomerLedgerFieldsDto"];
             /** Format: uuid */
             customerId?: string | null;
-            /** Format: uuid */
+            registerPendingComponent?: boolean;
+            /**
+             * Format: uuid
+             * @deprecated
+             * @description Legacy ADD input. Ignored for assignment. Omit for SUPPLEMENT.
+             */
             qualityEngineerAssignmentId?: string | null;
             rowNumber: number;
             /** @enum {string} */
@@ -12708,8 +12761,7 @@ export interface components {
             fields: components["schemas"]["CustomerLedgerFieldsDto"];
             /** Format: uuid */
             customerId?: string | null;
-            /** Format: uuid */
-            qualityEngineerAssignmentId?: string | null;
+            registerPendingComponent?: boolean;
         };
         CustomerLedgerUpdateDto: {
             /** Format: uuid */
@@ -12718,9 +12770,13 @@ export interface components {
             fields: components["schemas"]["CustomerLedgerFieldsDto"];
             /** Format: uuid */
             customerId?: string | null;
-            /** Format: uuid */
-            qualityEngineerAssignmentId?: string | null;
+            registerPendingComponent?: boolean;
             expectedVersion: number;
+            /**
+             * Format: uuid
+             * @description Explicit owner handoff only, with empty fields and no other edits.
+             */
+            qualityEngineerAssignmentId?: string | null;
         };
         CustomerLedgerReassignDto: {
             /** Format: uuid */
@@ -27158,6 +27214,66 @@ export interface operations {
             };
         };
     };
+    CustomerComplaintLedgerController_componentOptions: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerLedgerMasterOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    CustomerComplaintLedgerController_projectOptions: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerLedgerMasterOptionsDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     CustomerComplaintLedgerController_preview: {
         parameters: {
             query?: never;
@@ -36879,6 +36995,8 @@ export interface operations {
                 search?: string;
                 kind: "profiles" | "sqes" | "reviewers";
                 selectedId?: string;
+                /** @description Exact supplier business code for kind=profiles */
+                businessCode?: string;
             };
             header?: never;
             path?: never;

@@ -111,7 +111,10 @@ describe('PR75 analysis assignment recovery and accepted responsibility on real 
       const engineer = await person([read, write, 'customer-quality:complaints:reassign']);
       const configurer = await person(['organization:structure:manage', 'account:roles:read', 'account:roles:assign', read, write, 'customer-quality:complaints:reassign']);
       await prisma.session.update({ where: { id: configurer.actor.sessionId }, data: { mfaVerifiedAt: new Date() } });
-      const row = await ledger.create(engineer.actor, { fields: { complaintType: 'AFTER_SALES' }, qualityEngineerAssignmentId: engineer.assignmentId }, randomUUID(), randomUUID());
+      const row = await ledger.create(engineer.actor, { fields: { complaintType: 'AFTER_SALES' } }, randomUUID(), randomUUID());
+      await prisma.customerQualityComplaint.update({ where: { id: row.id }, data: {
+        qualityEngineerId: engineer.actor.id, qualityEngineerAssignmentId: engineer.assignmentId, qualityEngineerSource: 'MANUAL',
+      } });
       expect((await ledger.detail(engineer.actor, row.id)).warnings.some(warning => warning.code === 'ENGINEER_NO_LONGER_ELIGIBLE')).toBe(false);
       const recovery = mode.includes('RECOVERY'), replay = mode.startsWith('REPLAY');
       const section = mode.includes('SUPPLIER') ? 'SUPPLIER' : 'FAE';

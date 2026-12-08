@@ -7,7 +7,7 @@ import { ledgerFields, rawText } from './customer-ledger-import';
 import { CustomerLedgerEditor } from './customer-ledger-editor';
 import { CustomerLedgerSourceAttachments } from './customer-ledger-source-attachments';
 import { CustomerLedgerHandoff } from './customer-ledger-handoff';
-import { candidateLabel, LedgerConflicts, LedgerError, LedgerWarnings, ledgerBase, ledgerChanges, ledgerConflicts, stageLabel, typeLabel, type LedgerConflict, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
+import { candidateLabel, LedgerConflicts, LedgerError, LedgerWarnings, ledgerBase, ledgerChanges, ledgerConflicts, ledgerProjectLabel, stageLabel, typeLabel, type LedgerConflict, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 import { useCustomerLedgerWrite } from './customer-ledger-write';
 
 export function CustomerLedgerDetail({ record, candidates, customers = [], userId, permissions, organizationId, onDenied, onSaved, refreshDetail, renderAnalysis }: {
@@ -92,11 +92,11 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
     <Descriptions column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: 'engineer', label: '实际跟进质量工程师', children: assigned ? candidateLabel(assigned) : record.qualityEngineerId ? `原跟进人 ${record.qualityEngineerId}（当前任职不可用）` : '待分配' },
       { key: 'source', label: '人员来源', children: record.qualityEngineerSource === 'MANUAL' ? '人工指定' : record.qualityEngineerSource === 'MAPPING' ? '映射带出' : '未分配' },
-      { key: 'project', label: '映射项目', children: record.mapping?.project ? `${record.mapping.project.code} · ${record.mapping.project.name}` : '未检索到映射关系' },
+      { key: 'project', label: '项目号', children: ledgerProjectLabel(record) },
       { key: 'category', label: '产品大类 / 细分', children: `${record.mapping?.mapping?.productCategory ?? '待匹配'} / ${record.mapping?.mapping?.productSubcategory ?? '待匹配'}` },
       { key: 'quantity', label: '登记件数', children: record.normalized.quantity ?? '待补正' },
       { key: 'mileage', label: '故障里程分档', children: record.mileageBand ?? '未计算' },
-      { key: 'months', label: '服务月数', children: record.serviceMonths ?? '未计算' }, { key: 'mis', label: 'MIS', children: record.misTag ?? '未计算' },
+      { key: 'months', label: '服务月数', children: record.serviceMonths ?? '未计算' }, { key: 'mis', label: 'MIS', children: record.misTag === 'OTHER' ? '其他' : record.misTag ?? '未计算' },
       { key: 'courier', label: '快递单号', children: record.courierNumber ?? '未填写' }, { key: 'received', label: '收件日期', children: record.receivedOn ?? '未填写' },
       { key: 'closed', label: '关闭时间', children: record.closedAt ?? '未关闭' }, { key: 'closer', label: '关闭人', children: record.closedByUserId ?? '—' },
       { key: 'investigation', label: '调查情况', children: record.normalized.investigation ?? '未填写' },
@@ -108,7 +108,7 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
     <details><summary>台账历史（{record.history.length}）</summary><Table<components['schemas']['CustomerLedgerEventDto']> rowKey="id" dataSource={record.history} size="small" pagination={{ placement: ['topStart'], pageSize: 10 }} scroll={{ x: 650 }} columns={[
       { title: '时间', dataIndex: 'createdAt' }, { title: '事件', dataIndex: 'eventType' }, { title: '原状态', dataIndex: 'fromStatus' }, { title: '后状态', dataIndex: 'toStatus' }, { title: '操作人', dataIndex: 'actorUserId' }, { title: '说明', dataIndex: 'note' },
     ]} /></details>
-    {editing && !archived ? <CustomerLedgerEditor record={record} organizationId={organizationId} candidates={candidateOptions} customers={customers} canInvestigate={corresponding} sourcePending={sourcePending} canDispatch={() => live.current.canEdit && !sourcePendingRef.current} onDenied={onDenied} onSaved={value => { setEditing(false); onSaved(value); }} onClose={() => setEditing(false)} refreshDetail={refreshDetail} /> : null}
+    {editing && !archived ? <CustomerLedgerEditor record={record} organizationId={organizationId} customers={customers} canInvestigate={corresponding} sourcePending={sourcePending} canDispatch={() => live.current.canEdit && !sourcePendingRef.current} onDenied={onDenied} onSaved={value => { setEditing(false); onSaved(value); }} onClose={() => setEditing(false)} refreshDetail={refreshDetail} /> : null}
     <Modal open={!!action} title={action === 'receiving' ? '维护收件' : action === 'close' ? '关闭台账' : '恢复跟进'} onCancel={closeAction} closable={!writer.busy} keyboard={!writer.busy} mask={{ closable: !writer.busy }} footer={<div className="qms-dialog-actions"><Button disabled={writer.busy || refreshing} onClick={closeAction}>取消</Button><Button aria-label="保存台账动作" type="primary" loading={writer.busy} disabled={!actionAllowed || refreshing || conflictPending || version === undefined || action !== 'receiving' && (!note.trim() || sourcePending)} onClick={() => void saveAction()}>{writer.uncertain ? '核对并重试原请求' : '保存'}</Button></div>}>
       <LedgerError cause={error} />{conflict ? <Alert type="warning" title="已刷新服务器版本，草稿保留；请核对后重新保存。" /> : null}
       <LedgerConflicts conflicts={conflicts} confirmed={confirmed} onConfirm={setConfirmed} disabled={writer.busy || writer.uncertain || refreshing} />

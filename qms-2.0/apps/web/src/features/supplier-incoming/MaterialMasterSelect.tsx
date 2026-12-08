@@ -12,6 +12,17 @@ function materialPage(search: string, page: number, organizationId: string | und
   return apiRequest<Page>(incomingUrl(`${incomingApi}/material-options`, organizationId, params), { signal });
 }
 
+export async function findIncomingMaterial(code: string, organizationId: string | undefined, signal: AbortSignal) {
+  let seen = 0;
+  for (let page = 1; !signal.aborted; page += 1) {
+    const result = await materialPage(code, page, organizationId, signal);
+    const match = result.items.find(item => item.materialCode === code);
+    if (match) return match;
+    seen += result.items.length;
+    if (!result.items.length || seen >= result.total) return;
+  }
+}
+
 export function MaterialMasterSelect({ id, value, organizationId, disabled, originalCode, originalName, onChange }: {
   id?: string; value?: string | null; organizationId?: string; disabled?: boolean; originalCode?: string | null; originalName?: string | null;
   onChange?: (value?: string) => void;
@@ -48,17 +59,11 @@ export function MaterialMasterSelect({ id, value, organizationId, disabled, orig
     if (!value || resolved || savedName) return;
     const controller = new AbortController();
     async function resolve(code: string) {
-      let seen = 0;
       try {
-        for (let nextPage = 1; !controller.signal.aborted; nextPage += 1) {
-          const result = await materialPage(code, nextPage, organizationId, controller.signal);
-          if (controller.signal.aborted) return;
-          const match = result.items.find(item => item.materialCode === code);
-          if (match) { setSelected(match); return; }
-          seen += result.items.length;
-          if (!result.items.length || seen >= result.total) break;
-        }
-        if (!controller.signal.aborted) setLookup({ code, unavailable: true });
+        const match = await findIncomingMaterial(code, organizationId, controller.signal);
+        if (controller.signal.aborted) return;
+        if (match) setSelected(match);
+        else setLookup({ code, unavailable: true });
       } catch {
         if (!controller.signal.aborted) setLookup({ code, unavailable: false });
       }

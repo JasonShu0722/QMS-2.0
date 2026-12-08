@@ -2,9 +2,10 @@ import type { components } from '@qms/contracts';
 import { readXlsxFile } from '../imports/read-xlsx';
 
 export type LedgerFields = components['schemas']['CustomerLedgerFieldsDto'];
+export const ledgerRegions = ['华东', '华中', '华北', '华南', '东北', '西南', '西北', '海外'] as const;
 export const ledgerFields = [
   ['customerName', '客户'], ['terminalCustomerName', '终端客户'], ['complaintType', '客诉类型'],
-  ['componentCode', '组件号'], ['productModel', '产品型号'], ['quantity', '件数'],
+  ['componentCode', '组件号'], ['projectCode', '项目号'], ['productModel', '产品型号'], ['quantity', '件数'],
   ['defectDescription', '详细故障描述'], ['occurredOn', '发生日期'], ['occurredAtLocation', '发生地点'], ['occurredAtRegion', '发生区域'],
   ['productionOn', '生产日期'], ['onlineOn', '上线日期'], ['vehicleDeliveryOn', '车辆交付日期'], ['vehicleOfflineOn', '车辆下线日期'],
   ['purchaseOn', '购车日期'], ['vin', 'VIN'], ['barcode', '追溯码'], ['batch', '批次'], ['mileage', '故障里程'],
@@ -17,7 +18,7 @@ export function rawText(value: unknown): string {
 
 export function parseLedgerSheet(sheet: readonly (readonly unknown[])[]): components['schemas']['CustomerLedgerImportRowDto'][] {
   const headers = sheet[0] ?? [];
-  const fields = Array.from(headers, header => ledgerFields.find(([key, label]) => header === label || header === key)?.[0]);
+  const fields = Array.from(headers, header => header === '里程' ? 'mileage' : ledgerFields.find(([key, label]) => header === label || header === key)?.[0]);
   if (!fields.length || fields.some(field => !field) || new Set(fields).size !== fields.length) throw new Error('列名为空、未知或重复，请使用列说明中的中文表头。');
   const rows: components['schemas']['CustomerLedgerImportRowDto'][] = [];
   for (let index = 1; index < sheet.length; index++) {

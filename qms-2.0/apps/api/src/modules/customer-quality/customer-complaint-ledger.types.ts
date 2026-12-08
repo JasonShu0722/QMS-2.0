@@ -12,11 +12,12 @@ export type LedgerOperation = 'read' | 'update' | 'analysis' | 'receiving' | 'cl
 export type LedgerStatus = 'FOLLOWING' | 'CLOSED';
 export type LedgerStage = 'NEW_PRODUCT' | 'MASS_PRODUCTION';
 export const COMPLAINT_TEXT_LIMITS = {
-  customerName: 200, terminalCustomerName: 200, componentCode: 100, productModel: 100,
+  customerName: 200, terminalCustomerName: 200, componentCode: 100, productModel: 100, projectCode: 100,
   defectDescription: 10000, vin: 100, barcode: 200, batch: 200, occurredAtLocation: 200,
   occurredAtRegion: 200, investigation: 10000,
 } as const;
 export const COMPLAINT_DATE_FIELDS = ['occurredOn', 'productionOn', 'purchaseOn', 'vehicleDeliveryOn', 'vehicleOfflineOn', 'onlineOn'] as const;
+export const COMPLAINT_REGIONS: readonly string[] = ['华东', '华中', '华北', '华南', '东北', '西南', '西北', '海外'];
 export const COMPLAINT_OPTIONS = {
   complaintType: ['ZERO_KM', 'AFTER_SALES'],
   serviceMode: ['远程指导', '现场现调', '未接到通知'],

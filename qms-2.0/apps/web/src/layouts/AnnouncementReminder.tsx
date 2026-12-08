@@ -31,7 +31,7 @@ function SessionReminder({ epoch }: { epoch: number }) {
       request = controller;
       const version = sessionSignalVersion();
       const canPublish = () => current && !controller.signal.aborted && epoch === accountAvatarEpoch() && version === sessionSignalVersion();
-      void apiRequest<UnreadCount>('/api/v1/announcements/mine/unread-count', { signal: controller.signal })
+      void apiRequest<UnreadCount>('/api/v1/announcements/mine/unread-count', { signal: controller.signal }, { handleForbiddenLocally: true })
         .then((result) => { if (canPublish()) setCount(result.unreadMustReadCount); })
         .catch(() => { if (canPublish()) setCount(0); })
         .finally(() => { if (request === controller) request = undefined; });

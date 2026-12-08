@@ -76,16 +76,15 @@ export function useIncomingMutation(onDenied?: () => void) {
   const [error, setError] = useState<unknown>();
   const lock = useRef(false);
   const attempt = useRef<{ signature: string; key: string } | undefined>(undefined);
-  const completion = useRef<(() => void) | undefined>(undefined);
+  const [completion, setCompletion] = useState<(() => void) | undefined>();
   const finishNavigation = useCompletedSessionNavigation();
   useNavigationBusy(busy);
   useEffect(() => {
-    if (busy || !completion.current) return;
-    const done = completion.current;
-    completion.current = undefined;
-    finishNavigation(done);
-  }, [busy, finishNavigation]);
-  async function run<Result>(path: string, method: 'POST' | 'PUT', input: object, done: (result: Result) => void) {
+    if (busy || !completion) return;
+    setCompletion(undefined);
+    finishNavigation(completion);
+  }, [busy, completion, finishNavigation]);
+  async function run<Result>(path: string, method: 'POST' | 'PUT', input: object, done: (result: Result) => void, failed?: (cause: unknown) => void) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -97,10 +96,11 @@ export function useIncomingMutation(onDenied?: () => void) {
       const token = await csrfToken();
       const value = await apiRequest<Result>(path, { method, headers: { 'x-csrf-token': token, 'Idempotency-Key': attempt.current.key }, body });
       attempt.current = undefined;
-      completion.current = () => done(value);
+      setCompletion(() => () => done(value));
     } catch (cause) {
       setError(cause);
       if (isIncomingDenied(cause)) onDenied?.();
+      failed?.(cause);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -127,7 +127,7 @@ export function IncomingTable<RecordType extends { id: string }>({ read, empty, 
   empty: string;
 }) {
   const fallback: ReactNode = read.loading ? <div className="supplier-incoming-loading"><Spin /></div> : read.error ? <IncomingError error={read.error} retry={read.reload} /> : undefined;
-  return <LedgerTable<RecordType> compactLayout compactHeaders pinnedHorizontalScroll rowKey="id" dataSource={read.data?.items ?? []} bodyFallback={fallback}
+  return <LedgerTable<RecordType> compactLayout compactHeaders fillWidth pinnedHorizontalScroll rowKey="id" dataSource={read.data?.items ?? []} bodyFallback={fallback}
     pagination={read.pagination} locale={{ emptyText: <Empty description={empty} /> }} {...props} />;
 }
 

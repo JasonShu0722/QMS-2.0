@@ -49,7 +49,7 @@ function FollowupLedger({ organizationId }: { organizationId?: string }) {
     <h1 className="sr-only">来料问题跟进</h1>
     <IncomingFilters fields={fields} applied={applied} organizationId={organizationId} onApply={apply}>
       {({ control, header }) => <IncomingTable read={read} empty="暂无符合条件的来料正式问题" ledgerId="incoming-problems" organizationId={organizationId}
-        requiredColumnKeys={['reportNumber']} scroll={{ x: 1260 }} actionBar={<Space wrap>
+        requiredColumnKeys={['reportNumber']} actionBar={<Space wrap>
           <Input.Search aria-label="搜索来料问题" placeholder="编号、供应商、物料或办理人" allowClear maxLength={160} value={search} onChange={event => setSearch(event.target.value)}
             onSearch={value => { if (value.trim()) applied.set('search', value.trim()); else applied.delete('search'); apply(applied); }} />
           {control}<Button onClick={read.reload}>刷新</Button>

@@ -630,7 +630,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "f263b7cf23d840f0e9f39fa045c6d5aa20573d26603f021c9b767002224376b3"
+            "sha256": "613ec295faea10959d740913fd38324ae4d19d3f66803fc5447e43a96a1db951"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-analysis-panel.tsx",
@@ -646,7 +646,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-detail.tsx",
-            "sha256": "24352b6f24129a51fad236f06069f3a149259fad09186f7089f13cd6e454c0e5"
+            "sha256": "a10489fa3ec44c29e6548116a2e2495337feb2d5fa3801f14f6125625125346e"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-write.ts",
@@ -654,7 +654,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-editor.tsx",
-            "sha256": "d2b2489303e69a9ca030d6a4419d8cf146c5972922b70dcd57bca204631e0e77"
+            "sha256": "ff5c2f56506496cd37b6297667fae6ea784aab9f279c189959c9598a22a7d88b"
           },
           {
             "path": "../docs/superpowers/specs/2026-10-29-qms-management-console-design.md",
@@ -714,7 +714,7 @@
           },
           {
             "path": "apps/web/src/console/ConsoleLayout.tsx",
-            "sha256": "d4e5c259d5730f96ceccb5c74cbf46b75c5bc5c4ff8c0486dbe9d9e0315d23ab"
+            "sha256": "17ee28cc5ca55c3bc99db53eebbb25c1af83a32a06ea0c69aeab7af867acd295"
           },
           {
             "path": "apps/web/src/styles/global.css",

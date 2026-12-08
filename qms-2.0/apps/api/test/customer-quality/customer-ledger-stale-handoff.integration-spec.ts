@@ -202,8 +202,6 @@ describe('PR75 explicitly authorized stale-engineer handoff on real PostgreSQL',
   it('excludes an active write-only engineer from manual picks, candidates, mapping recovery and reassignment', async () => {
     const { owner, row, project, code } = await fixture({ stale: false });
     const readless = await person([P.write, P.project]);
-    await expect(ledger.create(registrar, { fields: { componentCode: code }, qualityEngineerAssignmentId: readless.assignmentId },
-      randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409, response: { code: 'CUSTOMER_LEDGER_ENGINEER_UNAVAILABLE' } });
     await expect(ledger.update(owner, row.id, { expectedVersion: row.version, fields: {}, qualityEngineerAssignmentId: readless.assignmentId },
       randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409, response: { code: 'CUSTOMER_LEDGER_ENGINEER_UNAVAILABLE' } });
     for (const stage of ['NEW_PRODUCT', 'MASS_PRODUCTION'] as const) {

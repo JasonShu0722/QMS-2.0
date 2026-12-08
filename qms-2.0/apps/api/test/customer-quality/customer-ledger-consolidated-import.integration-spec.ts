@@ -25,6 +25,13 @@ describe('Consolidated ledger creation and supplement import on real PostgreSQL'
   const organizationId = randomUUID();
   let registrar: AdminActor, engineer: AdminActor, cqe: AdminActor, assignmentId: string, cqeAssignmentId: string;
   const create = (fields: object = {}, extra = {}) => ledger.create(registrar, { fields, ...extra }, randomUUID(), randomUUID());
+  async function withHistoricalOwner(fields: object, owner: AdminActor, ownerAssignmentId: string) {
+    const row = await create(fields);
+    await prisma.customerQualityComplaint.update({ where: { id: row.id }, data: {
+      qualityEngineerId: owner.id, qualityEngineerAssignmentId: ownerAssignmentId, qualityEngineerSource: 'MANUAL',
+    } });
+    return ledger.detail(registrar, row.id);
+  }
   const commit = (input: CustomerLedgerImportDto, key = randomUUID(), actor = registrar) => ledger.commit(actor, input, randomUUID(), key);
   const supplement = (id: string, expectedVersion: number, fields: object, extra = {}): CustomerLedgerImportRowDto =>
     ({ rowNumber: 1, action: 'SUPPLEMENT', targetId: id, expectedVersion, fields, ...extra });
@@ -153,7 +160,7 @@ describe('Consolidated ledger creation and supplement import on real PostgreSQL'
     const imported = (await commit(input)).items[0]!.record!;
     expect(imported).toMatchObject({ qualityEngineerId: null, qualityEngineerSource: null, normalized: { quantity: 2 } });
     expect((await prisma.customerQualityComplaint.findUniqueOrThrow({ where: { id: imported.id } })).qualityEngineerId).toBeNull();
-    const manual = await create({ componentCode }, { qualityEngineerAssignmentId: cqeAssignmentId });
+    const manual = await withHistoricalOwner({ componentCode }, cqe, cqeAssignmentId);
     expect(manual).toMatchObject({ qualityEngineerId: cqe.id, qualityEngineerSource: 'MANUAL' });
     if (disabled === 'mapping') await components.updateMapping(engineer, organizationId, mapping.id, { expectedVersion: mapping.version, status: 'ACTIVE' }, randomUUID(), randomUUID());
     else await components.updateProject(engineer, organizationId, project.id, { expectedVersion: project.version, status: 'ACTIVE' }, randomUUID(), randomUUID());
@@ -167,8 +174,8 @@ describe('Consolidated ledger creation and supplement import on real PostgreSQL'
     expect(await create({ componentCode })).toMatchObject({ qualityEngineerId: engineer.id, stage: 'NEW_PRODUCT' });
   });
 
-  it('keeps explicit manual assignment without mapping and rejects an unavailable override', async () => {
-    const row = await create({ componentCode: randomUUID() }, { qualityEngineerAssignmentId: assignmentId });
+  it('preserves historical manual assignment and ignores legacy ADD assignment overrides', async () => {
+    const row = await withHistoricalOwner({ componentCode: randomUUID() }, engineer, assignmentId);
     expect(row).toMatchObject({ qualityEngineerId: engineer.id, qualityEngineerAssignmentId: assignmentId, qualityEngineerSource: 'MANUAL', stage: null });
     const input: CustomerLedgerImportDto = { mode: 'CONTINUE', rows: [
       { rowNumber: 1, action: 'ADD', qualityEngineerAssignmentId: assignmentId, fields: { quantity: 1 } },
@@ -176,11 +183,11 @@ describe('Consolidated ledger creation and supplement import on real PostgreSQL'
     ] };
     const preview = await ledger.preview(registrar, input);
     const result = await commit(input);
-    expect(result).toMatchObject({ created: 1, failed: 1, items: [
-      { record: { qualityEngineerId: engineer.id, qualityEngineerSource: 'MANUAL' } },
-      { errorCode: 'CUSTOMER_LEDGER_ENGINEER_UNAVAILABLE' },
+    expect(result).toMatchObject({ created: 2, failed: 0, items: [
+      { record: { qualityEngineerId: null, qualityEngineerSource: null } },
+      { record: { qualityEngineerId: null, qualityEngineerSource: null } },
     ] });
-    expect(preview.items[1]!.errorCode).toBe(result.items[1]!.errorCode);
+    expect(preview.failed).toBe(0);
   });
 
   it('rolls back recovered engineer facts when a supplement is skipped or fails CAS, including replay', async () => {
@@ -260,7 +267,7 @@ describe('Consolidated ledger creation and supplement import on real PostgreSQL'
 
   it('checks target, responsibility, archive and CAS before skipping erroneous supplement facts', async () => {
     const unassigned = await create({ quantity: 2 });
-    const assigned = await create({ quantity: 2 }, { qualityEngineerAssignmentId: assignmentId });
+    const assigned = await withHistoricalOwner({ quantity: 2 }, engineer, assignmentId);
     const archived = await create({ quantity: 2 });
     await prisma.customerQualityComplaint.update({ where: { id: archived.id }, data: { archivedAt: new Date() } });
     const foreignOrganization = await prisma.organization.create({ data: { code: randomUUID(), name: 'Foreign', type: 'INTERNAL' } });

@@ -43,7 +43,7 @@ it('does not erase another window draft on a resource-denial recheck, but remove
   expect(await screen.findByRole('textbox')).toHaveValue('keep on unrelated refusal');
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '会话安全验证' })).not.toBeInTheDocument());
   request.mockRejectedValue(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: 'denied' }, 403));
-  fireEvent.focus(window);
+  act(() => publishSessionSignal('revalidate'));
   expect(await screen.findByText('管理访问已失效或无权限')).toBeInTheDocument();
   expect(screen.queryByLabelText('console draft')).not.toBeInTheDocument();
 });
@@ -63,19 +63,23 @@ it('does not let a pre-revalidation callback deny a newer successfully verified 
 it('clears mounted draft state when the server reports a changed capability set', async () => {
   request.mockResolvedValueOnce(context).mockResolvedValueOnce({ ...context, modules: [{ ...context.modules[0]!, permissions: ['account:users:read', 'account:users:write'] }] });
   application(); fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'old capability draft' } });
-  fireEvent.focus(window);
+  act(() => publishSessionSignal('revalidate'));
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
 });
 
-it('does not steal a retained modal input focus when soft verification returns a fresh equivalent JSON object', async () => {
-  request.mockImplementation(async () => structuredClone(context));
+it('retains console modal focus without requesting capabilities on visible', async () => {
+  request.mockResolvedValue(context);
   application(); const input = await screen.findByRole('textbox');
   const focusHeading = vi.spyOn(screen.getByRole('heading', { level: 1 }), 'focus');
   input.focus(); expect(input).toHaveFocus();
-  fireEvent.focus(window);
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: '会话安全验证' })).not.toBeInTheDocument());
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  vi.useFakeTimers();
+  try {
+    await act(async () => { fireEvent(document, new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(50); });
+  } finally { visibility.mockRestore(); vi.useRealTimers(); }
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog', { name: '会话安全验证' })).not.toBeInTheDocument();
   expect(focusHeading).not.toHaveBeenCalled();
   expect(input).toHaveFocus();
 });
