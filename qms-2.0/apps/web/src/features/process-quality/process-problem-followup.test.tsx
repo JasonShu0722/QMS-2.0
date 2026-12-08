@@ -32,6 +32,7 @@ const projectedProblem = { ...problem, summary: { ...problem.summary, fields: [
   { key: 'submittedAt', label: '完整提交时间', value: null },
 ] } };
 const result = { items: [projectedProblem], total: 1, page: 1, pageSize: 25, statusCounts: [{ status: 'IN_PROGRESS' as const, count: 1 }] };
+const deletionCapability = '/api/v1/problem-index/followup-deletion-capability?organizationId=org-1';
 const mount = async (query = '') => {
   const rendered = render(<MemoryRouter initialEntries={[`/app/process-quality/problems${query}`]}><LanguageProvider><ProblemCenterPage processQuality /></LanguageProvider></MemoryRouter>);
   await act(async () => {});
@@ -45,6 +46,7 @@ beforeEach(() => {
   vi.mocked(api.getProblemOrganizationId).mockResolvedValue('org-1');
   vi.mocked(api.getProblemViews).mockResolvedValue({ items: [], total: 0 });
   vi.mocked(api.getProcessFollowup).mockResolvedValue(result);
+  vi.mocked(apiRequest).mockResolvedValue({ organizationId: 'org-1', allowed: false });
 });
 
 const openFilters = () => fireEvent.click(screen.getByRole('button', { name: '筛选条件' }));
@@ -328,7 +330,7 @@ it('shows the description as title instead of repeating the report number, with 
   expect(row.getByText('高风险')).toBeVisible();
   expect(row.getByText('分析中')).toBeVisible();
   expect(row.queryByText('已逾期')).not.toBeInTheDocument();
-  expect(apiRequest).not.toHaveBeenCalled();
+  expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).toEqual([deletionCapability]);
 });
 
 it('keeps server pagination and shows critical risk in red without status counts', async () => {
@@ -416,7 +418,7 @@ it('shows missing historical projection as unavailable, without guessing names o
   const row = within((await screen.findByText('正式8D划伤问题')).closest('tr')!);
   expect(row.getAllByText('—').length).toBeGreaterThanOrEqual(3);
   expect(row.queryByText('owner-1')).not.toBeInTheDocument();
-  expect(apiRequest).not.toHaveBeenCalled();
+  expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).toEqual([deletionCapability]);
 });
 
 it('does not call closed deadlines overdue and uses the stable stage code over summary fields', async () => {
@@ -449,5 +451,5 @@ it('translates the approved stage and column labels without translating business
   expect(row.getByText('Action implementation follow-up')).toBeVisible();
   expect(screen.getByRole('columnheader', { name: 'Responsible block' })).toBeVisible();
   expect(screen.getByRole('columnheader', { name: 'Owner' })).toBeVisible();
-  expect(apiRequest).not.toHaveBeenCalled();
+  expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).toEqual([deletionCapability]);
 });

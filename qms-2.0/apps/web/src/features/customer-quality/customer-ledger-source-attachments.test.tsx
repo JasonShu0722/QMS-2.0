@@ -9,6 +9,7 @@ import { LanguageProvider } from '../../i18n/Language';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 import { CustomerLedgerDetail } from './customer-ledger-detail';
+import { CustomerLedgerEditor } from './customer-ledger-editor';
 import { CustomerQualityPage } from './CustomerQualityPage';
 import { CustomerLedgerSourceAttachments } from './customer-ledger-source-attachments';
 
@@ -116,6 +117,71 @@ function beforeUnloadPrevented() {
   window.dispatchEvent(event);
   return event.defaultPrevented;
 }
+
+it.each(['ZERO_KM', 'AFTER_SALES'] as const)('registers %s once and preserves the attachment attempt until it appears in detail', async complaintType => {
+  const base = '/api/v1/customer-quality/ledger';
+  const created = { ...record, normalized: { ...record.normalized, complaintType }, qualityEngineerId: 'another-qe', raw: { complaintType } };
+  const network = uploadNetwork();
+  const dispatch = fetchMock.getMockImplementation()!;
+  const createRequests: RequestInit[] = [];
+  const uploadRequests: RequestInit[] = [];
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url === base && init?.method === 'POST') {
+      createRequests.push(init);
+      if (createRequests.length === 1) throw new TypeError('Lost registration response');
+      return json(created);
+    }
+    if (url === '/api/v1/files/uploads' && init) {
+      uploadRequests.push(init);
+      if (uploadRequests.length === 1) return json({ code: 'FILE_RESOURCE_DENIED' }, 403);
+    }
+    return dispatch(input, init);
+  });
+  const saved = vi.fn();
+  const view = render(guarded(<CustomerLedgerEditor organizationId={org} onDenied={vi.fn()} onClose={vi.fn()} onSaved={saved} refreshDetail={async () => undefined} />));
+  const entry = screen.getByText('人工登记客诉', { selector: '.ant-modal-title' }).closest<HTMLElement>('[role="dialog"]')!;
+  fireEvent.change(within(entry).getByLabelText('客诉类型'), { target: { value: complaintType } });
+  fireEvent.change(within(entry).getByLabelText('件数'), { target: { value: '4' } });
+  fireEvent.click(within(entry).getByRole('button', { name: '登记并添加附件' }));
+  fireEvent.click(await within(entry).findByText('核对并重试原请求', { selector: 'button span' }));
+  await within(entry).findByText(`客诉 ${record.complaintNumber} 已登记`);
+  expect(within(entry).getByRole('checkbox', { name: '保留原图' })).toBeEnabled();
+  expect(within(entry).getByRole('button', { name: '拍照上传' })).toBeVisible();
+  expect(createRequests).toHaveLength(2);
+  expect(new Headers(createRequests[0]!.headers).get('Idempotency-Key')).toBeTruthy();
+  expect(new Headers(createRequests[0]!.headers).get('Idempotency-Key')).toBe(new Headers(createRequests[1]!.headers).get('Idempotency-Key'));
+  expect(createRequests[0]!.body).toBe(createRequests[1]!.body);
+  expect(JSON.parse(String(createRequests[1]!.body)).fields).toMatchObject({ complaintType, quantity: '4' });
+
+  await chooseUpload();
+  await vi.waitFor(() => expect(uploadRequests).toHaveLength(1), { timeout: 5000 });
+  const retry = await within(entry).findByRole('button', { name: '重试上传' });
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === path)).toBe(true));
+  expect(beforeUnloadPrevented()).toBe(true);
+  fireEvent.click(within(entry).getByRole('button', { name: '完成' }));
+  const warning = await screen.findByRole('dialog', { name: '当前草稿尚未保存，继续将放弃修改。' });
+  fireEvent.click(within(warning).getByRole('button', { name: '继续编辑' }));
+  expect(beforeUnloadPrevented()).toBe(true);
+  fireEvent.click(retry);
+  await waitFor(() => expect(network.ready()).toBe(true));
+  expect(uploadRequests).toHaveLength(2);
+  expect(new Headers(uploadRequests[0]!.headers).get('Idempotency-Key')).toBe(new Headers(uploadRequests[1]!.headers).get('Idempotency-Key'));
+  expect(JSON.parse(String(uploadRequests[1]!.body))).toMatchObject({ resourceType: 'CustomerComplaint', resourceId: id });
+  await network.complete();
+  expect(await within(entry).findByRole('img', { name: '等待安全扫描' })).toBeVisible();
+  expect(within(entry).queryByRole('button', { name: /预览附件/ })).not.toBeInTheDocument();
+  network.scanned();
+  fireEvent.click(within(entry).getByRole('button', { name: '刷新附件' }));
+  expect(await within(entry).findByRole('button', { name: /预览附件/ })).toBeVisible();
+  await waitFor(() => expect(beforeUnloadPrevented()).toBe(false));
+  fireEvent.click(within(entry).getByRole('button', { name: '完成' }));
+  expect(saved).toHaveBeenCalledExactlyOnceWith(created);
+  view.rerender(detail(created));
+  const source = await screen.findByRole('region', { name: '客诉来源附件' });
+  expect(await within(source).findByText(other.originalName)).toBeVisible();
+  expect(createRequests).toHaveLength(2);
+}, 35_000);
 
 it.each([
   ['FOLLOWING', '关闭台账', '调查结论 / 关闭结果', 'close'],

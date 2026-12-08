@@ -48,6 +48,7 @@ const iso = (date: Date | null) => date?.toISOString() ?? null;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 type Receipt = { supplierProblemId: string; action: string; digest: string; response: Prisma.JsonValue };
 type IncomingFollowupRow = IncomingIssueReceipt & {
+  version: number;
   title: string; supplierName: string; materialCode: string; phase: string; stage: ProcessFollowupStage;
   ownerId: string; ownerName: string | null; analysisDueAt: Date | null; analysisCompletedAt: Date | null; effectiveDueAt: Date | null;
 };
@@ -83,7 +84,7 @@ export class SupplierEightDService {
       await this.responsibilities.assertWorkflowOrganizationActive(tx, organizationId);
       const [result] = await tx.$queryRaw<{ total: number; items: IncomingFollowupRow[] }[]>(Prisma.sql`
         WITH matching AS MATERIALIZED (
-          SELECT supplier.id, problem.id AS "problemIndexId", problem.report_number AS "reportNumber", supplier.title,
+          SELECT supplier.id, problem.id AS "problemIndexId", problem.report_number AS "reportNumber", problem.version, supplier.title,
             profile.display_name AS "supplierName", supplier.material_code AS "materialCode", node.name AS phase, state.stage,
             control.sqe_user_id AS "ownerId", person.name AS "ownerName", control.analysis_due_at AS "analysisDueAt",
             control.analysis_completed_at AS "analysisCompletedAt", deadline.due_at AS "effectiveDueAt", problem.created_at AS "createdAt"
@@ -112,6 +113,7 @@ export class SupplierEightDService {
           WHERE control.organization_id = ${organizationId}::uuid AND control.incoming_source_id IS NOT NULL
             AND problem.domain_code = 'supplier-quality' AND problem.source_type = 'supplier-quality' AND problem.problem_type = 'EIGHT_D'
             AND supplier.response_form = 'EIGHT_D' AND supplier.reply_mode = 'INTERNAL' AND problem.owner_id = control.sqe_user_id
+            ${status !== 'ARCHIVED' && stage !== 'ARCHIVED' ? Prisma.sql`AND problem.archived_at IS NULL AND problem.status <> 'ARCHIVED'` : Prisma.empty}
             ${status ? Prisma.sql`AND problem.status::text = ${status}` : Prisma.empty}
             ${stage ? Prisma.sql`AND state.stage = ${stage}` : Prisma.empty}
             ${responsibleSqeId ? Prisma.sql`AND control.sqe_user_id = ${responsibleSqeId}::uuid` : Prisma.empty}

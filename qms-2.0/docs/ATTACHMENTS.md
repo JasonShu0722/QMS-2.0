@@ -46,6 +46,7 @@ P3实现公共附件边界；专业证据关系由领域模块维护。生产默
 | 通用完整 8D D4 `EightDAnalysisAttachments` | 走共享布局。制程、客诉、新品及供应商沿已有 `analysisFileIds` 和对应资源权限。 |
 | 制程不良品独立编辑器 `ProcessDefectEditor`、出货报告 `ProcessShipmentReportPanel`、新品早期质量 `NewProductQualityPage` | 随共享组件迁移，保留报告附件关联及早期质量办理状态。 |
 | 客诉处理 `CustomerComplaintProcessing`、旧客诉 8D `CustomerComplaintEightDPanel`、客诉解析 `CustomerAnalysisPanel`、客诉台账 `CustomerLedgerSourceAttachments` | 随共享组件迁移，保留事件证据、旧 8D 验证证据、FAE/SQE 分区及来源附件的编辑保护。 |
+| 零公里和售后人工登记 `CustomerLedgerEditor` | 选择「登记并添加附件」后，先建立客诉编号，再在同一弹窗加载共享附件面板；登记及附件各自使用原幂等请求恢复。跟进中的客诉允许有读写权限的原登记人上传及完成本人附件；详情沿用来源附件的读取和维护权限。 |
 | 供应商审核 `SupplierAuditPage`、来料 `SupplierIncomingPage`、送货 `SupplierAsnPage`、PCN `SupplierPcnPage`、PPAP `SupplierPpapPage` | 随共享组件迁移，各入口保留现有办理状态、逐项绑定和内外部角色边界。 |
 | 供应商质量办理 `SupplierQualityPage`、答复历史 `SupplierResponseHistory`、披露 `SupplierDisclosure` / `SupplierDisclosedAttachments` | 随共享组件迁移，保留供应商答复证据、修订归属、披露授权及只读限制。 |
 | 8D 逐条及章节证据 `EightDEvidence` / `EightDRowAttachments` | 通过共享组件展示，包括 D3 临时措施、D7 横向展开与标准化及 D8 经验教训。纸夹仍打开原附件浮窗。D7 完成后的必填边界与 D8 选填语义继续生效。 |

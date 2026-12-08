@@ -85,7 +85,7 @@ it('supports Enter and Space on parents, then keyboard activation of an actual l
 it('remembers multiple open domains across leaves, work tabs, direct navigation and history', async () => {
   mount('/app/problem-center');
   fireEvent.click(await desktop().findByRole('button', { name: '供应商质量' }));
-  fireEvent.click(desktop().getByRole('link', { name: 'PCN 变更' }));
+  fireEvent.click(desktop().getByRole('link', { name: '供应商问题台账' }));
   fireEvent.click(desktop().getByRole('button', { name: '质量数据' }));
   expect(desktop().getByRole('button', { name: '质量数据' })).toHaveAttribute('aria-expanded', 'false');
   const tabs = within(screen.getByRole('navigation', { name: '工作标签' }));
@@ -94,8 +94,8 @@ it('remembers multiple open domains across leaves, work tabs, direct navigation 
   expect(desktop().getByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(desktop().getByRole('button', { name: '供应商质量' }));
   fireEvent.click(screen.getByRole('button', { name: 'Direct PCN' }));
-  expect(desktop().getByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'true');
-  expect(desktop().getByRole('link', { name: 'PCN 变更' })).toHaveAttribute('aria-current', 'page');
+  expect(desktop().getByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'false');
+  expect(tabs.getByRole('link', { name: 'PCN 变更' })).toHaveAttribute('href', '/app/supplier-pcn?organizationId=org-1');
   fireEvent.click(desktop().getByRole('button', { name: '质量数据' }));
   fireEvent.click(screen.getByRole('button', { name: 'History back' }));
   expect(desktop().getByRole('button', { name: '质量数据' })).toHaveAttribute('aria-expanded', 'true');
@@ -147,8 +147,8 @@ it('shares disclosure state with the dismissible mobile Drawer and closes it onl
   fireEvent.click(screen.getByRole('button', { name: '打开导航' }));
   const reopened = within(screen.getByRole('dialog', { name: '业务导航' }));
   expect(reopened.getByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'true');
-  fireEvent.click(reopened.getByRole('link', { name: 'PCN 变更' }));
-  expect(screen.getByLabelText('current path')).toHaveTextContent('/app/supplier-pcn');
+  fireEvent.click(reopened.getByRole('link', { name: '供应商问题台账' }));
+  expect(screen.getByLabelText('current path')).toHaveTextContent('/app/supplier-quality');
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '业务导航' })).not.toBeInTheDocument());
 });
 

@@ -172,7 +172,7 @@
           },
           {
             "path": "docs/ATTACHMENTS.md",
-            "sha256": "ce17422bdaeef29dea8671032bab7b9b4d3d513dcb7af1027b3a9cd26f8de9a9"
+            "sha256": "b2ef689b40a744bf7930e2239953ad61218ca996fd27eaaa40560f03a8d9a299"
           }
         ]
       }
@@ -228,7 +228,7 @@
           },
           {
             "path": "docs/ATTACHMENTS.md",
-            "sha256": "ce17422bdaeef29dea8671032bab7b9b4d3d513dcb7af1027b3a9cd26f8de9a9"
+            "sha256": "b2ef689b40a744bf7930e2239953ad61218ca996fd27eaaa40560f03a8d9a299"
           }
         ]
       }
@@ -654,7 +654,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-editor.tsx",
-            "sha256": "ff5c2f56506496cd37b6297667fae6ea784aab9f279c189959c9598a22a7d88b"
+            "sha256": "84ebc7121364a3caf9b3e149e9ee1bb75a25606f4f4c392aa8ac039be5af6588"
           },
           {
             "path": "../docs/superpowers/specs/2026-10-29-qms-management-console-design.md",
@@ -694,7 +694,7 @@
           },
           {
             "path": "apps/web/src/ui/ledger/ledger.css",
-            "sha256": "db9321993915312fef46b0ded04114336ecb59d94260b26349b77283bf075cc9"
+            "sha256": "e3b5f2cfc6e6b78e57ebe601f0d57bdad46d9089da73e481f5b4407ff37788b7"
           },
           {
             "path": "apps/web/src/ui/ledger/ledger.test.tsx",
@@ -738,7 +738,7 @@
           },
           {
             "path": "apps/web/src/layouts/sidebar-navigation.test.tsx",
-            "sha256": "84c6efcbc828f09e1a8fc17c117c374f18108b69cbf18937632ee06a289d0918"
+            "sha256": "4ee5489edf61065039ef0434142c09f95ed86fdff6041af5b96db50015bc15fc"
           },
           {
             "path": "apps/web/src/interaction-preview/console/ConsolePreview.test.tsx",
@@ -1158,7 +1158,7 @@
           },
           {
             "path": "docs/ATTACHMENTS.md",
-            "sha256": "ce17422bdaeef29dea8671032bab7b9b4d3d513dcb7af1027b3a9cd26f8de9a9"
+            "sha256": "b2ef689b40a744bf7930e2239953ad61218ca996fd27eaaa40560f03a8d9a299"
           },
           {
             "path": "docs/ENGINEERING-TOOLS.md",

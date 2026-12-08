@@ -37,7 +37,7 @@ export const internalNavigation: NavigationItem[] = [
 ];
 export const internalDomains = [
   { label: '质量数据', path: '/app/quality-data', icon: Gauge, paths: ['/app/quality-data', '/app/problem-center', '/app/task-statistics', '/app/risk-dashboard'] },
-  { label: '供应商质量', path: '/app/supplier-quality', icon: Users, paths: ['/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/site-scanning', '/app/supplier-concession', '/app/supplier-admission', '/app/supplier-pcn', '/app/supplier-performance', '/app/supplier-audit', '/app/supplier-quality-targets', '/app/supplier-ppap', '/app/supplier-asn'] },
+  { label: '供应商质量', path: '/app/supplier-quality', icon: Users, paths: ['/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/site-scanning'] },
   { label: '制程质量', path: '/app/process-quality', icon: Target, paths: ['/app/process-quality', '/app/process-quality/problems', '/app/process-quality/shipment-reports'] },
   { label: '客户质量', path: '/app/customer-quality', icon: MessageSquareWarning, paths: ['/app/customer-quality', '/app/customer-quality/problems'] },
   { label: '新品质量', path: '/app/new-product-quality', icon: Target, paths: ['/app/new-product-quality', '/app/new-product-quality/problems'] },

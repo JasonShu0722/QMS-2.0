@@ -26,7 +26,8 @@ export class CustomerComplaintFileResourceAdapter implements FileResourceAccessA
     if (current.ledgerStatus !== null) {
       if (!this.ledger) workflowError('FILE_RESOURCE_DENIED', 403);
       const scoped = { ...actor, scopeOrganizationId: current.organizationId };
-      const source = await this.ledger.readCase(tx, scoped, complaint.id, action === 'read' ? 'read' : 'update');
+      const operation = action === 'read' ? 'read' : action === 'upload' || action === 'complete' ? 'source-upload' : 'update';
+      const source = await this.ledger.readCase(tx, scoped, complaint.id, operation);
       return { organizationId: source.organizationId, version: source.version };
     }
     if (action !== 'read' && ['CLOSED', 'ARCHIVED'].includes(current.status)) workflowError('FILE_RESOURCE_DENIED', 403);

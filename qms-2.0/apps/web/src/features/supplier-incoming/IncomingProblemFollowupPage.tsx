@@ -2,6 +2,7 @@ import type { components, operations } from '@qms/contracts';
 import { Alert, Button, Input, Space, Tag } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useFollowupDeletion } from '../problem-center/FollowupDeletion';
 import { IncomingFilters, type IncomingFilter } from './IncomingFilters';
 import { incomingApi, incomingUrl } from './incomingRoutes';
 import { IncomingTable, incomingCalendarLabel, useIncomingLedger, useIncomingScope } from './incomingUi';
@@ -27,7 +28,7 @@ export function IncomingProblemFollowupPage() {
 }
 
 function FollowupLedger({ organizationId }: { organizationId?: string }) {
-  const { query, setQuery } = useIncomingScope();
+  const { query, setQuery, organization } = useIncomingScope();
   const [search, setSearch] = useState(query.get('search') ?? '');
   const applied = new URLSearchParams();
   for (const key of ['search', ...fields.map(field => field.key)]) {
@@ -40,19 +41,33 @@ function FollowupLedger({ organizationId }: { organizationId?: string }) {
     if (value) filters.set(key, `${value}T${key === 'dueFrom' ? '00:00:00.000' : '23:59:59.999'}+08:00`);
   }
   const read = useIncomingLedger<Problem>('incoming-problems', `${incomingApi}/problems`, organizationId, filters);
+  const deletion = useFollowupDeletion<Problem>({
+    organizationId: organization,
+    pageScope: JSON.stringify([organization, filters.toString(), read.pagination.current, read.pagination.pageSize]),
+    rows: read.data?.items ?? [], disabled: read.loading || !!read.error,
+    itemFor: row => ({ id: row.problemIndexId, expectedVersion: row.version }),
+    refreshList: read.reload,
+    onDeleted: count => {
+      const { current, pageSize, total } = read.pagination;
+      if (current > 1 && (current - 1) * pageSize >= total - count) read.resetPage();
+      read.reload();
+    },
+  });
   function apply(next: URLSearchParams) {
+    if (deletion.locked) return;
     if (organizationId) next.set('organizationId', organizationId);
     setQuery(next, { replace: true });
     read.resetPage();
   }
   return <main className="supplier-incoming-page">
     <h1 className="sr-only">来料问题跟进</h1>
+    {deletion.feedback}
     <IncomingFilters fields={fields} applied={applied} organizationId={organizationId} onApply={apply}>
-      {({ control, header }) => <IncomingTable read={read} empty="暂无符合条件的来料正式问题" ledgerId="incoming-problems" organizationId={organizationId}
+      {({ control, header }) => <IncomingTable read={read} rowSelection={deletion.rowSelection} pagination={{ ...read.pagination, disabled: deletion.locked }} empty="暂无符合条件的来料正式问题" ledgerId="incoming-problems" organizationId={organizationId}
         requiredColumnKeys={['reportNumber']} actionBar={<Space wrap>
           <Input.Search aria-label="搜索来料问题" placeholder="编号、供应商、物料或办理人" allowClear maxLength={160} value={search} onChange={event => setSearch(event.target.value)}
             onSearch={value => { if (value.trim()) applied.set('search', value.trim()); else applied.delete('search'); apply(applied); }} />
-          {control}<Button onClick={read.reload}>刷新</Button>
+          {control}<Button disabled={deletion.locked} onClick={() => { deletion.prepareRefresh(); read.reload(); }}>刷新</Button>{deletion.actions}
         </Space>} columns={[
           { key: 'reportNumber', title: '报告编号', width: 185, render: (_, row) => <Link to={incomingUrl(`/app/supplier-quality/eight-d/${row.id}`, organizationId)}>{row.reportNumber}</Link> },
           { key: 'title', title: '问题标题', dataIndex: 'title', width: 240, ellipsis: true },

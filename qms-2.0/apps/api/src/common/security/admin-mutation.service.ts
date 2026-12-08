@@ -66,7 +66,7 @@ export class AdminMutationService {
     this.secret = configured ?? 'qms-development-rate-limit-secret-not-for-production';
   }
 
-  async run<Result>(input: { actor: AdminActor; organizationId: string; key: string | undefined; action: string; payload: unknown; permission: string | string[]; traceId: string; authentication?: 'active' | 'recent'; activeActorUserLock?: 'SHARE'; duplicateCode?: PlatformErrorCode; additionalAccess?: { organizationId: string; permission: string }[]; isolationLevel?: Prisma.TransactionIsolationLevel; archivedReceipt?: { organizationId: string; find: (transaction: AdminTransaction) => Promise<{ organizationId: string; action: string; requestDigest: string; response: Prisma.JsonValue } | undefined> } }, work: (transaction: AdminTransaction, granted: string[]) => Promise<Result>, authorizeResource?: (transaction: AdminTransaction) => Promise<void>, authorizeReplay?: (transaction: AdminTransaction, response: Result) => Promise<void>): Promise<Result> {
+  async run<Result>(input: { actor: AdminActor; organizationId: string; key: string | undefined; action: string; payload: unknown; permission: string | string[]; traceId: string; authentication?: 'active' | 'recent'; activeActorUserLock?: 'SHARE'; duplicateCode?: PlatformErrorCode; additionalAccess?: { organizationId: string; permission: string }[]; isolationLevel?: Prisma.TransactionIsolationLevel; lockResourcesBeforeAuthentication?: (transaction: AdminTransaction) => Promise<void>; archivedReceipt?: { organizationId: string; find: (transaction: AdminTransaction) => Promise<{ organizationId: string; action: string; requestDigest: string; response: Prisma.JsonValue } | undefined> } }, work: (transaction: AdminTransaction, granted: string[]) => Promise<Result>, authorizeResource?: (transaction: AdminTransaction) => Promise<void>, authorizeReplay?: (transaction: AdminTransaction, response: Result) => Promise<void>): Promise<Result> {
     try {
       if (!input.key || !/^[a-zA-Z0-9._:-]{8,128}$/.test(input.key)) adminError('IDEMPOTENCY_KEY_REQUIRED', 400);
       const key = input.key;
@@ -77,6 +77,10 @@ export class AdminMutationService {
         if (input.isolationLevel === 'ReadCommitted') {
           const lock = `admin-mutation:${input.organizationId}:${input.actor.id}:${key}`;
           await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
+        }
+        if (input.lockResourcesBeforeAuthentication) {
+          await assertAdminAccess(transaction, input.actor, input.organizationId, input.permission);
+          await input.lockResourcesBeforeAuthentication(transaction);
         }
         const permissions = [input.permission].flat().concat(input.additionalAccess?.map(access => access.permission) ?? []);
         const active = input.authentication === 'active' || (input.authentication === undefined

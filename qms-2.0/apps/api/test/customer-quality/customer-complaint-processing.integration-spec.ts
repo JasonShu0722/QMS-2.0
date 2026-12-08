@@ -131,6 +131,29 @@ describe('customer complaint processing on PostgreSQL', () => {
     await expect(prisma.$transaction((tx) => resources.authorizeAndLock(tx, actor, resource, 'upload'))).rejects.toMatchObject({ status: 403 });
   });
 
+  it('closes the complaint after the related 8D is archived while retaining its historical link', async () => {
+    const created = await complaint();
+    const triaged = await service.triage(actor, created.id, triageInput(1), randomUUID(), randomUUID());
+    const resolved = await service.resolve(actor, created.id, { expectedVersion: triaged.version, resolutionSummary: '现场处理完成' }, randomUUID(), randomUUID());
+    const definition = await prisma.workflowDefinition.create({ data: { organizationId, code: 'CUSTOMER_8D', name: '客诉 8D' } });
+    const workflowVersion = await prisma.workflowVersion.create({ data: { organizationId, workflowDefinitionId: definition.id, version: 1, status: 'PUBLISHED' } });
+    const problem = await prisma.problemIndex.create({ data: { organizationId, domainCode: 'customer-quality', problemType: 'EIGHT_D',
+      sourceType: 'customer-complaint', sourceId: created.id, reportNumber: randomUUID(), severity: 'LOW' } });
+    const instance = await prisma.workflowInstance.create({ data: { organizationId, problemIndexId: problem.id, workflowDefinitionId: definition.id,
+      workflowVersionId: workflowVersion.id, instanceKey: randomUUID(), status: 'RUNNING' } });
+    await prisma.problemIndex.update({ where: { id: problem.id }, data: { workflowInstanceId: instance.id } });
+    const link = await prisma.domainSourceIssueLink.create({ data: { organizationId, problemIndexId: problem.id, sourceDomain: 'customer-quality',
+      sourceType: 'customer-complaint', sourceId: created.id, sourceVersion: resolved.version, sourceSnapshot: {}, createdBy: actor.id } });
+    const close = () => service.close(reviewer, created.id, { expectedVersion: resolved.version, note: '独立复核' }, randomUUID(), randomUUID());
+    await expect(close()).rejects.toMatchObject({ response: { code: 'CUSTOMER_COMPLAINT_ISSUE_OPEN' } });
+    await prisma.$transaction([
+      prisma.workflowInstance.update({ where: { id: instance.id }, data: { status: 'CANCELLED' } }),
+      prisma.problemIndex.update({ where: { id: problem.id }, data: { status: 'ARCHIVED', archivedAt: new Date() } }),
+    ]);
+    await expect(close()).resolves.toMatchObject({ status: 'CLOSED' });
+    expect(await prisma.domainSourceIssueLink.findUniqueOrThrow({ where: { id: link.id } })).toMatchObject({ removedAt: null });
+  });
+
   it('rejects unscanned evidence without changing the complaint version', async () => {
     const created = await complaint();
     await service.triage(actor, created.id, triageInput(1), randomUUID(), randomUUID());

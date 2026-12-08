@@ -97,6 +97,7 @@ export class ProblemQueryService {
     if (validateSync(checked, { whitelist: true, forbidNonWhitelisted: true }).length || (query.dueFrom && query.dueTo && new Date(query.dueFrom) > new Date(query.dueTo))) throw new BadRequestException();
     const organizationId = query.organizationId ?? actor.organizationId;
     const conditions: Prisma.Sql[] = [this.scope(actor, organizationId, query.responseForm)];
+    if (query.excludeArchived && query.status !== 'ARCHIVED') conditions.push(Prisma.sql`p.archived_at IS NULL AND p.status <> 'ARCHIVED'`);
     for (const [value, column] of [[query.domainCode, Prisma.sql`p.domain_code`], [query.problemType, Prisma.sql`p.problem_type`], [query.sourceType, Prisma.sql`p.source_type`], [query.status, Prisma.sql`p.status::text`], [query.severity, Prisma.sql`p.severity`]] as const) if (value !== undefined) conditions.push(Prisma.sql`${column} = ${value}`);
     if (query.ownerId) conditions.push(Prisma.sql`p.owner_id = ${query.ownerId}::uuid`);
     const pattern = searchPattern(query.search);
@@ -141,6 +142,9 @@ export class ProblemQueryService {
     const organizationId = query.organizationId ?? actor.organizationId;
     const { sql, predicate } = this.registry.followup(domainCode, sourceType, actor, organizationId);
     const conditions = [Prisma.sql`p.organization_id = ${organizationId}::uuid`, predicate];
+    if (query.status !== 'ARCHIVED' && query.stage !== 'ARCHIVED' && !filterGroup?.items.some(item => ['stage', 'status'].includes(item.field) && item.operator === 'EQ' && item.value === 'ARCHIVED')) {
+      conditions.push(Prisma.sql`p.archived_at IS NULL AND p.status <> 'ARCHIVED'`);
+    }
     if (query.status) conditions.push(Prisma.sql`p.status::text = ${query.status}`);
     if (query.severity !== undefined) conditions.push(Prisma.sql`p.severity = ${query.severity}`);
     if (query.ownerId) conditions.push(Prisma.sql`p.owner_id = ${query.ownerId}::uuid`);

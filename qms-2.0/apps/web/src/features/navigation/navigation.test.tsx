@@ -5,10 +5,23 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { InternalLayout } from '../../layouts/InternalLayout';
 import { SupplierLayout } from '../../layouts/SupplierLayout';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
-import { internalDomains, internalNavigation } from './navigation';
+import { activeInternalDomain, internalDomains, internalNavigation } from './navigation';
+import { internalEntryAccess } from './internal-route-access';
 import { LanguageProvider } from '../../i18n/Language';
 
 vi.setConfig({ testTimeout: 15_000 });
+
+const hiddenSupplierEntries = [
+  ['/app/supplier-concession', 'supplier-concession:requests:read'],
+  ['/app/supplier-admission', 'supplier-admission:documents:read'],
+  ['/app/supplier-pcn', 'supplier-pcn:requests:read'],
+  ['/app/supplier-performance', 'supplier-performance:cards:read'],
+  ['/app/supplier-audit', 'supplier-audit:records:read'],
+  ['/app/supplier-quality-targets', 'supplier-quality:targets:read'],
+  ['/app/supplier-ppap', 'supplier-ppap:read'],
+  ['/app/supplier-asn', 'supplier-asn:read'],
+] as const;
+const supplierSidebarPaths = ['/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/site-scanning'];
 
 describe('portal navigation', () => {
   beforeEach(() => {
@@ -17,7 +30,9 @@ describe('portal navigation', () => {
     useWorkTabsStore.getState().reset();
     useWorkTabsStore.getState().bindSession('INTERNAL:org:actor');
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ organizationId: 'org', items: [], total: 0, permissions: [
-      'problem-index:read', 'supplier-quality:problems:read', 'supplier-pcn:requests:read', 'supplier-ppap:read', 'supplier-asn:read',
+      'problem-index:read', 'supplier-quality:problems:read', 'supplier-quality:issues:read',
+      'supplier-incoming:inspections:read', 'supplier-incoming:key-materials:read', 'supplier-incoming:defects:read',
+      ...hiddenSupplierEntries.map(([, grant]) => grant),
       'supplier-barcode:read', 'supplier-barcode:scan', 'process-quality:defects:read', 'customer-quality:complaints:read',
       'new-product-quality:projects:read', 'audit-management:read', 'coordinate-inspection:read',
     ] })));
@@ -28,13 +43,19 @@ describe('portal navigation', () => {
     return <output aria-label="current path">{useLocation().pathname}</output>;
   }
 
-  it('assigns every internal entry to exactly one parent domain', () => {
-    expect(internalDomains).toBeDefined();
+  it('lists the approved business entries under exactly one parent domain', () => {
+    const sidebarExclusions = new Set(['/app/documents', '/app/my-tasks', ...hiddenSupplierEntries.map(([path]) => path)]);
     const childPaths = internalDomains.flatMap((domain) => domain.children.map((entry) => entry.path));
-    expect([...childPaths].sort()).toEqual(internalNavigation.filter((entry) => !['/app/documents', '/app/my-tasks'].includes(entry.path)).map((entry) => entry.path).sort());
+    expect([...childPaths].sort()).toEqual(internalNavigation.filter((entry) => !sidebarExclusions.has(entry.path)).map((entry) => entry.path).sort());
     expect(internalDomains[0]?.children.map(entry => entry.path)).toEqual(['/app/quality-data', '/app/problem-center', '/app/task-statistics', '/app/risk-dashboard']);
-    expect(internalDomains.find((domain) => domain.label === '供应商质量')?.children.map((entry) => entry.path).slice(0, 6)).toEqual(['/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/site-scanning']);
+    expect(internalDomains.find((domain) => domain.label === '供应商质量')?.children.map((entry) => entry.path)).toEqual(supplierSidebarPaths);
     expect(internalDomains.find((domain) => domain.label === '制程质量')?.children.map((entry) => entry.path)).toEqual(['/app/process-quality', '/app/process-quality/problems', '/app/process-quality/shipment-reports']);
+  });
+
+  it.each(hiddenSupplierEntries)('preserves route access and work tab metadata for %s', (path, grant) => {
+    expect(activeInternalDomain(path)?.path).toBe(path);
+    expect(internalEntryAccess(path, { status: 'ready', grants: new Set([grant]) }, 'route')).toBe('allowed');
+    expect(internalEntryAccess(path, { status: 'ready', grants: new Set() }, 'route')).toBe('denied');
   });
 
   it('shows the internal workbench with full domain navigation', async () => {
@@ -112,7 +133,7 @@ describe('portal navigation', () => {
     expect(useWorkTabsStore.getState().tabs.find(tab => tab.id === '/app/process-quality')).toMatchObject({ title: '不良品台账' });
   });
 
-  it('selects the supplier parent domain for a leaf deep link and exposes its sibling entries', async () => {
+  it('opens a direct PCN link in a work tab and keeps the supplier sidebar focused on the approved entries', async () => {
     render(
       <MemoryRouter initialEntries={['/app/supplier-pcn']}>
         <InternalLayout />
@@ -120,12 +141,11 @@ describe('portal navigation', () => {
     );
 
     const navigation = within(screen.getByRole('navigation', { name: '内部领域导航' }));
-    expect(await navigation.findByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'true');
-    expect(navigation.getByRole('link', { name: 'PCN 变更' })).toHaveAttribute('aria-current', 'page');
-    const context = within(screen.getByRole('navigation', { name: '供应商质量 上下文菜单' }));
-    expect(context.getByRole('link', { name: 'PCN 变更' })).toHaveAttribute('aria-current', 'page');
-    expect(context.getByRole('link', { name: '供应商 PPAP' })).toHaveAttribute('href', '/app/supplier-ppap');
-    expect(context.getByRole('link', { name: '供应商 ASN' })).toHaveAttribute('href', '/app/supplier-asn');
+    const supplier = await navigation.findByRole('button', { name: '供应商质量' });
+    if (supplier.getAttribute('aria-expanded') === 'false') await userEvent.click(supplier);
+    const context = within(navigation.getByRole('navigation', { name: '供应商质量 上下文菜单' }));
+    expect(context.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(supplierSidebarPaths);
+    expect(await within(document.getElementById('main-content')!).findByRole('region', { name: 'PCN 变更台账' })).toBeVisible();
     expect(useWorkTabsStore.getState().tabs.find((tab) => tab.path === '/app/supplier-pcn')).toMatchObject({ title: 'PCN 变更' });
   });
 
@@ -143,12 +163,11 @@ describe('portal navigation', () => {
     const supplier = await drawer.findByRole('button', { name: '供应商质量' });
     await user.click(supplier);
     expect(supplier).toHaveAttribute('aria-expanded', 'true');
-    expect(drawer.getByRole('link', { name: '供应商 PPAP' })).toHaveAttribute('href', '/app/supplier-ppap');
-    expect(drawer.getByRole('link', { name: '供应商问题台账' })).toHaveAttribute('href', '/app/supplier-quality');
-    expect(drawer.getByRole('link', { name: '关键件条码校验' })).toHaveAttribute('href', '/app/site-scanning');
+    const context = within(drawer.getByRole('navigation', { name: '供应商质量 上下文菜单' }));
+    expect(context.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(supplierSidebarPaths);
     expect(drawer.queryByRole('link', { name: '体系文件' })).not.toBeInTheDocument();
-    await user.click(drawer.getByRole('link', { name: 'PCN 变更' }));
-    expect(screen.getByLabelText('current path')).toHaveTextContent('/app/supplier-pcn');
+    await user.click(context.getByRole('link', { name: '关键件条码校验' }));
+    expect(screen.getByLabelText('current path')).toHaveTextContent('/app/site-scanning');
   });
 
   it('uses an independent supplier portal entry set', () => {
@@ -159,7 +178,7 @@ describe('portal navigation', () => {
       </MemoryRouter>,
     );
 
-    for (const label of ['待办', '整改', '资料', '绩效', '账号']) {
+    for (const label of ['待办', '整改', '资料', 'PCN 变更', '绩效', '账号']) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
     }
     expect(screen.queryByRole('link', { name: '问题中心' })).not.toBeInTheDocument();

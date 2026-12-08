@@ -97,7 +97,20 @@ describe('incoming formal issue', () => {
     const otherTasks = (await http(outsider.cookie, 'get', 'my-inbox/tasks?kind=SUPPLIER_EIGHT_D').expect(200)).body;
     expect(otherTasks.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ title: receipt.reportNumber })]));
     const followup = (await http(sqe.cookie, 'get', 'supplier-incoming/problems?search=IQ-TEST').expect(200)).body;
-    expect(followup.items).toMatchObject([{ id: receipt.id, ownerId: sqe.actor.id, reportNumber: receipt.reportNumber }]);
+    expect(followup.items).toMatchObject([{ id: receipt.id, ownerId: sqe.actor.id, reportNumber: receipt.reportNumber, version: problem.version }]);
+
+    const deletion = { organizationId: fixture.f.org.id, items: [{ id: problem.id, expectedVersion: problem.version }] };
+    await http(sqe.cookie, 'post', 'problem-index/followup-deletions/preview', deletion).expect(403);
+    const permission = await db.permission.findUniqueOrThrow({ where: { code: 'problem-index:followup:delete' } });
+    await db.rolePermission.create({ data: { roleId: fixture.f.role.id, permissionId: permission.id } });
+    await http(sqe.cookie, 'post', 'problem-index/followup-deletions/preview', deletion)
+      .expect(201, { allowed: true, items: [{ id: problem.id, reportNumber: receipt.reportNumber }] });
+    await http(sqe.cookie, 'post', 'problem-index/followup-deletions', { ...deletion, reason: '重复来料问题' }).expect(201, { deletedIds: [problem.id] });
+    const incomingList = await http(sqe.cookie, 'get', 'supplier-incoming/problems?search=IQ-TEST').expect(200);
+    expect(incomingList.body.items).toEqual([]);
+    expect((await http(sqe.cookie, 'get', `supplier-incoming/defects/${draft.id}`).expect(200)).body.problemId).toBe(receipt.id);
+    const inbox = await http(sqe.cookie, 'get', 'my-inbox/tasks?kind=SUPPLIER_EIGHT_D').expect(200);
+    expect(inbox.body.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ title: receipt.reportNumber })]));
   }, 90_000);
 
   async function linkedInspectionFixture() {

@@ -16,6 +16,7 @@ import { useNavigationBusy, useUnsavedChanges } from './UnsavedChanges';
 
 vi.mock('../workbench/Workbench', () => ({ Workbench: () => <GuardProbe /> }));
 vi.mock('../features/supplier-pcn/SupplierPcnPage', () => ({ SupplierPcnPage: () => <><div>PCN ledger</div><GuardProbe /></> }));
+vi.mock('../features/supplier-quality/SupplierQualityPage', () => ({ SupplierQualityPage: () => <div>Supplier ledger</div> }));
 vi.mock('../layouts/AnnouncementReminder', () => ({ AnnouncementReminder: () => null }));
 vi.mock('../console/console-api', () => ({ getConsoleContext: vi.fn() }));
 
@@ -44,7 +45,7 @@ beforeEach(() => {
       if (++reads === 1) return response(session);
       return new Promise<Response>(resolve => { finishSession = resolve; });
     }
-    return response({ items: [], organizationId: 'a', permissions: ['supplier-pcn:requests:read'] });
+    return response({ items: [], organizationId: 'a', permissions: ['supplier-pcn:requests:read', 'supplier-quality:problems:read'] });
   }));
 });
 afterEach(() => { vi.unstubAllGlobals(); process.env.NODE_ENV = originalNodeEnvironment; });
@@ -71,7 +72,7 @@ it('restores business scroll and expanded domains only after the real route sess
   fireEvent.click(await businessNavigation().findByRole('button', { name: '供应商质量' }));
   const sidebar = document.querySelector<HTMLElement>('.qms-primary-navigation')!;
   sidebar.scrollTop = 240; fireEvent.scroll(sidebar);
-  fireEvent.click(businessNavigation().getByRole('link', { name: 'PCN 变更' }));
+  fireEvent.click(businessNavigation().getByRole('link', { name: '供应商问题台账' }));
   expect(sidebar.isConnected).toBe(false);
   expect(screen.queryByRole('navigation', { name: '内部领域导航' })).not.toBeInTheDocument();
   await act(async () => finishSession(response(session)));
@@ -225,7 +226,7 @@ it.each(['dirty', 'busy'] as const)('keeps the real mobile navigation and scroll
     fireEvent.click(screen.getByRole('button', { name: '打开导航' }));
     const drawer = within(screen.getByRole('dialog', { name: '业务导航' }));
     fireEvent.click(await drawer.findByRole('button', { name: '供应商质量' }));
-    fireEvent.click(drawer.getByRole('link', { name: 'PCN 变更' }));
+    fireEvent.click(drawer.getByRole('link', { name: '供应商问题台账' }));
     expect(router.state.location.pathname).toBe('/app/workbench');
     expect(screen.getByRole('dialog', { name: '业务导航' })).toBeInTheDocument();
     expect(sidebar.scrollTop).toBe(240);

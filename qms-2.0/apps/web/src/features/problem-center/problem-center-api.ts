@@ -15,7 +15,7 @@ type CreateViewBody = components['schemas']['CreateProblemSavedViewDto'];
 type UpdateViewBody = components['schemas']['UpdateProblemSavedViewDto'];
 type DeleteViewBody = components['schemas']['DeleteProblemSavedViewDto'];
 
-function queryString(query: Record<string, string | number | undefined>) {
+function queryString(query: Record<string, string | number | boolean | undefined>) {
   const parameters = new URLSearchParams();
   Object.entries(query).forEach(([key, value]) => {
     if (value !== undefined && value !== '') parameters.set(key, String(value));
