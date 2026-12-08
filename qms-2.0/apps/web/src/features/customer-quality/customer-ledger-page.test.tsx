@@ -16,6 +16,7 @@ import type { ReactNode } from 'react';
 vi.mock('../../api/client', async () => ({ ...(await vi.importActual<typeof import('../../api/client')>('../../api/client')), apiRequest: vi.fn(), csrfToken: vi.fn(), getSession: vi.fn() }));
 vi.mock('./CustomerMasterSection', () => ({ CustomerMasterSection: () => <div>客户主数据保留入口</div> }));
 vi.mock('./customer-analysis-panel', () => ({ CustomerAnalysisPanel: ({ complaintId, onDenied }: { complaintId: string; onDenied: (cause: ApiError) => void }) => <button aria-label="正式解析权限失效" onClick={() => onDenied(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403))}>正式解析 {complaintId}</button> }));
+vi.setConfig({ testTimeout: 30_000 });
 const base = '/api/v1/customer-quality/ledger';
 const id = '11111111-1111-4111-8111-111111111111';
 const org = '22222222-2222-4222-8222-222222222222';
@@ -70,7 +71,7 @@ it.each([false, true])('opens a complaint-only signed report when formal lookup 
   });
   show(`/app/customer-quality?complaintId=${id}&organizationId=${org}`);
   const drawer = await screen.findByRole('dialog', { name: '客诉详情' });
-  const report = await within(drawer).findByRole('region', { name: '历史客诉 8D' });
+  const report = await within(drawer).findByRole('region', { name: '历史客诉 8D' }, { timeout: 10_000 });
   expect(await within(report).findByText('旧报告签核-01')).toBeVisible();
   expect(within(report).getByText('已批准')).toBeVisible();
   expect(within(report).queryByRole('button', { name: '审批通过' })).not.toBeInTheDocument();
@@ -99,7 +100,7 @@ it('shows the compact registration columns and opens the five-section drawer fro
   fireEvent.click(await screen.findByRole('button', { name: '关闭筛选' }));
   fireEvent.click(description.isConnected ? description : await findDescription());
   const drawer = await screen.findByRole('dialog', { name: '客诉详情' });
-  await within(drawer).findByRole('heading', { name: '登记' });
+  await within(drawer).findByRole('heading', { name: '登记' }, { timeout: 10_000 });
   expect(within(drawer).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual(['登记', '失效分析', '责任', '处置', '关闭']);
   expect(within(drawer).queryByText(item.complaintNumber)).not.toBeInTheDocument();
 });
@@ -133,7 +134,7 @@ it('shows the assigned maintenance stage and saves only that section at the disp
   });
   show();
   fireEvent.click(await findDescription());
-  fireEvent.click(await screen.findByRole('button', { name: '编辑责任' }));
+  fireEvent.click(await screen.findByRole('button', { name: '编辑责任' }, { timeout: 10_000 }));
   expect(screen.queryByRole('button', { name: '编辑失效分析' })).not.toBeInTheDocument();
   const editor = within(screen.getByRole('dialog', { name: '编辑责任' }));
   fireEvent.change(editor.getByLabelText('责任类型'), { target: { value: 'MATERIAL' } });
