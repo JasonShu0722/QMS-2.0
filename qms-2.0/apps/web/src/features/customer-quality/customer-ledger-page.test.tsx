@@ -601,16 +601,23 @@ it.each([
   });
   showContent(<CustomerLedgerEditor record={original} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => latest} />);
   const dialog = within(screen.getByRole('dialog', { name: '编辑台账' }));
-  if (localComponentChange) {
-    const component = dialog.getByRole('combobox', { name: '组件号' });
-    fireEvent.mouseDown(component);
-    fireEvent.change(component, { target: { value: 'LOCAL' } });
-    fireEvent.click(await screen.findByRole('option', { name: 'LOCAL · 本地组件' }, { timeout: 5000 }));
+  async function chooseMasterOption(label: string, search: string, option: string) {
+    const field = dialog.getByRole('combobox', { name: label });
+    act(() => field.focus());
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.change(field, { target: { value: search } });
+    const choice = await waitFor(() => {
+      const list = document.getElementById(field.getAttribute('aria-controls') ?? '');
+      if (!list) throw new Error(`未找到${label}下拉选项`);
+      const match = within(list).getByRole('option', { name: option });
+      expect(match).toBeVisible();
+      return match;
+    }, { timeout: 5000 });
+    fireEvent.click(choice);
   }
-  const project = dialog.getByRole('combobox', { name: '项目号' });
-  fireEvent.mouseDown(project);
-  fireEvent.change(project, { target: { value: 'PROJECT-A' } });
-  fireEvent.click(await screen.findByRole('option', { name: 'PROJECT-A · 项目 A' }, { timeout: 5000 }));
+  if (localComponentChange) await chooseMasterOption('组件号', 'LOCAL', 'LOCAL · 本地组件');
+  await chooseMasterOption('项目号', 'PROJECT-A', 'PROJECT-A · 项目 A');
   fireEvent.change(dialog.getByLabelText('详细故障描述'), { target: { value: '保留其他修改' } });
   fireEvent.click(dialog.getByLabelText('保存台账'));
   const adopt = await dialog.findByRole('button', { name: '采用组件映射项目' });
