@@ -156,7 +156,6 @@ export class CustomerComplaintLedgerService {
 
   private async sourceRecord(tx: AdminTransaction, row: Row): Promise<DomainSourceRecord> {
     if (row.archived_at || row.status === 'ARCHIVED') ledgerFail('CUSTOMER_LEDGER_ARCHIVED', 409);
-    // Keep saved facts and responsibility while resolving the project stage for a fresh issue snapshot.
     const raw = row.ledger_raw ?? this.fields(row);
     const currentFacts = normalizeComplaintFields(raw).normalized;
     const normalized = row.ledger_normalized ?? currentFacts;
@@ -180,7 +179,7 @@ export class CustomerComplaintLedgerService {
     return { organizationId: row.organization_id, createdBy: row.created_by_id, sourceVersion: row.version, archivedAt: row.archived_at,
       sourceSnapshot: { id: row.id, complaintNumber: row.complaint_number, sourceKind: 'CUSTOMER_COMPLAINT',
         complaintType: normalized.complaintType ?? row.complaint_type, customerId: row.customer_id, customerName,
-        raw, normalized, mappingSnapshot: row.ledger_mapping_snapshot, stage: project?.stage ?? row.registered_stage,
+        raw, normalized, mappingSnapshot: row.ledger_mapping_snapshot, stage: project?.stage === 'DISCONTINUED' ? project.stage : row.registered_stage,
         quantity: normalized.quantity ?? null, occurredAt: occurredOn ? `${occurredOn}T00:00:00.000Z` : null,
         qualityEngineerId: row.quality_engineer_id, qualityEngineerAssignmentId: row.quality_engineer_assignment_id,
         qualityEngineerSource: row.quality_engineer_source, registeredByUserId: row.created_by_id,

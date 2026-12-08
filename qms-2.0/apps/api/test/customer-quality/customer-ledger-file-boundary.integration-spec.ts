@@ -101,9 +101,13 @@ describe('formal customer ledger file authorization on PostgreSQL', () => {
     expect(uploaded.ok).toBe(true);
     const changed = await ledger.maintain(engineer, row.id, { stage: 'DISPOSITION', expectedVersion: row.version, dispositionNote: 'Parallel disposition' }, randomUUID(), randomUUID());
     const completeKey = randomUUID();
-    await expect(files.complete(engineer, reserved.file.id, reserved.file.version, completeKey, randomUUID())).resolves.toMatchObject({ scanStatus: 'PENDING' });
-    await ledger.close(engineer, row.id, { expectedVersion: changed.version, note: 'Close during upload' }, randomUUID(), randomUUID());
-    await expect(files.complete(engineer, reserved.file.id, reserved.file.version, completeKey, randomUUID())).rejects.toMatchObject({ status: 403 });
+    try {
+      await expect(files.complete(engineer, reserved.file.id, reserved.file.version, completeKey, randomUUID())).resolves.toMatchObject({ scanStatus: 'PENDING' });
+      await ledger.close(engineer, row.id, { expectedVersion: changed.version, note: 'Close during upload' }, randomUUID(), randomUUID());
+      await expect(files.complete(engineer, reserved.file.id, reserved.file.version, completeKey, randomUUID())).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await prisma.outboxEvent.deleteMany({ where: { eventType: 'FILE_SCAN_REQUESTED', aggregateType: 'FileObject', aggregateId: reserved.file.id } });
+    }
   });
 
   it.each(['ZERO_KM', 'AFTER_SALES'] as const)('allows %s registrars to upload and complete source files when a different engineer is assigned', async complaintType => {
