@@ -654,7 +654,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-editor.tsx",
-            "sha256": "f1626566ec86edd242e878218198877b861f20a9af54eada631be78f101baeaa"
+            "sha256": "ff5c2f56506496cd37b6297667fae6ea784aab9f279c189959c9598a22a7d88b"
           },
           {
             "path": "../docs/superpowers/specs/2026-10-29-qms-management-console-design.md",

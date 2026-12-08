@@ -581,20 +581,32 @@ it('keeps an edited VIN recoverable when the server switches the complaint type'
   expect(JSON.parse(String(writes()[1]?.[1]?.body)).fields).toEqual({ complaintType: 'AFTER_SALES', vin: '本地VIN' });
 });
 
-it('requires discarding a local project that conflicts with the newly mapped component', async () => {
+it.each([
+  ['CONCURRENCY_CONFLICT', false],
+  ['CUSTOMER_LEDGER_PROJECT_MISMATCH', false],
+  ['CUSTOMER_LEDGER_PROJECT_MISMATCH', true],
+] as const)('recovers a newly mapped project after %s (local component change: %s)', async (errorCode, localComponentChange) => {
   const original = { ...item, raw: { complaintType: 'AFTER_SALES', componentCode: 'PENDING' } };
-  const latest = { ...original, version: 2, raw: { ...original.raw, componentCode: 'MAPPED' }, mapping: {
+  const version = errorCode === 'CONCURRENCY_CONFLICT' ? 2 : 1;
+  const latest = { ...original, version, raw: { ...original.raw, componentCode: version === 2 ? 'MAPPED' : 'PENDING' }, mapping: localComponentChange ? null : {
     outcome: 'matched', project: { status: 'ACTIVE', code: 'PROJECT-B', stage: 'MASS_PRODUCTION' },
   } as NonNullable<typeof item.mapping> };
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   let updateCount = 0;
   vi.mocked(apiRequest).mockImplementation(async (path, init, options) => {
     if (path.includes('/project-options')) return { exactMatch: true, items: [{ code: 'PROJECT-A', name: '项目 A', projectCode: 'PROJECT-A', stage: 'MASS_PRODUCTION' }] };
-    if (init?.method === 'PUT' && ++updateCount === 1) throw new ApiError({ code: 'CONCURRENCY_CONFLICT', message: '' }, 409);
+    if (path.includes('/component-options')) return { exactMatch: true, items: [{ code: 'LOCAL', name: '本地组件', projectCode: updateCount ? 'PROJECT-B' : null, stage: null }] };
+    if (init?.method === 'PUT' && ++updateCount === 1) throw new ApiError({ code: errorCode, message: '' }, 409);
     return read(path, init, options);
   });
   showContent(<CustomerLedgerEditor record={original} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => latest} />);
   const dialog = within(screen.getByRole('dialog', { name: '编辑台账' }));
+  if (localComponentChange) {
+    const component = dialog.getByRole('combobox', { name: '组件号' });
+    fireEvent.mouseDown(component);
+    fireEvent.change(component, { target: { value: 'LOCAL' } });
+    fireEvent.click(await screen.findByRole('option', { name: /本地组件/ }));
+  }
   const project = dialog.getByRole('combobox', { name: '项目号' });
   fireEvent.mouseDown(project);
   fireEvent.change(project, { target: { value: 'PROJECT-A' } });
@@ -607,7 +619,7 @@ it('requires discarding a local project that conflicts with the newly mapped com
   fireEvent.click(adopt);
   fireEvent.click(dialog.getByLabelText('保存台账'));
   await waitFor(() => expect(updateCount).toBe(2));
-  expect(JSON.parse(String(writes()[1]?.[1]?.body))).toEqual({ expectedVersion: 2, fields: { defectDescription: '保留其他修改' } });
+  expect(JSON.parse(String(writes()[1]?.[1]?.body))).toEqual({ expectedVersion: version, fields: { defectDescription: '保留其他修改', ...(localComponentChange ? { componentCode: 'LOCAL' } : {}) } });
 }, 60000);
 
 it('shows original, server and local values for an actual edit conflict and requires explicit confirmation', async () => {

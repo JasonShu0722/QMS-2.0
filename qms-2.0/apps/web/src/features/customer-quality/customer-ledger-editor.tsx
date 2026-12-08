@@ -1,12 +1,12 @@
 import type { components } from '@qms/contracts';
 import { Alert, Button, Input, Modal, Select } from 'antd';
 import { useState } from 'react';
-import { ApiError } from '../../api/client';
+import { ApiError, apiRequest } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { ledgerFields, ledgerRegions, rawText, type LedgerFields } from './customer-ledger-import';
 import { CustomerLedgerMasterSelect } from './customer-ledger-master-select';
-import { LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, ledgerMappedProject, stageLabel, type LedgerConflict, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
-import { useCustomerLedgerWrite } from './customer-ledger-write';
+import { LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, ledgerMappedProject, scopedLedger, stageLabel, type LedgerConflict, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
+import { ledgerDenied, useCustomerLedgerWrite } from './customer-ledger-write';
 
 const choices: Partial<Record<keyof LedgerFields, readonly (readonly [string, string])[]>> = {
   complaintType: [['ZERO_KM', '零公里'], ['AFTER_SALES', '售后']],
@@ -94,13 +94,23 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
           fieldConflicts.push({ field: 'complaintType', before: before.complaintType, latest: fresh.complaintType, local: local.complaintType });
         }
         const { customerId: nextCustomer, ...nextFields } = { ...fresh, ...changes };
+        const localComponentCode = rawText(changes.componentCode).trim();
+        const keepLocalComponent = 'componentCode' in changes && localComponentCode !== rawText(fresh.componentCode).trim();
+        let nextComponent = keepLocalComponent ? component : undefined;
+        if (keepLocalComponent && localComponentCode) {
+          const query = new URLSearchParams({ search: localComponentCode });
+          const result = await apiRequest<components['schemas']['CustomerLedgerMasterOptionsDto']>(scopedLedger(`${ledgerBase}/component-options?${query}`, organizationId), { signal: writer.signal() });
+          if (writer.signal().aborted) return;
+          nextComponent = result.items.find(item => item.code === localComponentCode) ?? null;
+        }
         setConflicts(fieldConflicts); setConfirmed(false);
         setFields(nextFields); setCustomerId('customerId' in changes ? nextCustomer : undefined);
-        if (!('componentCode' in changes) || rawText(changes.componentCode).trim() === rawText(fresh.componentCode).trim()) { setComponent(undefined); setRegisterPendingComponent(false); }
+        setComponent(nextComponent);
+        if (!keepLocalComponent || nextComponent) setRegisterPendingComponent(false);
         setBaseline(latest); setVersion(latest.version); setConflict(true);
       }
     } catch (cause) {
-      if (!writer.signal().aborted) setError(cause);
+      if (!writer.signal().aborted) { if (ledgerDenied(cause)) onDenied(cause); else setError(cause); }
     } finally {
       if (!writer.signal().aborted) setRefreshing(false);
     }
@@ -121,7 +131,10 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     } catch (cause) {
       if (!writer.signal().aborted) {
         setError(cause);
-        if (cause instanceof ApiError && cause.code === 'CONCURRENCY_CONFLICT' && record) { setVersion(undefined); await refreshVersion(); }
+        if (record && cause instanceof ApiError && ['CONCURRENCY_CONFLICT', 'CUSTOMER_LEDGER_PROJECT_MISMATCH'].includes(cause.code)) {
+          setVersion(undefined);
+          await refreshVersion();
+        }
       }
     }
   }
