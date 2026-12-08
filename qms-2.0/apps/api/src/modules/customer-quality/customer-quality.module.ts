@@ -8,7 +8,7 @@ import { CustomerComplaintProcessingService } from './customer-complaint-process
 import { ProblemIndexModule } from '../problem-index/problem-index.module.js';
 import { WorkflowModule } from '../workflow/workflow.module.js';
 import { FileManagementModule } from '../file-management/file-management.module.js';
-import { CustomerComplaintFileResourceAdapter } from './customer-complaint-file-resource.adapter.js';
+import { CustomerComplaintFailureAnalysisFileAdapter, CustomerComplaintFileResourceAdapter } from './customer-complaint-file-resource.adapter.js';
 import { OrganizationModule } from '../organization/organization.module.js';
 import { PlatformConfigurationModule } from '../platform-configuration/platform-configuration.module.js';
 import { CustomerComplaintLedgerService } from './customer-complaint-ledger.service.js';
@@ -24,12 +24,14 @@ import { INTERNAL_EIGHT_D_DOMAINS } from '../../common/eight-d/internal-eight-d-
 import { CUSTOMER_EIGHT_D_RUNTIME, internalEightDRuntimeProvider, type InternalEightDRuntime } from '../../common/eight-d/internal-eight-d-runtime.js';
 import { internalEightDDeliveryController } from '../../common/eight-d/internal-eight-d-delivery.controller.js';
 import { CustomerMasterIngestionAdapter } from './customer-master-ingestion.adapter.js';
+import { MaterialMasterModule } from '../material-master/material-master.module.js';
+import { SupplierQualityModule } from '../supplier-quality/supplier-quality.module.js';
 
 const CustomerEightDDeliveryController = internalEightDDeliveryController(INTERNAL_EIGHT_D_DOMAINS.CUSTOMER, CUSTOMER_EIGHT_D_RUNTIME);
 
-@Module({ imports: [AdminMutationModule, AuditLogModule, FileManagementModule, ProblemIndexModule, ProblemReadModule, WorkflowModule, OrganizationModule, PlatformConfigurationModule, TaskNotificationModule],
+@Module({ imports: [AdminMutationModule, AuditLogModule, FileManagementModule, ProblemIndexModule, ProblemReadModule, WorkflowModule, OrganizationModule, PlatformConfigurationModule, TaskNotificationModule, MaterialMasterModule, SupplierQualityModule],
   controllers: [CustomerQualityController, CustomerComplaintLedgerController, CustomerComplaintAnalysisController, CustomerEightDDeliveryController, CustomerEightDController],
-  providers: [CustomerQualityService, CustomerIssueService, CustomerComplaintProcessingService, CustomerComplaintFileResourceAdapter, CustomerMasterIngestionAdapter,
+  providers: [CustomerQualityService, CustomerIssueService, CustomerComplaintProcessingService, CustomerComplaintFileResourceAdapter, CustomerComplaintFailureAnalysisFileAdapter, CustomerMasterIngestionAdapter,
     CustomerComplaintLedgerService, CustomerComplaintAnalysisService, CustomerComplaintAnalysisFileAdapter,
     internalEightDRuntimeProvider(CUSTOMER_EIGHT_D_RUNTIME, CustomerComplaintLedgerService, INTERNAL_EIGHT_D_DOMAINS.CUSTOMER),
     { provide: CustomerEightDService, inject: [CUSTOMER_EIGHT_D_RUNTIME], useFactory: (runtime: InternalEightDRuntime) => new CustomerEightDService(runtime.core) }],

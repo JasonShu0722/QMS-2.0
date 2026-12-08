@@ -120,9 +120,19 @@ for (const domain of ['customer-quality', 'new-product-quality'] as const) {
     const label = domain === 'customer-quality' ? '客户' : '新品';
     const [original, extra] = f.sources;
     await login(page, f, 'professional');
+    const retiredBindingRequests: string[] = [];
     if (domain === 'customer-quality') {
+      page.on('request', request => {
+        const { pathname } = new URL(request.url());
+        if (/^\/api\/v1\/customer-quality\/eight-d\/(binding|activation)$/.test(pathname)) retiredBindingRequests.push(pathname);
+      });
+    }
+    if (domain === 'customer-quality') {
+      const source = await page.request.get(`/api/v1/customer-quality/ledger/${original.sourceId}?organizationId=${f.organizationId}`);
+      expect(source.status()).toBe(200);
+      const complaint = await source.json() as Schema['CustomerLedgerDetailDto'];
       await page.goto('/app/customer-quality');
-      await page.getByRole('checkbox', { name: `选择客诉 ${original.complaintNumber}`, exact: true }).check();
+      await page.getByRole('checkbox', { name: `选择客诉 ${complaint.normalized.defectDescription}`, exact: true }).check();
       await page.getByRole('button', { name: '发起客户8D', exact: true }).click();
     } else {
       await page.goto('/app/new-product-quality');
@@ -144,6 +154,7 @@ for (const domain of ['customer-quality', 'new-product-quality'] as const) {
     const issueButton = drawer.getByRole('button', { name: '确认发起8D', exact: true });
     await geometry(page, info, 'issue-drawer', issueButton);
     const issuedResponse = await uiResponse(page, 'POST', base, () => issueButton.click(), 201);
+    expect(retiredBindingRequests).toEqual([]);
     const issued = await issuedResponse.json() as Schema['ProcessIssueResultDto'];
     const id = issued.problem.id;
     const path = `${base}/${id}`;

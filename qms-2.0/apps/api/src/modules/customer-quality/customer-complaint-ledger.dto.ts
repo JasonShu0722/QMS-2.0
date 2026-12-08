@@ -2,7 +2,9 @@ import { ApiProperty, ApiPropertyOptional, type ApiPropertyOptions } from '@nest
 import { Type } from 'class-transformer';
 import { Allow, ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateBy, ValidateIf, ValidateNested } from 'class-validator';
 import { boundedComplaintRaw, type ComplaintFields, type ComplaintNormalized, type ComplaintWarning, type LedgerStage, type LedgerStatus } from './customer-complaint-ledger.types.js';
-import { ComponentProjectResolutionDto } from '../platform-configuration/component-project.dto.js';
+import { COMPONENT_PROJECT_STAGES, ComponentProjectResolutionDto } from '../platform-configuration/component-project.dto.js';
+import { CustomerLedgerMaintenanceDto } from './customer-ledger-maintenance.dto.js';
+import { PROCESS_RESPONSIBILITY_CATEGORIES, type ProcessResponsibilityCategory } from '../process-quality/process-defect-ledger.service.js';
 
 const rawCell = {
   nullable: true,
@@ -86,7 +88,7 @@ export class CustomerLedgerListDto extends CustomerLedgerScopeDto {
   @ApiPropertyOptional({ default: 20, maximum: 100 }) @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 20;
   @ApiPropertyOptional({ enum: ['ZERO_KM', 'AFTER_SALES'] }) @IsOptional() @IsIn(['ZERO_KM', 'AFTER_SALES']) complaintType?: string;
   @ApiPropertyOptional({ enum: ['FOLLOWING', 'CLOSED'] }) @IsOptional() @IsIn(['FOLLOWING', 'CLOSED']) status?: LedgerStatus;
-  @ApiPropertyOptional({ enum: ['NEW_PRODUCT', 'MASS_PRODUCTION'] }) @IsOptional() @IsIn(['NEW_PRODUCT', 'MASS_PRODUCTION']) stage?: LedgerStage;
+  @ApiPropertyOptional({ enum: COMPONENT_PROJECT_STAGES }) @IsOptional() @IsIn(COMPONENT_PROJECT_STAGES) stage?: LedgerStage;
   @ApiPropertyOptional({ maxLength: 200 }) @IsOptional() @IsString() @MaxLength(200) search?: string;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() customerId?: string;
   @ApiPropertyOptional({ maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) componentCode?: string;
@@ -127,6 +129,7 @@ export class CustomerLedgerNormalizedDto {
   @ApiProperty({ type: String, nullable: true }) investigation!: string | null;
 }
 export class CustomerLedgerItemDto {
+  @ApiPropertyOptional({ type: String, enum: PROCESS_RESPONSIBILITY_CATEGORIES, nullable: true }) responsibilityCategory?: ProcessResponsibilityCategory | null;
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) organizationId!: string;
   @ApiProperty() complaintNumber!: string;
@@ -142,7 +145,7 @@ export class CustomerLedgerItemDto {
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) qualityEngineerId!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) qualityEngineerAssignmentId!: string | null;
   @ApiProperty({ type: String, nullable: true, enum: ['MANUAL', 'MAPPING'] }) qualityEngineerSource!: 'MANUAL' | 'MAPPING' | null;
-  @ApiProperty({ type: String, nullable: true, enum: ['NEW_PRODUCT', 'MASS_PRODUCTION'] }) stage!: LedgerStage | null;
+  @ApiProperty({ type: String, nullable: true, enum: COMPONENT_PROJECT_STAGES }) stage!: LedgerStage | null;
   @ApiProperty({ type: ComponentProjectResolutionDto, nullable: true }) mapping!: ComponentProjectResolutionDto | null;
   @ApiProperty({ type: String, nullable: true }) mileageBand!: string | null;
   @ApiProperty({ type: Number, nullable: true }) serviceMonths!: number | null;
@@ -167,7 +170,7 @@ export class CustomerLedgerMasterOptionDto {
   @ApiProperty() code!: string;
   @ApiProperty({ type: String, nullable: true }) name!: string | null;
   @ApiProperty({ type: String, nullable: true }) projectCode!: string | null;
-  @ApiProperty({ type: String, nullable: true, enum: ['NEW_PRODUCT', 'MASS_PRODUCTION'] }) stage!: LedgerStage | null;
+  @ApiProperty({ type: String, nullable: true, enum: COMPONENT_PROJECT_STAGES }) stage!: LedgerStage | null;
 }
 export class CustomerLedgerMasterOptionsDto {
   @ApiProperty({ type: [CustomerLedgerMasterOptionDto] }) items!: CustomerLedgerMasterOptionDto[];
@@ -222,5 +225,6 @@ export class CustomerLedgerEventDto {
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }
 export class CustomerLedgerDetailDto extends CustomerLedgerItemDto {
+  @ApiPropertyOptional({ type: CustomerLedgerMaintenanceDto }) maintenance?: CustomerLedgerMaintenanceDto;
   @ApiProperty({ type: [CustomerLedgerEventDto] }) history!: CustomerLedgerEventDto[];
 }

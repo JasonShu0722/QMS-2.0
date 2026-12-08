@@ -8,13 +8,12 @@ import { useCompletedSessionNavigation, useNavigationBusy, useNavigationGuard, u
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { getWorkflow, getWorkflows, getWorkflowVersion } from './workflow-api';
 
-type Binding = components['schemas']['ProcessEightDBindingResultDto'] | components['schemas']['CustomerEightDBindingResultDto'] | components['schemas']['NewProductEightDBindingResultDto'];
+type Binding = components['schemas']['ProcessEightDBindingResultDto'] | components['schemas']['NewProductEightDBindingResultDto'];
 type Permissions = components['schemas']['PermissionsResponseDto'];
 type Candidate = { definition: components['schemas']['WorkflowDefinitionDetailDto']; version: components['schemas']['WorkflowVersionSummaryDto'] };
-type Attempt = { path: string; body: components['schemas']['ProcessEightDBindingDto'] | components['schemas']['ProcessEightDActivationDto'] | components['schemas']['CustomerEightDBindingDto'] | components['schemas']['CustomerEightDActivationDto'] | components['schemas']['NewProductEightDBindingDto'] | components['schemas']['NewProductEightDActivationDto']; key: string };
+type Attempt = { path: string; body: components['schemas']['ProcessEightDBindingDto'] | components['schemas']['ProcessEightDActivationDto'] | components['schemas']['NewProductEightDBindingDto'] | components['schemas']['NewProductEightDActivationDto']; key: string };
 const domains = [
   { value: 'process-quality', label: '过程' },
-  { value: 'customer-quality', label: '客户' },
   { value: 'new-product-quality', label: '新品' },
 ] as const;
 export type EightDBindingDomain = typeof domains[number]['value'];

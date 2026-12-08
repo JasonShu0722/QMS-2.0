@@ -74,6 +74,12 @@ describe('component project DTO boundaries', () => {
     for (const field of ['componentCode', 'projectRecordId', 'productCategory', 'status']) expect((await validate(plainToInstance(UpdateComponentProjectMappingDto, { expectedVersion: 1, [field]: null }), options)).length).toBeGreaterThan(0);
   });
 
+  it('accepts the discontinued stage on create and update', async () => {
+    const stage = 'DISCONTINUED';
+    expect(await validate(plainToInstance(CreateComponentProjectRecordDto, { code: 'P', name: 'Project', stage }), options)).toEqual([]);
+    expect(await validate(plainToInstance(UpdateComponentProjectRecordDto, { expectedVersion: 1, stage }), options)).toEqual([]);
+  });
+
   it('keeps mapping data separate from stage and engineer owners and bounds pagination/version', async () => {
     for (const field of ['stage', 'customerEngineerAssignmentId', 'projectEngineerAssignmentId']) {
       const dto = plainToInstance(CreateComponentProjectMappingDto, { componentCode: 'C', projectRecordId: 'b0652f4a-a6bd-432a-87ad-d713d445c7b9', productCategory: 'Type', [field]: null });

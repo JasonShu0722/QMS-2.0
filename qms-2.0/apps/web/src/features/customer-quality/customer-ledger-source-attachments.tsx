@@ -15,19 +15,24 @@ interface Props {
   readOnly: boolean;
   onDenied: (cause: unknown) => void;
   onPendingChange?: (pending: boolean) => void;
+  analysis?: boolean;
 }
 
 export function CustomerLedgerSourceAttachments(props: Props) {
   const scope = useWorkTabsStore(state => state.sessionScope);
-  return <SourceAttachments key={`${scope}:${props.organizationId}:${props.recordId}`} {...props} scope={scope} />;
+  return <SourceAttachments key={`${scope}:${props.organizationId}:${props.recordId}:${props.analysis === true}`} {...props} scope={scope} />;
 }
 
-function SourceAttachments({ recordId, organizationId, readOnly, onDenied, onPendingChange, scope }: Props & { scope?: string }) {
+function SourceAttachments({ recordId, organizationId, readOnly, onDenied, onPendingChange, analysis, scope }: Props & { scope?: string }) {
+  const resourceType = analysis ? 'CustomerComplaintFailureAnalysis' : 'CustomerComplaint';
+  const endpoint = analysis ? 'analysis-attachments' : 'attachments';
+  const label = analysis ? '失效分析附件' : '来源附件';
   const [fileIds, setFileIds] = useState<string[]>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>();
   const [denied, setDenied] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [uploadSession, setUploadSession] = useState(0);
   const [pending, setPending] = useState(false);
   useUnsavedChanges(pending);
   const pendingCallback = useRef(onPendingChange);
@@ -50,11 +55,11 @@ function SourceAttachments({ recordId, organizationId, readOnly, onDenied, onPen
     setDenied(true); deniedCallback.current(cause);
   }, [scope]);
   const fileReady = useCallback((file: components['schemas']['FileDto']) => {
-    if (accessLost.current || lifetime.current?.signal.aborted || useWorkTabsStore.getState().sessionScope !== scope || file.resourceType !== 'CustomerComplaint' || file.resourceId !== recordId || file.status !== 'AVAILABLE' || file.scanStatus !== 'CLEAN') return false;
+    if (accessLost.current || lifetime.current?.signal.aborted || useWorkTabsStore.getState().sessionScope !== scope || file.resourceType !== resourceType || file.resourceId !== recordId || file.status !== 'AVAILABLE' || file.scanStatus !== 'CLEAN') return false;
     setFileIds(ids => ids?.includes(file.id) ? ids : [...(ids ?? []), file.id]);
     setRevision(value => value + 1);
     return true;
-  }, [recordId, scope]);
+  }, [recordId, resourceType, scope]);
   const read: EightDRead = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
     const signal = AbortSignal.any([lifetime.current!.signal, ...(init.signal ? [init.signal] : [])]);
     const guard = () => {
@@ -88,7 +93,7 @@ function SourceAttachments({ recordId, organizationId, readOnly, onDenied, onPen
         if (!current()) return;
         const principal = `${session.accountType}:${session.organizationId}:${session.userId}`;
         if (session.accountType !== 'INTERNAL' || scope && scope !== principal) throw new ApiError({ code: 'AUTH_SESSION_REQUIRED', message: '' }, 401);
-        const result = await apiRequest<components['schemas']['FileDto'][]>(scopedLedger(`${ledgerBase}/${recordId}/attachments`, organizationId), { signal: controller.signal }, { replayAfterReauthentication: false });
+        const result = await apiRequest<components['schemas']['FileDto'][]>(scopedLedger(`${ledgerBase}/${recordId}/${endpoint}`, organizationId), { signal: controller.signal }, { replayAfterReauthentication: false });
         if (!current() || controller.signal.aborted) return;
         const latest = await getSession();
         if (!current() || controller.signal.aborted) return;
@@ -103,13 +108,16 @@ function SourceAttachments({ recordId, organizationId, readOnly, onDenied, onPen
     }
     void load();
     return () => controller.abort();
-  }, [recordId, organizationId, scope, revision]);
+  }, [recordId, organizationId, endpoint, scope, revision]);
   if (denied) return null;
-  return <section aria-label="客诉来源附件">
-    {pending ? <Alert type="info" title="本次附件正在上传或等待安全扫描；完成前不能保存台账编辑、关闭或恢复跟进。" /> : null}
-    {loading ? <Spin aria-label="正在读取来源附件" /> : null}
+  return <section aria-label={analysis ? label : '客诉来源附件'}>
+    {pending ? <Alert type="info" title="附件正在上传或等待安全扫描。" /> : null}
+    {loading ? <Spin aria-label={`正在读取${label}`} /> : null}
     {error ? <Alert type="error" showIcon title={safeAccountError(error)} description={error instanceof ApiError ? error.traceId : undefined} /> : null}
-    <Button aria-label={error ? '重试读取来源附件' : '刷新来源附件'} disabled={loading} onClick={() => setRevision(value => value + 1)}>{error ? '重试读取来源附件' : '刷新来源附件'}</Button>
-    {fileIds ? <EightDEvidenceScopeContext.Provider value={{ onAccessDenied: accessDenied, onPendingChange: scopedPendingChanged }}><EightDEvidence problemId={recordId} resource={{ resourceType: 'CustomerComplaint', resourceId: recordId }} fileIds={fileIds} readOnly={readOnly} read={read} onChange={filesChanged} onFileReady={fileReady} onLocalPendingChange={pendingChanged} /></EightDEvidenceScopeContext.Provider> : null}
+    <Button aria-label={`${error ? '重试读取' : '刷新'}${label}`} disabled={loading} onClick={() => setRevision(value => value + 1)}>{error ? '重试读取' : '刷新'}{label}</Button>
+    {analysis && pending && !readOnly ? <Button onClick={() => {
+      setUploadSession(value => value + 1); setRevision(value => value + 1); pendingChanged(false);
+    }}>重新选择失效分析附件</Button> : null}
+    {fileIds ? <EightDEvidenceScopeContext.Provider value={{ onAccessDenied: accessDenied, onPendingChange: scopedPendingChanged }}><EightDEvidence key={uploadSession} problemId={recordId} resource={{ resourceType, resourceId: recordId }} fileIds={fileIds} readOnly={readOnly} read={read} onChange={filesChanged} onFileReady={fileReady} onLocalPendingChange={pendingChanged} /></EightDEvidenceScopeContext.Provider> : null}
   </section>;
 }

@@ -265,16 +265,16 @@ it('requires an explicit project stage and creates a project with nullable engin
   expect(await within(screen.getByRole('table')).findByText('新项目')).toBeInTheDocument();
 });
 
-it('edits stage only in the shared project and sends its expected version', async () => {
+it('edits the shared project to discontinued and shows the new stage on both mappings', async () => {
   const { writes } = server({ mappings: [{ ...mapping }, { ...mapping, id: 'mapping-b', componentCode: 'COMP-002' }] }); mount();
   const dialog = await openLinkedProject();
   expect(await within(dialog).findByText('修改将影响同项目的全部组件。')).toBeInTheDocument();
-  await choose('项目阶段', '量产'); submit(dialog);
+  await choose('项目阶段', '停产'); submit(dialog);
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].init.method).toBe('PATCH');
   expect(writes[0].url.pathname).toMatch(/component-project-records\/project-a$/);
-  expect(writes[0].body).toMatchObject({ stage: 'MASS_PRODUCTION', expectedVersion: 7 });
-  await waitFor(() => expect(within(screen.getByRole('table')).getAllByText('量产')).toHaveLength(2));
+  expect(writes[0].body).toMatchObject({ stage: 'DISCONTINUED', expectedVersion: 7 });
+  await waitFor(() => expect(within(screen.getByRole('table')).getAllByText('停产')).toHaveLength(2));
 });
 
 it.each([409, 422, 503])('keeps the project draft and stable retry identity after HTTP %s', async failure => {
@@ -621,15 +621,15 @@ it('explains the missing project and lets the user preview classification alone'
 it('previews shared project impact and applies only explicitly enabled fields after confirmation', async () => {
   const requests = bulkServer(); mount(); const dialog = await openBulk();
   fireEvent.click(within(dialog).getByRole('checkbox', { name: '设置项目阶段' }));
-  await choose('项目阶段', '量产');
+  await choose('项目阶段', '停产');
   fireEvent.click(within(dialog).getByRole('button', { name: '预览影响' }));
   await within(dialog).findByText('同项目另有 4 条未选组件');
   expect(requests).toHaveLength(1);
-  expect(JSON.parse(String(requests[0].init.body))).toEqual({ selection: [{ id: mapping.id, expectedVersion: mapping.version }], changes: { stage: 'MASS_PRODUCTION' } });
+  expect(JSON.parse(String(requests[0].init.body))).toEqual({ selection: [{ id: mapping.id, expectedVersion: mapping.version }], changes: { stage: 'DISCONTINUED' } });
   fireEvent.click(within(dialog).getByRole('button', { name: '确认应用' }));
   await waitFor(() => expect(requests).toHaveLength(2));
   expect(requests[1].url.searchParams.get('organizationId')).toBe(organization.id);
-  expect(JSON.parse(String(requests[1].init.body))).toEqual({ selection: [{ id: mapping.id, expectedVersion: mapping.version }], changes: { stage: 'MASS_PRODUCTION' }, previewToken: bulkPreview.previewToken });
+  expect(JSON.parse(String(requests[1].init.body))).toEqual({ selection: [{ id: mapping.id, expectedVersion: mapping.version }], changes: { stage: 'DISCONTINUED' }, previewToken: bulkPreview.previewToken });
   await screen.findByText('已更新 1 条组件资料、1 个项目；影响 5 条组件。');
 });
 

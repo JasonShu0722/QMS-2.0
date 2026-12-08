@@ -111,7 +111,7 @@ export function ProcessDefectEditor({ record, organizationId, onSaved, onClose, 
       {saved ? <Descriptions size="small" column={2} items={[
         ...(saved.sourceKind === 'IMS' ? [{ key: 'factoryCode', label: factoryTitle, children: factoryLabel(saved.factoryCode, english) }] : []),
         { key: 'project', label: '项目号', children: saved.componentProject?.project?.code ?? '未确认' },
-        { key: 'stage', label: '项目状态', children: saved.projectStage === 'NEW_PRODUCT' ? '新品' : saved.projectStage === 'MASS_PRODUCTION' ? '量产' : '未确认' },
+        { key: 'stage', label: '项目状态', children: saved.projectStage === 'DISCONTINUED' ? '停产' : saved.projectStage === 'NEW_PRODUCT' ? '新品' : saved.projectStage === 'MASS_PRODUCTION' ? '量产' : '未确认' },
         { key: 'subcategory', label: '细分类型', children: saved.productSubcategory ?? '—' },
         { key: 'sector', label: '板块', children: saved.operationSector ?? '未确认' },
         { key: 'shift', label: '班次', children: saved.shift === 'DAY' ? '白班' : saved.shift === 'NIGHT' ? '夜班' : '未知' },

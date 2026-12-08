@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { allowedProblemWorkflowStages, assertProblemWorkflowPosition } from '../../common/problem-workflow/problem-workflow-access.js';
 import { AdminMutationService, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
@@ -11,7 +12,7 @@ import { OutboxService } from '../task-notification/outbox.service.js';
 import { DEFECT_READ, DEFECT_WRITE, KEY_READ, assertVersion, factIdentity, factPage, findFact, hasIssuedInspectionProblem, requireMaterialName, scope, snapshotFact, type FactRow } from './incoming-facts.store.js';
 import type { CreateIncomingDefectDto, IncomingDefectFieldsDto, IncomingDefectQueryDto, IncomingDefectSourceDto, IncomingSourceRefreshDto, IncomingSourceRefDto, IncomingVersionDto, UpdateIncomingDefectDto } from './incoming-defect.dto.js';
 import { assertDefectQuantities, fail, incomingCalendarDate, READ_PERMISSION } from './supplier-incoming.rules.js';
-import { INCOMING_AUTO_ISSUE, incomingAutoIssueKey, qualifiesForAutomaticIssue } from './incoming-issue-policy.js';
+import { INCOMING_AUTO_ISSUE, INCOMING_ISSUE_PERMISSION, incomingAutoIssueKey, qualifiesForAutomaticIssue } from './incoming-issue-policy.js';
 
 const resource = 'supplier-incoming-defect';
 const eligibleSourceStatuses = { IQC: ['COMPLETED', 'CORRECTED'], KEY_MATERIAL_CHECK: ['PENDING_REVIEW', 'CONFIRMED', 'AWAITING_ASSIGNMENT'] };
@@ -91,6 +92,16 @@ export class IncomingDefectService {
     });
   }
 
+  async capabilities(actor: AdminActor) {
+    const organizationId = scope(actor);
+    return this.prisma.$transaction(async tx => {
+      const permissions = await assertAdminAccess(tx, actor, organizationId, DEFECT_READ);
+      const registration = permissions.includes(DEFECT_WRITE) && await allowedProblemWorkflowStages(tx, actor, organizationId, 'INCOMING_LEDGER', ['REGISTRATION']);
+      const issue = permissions.includes(INCOMING_ISSUE_PERMISSION) && await allowedProblemWorkflowStages(tx, actor, organizationId, 'INCOMING_EIGHT_D', ['ISSUE']);
+      return { canRegister: !!registration && registration.length > 0, canIssue: !!issue && issue.length > 0 };
+    });
+  }
+
   async create(actor: AdminActor, input: CreateIncomingDefectDto, traceId: string, key?: string) {
     const organizationId = scope(actor, input.organizationId);
     return this.mutations.run({ actor, organizationId, traceId, key, action: 'SUPPLIER_INCOMING_DEFECT_CREATED', payload: input, permission: DEFECT_WRITE, isolationLevel: 'ReadCommitted',
@@ -109,7 +120,7 @@ export class IncomingDefectService {
         VALUES (${id}::uuid, ${organizationId}::uuid, ${origin?.source.type ?? null}, ${origin?.source.id ?? null}::uuid, ${origin?.source.version ?? null}, ${JSON.stringify(facts)}::jsonb, ${origin?.legacyProblemId ?? null}::uuid, ${actor.id}::uuid) RETURNING *`;
       await this.checkEvidence(tx, actor, row);
       return this.record(tx, actor, row, 'SUPPLIER_INCOMING_DEFECT_CREATED', traceId);
-    });
+    }, tx => assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_LEDGER', 'REGISTRATION'));
   }
 
   async update(actor: AdminActor, id: string, input: UpdateIncomingDefectDto, traceId: string, key?: string) {
@@ -143,7 +154,8 @@ export class IncomingDefectService {
       const [row] = await tx.$queryRaw<FactRow<DefectFacts>[]>`UPDATE supplier_incoming_defects SET source_version = ${input.source.version}, facts = ${JSON.stringify(facts)}::jsonb,
         version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid RETURNING *`;
       return this.record(tx, actor, row, action, traceId);
-    }, undefined, async tx => {
+    }, tx => assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_LEDGER', 'REGISTRATION'), async tx => {
+      await assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_LEDGER', 'REGISTRATION');
       await this.authorizeRefreshSource(tx, actor, await findFact<DefectFacts>(tx, resource, organizationId, id));
     });
   }
@@ -167,7 +179,7 @@ export class IncomingDefectService {
         WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid RETURNING *`;
       await this.checkEvidence(tx, actor, row);
       return this.record(tx, actor, row, action, traceId);
-    });
+    }, tx => assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_LEDGER', 'REGISTRATION'));
   }
 
   private assertSubmission(facts: DefectFacts) {

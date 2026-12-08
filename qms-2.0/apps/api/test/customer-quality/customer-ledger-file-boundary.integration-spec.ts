@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../../src/database/prisma.service.js';
 import { AdminMutationService, type AdminActor } from '../../src/common/security/admin-mutation.service.js';
 import { AuditLogService } from '../../src/modules/audit-log/audit-log.service.js';
@@ -7,11 +7,12 @@ import { OrganizationService } from '../../src/modules/organization/organization
 import { PositionOnboardingService } from '../../src/modules/organization/position-onboarding.service.js';
 import { ComponentProjectService } from '../../src/modules/platform-configuration/component-project.service.js';
 import { CustomerComplaintLedgerService } from '../../src/modules/customer-quality/customer-complaint-ledger.service.js';
-import { CustomerComplaintFileResourceAdapter } from '../../src/modules/customer-quality/customer-complaint-file-resource.adapter.js';
+import { CustomerComplaintFailureAnalysisFileAdapter, CustomerComplaintFileResourceAdapter } from '../../src/modules/customer-quality/customer-complaint-file-resource.adapter.js';
 import { FileResourceAccess } from '../../src/modules/file-management/file-resource-access.js';
 import { FileLifecycleService } from '../../src/modules/file-management/file-lifecycle.service.js';
 import { FilePolicyService } from '../../src/modules/file-management/file-policy.service.js';
 import { createObjectStorage } from '../../src/modules/file-management/object-storage.service.js';
+import { lockProblemWorkflow } from '../../src/common/problem-workflow/problem-workflow-access.js';
 
 const url = new URL(process.env.DATABASE_URL ?? 'http://invalid');
 if (process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.port === '55440') throw new Error('Disposable loopback PostgreSQL required');
@@ -23,7 +24,11 @@ describe('formal customer ledger file authorization on PostgreSQL', () => {
   const organizations = new OrganizationService(prisma, mutations, audit, new PositionOnboardingService(prisma, audit));
   const ledger = new CustomerComplaintLedgerService(prisma, mutations, audit, new ComponentProjectService(prisma, mutations, audit, organizations), organizations);
   const resources = new FileResourceAccess([]);
-  beforeAll(async () => { await prisma.$connect(); new CustomerComplaintFileResourceAdapter(resources, ledger).onModuleInit(); });
+  beforeAll(async () => {
+    await prisma.$connect();
+    new CustomerComplaintFileResourceAdapter(resources, ledger).onModuleInit();
+    new CustomerComplaintFailureAnalysisFileAdapter(resources, ledger).onModuleInit();
+  });
   afterAll(() => prisma.$disconnect());
 
   async function fixture() {
@@ -54,6 +59,51 @@ describe('formal customer ledger file authorization on PostgreSQL', () => {
     const f = await fixture();
     await expect(prisma.$transaction(tx => resources.authorizeAndLock(tx, f.other, { resourceType: 'CustomerComplaint', resourceId: f.row.id }, 'upload'))).rejects.toMatchObject({ status: 403 });
     await expect(prisma.$transaction(tx => resources.authorizeAndLock(tx, f.engineer, { resourceType: 'CustomerComplaint', resourceId: f.row.id }, 'upload'))).resolves.toMatchObject({ organizationId: f.engineer.organizationId });
+  });
+
+  it('waits for workflow configuration before acquiring the complaint row lock', async () => {
+    const { engineer, row } = await fixture();
+    let upload: Promise<unknown> | undefined;
+    let identifyUpload!: (pid: number) => void;
+    const uploadBackend = new Promise<number>(resolve => { identifyUpload = resolve; });
+    try {
+      await prisma.$transaction(async configuration => {
+        await lockProblemWorkflow(configuration, engineer.organizationId, 'CUSTOMER_LEDGER', false);
+        upload = prisma.$transaction(async tx => {
+          const [backend] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+          identifyUpload(backend!.pid);
+          return resources.authorizeAndLock(tx, engineer, { resourceType: 'CustomerComplaint', resourceId: row.id }, 'upload');
+        }, { timeout: 20_000 });
+        const pid = await uploadBackend;
+        const deadline = Date.now() + 3000;
+        let waiting = false;
+        while (!waiting && Date.now() < deadline) {
+          const [result] = await configuration.$queryRaw<{ waiting: boolean }[]>`SELECT pg_backend_pid() = ANY(pg_blocking_pids(${pid})) AS waiting`;
+          waiting = result!.waiting;
+          if (!waiting) await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        expect(waiting).toBe(true);
+        await configuration.$queryRaw`SELECT id FROM customer_quality_complaints WHERE id = ${row.id}::uuid FOR UPDATE NOWAIT`;
+      }, { timeout: 20_000 });
+    } finally {
+      await upload;
+    }
+  });
+
+  it('completes a failure analysis upload after another ledger stage changes and rechecks closure', async () => {
+    const { engineer, row } = await fixture();
+    const files = new FileLifecycleService(prisma, new FilePolicyService(), createObjectStorage(), audit, resources);
+    const resource = { resourceType: 'CustomerComplaintFailureAnalysis', resourceId: row.id };
+    const data = 'image fixture';
+    const reserved = await files.initializeUpload(engineer, { ...resource, originalName: 'failure.txt', contentType: 'text/plain',
+      sizeBytes: data.length, sha256: createHash('sha256').update(data).digest('hex') }, randomUUID(), randomUUID());
+    const uploaded = await fetch(reserved.uploadUrl, { method: 'PUT', headers: reserved.headers, body: data });
+    expect(uploaded.ok).toBe(true);
+    const changed = await ledger.maintain(engineer, row.id, { stage: 'DISPOSITION', expectedVersion: row.version, dispositionNote: 'Parallel disposition' }, randomUUID(), randomUUID());
+    const completeKey = randomUUID();
+    await expect(files.complete(engineer, reserved.file.id, reserved.file.version, completeKey, randomUUID())).resolves.toMatchObject({ scanStatus: 'PENDING' });
+    await ledger.close(engineer, row.id, { expectedVersion: changed.version, note: 'Close during upload' }, randomUUID(), randomUUID());
+    await expect(files.complete(engineer, reserved.file.id, reserved.file.version, completeKey, randomUUID())).rejects.toMatchObject({ status: 403 });
   });
 
   it.each(['ZERO_KM', 'AFTER_SALES'] as const)('allows %s registrars to upload and complete source files when a different engineer is assigned', async complaintType => {

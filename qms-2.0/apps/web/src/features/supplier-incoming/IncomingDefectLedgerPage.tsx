@@ -68,8 +68,10 @@ export function IncomingDefectLedgerPage() {
 function DefectLedger({ organizationId, source, defectId }: { organizationId?: string; source?: Source; defectId?: string }) {
   const { query, setQuery } = useIncomingScope();
   const grants = useIncomingGrants(organizationId);
-  const canEdit = grants.has('supplier-incoming:defects:write');
-  const canIssue = grants.has('supplier-incoming:defects:issue');
+  const capabilities = useIncomingRead<Schemas['IncomingDefectCapabilitiesDto']>(incomingUrl(`${base}/capabilities`, organizationId));
+  const canEdit = capabilities.data?.canRegister === true;
+  const canIssue = capabilities.data?.canIssue === true;
+  const refreshAccess = () => { grants.reload(); capabilities.reload(); };
   const [search, setSearch] = useState(query.get('search') ?? '');
   const [filterParams, setFilterParams] = useState(new URLSearchParams());
   const [manual, setManual] = useState(false);
@@ -91,6 +93,7 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
   return <main className="supplier-incoming-page">
     <h1 className="sr-only">来料不良台账</h1>
     <IncomingError error={grants.error} retry={grants.reload} />
+    <IncomingError error={capabilities.error} retry={capabilities.reload} />
     <IncomingFilters fields={filters} applied={filterParams} organizationId={organizationId}
       onApply={values => { setFilterParams(values); read.resetPage(); }}>
       {({ control, header }) => <IncomingTable read={read} empty="暂无符合条件的来料不良记录" ledgerId={id} organizationId={organizationId} requiredColumnKeys={['materialCode']}
@@ -119,9 +122,9 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
     {defectId && !record ? <Drawer open title="来料不良详情" onClose={() => select()}>{detail.loading ? <Spin /> : <IncomingError error={detail.error} retry={detail.reload} />}</Drawer> : null}
     {canOpen && record ? <DefectEditor key={`${record.id}:${record.version}:${canEdit}`} organizationId={organizationId} record={record} canEdit={canEdit} canIssue={canIssue}
       canReadSource={record.source?.type === 'IQC' ? grants.has('supplier-incoming:inspections:read') : grants.has('supplier-incoming:key-materials:read')}
-      close={() => select()} saved={saved} onDenied={grants.reload} /> : null}
-    {canOpen && canEdit && !defectId && (source || manual) ? <DefectEditor key={source?.id ?? 'manual'} organizationId={organizationId} source={source} canEdit close={() => select()} saved={saved} onDenied={grants.reload} /> : null}
-    {source && !grants.loading && !canEdit ? <Alert type="warning" showIcon title="当前账号无权登记来料不良" /> : null}
+      close={() => select()} saved={saved} onDenied={refreshAccess} /> : null}
+    {canOpen && canEdit && !defectId && (source || manual) ? <DefectEditor key={source?.id ?? 'manual'} organizationId={organizationId} source={source} canEdit close={() => select()} saved={saved} onDenied={refreshAccess} /> : null}
+    {source && capabilities.data?.canRegister === false ? <Alert type="warning" showIcon title="当前账号无权登记来料不良" /> : null}
   </main>;
 }
 

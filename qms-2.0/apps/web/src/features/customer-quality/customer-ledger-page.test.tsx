@@ -37,11 +37,14 @@ beforeEach(() => {
   vi.mocked(csrfToken).mockReset().mockResolvedValue('csrf');
   vi.mocked(apiRequest).mockReset().mockImplementation(async (path, init) => {
     if (path.includes('/my-permissions')) return { organizationId: org, permissions };
+    if (path.includes('/capabilities')) return { stages: ['REGISTRATION', 'ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION', 'CLOSURE'], canIssue: false };
     if (path.includes('/candidates')) return { items: [{ assignmentId: 'assignment', userId: 'user', fullName: '实际工程师', username: 'qe', positionName: '项目质量', departmentName: '质量' }] };
     if (path.includes('/customers')) return [];
     if (path.includes('/import/preview')) return preview;
     if (path.includes('/import/commit')) return { ...preview, created: 1 };
+    if (path.startsWith('/api/v1/customer-quality/complaints/') && path.split('?')[0].endsWith('/8d')) throw new ApiError({ code: 'CUSTOMER_LEDGER_ROUTE_REQUIRED', message: '' }, 409);
     if (path.split('?')[0] === `${base}/${id}/attachments` && (!init?.method || init.method === 'GET')) return [];
+    if (path.split('?')[0] === `${base}/${id}/analysis-attachments`) return [];
     if (init?.method) return { ...item, version: 2 };
     if (path.includes(`/${id}`)) return item;
     if (path.startsWith(base)) return { items: [item], total: 21, page: 1, pageSize: 20 };
@@ -53,24 +56,112 @@ const testContent = (content: ReactNode, route = '/app/customer-quality') => <Co
 function showContent(content: ReactNode, route = '/app/customer-quality') { return render(testContent(content, route)); }
 function show(route = '/app/customer-quality') { return showContent(<CustomerQualityPage renderAnalysis={complaintId => <div>解析插槽 {complaintId}</div>} />, route); }
 const writes = () => vi.mocked(apiRequest).mock.calls.filter(([, init]) => init?.method);
+const findDescription = () => screen.findByText('真实故障', { selector: 'button' }, { timeout: 5000 });
+
+it.each([false, true])('opens a complaint-only signed report when formal lookup is missing=%s', async legacyOnly => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  const legacyPath = `/api/v1/customer-quality/complaints/${id}`;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    const unscoped = path.split('?')[0];
+    if (legacyOnly && unscoped === `${base}/${id}`) throw new ApiError({ code: 'CUSTOMER_COMPLAINT_NOT_FOUND', message: '' }, 404);
+    if (unscoped === legacyPath) return { id, organization_id: org, defect_description: '旧记录故障' };
+    if (unscoped === `${legacyPath}/8d`) return { complaintId: id, reportNumber: '旧报告签核-01', status: 'APPROVED', eightDVersion: 2, workflowInstanceId: null, problemId: null, canApprove: false };
+    return read(path, init);
+  });
+  show(`/app/customer-quality?complaintId=${id}&organizationId=${org}`);
+  const drawer = await screen.findByRole('dialog', { name: '客诉详情' });
+  const report = await within(drawer).findByRole('region', { name: '历史客诉 8D' });
+  expect(await within(report).findByText('旧报告签核-01')).toBeVisible();
+  expect(within(report).getByText('已批准')).toBeVisible();
+  expect(within(report).queryByRole('button', { name: '审批通过' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '历史台账' })).not.toBeInTheDocument();
+});
+
+it('shows the compact registration columns and opens the five-section drawer from the description', async () => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path.includes('/my-permissions')) return { organizationId: org, permissions: [...permissions, 'customer-quality:issues:issue'] };
+    if (path.includes('/capabilities')) return { stages: [], canIssue: true };
+    if (path.startsWith(`${base}?`)) return { items: [{ ...item, stage: 'DISCONTINUED' }], total: 1 };
+    return read(path, init);
+  });
+  show();
+  const description = await findDescription();
+  expect(screen.getAllByRole('columnheader').map(header => header.getAttribute('aria-label') ?? header.textContent)).toEqual([
+    '选择', '发生日期', '客户名称', '产品类型', '项目号', '问题描述', '客诉类型', '项目状态', '追溯信息', '不良数量', '责任类型',
+  ]);
+  expect(screen.getByText('停产')).toBeVisible();
+  expect(screen.queryByText(item.complaintNumber)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '历史台账' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '按项目状态筛选' }));
+  fireEvent.change(screen.getByLabelText('筛选项目状态'), { target: { value: 'DISCONTINUED' } });
+  await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('stage=DISCONTINUED'))).toBe(true));
+  fireEvent.click(await screen.findByRole('button', { name: '关闭筛选' }));
+  fireEvent.click(description.isConnected ? description : await findDescription());
+  const drawer = await screen.findByRole('dialog', { name: '客诉详情' });
+  await within(drawer).findByRole('heading', { name: '登记' });
+  expect(within(drawer).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual(['登记', '失效分析', '责任', '处置', '关闭']);
+  expect(within(drawer).queryByText(item.complaintNumber)).not.toBeInTheDocument();
+});
+
+it.each([false, true])('uses canIssue=%s to authorize ledger selection and issuing', async canIssue => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path.includes('/my-permissions')) return { organizationId: org, permissions: canIssue ? permissions : [...permissions, 'customer-quality:issues:issue'] };
+    if (path.includes('/capabilities')) return { stages: [], canIssue };
+    return read(path, init);
+  });
+  show();
+  await findDescription();
+  if (canIssue) {
+    fireEvent.click(await screen.findByLabelText('选择客诉 真实故障'));
+    expect(screen.getByRole('button', { name: '发起客户8D' })).toBeEnabled();
+  } else {
+    expect(screen.queryByLabelText('选择客诉 真实故障')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '发起客户8D' })).not.toBeInTheDocument();
+  }
+});
+
+it('shows the assigned maintenance stage and saves only that section at the displayed version', async () => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  const responsibility = { ...item, responsibilityCategory: 'MATERIAL' };
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path.includes('/capabilities')) return { stages: ['RESPONSIBILITY'] };
+    if (path.endsWith('/maintenance')) return responsibility;
+    if (path.endsWith('/analysis-attachments')) return [];
+    return read(path, init);
+  });
+  show();
+  fireEvent.click(await findDescription());
+  fireEvent.click(await screen.findByRole('button', { name: '编辑责任' }));
+  expect(screen.queryByRole('button', { name: '编辑失效分析' })).not.toBeInTheDocument();
+  const editor = within(screen.getByRole('dialog', { name: '编辑责任' }));
+  fireEvent.change(editor.getByLabelText('责任类型'), { target: { value: 'MATERIAL' } });
+  fireEvent.click(editor.getByRole('button', { name: '保存' }));
+  await waitFor(() => expect(writes().some(([path, init]) => path.endsWith('/maintenance') && init?.method === 'PUT' && init.body === JSON.stringify({ expectedVersion: 1, stage: 'RESPONSIBILITY', responsibilityCategory: 'MATERIAL' }))).toBe(true));
+});
 
 it('changes the real ledger page size and retains the selected source version', async () => {
   const read = vi.mocked(apiRequest).getMockImplementation()!;
-  vi.mocked(apiRequest).mockImplementation(async (path, init) => path.includes('/my-permissions') ? { organizationId: org, permissions: [...permissions, 'customer-quality:issues:issue'] } : read(path, init));
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path.includes('/my-permissions')) return { organizationId: org, permissions: [...permissions, 'customer-quality:issues:issue'] };
+    if (path.includes('/capabilities')) return { stages: [], canIssue: true };
+    return read(path, init);
+  });
   show();
-  fireEvent.click(await screen.findByLabelText('选择客诉 CQ-N4-1'));
+  fireEvent.click(await screen.findByLabelText('选择客诉 真实故障'));
   const columnSettings = screen.getByText('列设置', { selector: 'button span' }).closest('button')!;
   fireEvent.click(columnSettings);
-  fireEvent.click(screen.getByLabelText('上移 台账状态', { selector: 'button' }));
-  expect(screen.getByLabelText('选择客诉 CQ-N4-1')).toBeChecked();
+  fireEvent.click(screen.getByLabelText('上移 责任类型', { selector: 'button' }));
+  expect(screen.getByLabelText('选择客诉 真实故障')).toBeChecked();
   fireEvent.click(columnSettings);
   fireEvent.click(screen.getByTitle('2'));
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('page=2&pageSize=20'))).toBe(true));
-  await screen.findByLabelText('选择客诉 CQ-N4-1');
+  await screen.findByLabelText('选择客诉 真实故障');
   fireEvent.mouseDown(document.querySelector('.ant-pagination-options-size-changer [role="combobox"]')!);
   fireEvent.click(await screen.findByText('50 条/页', { selector: '.ant-select-item-option-content' }));
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('page=1&pageSize=50'))).toBe(true));
-  expect(await screen.findByLabelText('选择客诉 CQ-N4-1')).toBeChecked();
+  expect(await screen.findByLabelText('选择客诉 真实故障')).toBeChecked();
   expect(screen.getByText('已选择 1/100 条（跨页保留）')).toBeVisible();
 });
 
@@ -83,37 +174,38 @@ it('does not expose supplier draft copy or selection with copy-only access', asy
     return read(path, init);
   });
   show();
-  await screen.findByLabelText('CQ-N4-1');
+  await findDescription();
   expect(screen.queryByRole('button', { name: '复制为供应商草稿' })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('选择客诉 CQ-N4-1')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('选择客诉 真实故障')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '发起客户8D' })).not.toBeInTheDocument();
   expect(writes()).toHaveLength(0);
 });
 
 it('hides supplier copy and copy selection without copy or internal issue access', async () => {
-  show(); await screen.findByRole('button', { name: 'CQ-N4-1' }, { timeout: 5000 });
+  show(); await findDescription();
   expect(screen.queryByRole('button', { name: '复制为供应商草稿' })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('选择客诉 CQ-N4-1')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('选择客诉 真实故障')).not.toBeInTheDocument();
 });
 
 it('selects across pages, customers and complaint types for the actual issuer instead of limiting to the source QE', async () => {
-  const second = { ...item, id: '33333333-3333-4333-8333-333333333333', complaintNumber: 'CQ-N4-2', qualityEngineerId: 'another-qe', normalized: { ...item.normalized, customerName: '其他客户', complaintType: 'ZERO_KM' } };
+  const second = { ...item, id: '33333333-3333-4333-8333-333333333333', complaintNumber: 'CQ-N4-2', qualityEngineerId: 'another-qe', normalized: { ...item.normalized, customerName: '其他客户', complaintType: 'ZERO_KM', defectDescription: '第二条故障' } };
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
     if (path.includes('/my-permissions')) return { organizationId: org, permissions: [...permissions, 'customer-quality:issues:issue'] };
+    if (path.includes('/capabilities')) return { stages: [], canIssue: true };
     if (path.includes('/eight-d/sources/preview')) return [item, second].map(row => ({ sourceId: row.id, relatedProblems: [], hasHiddenRelations: false, relatedSetToken: `token-${row.id}` }));
     if (path.includes('/assignment-options')) return { departments: [], users: [], departmentTotal: 0, userTotal: 0 };
     if (path.startsWith(`${base}?`)) return { items: [path.includes('page=2') ? second : item], total: 21, pageSize: 20 };
     return read(path, init);
   });
-  show(); fireEvent.click(await screen.findByLabelText('选择客诉 CQ-N4-1'));
+  show(); fireEvent.click(await screen.findByLabelText('选择客诉 真实故障'));
   fireEvent.click(screen.getByTitle('2'));
-  fireEvent.click(await screen.findByLabelText('选择客诉 CQ-N4-2'));
+  fireEvent.click(await screen.findByLabelText('选择客诉 第二条故障'));
   fireEvent.click(screen.getByText('发起客户8D', { selector: 'button span' }));
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/customer-quality/eight-d/sources/preview', expect.objectContaining({ body: JSON.stringify({ sources: [{ sourceId: id, expectedVersion: 1 }, { sourceId: second.id, expectedVersion: 1 }] }) })));
   const preview = await screen.findByRole('region', { name: '发单来源预览' });
-  expect(preview).toHaveTextContent(item.complaintNumber);
-  expect(preview).toHaveTextContent(second.complaintNumber);
+  expect(preview).toHaveTextContent(item.normalized.defectDescription!);
+  expect(preview).toHaveTextContent(second.normalized.defectDescription);
 });
 
 it('mounts the authorized stale-engineer handoff in the formal ledger detail', async () => {
@@ -129,7 +221,7 @@ it('mounts the authorized stale-engineer handoff in the formal ledger detail', a
 
 it('loads three formal views and paginates at the server without the legacy strict importer', async () => {
   show();
-  expect(await screen.findByLabelText('CQ-N4-1')).toBeVisible();
+  expect(await findDescription()).toBeVisible();
   fireEvent.click(screen.getByLabelText('零公里'));
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('complaintType=ZERO_KM'))).toBe(true));
   fireEvent.click(screen.getByLabelText('售后'));
@@ -139,15 +231,15 @@ it('loads three formal views and paginates at the server without the legacy stri
   expect(screen.queryByText(/severityPolicyVersion/)).not.toBeInTheDocument();
   expect(screen.queryByText('客户主数据保留入口')).not.toBeInTheDocument();
 });
-it('preserves declared ledger column widths instead of letting long issue numbers squeeze other headers', async () => {
+it('preserves declared ledger column widths for long descriptions', async () => {
   show();
-  const number = await screen.findByLabelText('CQ-N4-1');
-  expect(number.closest('table')).toHaveStyle({ tableLayout: 'fixed' });
-  expect(number).toHaveClass('customer-ledger-number');
+  const description = await findDescription();
+  expect(description.closest('table')).toHaveStyle({ tableLayout: 'fixed' });
+  expect(description).toHaveClass('process-quality-detail-link');
 });
 it('opens the same ledger filter from the column header and toolbar', async () => {
   show();
-  await screen.findByLabelText('CQ-N4-1');
+  await findDescription();
   const header = screen.getByRole('button', { name: '按客户筛选' });
   await act(async () => { fireEvent.click(header); });
   const panel = await screen.findByLabelText('筛选面板', { selector: '[role="dialog"]' });
@@ -175,7 +267,7 @@ it('mounts the formal analysis panel by default and clears the ledger when its a
   expect(deny).toHaveTextContent(id);
   fireEvent.click(deny);
   await waitFor(() => expect(screen.queryByRole('region', { name: '客诉详情' })).not.toBeInTheDocument());
-  expect(screen.queryByLabelText('CQ-N4-1')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '真实故障' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '正式解析权限失效' })).not.toBeInTheDocument();
 });
 it('rejects invalid query identifiers rather than issuing arbitrary detail requests', async () => {
@@ -215,7 +307,7 @@ it('previews Chinese paste, explicitly selects a versioned supplement and report
 });
 it('exposes detailed warning raw values on keyboard focus', async () => {
   show();
-  const hint = await screen.findByLabelText('CQ-N4-1 待补正说明');
+  const hint = await screen.findByLabelText('真实故障 待补正说明');
   fireEvent.focus(hint);
   expect(await screen.findByRole('tooltip')).toHaveTextContent('2000异常');
   expect(screen.getByRole('tooltip')).toHaveTextContent('故障里程');
@@ -229,8 +321,8 @@ it('keeps the edited draft and refreshes the expectedVersion after a conflict', 
     return previous(path, init, options);
   });
   show();
-  fireEvent.click(await screen.findByLabelText('CQ-N4-1'));
-  fireEvent.click(await screen.findByLabelText('编辑台账'));
+  fireEvent.click(await findDescription());
+  fireEvent.click(await screen.findByLabelText('编辑登记'));
   fireEvent.change(screen.getByLabelText('详细故障描述', { selector: 'textarea' }), { target: { value: '保留草稿' } });
   fireEvent.click(screen.getByLabelText('保存台账'));
   await waitFor(() => expect(screen.getByText(/已刷新服务器版本，草稿保留/)).toBeVisible(), { timeout: 5000 });
@@ -246,21 +338,21 @@ it.each([401, 403])('clears sensitive list/detail/draft on %s rather than leavin
     return previous(path, init, options);
   });
   show();
-  fireEvent.click(await screen.findByLabelText('CQ-N4-1'));
-  fireEvent.click(await screen.findByLabelText('编辑台账'));
+  fireEvent.click(await findDescription());
+  fireEvent.click(await screen.findByLabelText('编辑登记'));
   fireEvent.change(screen.getByLabelText('详细故障描述', { selector: 'textarea' }), { target: { value: '敏感草稿' } });
   fireEvent.click(screen.getByLabelText('保存台账'));
   expect(await screen.findByText(/访问已失效/)).toBeVisible();
   expect(screen.queryByDisplayValue('敏感草稿')).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'CQ-N4-1' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '真实故障' })).not.toBeInTheDocument();
 });
 it('does not allow a non-responsible feature holder to edit or close another engineer record', async () => {
   vi.mocked(getSession).mockResolvedValue({ userId: 'other', organizationId: org, accountType: 'INTERNAL', landingPath: '/app/workbench' });
   useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:other`);
   show();
-  fireEvent.click(await screen.findByLabelText('CQ-N4-1'));
+  fireEvent.click(await findDescription());
   await screen.findByText(`解析插槽 ${id}`);
-  expect(screen.queryByRole('button', { name: '编辑台账' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '编辑登记' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '关闭台账' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '维护收件' })).not.toBeInTheDocument();
 });
@@ -269,7 +361,7 @@ it('ignores an old scope detail that resolves after session change', async () =>
   const previous = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation((path, init, options) => path === `${base}/${id}` ? new Promise(done => { resolve = done; }) : previous(path, init, options));
   show();
-  fireEvent.click(await screen.findByLabelText('CQ-N4-1'));
+  fireEvent.click(await findDescription());
   await waitFor(() => expect(resolve).toBeDefined());
   act(() => useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:other`));
   await act(async () => { resolve(item); });
@@ -277,10 +369,10 @@ it('ignores an old scope detail that resolves after session change', async () =>
 });
 it('clears the formal ledger parent when a mounted analysis slot reports a current denial', async () => {
   showContent(<CustomerQualityPage renderAnalysis={(complaintId, onDenied) => <button aria-label="解析报告权限失效" onClick={() => onDenied(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403))}>{complaintId}</button>} />);
-  fireEvent.click(await screen.findByLabelText('CQ-N4-1'));
+  fireEvent.click(await findDescription());
   fireEvent.click(await screen.findByLabelText('解析报告权限失效'));
   expect(await screen.findByText(/访问已失效/)).toBeVisible();
-  expect(screen.queryByLabelText('CQ-N4-1')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '真实故障' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('解析报告权限失效')).not.toBeInTheDocument();
 });
 
@@ -288,7 +380,7 @@ const assignedCandidates = [{ assignmentId: 'assignment', userId: 'user', fullNa
 it('keeps accepted CQE editing with responsibility assigned separately', async () => {
   const candidates = [{ ...assignedCandidates[0], projectQualified: false }, { ...assignedCandidates[0], assignmentId: 'project-assignment', userId: 'project-user', fullName: '项目工程师', projectQualified: true }];
   showContent(<CustomerLedgerDetail record={item} candidates={candidates} userId="user" permissions={permissions} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => item} />);
-  await act(async () => { fireEvent.click(screen.getByLabelText('编辑台账')); });
+  await act(async () => { fireEvent.click(screen.getByLabelText('编辑登记')); });
   expect(screen.queryByLabelText('实际跟进质量工程师')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('调查情况'), { target: { value: '保留已接受责任的更新' } });
   fireEvent.click(screen.getByLabelText('保存台账'));
@@ -364,7 +456,7 @@ it.each(['archived', 'legacy'] as const)('retains archived %s read/history but e
   expect(screen.getByRole('region', { name: '客诉详情' })).toBeVisible();
   expect(screen.getByText('台账历史（0）')).toBeInTheDocument();
   expect(screen.getByText('登记事实与原填写（含待补正值）')).toBeInTheDocument();
-  for (const name of ['编辑台账', '维护收件', '恢复跟进', '关闭台账']) expect(screen.queryByLabelText(name)).not.toBeInTheDocument();
+  for (const name of ['编辑登记', '维护收件', '恢复跟进', '关闭台账']) expect(screen.queryByLabelText(name)).not.toBeInTheDocument();
   expect(within(screen.getByRole('region', { name: '客诉来源附件' })).queryByLabelText('选择附件')).not.toBeInTheDocument();
   expect(writes()).toHaveLength(0);
 });
@@ -372,7 +464,7 @@ it.each(['archived', 'legacy'] as const)('retains archived %s read/history but e
 it.each(['edit', 'close', 'receiving'] as const)('blocks an open %s dispatch if the source becomes archived while CSRF is pending', async action => {
   let resolve!: (token: string) => void;
   const view = showContent(detailContent());
-  fireEvent.click(screen.getByLabelText(action === 'edit' ? '编辑台账' : action === 'close' ? '关闭台账' : '维护收件'));
+  fireEvent.click(screen.getByLabelText(action === 'edit' ? '编辑登记' : action === 'close' ? '关闭台账' : '维护收件'));
   fireEvent.change(screen.getByLabelText(action === 'edit' ? '详细故障描述' : action === 'close' ? '调查结论 / 关闭结果' : '快递单号'), { target: { value: '归档前的本地输入' } });
   vi.mocked(csrfToken).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
   fireEvent.click(screen.getByLabelText(action === 'edit' ? '保存台账' : '保存台账动作'));
@@ -384,7 +476,7 @@ it.each(['edit', 'close', 'receiving'] as const)('blocks an open %s dispatch if 
 
 it('blocks an already open editor as soon as its source becomes archived', async () => {
   const view = showContent(detailContent());
-  fireEvent.click(screen.getByLabelText('编辑台账'));
+  fireEvent.click(screen.getByLabelText('编辑登记'));
   fireEvent.change(screen.getByLabelText('详细故障描述'), { target: { value: '本地草稿' } });
   view.rerender(testContent(detailContent(Object.assign({ ...item, version: 2 }, { archived: true }))));
   expect(screen.queryByRole('dialog', { name: '编辑台账' })).not.toBeInTheDocument();
@@ -395,7 +487,7 @@ it('keeps ordinary CLOSED records editable with closed-edit and leaves reopening
   showContent(detailContent(Object.assign({ ...item, status: 'CLOSED' as const }, { archived: false })));
   expect(screen.getByLabelText('恢复跟进')).toBeEnabled();
   expect(screen.getByLabelText('维护收件')).toBeEnabled();
-  fireEvent.click(screen.getByLabelText('编辑台账'));
+  fireEvent.click(screen.getByLabelText('编辑登记'));
   fireEvent.change(screen.getByLabelText('详细故障描述'), { target: { value: '关闭后补充的事实' } });
   fireEvent.click(screen.getByLabelText('保存台账'));
   await waitFor(() => expect(writes()).toHaveLength(1));
@@ -456,7 +548,7 @@ it.each([['FOLLOWING', '关闭台账', '调查结论 / 关闭结果', 'close'], 
 });
 it('does not grant close or edit from a stale engineer assignment flagged by the server', () => {
   showContent(detailContent({ ...item, warnings: [{ field: 'qualityEngineerId', code: 'ENGINEER_NO_LONGER_ELIGIBLE' }] }));
-  expect(screen.queryByLabelText('编辑台账')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('编辑登记')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('关闭台账')).not.toBeInTheDocument();
 });
 it('protects manual raw input on cancel and only discards after explicit confirmation', async () => {
@@ -778,17 +870,17 @@ it.each(['candidates', 'customers'] as const)('F1QUALITY2P2 retries failed %s in
     return previous(path, init, options);
   });
   showContent(<CustomerQualityPage renderAnalysis={() => <input aria-label="解析保留草稿" defaultValue="" />} />);
-  fireEvent.click(await screen.findByLabelText('CQ-N4-1'));
+  fireEvent.click(await findDescription());
   const draft = await screen.findByLabelText('解析保留草稿');
   fireEvent.change(draft, { target: { value: '辅助读取重试不可丢失' } });
-  expect(screen.queryByLabelText('编辑台账')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('编辑登记')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('关闭台账')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '筛选条件' }));
   await screen.findByRole('dialog', { name: '筛选面板' });
   expect(within(screen.getByLabelText('筛选客户')).queryByRole('option', { name: '重试读取的客户' })).not.toBeInTheDocument();
   const detailReads = vi.mocked(apiRequest).mock.calls.filter(([path]) => path === `${base}/${id}`).length;
   fireEvent.click(screen.getByText('重试候选人员与客户', { selector: 'button span' }));
-  expect(await screen.findByLabelText('编辑台账')).toBeVisible();
+  expect(await screen.findByLabelText('编辑登记')).toBeVisible();
   expect(screen.getByLabelText('关闭台账')).toBeVisible();
   if (!screen.queryByRole('dialog', { name: '筛选面板' })) fireEvent.click(screen.getByRole('button', { name: '筛选条件' }));
   expect(within(await screen.findByLabelText('筛选客户')).getByRole('option', { name: '重试读取的客户' })).toHaveValue(id);
@@ -811,7 +903,7 @@ it.each([401, 403, 'read-only'] as const)('F1QUALITY2P2 respects current %s perm
     return previous(path, init, options);
   });
   show();
-  fireEvent.click(await screen.findByLabelText('CQ-N4-1'));
+  fireEvent.click(await findDescription());
   await screen.findByText(`解析插槽 ${id}`);
   fireEvent.click(screen.getByText('重试候选人员与客户', { selector: 'button span' }));
   if (access === 'read-only') {
@@ -824,7 +916,7 @@ it.each([401, 403, 'read-only'] as const)('F1QUALITY2P2 respects current %s perm
     expect(candidateReads).toBe(1);
   }
   expect(permissionReads).toBe(2);
-  expect(screen.queryByLabelText('编辑台账')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('编辑登记')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('关闭台账')).not.toBeInTheDocument();
   expect(writes()).toHaveLength(0);
 });
@@ -839,21 +931,21 @@ it('F1QUALITY2P2 aborts an auxiliary retry on scope change and ignores its late 
     return previous(path, init, options);
   });
   show();
-  await screen.findByLabelText('CQ-N4-1');
+  await findDescription();
   fireEvent.click(screen.getByText('重试候选人员与客户', { selector: 'button span' }));
   await waitFor(() => expect(reject).toBeDefined());
   vi.mocked(getSession).mockResolvedValue({ userId: 'other', organizationId: org, accountType: 'INTERNAL', landingPath: '/app/workbench' });
   act(() => useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:other`));
-  expect(await screen.findByLabelText('CQ-N4-1')).toBeVisible();
+  expect(await findDescription()).toBeVisible();
   expect(signal?.aborted).toBe(true);
   await act(async () => { reject(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403)); });
   expect(screen.queryByText(/访问已失效/)).not.toBeInTheDocument();
-  expect(screen.getByLabelText('CQ-N4-1')).toBeVisible();
+  expect(screen.getByRole('button', { name: '真实故障' })).toBeVisible();
 });
 
 it('lets the corresponding QE edit investigation while FOLLOWING without requiring or forcing closure', async () => {
   showContent(detailContent());
-  fireEvent.click(screen.getByLabelText('编辑台账'));
+  fireEvent.click(screen.getByLabelText('编辑登记'));
   const dialog = screen.getByRole('dialog', { name: '编辑台账' });
   const investigation = within(dialog).getByLabelText('调查情况');
   expect(investigation).not.toBeRequired();
@@ -870,7 +962,7 @@ it('does not expose investigation at registration or replay a protected original
   expect(within(create).queryByLabelText('调查情况')).not.toBeInTheDocument();
   view.unmount();
   showContent(detailContent({ ...item, qualityEngineerId: null, qualityEngineerAssignmentId: null, qualityEngineerSource: null, raw: { ...item.raw, investigation: '保留的历史调查' } }));
-  fireEvent.click(screen.getByLabelText('编辑台账'));
+  fireEvent.click(screen.getByLabelText('编辑登记'));
   const edit = screen.getByRole('dialog', { name: '编辑台账' });
   expect(within(edit).queryByLabelText('调查情况')).not.toBeInTheDocument();
   fireEvent.change(within(edit).getByLabelText('件数'), { target: { value: '4' } });

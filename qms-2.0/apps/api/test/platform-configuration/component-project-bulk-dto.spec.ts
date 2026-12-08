@@ -51,4 +51,10 @@ describe('component project bulk DTO boundary', () => {
     }
     expect(await validate(plainToInstance(ComponentProjectBulkApplyDto, { selection: selection(), changes: { projectEngineerAssignmentId: null }, previewToken: 'a'.repeat(64) }), options)).toEqual([]);
   });
+
+  it('accepts discontinued in both preview and apply', async () => {
+    const payload = { selection: selection(), changes: { stage: 'DISCONTINUED' } };
+    expect(await errors(payload)).toEqual([]);
+    expect(await validate(plainToInstance(ComponentProjectBulkApplyDto, { ...payload, previewToken: 'a'.repeat(64) }), options)).toEqual([]);
+  });
 });

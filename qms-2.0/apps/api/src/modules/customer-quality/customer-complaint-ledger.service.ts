@@ -1,9 +1,10 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Optional } from '@nestjs/common';
 import { plainToInstance, type ClassConstructor } from 'class-transformer';
 import { isUUID, validate } from 'class-validator';
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { PROBLEM_WORKFLOW_SCOPES, allowedProblemWorkflowStages, assertProblemWorkflowPosition } from '../../common/problem-workflow/problem-workflow-access.js';
 import { AdminMutationService, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { featurePredicate } from '../workflow/workflow-access-policy.js';
@@ -12,6 +13,9 @@ import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { ComponentProjectService, listComponentEngineerAssignments, readComponentEngineerAssignment } from '../platform-configuration/component-project.service.js';
 import type { ComponentProjectResolutionDto } from '../platform-configuration/component-project.dto.js';
 import { OrganizationService } from '../organization/organization.service.js';
+import { MaterialMasterService } from '../material-master/material-master.service.js';
+import { SupplierQualityService } from '../supplier-quality/supplier-quality.service.js';
+import { CustomerLedgerMaintenanceUpdateDto, emptyCustomerLedgerMaintenance, type CustomerLedgerMaintenanceOptionsQueryDto } from './customer-ledger-maintenance.dto.js';
 import type { DomainSourceRecord, DomainSourceReference } from '../problem-index/domain-source-issue.service.js';
 import type { SupplierCopyMaterial, SupplierCopyProjection, SupplierCopySource } from '../../common/eight-d/supplier-copy.types.js';
 import { complaintMileageBand, complaintMisTag, complaintServiceMonths, parseComplaintDate } from './customer-complaint-derived.js';
@@ -35,7 +39,8 @@ const note = (value: string) => { if (!value?.trim() || value.trim().length > 10
 export class CustomerComplaintLedgerService {
   constructor(private readonly prisma: PrismaService, private readonly mutations: AdminMutationService,
     private readonly audit: AuditLogService, private readonly components: ComponentProjectService,
-    private readonly organizations: OrganizationService) {}
+    private readonly organizations: OrganizationService, @Optional() private readonly materials?: MaterialMasterService,
+    @Optional() private readonly suppliers?: SupplierQualityService) {}
 
   private scope(actor: AdminActor): string {
     if (actor.accountType !== 'INTERNAL') ledgerFail('ORGANIZATION_SCOPE_DENIED', 403);
@@ -151,9 +156,12 @@ export class CustomerComplaintLedgerService {
 
   private async sourceRecord(tx: AdminTransaction, row: Row): Promise<DomainSourceRecord> {
     if (row.archived_at || row.status === 'ARCHIVED') ledgerFail('CUSTOMER_LEDGER_ARCHIVED', 409);
-    // Source snapshots contain saved facts only; readCase/project would reconcile engineers or consult live mappings.
+    // Keep saved facts and responsibility while resolving the project stage for a fresh issue snapshot.
     const raw = row.ledger_raw ?? this.fields(row);
-    const normalized = row.ledger_normalized ?? normalizeComplaintFields(raw).normalized;
+    const currentFacts = normalizeComplaintFields(raw).normalized;
+    const normalized = row.ledger_normalized ?? currentFacts;
+    const mapping = await this.mapping(tx, row.organization_id, normalized.componentCode ?? row.product_code);
+    const project = this.mappedProject(mapping) ?? await this.activeProject(tx, row.organization_id, currentFacts.projectCode ?? normalized.projectCode);
     let customerName = normalized.customerName ?? null;
     if (!customerName && row.customer_id) {
       const [customer] = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM customer_quality_customers WHERE organization_id = ${row.organization_id}::uuid AND id = ${row.customer_id}::uuid`;
@@ -172,7 +180,7 @@ export class CustomerComplaintLedgerService {
     return { organizationId: row.organization_id, createdBy: row.created_by_id, sourceVersion: row.version, archivedAt: row.archived_at,
       sourceSnapshot: { id: row.id, complaintNumber: row.complaint_number, sourceKind: 'CUSTOMER_COMPLAINT',
         complaintType: normalized.complaintType ?? row.complaint_type, customerId: row.customer_id, customerName,
-        raw, normalized, mappingSnapshot: row.ledger_mapping_snapshot, stage: row.registered_stage,
+        raw, normalized, mappingSnapshot: row.ledger_mapping_snapshot, stage: project?.stage ?? row.registered_stage,
         quantity: normalized.quantity ?? null, occurredAt: occurredOn ? `${occurredOn}T00:00:00.000Z` : null,
         qualityEngineerId: row.quality_engineer_id, qualityEngineerAssignmentId: row.quality_engineer_assignment_id,
         qualityEngineerSource: row.quality_engineer_source, registeredByUserId: row.created_by_id,
@@ -256,6 +264,7 @@ export class CustomerComplaintLedgerService {
     if (row.registered_stage && stage && row.registered_stage !== stage) warnings.push({ field: 'stage', code: 'PROJECT_STAGE_CHANGED' });
     const singleAfterSales = facts.normalized.quantity === 1 && facts.normalized.complaintType === 'AFTER_SALES';
     return { id: row.id, organizationId: row.organization_id, complaintNumber: row.complaint_number, version: row.version,
+      responsibilityCategory: row.ledger_maintenance?.responsibilityCategory ?? null,
       status: ledgerDisplayStatus(row.ledger_status, row.status), legacyStatus: row.status, archived: !!row.archived_at, customerId: row.customer_id,
       normalized: facts.normalized, raw: facts.raw, warnings, registeredByUserId: row.created_by_id,
       qualityEngineerId: engineerId, qualityEngineerAssignmentId: assignmentId, qualityEngineerSource: source, stage,
@@ -340,9 +349,89 @@ export class CustomerComplaintLedgerService {
       const current = await this.assertReadCase(tx, actor, id);
       const row = await this.row(tx, current.organizationId, id);
       const history = await tx.$queryRaw<Row[]>`SELECT id, seq, event_type, from_status, to_status, note, actor_user_id, created_at FROM customer_quality_complaint_events WHERE organization_id = ${current.organizationId}::uuid AND complaint_id = ${id}::uuid ORDER BY seq`;
-      return { ...await this.project(tx, row), history: history.map(event => ({ id: event.id, sequence: event.seq, eventType: event.event_type,
+      return { ...await this.project(tx, row), maintenance: { ...emptyCustomerLedgerMaintenance, ...row.ledger_maintenance }, history: history.map(event => ({ id: event.id, sequence: event.seq, eventType: event.event_type,
         fromStatus: event.from_status, toStatus: event.to_status, note: event.note, actorUserId: event.actor_user_id, createdAt: iso(event.created_at)! })) };
     }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  async capabilities(actor: AdminActor) {
+    return this.prisma.$transaction(async tx => {
+      const organizationId = await this.authorize(tx, actor);
+      const permissions = await adminPermissions(tx, actor.id, organizationId);
+      const requested = PROBLEM_WORKFLOW_SCOPES.CUSTOMER_LEDGER.filter(stage => permissions.includes(LEDGER_PERMISSIONS.write)
+        && (stage !== 'CLOSURE' || permissions.includes(LEDGER_PERMISSIONS.close)));
+      const stages = await allowedProblemWorkflowStages(tx, actor, organizationId, 'CUSTOMER_LEDGER', requested);
+      const canIssue = organizationId === actor.organizationId && permissions.includes('customer-quality:issues:issue')
+        && (await allowedProblemWorkflowStages(tx, actor, organizationId, 'CUSTOMER_EIGHT_D', ['ISSUE'])).length > 0;
+      return { stages, canIssue };
+    });
+  }
+
+  async maintenanceOptions(actor: AdminActor, { kind, search, selectedId, page, pageSize }: CustomerLedgerMaintenanceOptionsQueryDto) {
+    return this.prisma.$transaction(async tx => {
+      const organizationId = await this.authorize(tx, actor, [LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);
+      await assertProblemWorkflowPosition(tx, actor, organizationId, 'CUSTOMER_LEDGER', 'ANALYSIS');
+      const options = { page, pageSize, search: search?.trim() };
+      if (kind === 'materials' && this.materials) {
+        const resolved = selectedId?.trim() ? await this.materials.findActiveByCode(tx, organizationId, selectedId.trim()) : null;
+        const result = selectedId ? { items: resolved ? [resolved] : [], total: resolved ? 1 : 0 } : await this.materials.listForOrganization(tx, organizationId, options);
+        return { total: result.total, items: result.items.map(material => ({ id: material.materialCode, label: `${material.materialCode} · ${material.materialName}` })) };
+      }
+      if (selectedId && !isUUID(selectedId)) ledgerFail('CUSTOMER_LEDGER_REFERENCE_INVALID');
+      if (kind === 'suppliers' && this.suppliers) return this.suppliers.profileReferences(tx, organizationId, { ...options, selectedId });
+      if (kind !== 'personnel') return { items: [], total: 0 };
+      const where: Prisma.UserWhereInput = { organizationId, accountType: 'INTERNAL', status: 'ACTIVE', deletedAt: null, configurationRequired: false,
+        ...(selectedId ? { id: selectedId } : options.search ? { OR: [{ fullName: { contains: options.search, mode: 'insensitive' } }, { username: { contains: options.search, mode: 'insensitive' } }] } : {}) };
+      const users = await tx.user.findMany({ where, take: pageSize, skip: selectedId ? 0 : (page - 1) * pageSize, orderBy: [{ fullName: 'asc' }, { username: 'asc' }], select: { id: true, fullName: true, username: true } });
+      return { total: await tx.user.count({ where }), items: users.map(user => ({ id: user.id, label: user.fullName || user.username })) };
+    });
+  }
+
+  async maintain(actor: AdminActor, id: string, input: CustomerLedgerMaintenanceUpdateDto, traceId: string, key?: string) {
+    const dto = await this.input(CustomerLedgerMaintenanceUpdateDto, input);
+    const organizationId = this.scope(actor);
+    const { organizationId: _scope, expectedVersion, stage, ...fields } = dto;
+    const stageFields = {
+      ANALYSIS: ['analysisUserId', 'analysisNotes', 'analysisCompletedOn', 'materialCode', 'supplierProfileId'],
+      RESPONSIBILITY: ['responsibilityCategory'],
+      DISPOSITION: ['dispositionNote'],
+    } as const;
+    const allowed: readonly string[] = stageFields[stage];
+    const changes = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+    if (!Object.keys(changes).length || Object.keys(changes).some(field => !allowed.includes(field))) ledgerFail('CUSTOMER_LEDGER_ENVELOPE_INVALID');
+    const authorize = async (tx: AdminTransaction) => {
+      await assertProblemWorkflowPosition(tx, actor, organizationId, 'CUSTOMER_LEDGER', stage);
+      const current = await this.assertReadCase(tx, actor, id);
+      if (current.status === 'CLOSED') await assertAdminAccess(tx, actor, organizationId, LEDGER_PERMISSIONS.closedEdit);
+    };
+    return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_LEDGER_MAINTENANCE_UPDATED', payload: { id, ...dto },
+      permission: [LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write], isolationLevel: 'ReadCommitted' }, async tx => {
+      const [current] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`;
+      if (!current || current.archived_at || current.version !== expectedVersion) ledgerFail('CONCURRENCY_CONFLICT', 409);
+      if (dto.analysisCompletedOn && !parseComplaintDate(dto.analysisCompletedOn)) ledgerFail('CUSTOMER_LEDGER_DATE_INVALID');
+      if (dto.analysisUserId !== undefined) {
+        const analyst = dto.analysisUserId ? await tx.user.findFirst({ where: { id: dto.analysisUserId, organizationId, accountType: 'INTERNAL', status: 'ACTIVE', deletedAt: null, configurationRequired: false }, select: { fullName: true, username: true } }) : null;
+        if (dto.analysisUserId && !analyst) ledgerFail('CUSTOMER_LEDGER_REFERENCE_INVALID');
+        changes.analysisUserName = analyst?.fullName || analyst?.username || null;
+      }
+      if (dto.materialCode !== undefined) {
+        const material = dto.materialCode?.trim() ? await this.materials?.findActiveByCode(tx, organizationId, dto.materialCode.trim()) : null;
+        if (dto.materialCode?.trim() && !material) ledgerFail('CUSTOMER_LEDGER_REFERENCE_INVALID');
+        changes.materialCode = material?.materialCode ?? null;
+        changes.materialName = material?.materialName ?? null;
+      }
+      if (dto.supplierProfileId !== undefined) {
+        const supplier = dto.supplierProfileId ? await this.suppliers?.performanceProfile(tx, organizationId, dto.supplierProfileId) : null;
+        if (dto.supplierProfileId && !supplier) ledgerFail('CUSTOMER_LEDGER_REFERENCE_INVALID');
+        changes.supplierName = supplier?.displayName ?? null;
+      }
+      const [updated] = await tx.$queryRaw<Row[]>`UPDATE customer_quality_complaints SET ledger_maintenance = ledger_maintenance || ${json(changes)}::jsonb,
+        version = version + 1, updated_at = CURRENT_TIMESTAMP, updated_by_id = ${actor.id}::uuid
+        WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid RETURNING *`;
+      await this.recordChange(tx, actor, current, 'PROGRESS_RECORDED', current.status, { operation: stage, ...changes });
+      await this.recordAudit(tx, actor, updated!, 'CUSTOMER_LEDGER_MAINTENANCE_UPDATED', traceId);
+      return this.project(tx, updated!);
+    }, authorize);
   }
 
   async candidates(actor: AdminActor, query: CustomerLedgerCandidatesQueryDto) {
@@ -452,6 +541,16 @@ export class CustomerComplaintLedgerService {
       ${eventType},${ledgerDisplayStatus(row.ledger_status,row.status)},${toStatus},${description},${actor.id}::uuid)`;
   }
 
+  private async recordChange(tx: AdminTransaction, actor: AdminActor, row: Row, eventType: 'PROGRESS_RECORDED' | 'REASSIGNED', toStatus: string, change: object) {
+    const serialized = json(change);
+    if (serialized.length <= 10_000) return this.recordEvent(tx, actor, row, eventType, toStatus, serialized);
+    const changeId = randomUUID();
+    const chunks = serialized.match(/.{1,4000}/gsu) ?? [];
+    for (const [index, chunk] of chunks.entries()) {
+      await this.recordEvent(tx, actor, row, eventType, toStatus, json({ changeId, part: index + 1, parts: chunks.length, chunk }));
+    }
+  }
+
   private async writeMapping(tx: AdminTransaction, actor: AdminActor, organizationId: string, componentCode: ComplaintNormalized['componentCode'], register: boolean | undefined, traceId?: string) {
     if (!register || !traceId) return this.mapping(tx, organizationId, componentCode);
     if (typeof componentCode !== 'string') ledgerFail('CUSTOMER_LEDGER_COMPONENT_REQUIRED');
@@ -494,7 +593,10 @@ export class CustomerComplaintLedgerService {
     const dto = await this.input(CustomerLedgerCreateDto, input);
     return this.mutations.run({ actor, organizationId: this.scope(actor), key, traceId, action: 'CUSTOMER_LEDGER_CREATED', payload: dto,
       permission: [LEDGER_PERMISSIONS.read,LEDGER_PERMISSIONS.write], isolationLevel: 'ReadCommitted' },
-    tx => this.createRow(tx, actor, dto, traceId), async tx => { await this.authorize(tx, actor, [LEDGER_PERMISSIONS.read,LEDGER_PERMISSIONS.write]); });
+    tx => this.createRow(tx, actor, dto, traceId), async tx => {
+      const organizationId = await this.authorize(tx, actor, [LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);
+      await assertProblemWorkflowPosition(tx, actor, organizationId, 'CUSTOMER_LEDGER', 'REGISTRATION');
+    });
   }
 
   private async prepareUpdate(tx: AdminTransaction, actor: AdminActor, id: string, input: CustomerLedgerUpdateDto, supplement = false, traceId?: string) {
@@ -544,20 +646,13 @@ export class CustomerComplaintLedgerService {
       version = version + 1,updated_by_id = ${actor.id}::uuid,updated_at = CURRENT_TIMESTAMP
       WHERE organization_id = ${current.organizationId}::uuid AND id = ${id}::uuid AND version = ${input.expectedVersion} RETURNING *`;
     if (!updated) ledgerFail('CONCURRENCY_CONFLICT', 409);
-    const change = json({ operation: supplement ? 'SUPPLEMENT' : 'UPDATE', changedFields: Object.keys(input.fields), previous: this.fields(row),
+    const eventType = engineerId !== current.qualityEngineerId ? 'REASSIGNED' : 'PROGRESS_RECORDED';
+    await this.recordChange(tx, actor, row, eventType, current.status, { operation: supplement ? 'SUPPLEMENT' : 'UPDATE', changedFields: Object.keys(input.fields), previous: this.fields(row),
       previousEngineerId: current.qualityEngineerId, qualityEngineerId: engineerId,
       ...(input.qualityEngineerAssignmentId === undefined ? {} : {
         previousAssignmentBasis: { userId: current.qualityEngineerId, assignmentId: current.qualityEngineerAssignmentId, source: current.qualityEngineerSource, stage: row.registered_stage ?? current.stage },
         assignmentBasis: { userId: engineerId, assignmentId, source, stage: responsibilityStage },
       }) });
-    const eventType = engineerId !== current.qualityEngineerId ? 'REASSIGNED' : 'PROGRESS_RECORDED';
-    if (change.length <= 10000) await this.recordEvent(tx, actor, row, eventType, current.status, change);
-    else {
-      const changeId = randomUUID();
-      // Existing immutable events cap notes at 10000; chunk without discarding any original cell.
-      for (let start = 0; start < change.length; start += 4000) await this.recordEvent(tx, actor, row, eventType, current.status,
-        json({ changeId, part: start / 4000 + 1, parts: Math.ceil(change.length / 4000), chunk: change.slice(start, start + 4000) }));
-    }
     await this.recordAudit(tx, actor, updated, 'CUSTOMER_LEDGER_UPDATED', traceId);
     return this.project(tx, updated, resolution, standalone);
   }
@@ -566,7 +661,10 @@ export class CustomerComplaintLedgerService {
     const dto = await this.input(CustomerLedgerUpdateDto, input); validId(id);
     return this.mutations.run({ actor, organizationId: this.scope(actor), key, traceId, action: 'CUSTOMER_LEDGER_UPDATED', payload: { id,...dto },
       permission: [LEDGER_PERMISSIONS.read,LEDGER_PERMISSIONS.write], isolationLevel: 'ReadCommitted' },
-    tx => this.updateRow(tx, actor, id, dto, traceId), async tx => { await this.readCase(tx, actor, id, 'update'); });
+    tx => this.updateRow(tx, actor, id, dto, traceId), async tx => {
+      await assertProblemWorkflowPosition(tx, actor, this.scope(actor), 'CUSTOMER_LEDGER', 'REGISTRATION');
+      await this.readCase(tx, actor, id, 'update');
+    });
   }
 
   private async reassignmentCase(tx: AdminTransaction, actor: AdminActor, id: string, assignmentId: string) {
@@ -602,15 +700,9 @@ export class CustomerComplaintLedgerService {
         WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid AND version = ${dto.expectedVersion} RETURNING *`;
       if (!updated) ledgerFail('CONCURRENCY_CONFLICT', 409);
       await authorize(tx);
-      const change = json({ operation: 'STALE_ENGINEER_HANDOFF', reason: dto.reason,
+      await this.recordChange(tx, actor, row, 'REASSIGNED', status, { operation: 'STALE_ENGINEER_HANDOFF', reason: dto.reason,
         previousAssignmentBasis: { userId: row.quality_engineer_id, assignmentId: row.quality_engineer_assignment_id, source: row.quality_engineer_source, stage: row.registered_stage ?? stage },
         assignmentBasis: { userId: target.userId, assignmentId: target.assignmentId, source: 'MANUAL', stage } });
-      if (change.length <= 10000) await this.recordEvent(tx, actor, row, 'REASSIGNED', status, change);
-      else {
-        const changeId = randomUUID();
-        for (let start = 0; start < change.length; start += 4000) await this.recordEvent(tx, actor, row, 'REASSIGNED', status,
-          json({ changeId, part: start / 4000 + 1, parts: Math.ceil(change.length / 4000), chunk: change.slice(start, start + 4000) }));
-      }
       await this.recordAudit(tx, actor, updated, 'CUSTOMER_LEDGER_REASSIGNED', traceId);
       return this.project(tx, updated, resolution);
     }, authorize);
@@ -635,7 +727,10 @@ export class CustomerComplaintLedgerService {
       await this.recordEvent(tx, actor, row, close ? 'CLOSED' : 'REOPENED', close ? 'CLOSED' : 'FOLLOWING', description);
       await this.recordAudit(tx, actor, updated, close ? 'CUSTOMER_LEDGER_CLOSED' : 'CUSTOMER_LEDGER_REOPENED', traceId);
       return this.project(tx, updated);
-    }, async tx => { await this.readCase(tx, actor, id, operation); });
+    }, async tx => {
+      await assertProblemWorkflowPosition(tx, actor, this.scope(actor), 'CUSTOMER_LEDGER', 'CLOSURE');
+      await this.readCase(tx, actor, id, operation);
+    });
   }
 
   close(actor: AdminActor, id: string, input: CustomerLedgerNoteDto, traceId: string, key?: string) { return this.transition(actor, id, input, traceId, key, true); }
@@ -655,7 +750,10 @@ export class CustomerComplaintLedgerService {
       await this.recordEvent(tx, actor, row, 'PROGRESS_RECORDED', current.status, json({ operation: 'RECEIVING', courierNumber: updated.courier_number, receivedOn: date(updated.received_on) }));
       await this.recordAudit(tx, actor, updated, 'CUSTOMER_LEDGER_RECEIVING_UPDATED', traceId);
       return this.project(tx, updated);
-    }, async tx => { await this.readCase(tx, actor, id, 'receiving'); });
+    }, async tx => {
+      await assertProblemWorkflowPosition(tx, actor, this.scope(actor), 'CUSTOMER_LEDGER', 'DISPOSITION');
+      await this.readCase(tx, actor, id, 'receiving');
+    });
   }
 
   private async similarities(tx: AdminTransaction, actor: AdminActor, fields: ComplaintFields) {
@@ -714,7 +812,10 @@ export class CustomerComplaintLedgerService {
   async commit(actor: AdminActor, input: CustomerLedgerImportDto, traceId: string, key?: string) {
     const dto = await this.input(CustomerLedgerImportDto, input);
     const organizationId = this.scope(actor);
-    const authorize = async (tx: AdminTransaction) => { await this.authorize(tx, actor, [LEDGER_PERMISSIONS.read,LEDGER_PERMISSIONS.write]); };
+    const authorize = async (tx: AdminTransaction) => {
+      await this.authorize(tx, actor, [LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);
+      await assertProblemWorkflowPosition(tx, actor, organizationId, 'CUSTOMER_LEDGER', 'REGISTRATION');
+    };
     const mutation = (action: string, payload: object, mutationKey: string | undefined) => ({ actor, organizationId, key: mutationKey, traceId, action, payload,
       permission: [LEDGER_PERMISSIONS.read,LEDGER_PERMISSIONS.write], isolationLevel: 'ReadCommitted' as const });
     // Use the existing component-import pattern: reserve exact input, then commit bounded row receipts independently.

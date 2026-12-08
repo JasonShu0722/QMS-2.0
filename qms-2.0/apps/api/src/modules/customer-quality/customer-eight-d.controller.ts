@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, Res } from '@nestjs/common';
-import { ApiCookieAuth, ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiResponse, getSchemaPath } from '@nestjs/swagger';
-import type { Request, Response } from 'express';
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
+import { ApiCookieAuth, ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiResponse } from '@nestjs/swagger';
+import type { Request } from 'express';
 import { ErrorResponse } from '../../common/contracts/error-response.js';
 import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guards/authenticated.guard.js';
@@ -9,7 +9,7 @@ import { CustomerEightDService } from './customer-eight-d.service.js';
 import { EightDTeamOptionsDto, InternalEightDTeamOptionsQueryDto } from '../process-quality/process-eight-d-document-team.dto.js';
 import { ProcessEightDSubmissionIssueDto } from '../process-quality/process-eight-d-document.dto.js';
 import { ProcessEightDClosureCheckDto } from '../process-quality/process-eight-d.dto.js';
-import { CustomerEightDIssueResultDto, IssueCustomerEightDDto, CustomerEightDActivationDto, CustomerEightDAnalysisCompleteDto, CustomerEightDAssignmentOptionsDto, CustomerEightDAssignmentOptionsQueryDto, CustomerEightDBindingDto, CustomerEightDBindingResultDto,
+import { CustomerEightDIssueResultDto, IssueCustomerEightDDto, CustomerEightDAnalysisCompleteDto, CustomerEightDAssignmentOptionsDto, CustomerEightDAssignmentOptionsQueryDto,
   CustomerEightDCollaboratorsDto, CustomerEightDDeadlinesDto, CustomerEightDReportDto, CustomerEightDRiskDto, CustomerEightDScopeDto,
   CustomerEightDSourcesDto, CustomerEightDSourcePreviewDto, CustomerEightDSourcePreviewInputDto, CustomerEightDVersionDto, ReassignCustomerEightDDto, SaveCustomerEightDDto } from './customer-eight-d.dto.js';
 
@@ -26,22 +26,6 @@ const queryScope = { source: 'query', field: 'organizationId', optional: true } 
 @ApiResponse({ status: 'default', type: ErrorResponse })
 export class CustomerEightDController {
   constructor(private readonly service: CustomerEightDService) {}
-
-  @Get('binding') @ApiOkResponse({ schema: { nullable: true, allOf: [{ $ref: getSchemaPath(CustomerEightDBindingResultDto) }] } })
-  @RequireAccess({ featurePermission: 'configuration:read', organizationScope: queryScope })
-  async binding(@Req() request: Request, @Query() _query: CustomerEightDScopeDto, @Res() response: Response) {
-    response.status(200).json(await this.service.binding(actor(request)));
-  }
-
-  @Put('binding') @ApiOkResponse({ type: CustomerEightDBindingResultDto })
-  @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
-  @RequireAccess({ featurePermission: 'configuration:manage', organizationScope: bodyScope })
-  bind(@Req() request: Request, @Body() body: CustomerEightDBindingDto, @Headers('idempotency-key') key: string) { return this.service.bind(actor(request), body, key, requestTraceId(request)); }
-
-  @Put('activation') @ApiOkResponse({ type: CustomerEightDBindingResultDto })
-  @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
-  @RequireAccess({ featurePermission: 'configuration:manage', organizationScope: bodyScope })
-  activate(@Req() request: Request, @Body() body: CustomerEightDActivationDto, @Headers('idempotency-key') key: string) { return this.service.activate(actor(request), body, key, requestTraceId(request)); }
 
   @Post() @ApiCreatedResponse({ type: CustomerEightDIssueResultDto })
   @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })

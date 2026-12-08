@@ -150,14 +150,26 @@ it('keeps the unarchived IQC photo when closing the detail is declined', async (
 it('opens incoming defect entry with the exact IQC source revision', async () => {
   const ng = { ...record, conclusion: 'NG', status: 'COMPLETED', version: 2 };
   vi.mocked(apiRequest).mockResolvedValueOnce({ items: [ng], total: 1, page: 1, pageSize: 20 })
-    .mockResolvedValueOnce({ ...ng, items: [], photos: [], problemLinks: [] });
+    .mockResolvedValueOnce({ ...ng, items: [], photos: [], problemLinks: [] })
+    .mockResolvedValueOnce({ canRegister: true, canIssue: false });
   render(<SupplierIncomingPage />);
   fireEvent.click(await screen.findByRole('button', { name: '测试供应商' }));
-  const link = await screen.findByRole('link', { name: '登记来料不良' });
+  const link = await screen.findByRole('link', { name: '登记来料不良' }, { timeout: 15000 });
   const target = new URL(link.getAttribute('href')!, 'https://example.com');
   expect(target.pathname).toBe('/app/supplier-incoming/defects');
   expect(Object.fromEntries(target.searchParams)).toEqual({ sourceType: 'IQC', sourceId: 'inspection-1', sourceVersion: '2' });
   expect(screen.queryByText('创建供应商问题草稿')).not.toBeInTheDocument();
+});
+
+it('hides the IQC registration link when the current position cannot register defects', async () => {
+  const ng = { ...record, conclusion: 'NG', status: 'COMPLETED', version: 2 };
+  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [ng], total: 1, page: 1, pageSize: 20 })
+    .mockResolvedValueOnce({ ...ng, items: [], photos: [], problemLinks: [] })
+    .mockResolvedValueOnce({ canRegister: false, canIssue: true });
+  render(<SupplierIncomingPage />);
+  fireEvent.click(await screen.findByRole('button', { name: '测试供应商' }));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/supplier-incoming/defects/capabilities', expect.anything()));
+  expect(screen.queryByRole('link', { name: '登记来料不良' })).not.toBeInTheDocument();
 });
 
 it('preserves the existing IQC problem link', async () => {

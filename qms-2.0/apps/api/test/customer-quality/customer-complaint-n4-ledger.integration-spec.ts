@@ -43,7 +43,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     await prisma.$connect();
     await prisma.organization.create({ data: { id: organizationId, code: `N4-${organizationId}`, name: 'N4 ledger', type: 'INTERNAL' } });
     registrar = await person([LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);
-    engineer = await person([...Object.values(LEDGER_PERMISSIONS), 'component-project:manage']);
+    engineer = await person([...Object.values(LEDGER_PERMISSIONS), 'component-project:manage', 'customer-quality:issues:issue']);
     other = await person([LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);
     const department = await prisma.department.create({ data: { organizationId, code: 'N4', name: 'Quality' } });
     const position = await prisma.position.create({ data: { organizationId, departmentId: department.id, code: 'N4', name: 'Any display name' } });
@@ -54,12 +54,64 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
   });
   afterAll(async () => prisma.$disconnect());
 
+  it('checks effective workflow positions independently for analysis and responsibility', async () => {
+    const record = await make({ defectDescription: '分析岗位覆盖' });
+    const [assignment] = await prisma.$queryRaw<{ position_id: string }[]>`SELECT position_id FROM user_positions WHERE id = ${assignmentId}::uuid`;
+    const positions = { ANALYSIS: [assignment!.position_id] };
+    await prisma.$executeRaw`INSERT INTO problem_workflow_configuration_revisions (organization_id, scope, version, stages, updated_by_id)
+      VALUES (${organizationId}::uuid, 'CUSTOMER_LEDGER', 1, ${JSON.stringify(positions)}::jsonb, ${engineer.id}::uuid)`;
+    try {
+      const input = { stage: 'ANALYSIS' as const, expectedVersion: record.version, analysisUserId: engineer.id, analysisNotes: '定位焊点', analysisCompletedOn: '2026-12-01' };
+      await expect(ledger.maintain(registrar, record.id, input, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+      const saved = await ledger.maintain(engineer, record.id, input, randomUUID(), randomUUID());
+      await expect(ledger.detail(engineer, saved.id)).resolves.toMatchObject({ maintenance: { analysisUserId: engineer.id, analysisNotes: '定位焊点', analysisCompletedOn: '2026-12-01' } });
+      await expect(ledger.maintain(engineer, record.id, input, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
+      await expect(ledger.maintain(engineer, record.id, { stage: 'RESPONSIBILITY', expectedVersion: saved.version, responsibilityCategory: 'MATERIAL' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await prisma.$executeRaw`DELETE FROM problem_workflow_configuration_revisions WHERE organization_id = ${organizationId}::uuid AND scope = 'CUSTOMER_LEDGER'`;
+    }
+  });
+
   it('allows unresolved customer and absent risk, quantity and vehicle facts on the original table', async () => {
     const row = await make({ customerName: '待匹配客户' });
     expect(row).toMatchObject({ status: 'FOLLOWING', customerId: null, normalized: { quantity: null, mileage: null }, registeredByUserId: registrar.id });
     const [fact] = await prisma.$queryRaw<any[]>`SELECT * FROM customer_quality_complaints WHERE id = ${row.id}::uuid`;
     expect(fact).toMatchObject({ customer_id: null, severity: null, severity_policy_version: null, severity_snapshot: null });
     expect(fact.eight_d_content).toEqual({});
+  });
+
+  it('preserves full maintenance text when JSON escaping expands the history note', async () => {
+    const record = await make();
+    const dispositionNote = '"\\\n'.repeat(3333) + '😀';
+    const saved = await ledger.maintain(registrar, record.id,
+      { stage: 'DISPOSITION', expectedVersion: record.version, dispositionNote }, randomUUID(), randomUUID());
+    const detail = await ledger.detail(registrar, saved.id);
+    expect(detail.maintenance.dispositionNote).toBe(dispositionNote);
+    const parts = detail.history.map(({ note }) => {
+      expect(note.length).toBeLessThanOrEqual(10_000);
+      return JSON.parse(note) as { changeId: string; part: number; parts: number; chunk: string };
+    });
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.map(({ part }) => part)).toEqual(parts.map((_, index) => index + 1));
+    expect(parts.every(({ changeId, parts: expected }) => changeId === parts[0]!.changeId && expected === parts.length)).toBe(true);
+    expect(JSON.parse(parts.map(({ chunk }) => chunk).join(''))).toEqual({ operation: 'DISPOSITION', dispositionNote });
+  });
+
+  it('requires both the issue feature and a configured issue position for canIssue', async () => {
+    const configure = (version: number, positions: string[]) => prisma.$executeRaw`INSERT INTO problem_workflow_configuration_revisions
+      (organization_id, scope, version, stages, updated_by_id)
+      VALUES (${organizationId}::uuid, 'CUSTOMER_EIGHT_D', ${version}, ${JSON.stringify({ ISSUE: positions })}::jsonb, ${engineer.id}::uuid)`;
+    const [assignment] = await prisma.$queryRaw<{ position_id: string }[]>`SELECT position_id FROM user_positions WHERE id = ${assignmentId}::uuid`;
+    try {
+      await expect(ledger.capabilities(registrar)).resolves.toMatchObject({ canIssue: false });
+      await expect(ledger.capabilities(engineer)).resolves.toMatchObject({ canIssue: true });
+      await configure(1, []);
+      await expect(ledger.capabilities(engineer)).resolves.toMatchObject({ canIssue: false });
+      await configure(2, [assignment!.position_id]);
+      await expect(ledger.capabilities(engineer)).resolves.toMatchObject({ canIssue: true });
+    } finally {
+      await prisma.$executeRaw`DELETE FROM problem_workflow_configuration_revisions WHERE organization_id = ${organizationId}::uuid AND scope = 'CUSTOMER_EIGHT_D'`;
+    }
   });
   it('preserves invalid originals, does not calculate invalid or mixed-lot metrics', async () => {
     const invalid = await make({ quantity: 'bad', mileage: -1, productionOn: '2026-02-30', occurredOn: '2026-01-01' });

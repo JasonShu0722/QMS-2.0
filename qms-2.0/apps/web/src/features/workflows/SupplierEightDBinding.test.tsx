@@ -6,7 +6,7 @@ import { ApiError, apiRequest, csrfToken, getSession } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
-import { ConsoleEightDBindingsPage } from '../../console/ConsoleWorkflowPage';
+import { ConsoleWorkflowPage } from '../../console/ConsoleWorkflowPage';
 import { SupplierEightDBinding } from './SupplierEightDBinding';
 import * as api from './workflow-api';
 
@@ -48,7 +48,10 @@ beforeEach(() => {
     return null;
   });
 });
-const mount = () => render(<MemoryRouter initialEntries={['/console/eight-d-bindings']}><LanguageProvider><UnsavedChangesProvider><ConsoleEightDBindingsPage /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
+const mount = () => {
+  render(<MemoryRouter initialEntries={['/console/workflows']}><LanguageProvider><UnsavedChangesProvider><ConsoleWorkflowPage /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
+  fireEvent.click(screen.getByRole('button', { name: '供应商 8D 流程绑定' }));
+};
 const writes = () => vi.mocked(apiRequest).mock.calls.filter(([path, init]) => path.includes('supplier-quality/workflow-bindings') && init?.method === 'PUT');
 const ready = async () => { mount(); await waitFor(() => expect(screen.getByLabelText('供应商8D已发布流程版本')).toHaveValue('published')); };
 it('mounts a separate supplier panel and saves disabled before explicit activation with a new key', async () => {
@@ -178,20 +181,18 @@ it('aborts an old session while obtaining CSRF without sending the write', async
   await act(async () => finish('csrf')); expect(writes()).toHaveLength(0);
 });
 
-it('guards an unsaved supplier risk change independently of the customer binding domain', async () => {
+it('guards an unsaved supplier binding before changing the selected risk', async () => {
   await ready();
   fireEvent.change(screen.getByLabelText('供应商8D已发布流程版本'), { target: { value: '' } });
   fireEvent.change(screen.getByLabelText('供应商绑定风险'), { target: { value: 'HIGH' } });
   fireEvent.click(await screen.findByRole('button', { name: '继续编辑' }));
   expect(screen.getByLabelText('供应商绑定风险')).toHaveValue('LOW');
   expect(screen.getByLabelText('供应商8D已发布流程版本')).toHaveValue('');
-  expect(screen.getByLabelText('8D绑定领域')).toHaveValue('customer-quality');
   expect(writes()).toHaveLength(0);
   fireEvent.change(screen.getByLabelText('供应商绑定风险'), { target: { value: 'HIGH' } });
   fireEvent.click(await screen.findByRole('button', { name: '放弃修改' }));
   expect(screen.getByLabelText('供应商绑定风险')).toHaveValue('HIGH');
   expect(screen.getByLabelText('供应商8D已发布流程版本')).toHaveValue('');
-  expect(screen.getByLabelText('8D绑定领域')).toHaveValue('customer-quality');
   expect(screen.getByRole('button', { name: '启用供应商8D' })).toBeDisabled();
   expect(writes()).toHaveLength(0);
 });

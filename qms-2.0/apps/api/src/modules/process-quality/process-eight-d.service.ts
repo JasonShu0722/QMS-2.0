@@ -5,6 +5,7 @@ import { plainToInstance } from 'class-transformer';
 import { Prisma, type FileObject, type WorkflowNode } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ControlledValidationException } from '../../common/contracts/controlled-validation.exception.js';
+import { assertProblemWorkflowPosition } from '../../common/problem-workflow/problem-workflow-access.js';
 import { adminPermissions, assertAdminAccess } from '../../common/security/admin-mutation.service.js';
 import { InternalEightDAdministrativeQueryDto, InternalEightDAdministrativeReconfigureDto, type InternalEightDAdministrativePendingPageDto,
   type InternalEightDAdministrativePendingItemDto, type InternalEightDAdministrativeResultDto } from '../../common/eight-d/internal-eight-d-administrative.dto.js';
@@ -22,6 +23,7 @@ import { ProblemDomainRegistry } from '../problem-index/problem-domain-registry.
 import { OutboxService } from '../task-notification/outbox.service.js';
 import { assertWorkflowFeature, canProcessWorkflowNode, featurePredicate } from '../workflow/workflow-access-policy.js';
 import { WorkflowClosureRoundService } from '../workflow/workflow-closure-round.service.js';
+import { WorkflowClosureTemplateService } from '../workflow/workflow-closure-template.service.js';
 import type { WorkflowClosureContext, WorkflowClosureFlowRecord, WorkflowClosureOperation } from '../workflow/workflow-closure-round.types.js';
 import type { WorkflowAdministrativeInvalidationInput } from '../workflow/workflow-administrative-invalidation.types.js';
 import type { WorkflowDeadlineContext, WorkflowDeadlinePolicy, WorkflowDeadlineStage } from '../workflow/workflow-deadline-extension.types.js';
@@ -52,7 +54,7 @@ type ReassignmentAccess = { kind: 'OWNER' | 'MANAGEMENT' | 'CROSS_DEPARTMENT'; s
 const bindingColumns = Prisma.sql`organization_id AS "organizationId", workflow_definition_id AS "workflowDefinitionId", workflow_version_id AS "workflowVersionId", enabled, version`;
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 function customerEightDNumberClassification({ stage, complaintType }: Prisma.InputJsonObject) {
-  const prefix = stage === 'MASS_PRODUCTION' ? 'CQ' : stage === 'NEW_PRODUCT' ? 'DQ' : null;
+  const prefix = stage === 'MASS_PRODUCTION' || stage === 'DISCONTINUED' ? 'CQ' : stage === 'NEW_PRODUCT' ? 'DQ' : null;
   const suffix = complaintType === 'ZERO_KM' ? '0' : complaintType === 'AFTER_SALES' ? '1' : null;
   return prefix && suffix ? `${prefix}${suffix}` as const : null;
 }
@@ -74,7 +76,8 @@ export class ProcessEightDService {
     private readonly resources: FileResourceAccess, private readonly audit: AuditLogService, private readonly outbox: OutboxService,
     private readonly readRegistry: ProblemDomainRegistry, private readonly extensions: WorkflowDeadlineExtensionService,
     @Optional() @Inject(INTERNAL_EIGHT_D_DOMAIN) private readonly internalDomain: InternalEightDDomainDescriptor = INTERNAL_EIGHT_D_DOMAINS.PROCESS,
-    @Optional() private readonly workflowConfiguration?: ProcessEightDWorkflowConfigurationService) {
+    @Optional() private readonly workflowConfiguration?: ProcessEightDWorkflowConfigurationService,
+    @Optional() private readonly templates?: WorkflowClosureTemplateService) {
     assertInternalEightDDomain(internalDomain);
   }
 
@@ -515,6 +518,9 @@ export class ProcessEightDService {
     return this.transaction(async tx => {
       await this.authorize(tx, actor, this.domain.sourceReadPermission);
       await this.authorize(tx, actor, input.problemId ? `${this.domain.permissionPrefix}:sources` : `${this.domain.permissionPrefix}:issue`);
+      if (!input.problemId && this.domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER) {
+        await assertProblemWorkflowPosition(tx, actor, actor.organizationId, 'CUSTOMER_EIGHT_D', 'ISSUE');
+      }
       if (input.problemId) await this.authorizeRead(tx, actor, await this.lockRecord(tx, actor, input.problemId, 'READ'));
       const previews: Array<ProcessEightDSourcePreviewDto & { numberClassification?: NonNullable<ReturnType<typeof customerEightDNumberClassification>> }> = [];
       for (const [index, source] of input.sources.entries()) {
@@ -554,10 +560,17 @@ export class ProcessEightDService {
     })));
     if (!Array.isArray(references) || references.length !== requestedSources.length || references.some((s, i) => s.sourceDomain !== this.domain.sourceDomain || s.sourceType !== this.domain.sourceType
       || s.sourceId !== requestedSources[i]!.defectId || s.sourceVersion !== requestedSources[i]!.expectedVersion)) workflowError('IDEMPOTENCY_REPLAY', 409);
+    const assertIssuePosition = async (tx: Prisma.TransactionClient) => {
+      if (customerIssue) await assertProblemWorkflowPosition(tx, actor, actor.organizationId, 'CUSTOMER_EIGHT_D', 'ISSUE');
+    };
     const activeBinding = async (tx: Prisma.TransactionClient, lock = false) => {
       if (processIssue) {
         if (!this.workflowConfiguration) return workflowError('PROCESS_EIGHT_D_WORKFLOW_NOT_READY', 409);
         return this.workflowConfiguration.assertCanIssue(tx, actor, actor.organizationId);
+      }
+      if (customerIssue) {
+        if (!this.templates) return workflowError('PROCESS_EIGHT_D_CONFIGURATION_REQUIRED', 409);
+        return this.templates.ensureBuiltInEightD(tx, actor.organizationId, 'customer-quality', traceId);
       }
       const binding = await this.readBinding(tx, actor.organizationId, lock);
       if (!binding?.enabled) return workflowError('PROCESS_EIGHT_D_CONFIGURATION_REQUIRED', 409);
@@ -565,6 +578,7 @@ export class ProcessEightDService {
     };
     const bound = previous ? jsonObject(payload.workflowBinding) : await this.transaction(async tx => {
       await this.authorize(tx, actor, `${this.domain.permissionPrefix}:issue`);
+      await assertIssuePosition(tx);
       return activeBinding(tx);
     });
     const instanceKey = `eight-d:${digest}:${eightDRequestDigest(input)}`;
@@ -577,6 +591,7 @@ export class ProcessEightDService {
       authorize: async (tx, _command, replay) => {
         await this.authorize(tx, actor, `${this.domain.permissionPrefix}:issue`);
         await this.authorize(tx, actor, this.domain.sourceReadPermission);
+        await assertIssuePosition(tx);
         if (replay) {
           if (processIssue) {
             if (!this.workflowConfiguration) return workflowError('PROCESS_EIGHT_D_WORKFLOW_NOT_READY', 409);

@@ -131,6 +131,12 @@ describe('process defect ledger HTTP and PostgreSQL', () => {
     expect(month.body).toMatchObject({ total: 2, items: [{ id: recent }, { id: boundary }] });
     const legacy = await list({ page: 2, pageSize: 2, search: 'FilterScope', ledgerStatus: 'FOLLOWING' }).expect(200);
     expect(legacy.body).toMatchObject({ page: 2, pageSize: 2, total: 4, items: [{ id: boundary }, { id: blank }] });
+
+    const discontinued = await prisma.processDefect.create({ data: { ...base, projectSnapshot: snapshot('DISCONTINUED'),
+      description: 'Discontinued fixture', occurredAt: at('2026-12-08T00:00:00+08:00') } });
+    const discontinuedFilter = filters('ALL', condition('projectStage', 'EQ', 'DISCONTINUED'));
+    const matched = await list({ filters: discontinuedFilter }).expect(200);
+    expect(matched.body).toMatchObject({ total: 1, items: [{ id: discontinued.id, projectStage: 'DISCONTINUED' }] });
   });
 
   it('filters persisted product categories with text operators, scoped combinations and server pagination', async () => {

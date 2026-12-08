@@ -66,8 +66,10 @@ export async function domainFixture(app: INestApplication, domain: DomainName) {
     { policy: 'INTERNAL', domainCode: domain, code: randomUUID(), name: `Real ${domain} chain` }, randomUUID(), randomUUID());
   const published = await app.get(WorkflowDefinitionService).publishVersion({ organizationId: f.org.id, userId: f.professional.user.id,
     actor: f.professional.actor, definitionId: template.id, expectedRevision: template.revision, draftVersionId: template.version.id });
-  await service.bind(f.professional.actor, { expectedVersion: 0, workflowDefinitionId: template.id, workflowVersionId: published.id }, randomUUID(), randomUUID());
-  await service.activate(f.professional.actor, { expectedVersion: 1, enabled: true }, randomUUID(), randomUUID());
+  if (domain === 'new-product-quality') {
+    await service.bind(f.professional.actor, { expectedVersion: 0, workflowDefinitionId: template.id, workflowVersionId: published.id }, randomUUID(), randomUUID());
+    await service.activate(f.professional.actor, { expectedVersion: 1, enabled: true }, randomUUID(), randomUUID());
+  }
   const productCode = `COMP-${randomUUID()}`;
   const project = await quality.createProject(f.professional.actor,
     { code: `NP-${randomUUID()}`, name: 'Actual same-fact project', productCode }, randomUUID(), randomUUID());

@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { Allow, ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
 
-export const COMPONENT_PROJECT_STAGES = ['NEW_PRODUCT', 'MASS_PRODUCTION'] as const;
+export const COMPONENT_PROJECT_STAGES = ['NEW_PRODUCT', 'MASS_PRODUCTION', 'DISCONTINUED'] as const;
 export const COMPONENT_PROJECT_STATUSES = ['ACTIVE', 'DISABLED'] as const;
 export type ComponentProjectStage = typeof COMPONENT_PROJECT_STAGES[number];
 export type ComponentProjectStatus = typeof COMPONENT_PROJECT_STATUSES[number];

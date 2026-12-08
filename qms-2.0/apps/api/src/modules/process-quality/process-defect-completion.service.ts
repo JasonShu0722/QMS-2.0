@@ -5,7 +5,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import type { AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { ComponentProjectService } from '../platform-configuration/component-project.service.js';
-import type { ComponentProjectMappingDto, ComponentProjectRecordDto } from '../platform-configuration/component-project.dto.js';
+import { COMPONENT_PROJECT_STAGES, type ComponentProjectMappingDto, type ComponentProjectRecordDto } from '../platform-configuration/component-project.dto.js';
 import { processDefectRequiredIssues } from './process-defect-registration.policy.js';
 
 export type ProcessProjectSnapshot = {
@@ -23,7 +23,7 @@ export function processProjectSnapshot(value: unknown): ProcessProjectSnapshot |
   if (typeof saved.componentCode !== 'string' || typeof saved.associatedAt !== 'string' || !saved.mapping || !saved.project
     || typeof saved.mapping.id !== 'string' || !Number.isSafeInteger(saved.mapping.version)
     || typeof saved.project.id !== 'string' || typeof saved.project.code !== 'string' || typeof saved.project.name !== 'string'
-    || !Number.isSafeInteger(saved.project.version) || !['NEW_PRODUCT', 'MASS_PRODUCTION'].includes(saved.project.stage)) return null;
+    || !Number.isSafeInteger(saved.project.version) || !COMPONENT_PROJECT_STAGES.includes(saved.project.stage)) return null;
   return saved as ProcessProjectSnapshot;
 }
 

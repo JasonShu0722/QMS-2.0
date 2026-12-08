@@ -82,10 +82,13 @@ const domains = [
 ] as const;
 
 describe.each(domains)('$name eight-d HTTP boundary', domain => {
-  const methods = [
+  const bindingMethods = [
     ['binding', 'binding', RequestMethod.GET, 'configuration:read', 'query'],
     ['bind', 'binding', RequestMethod.PUT, 'configuration:manage', 'body'],
     ['activate', 'activation', RequestMethod.PUT, 'configuration:manage', 'body'],
+  ] as const;
+  const methods = [
+    ...(domain.name === 'NewProduct' ? bindingMethods : []),
     ['issue', '/', RequestMethod.POST, `${domain.path}:issues:issue`, 'body'],
     ['previewSources', 'sources/preview', RequestMethod.POST, domain.sourceRead, 'body'],
     ['closureCheck', ':id/closure-check', RequestMethod.POST, `${domain.path}:issues:work`, 'body'],
@@ -113,7 +116,7 @@ describe.each(domains)('$name eight-d HTTP boundary', domain => {
 
   it.each(methods)('%s keeps the parallel route, scope and least entry permission', (name, path, method, featurePermission, source) => {
     expect(Reflect.getMetadata(PATH_METADATA, domain.Controller)).toBe(`api/v1/${domain.path}/eight-d`);
-    const handler = domain.Controller.prototype[name];
+    const handler = (domain.Controller.prototype as NewProductEightDController)[name];
     expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
     expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(method);
     expect(Reflect.getMetadata(ACCESS_CONTEXT_METADATA, handler)).toEqual({ featurePermission, organizationScope: { source, field: 'organizationId', optional: true } });
@@ -123,6 +126,15 @@ describe.each(domains)('$name eight-d HTTP boundary', domain => {
     if (name === 'closureCheck') expect(headers).not.toContainEqual(expect.objectContaining({ name: 'Idempotency-Key' }));
     if (['previewSources', 'closureCheck', 'analysis', 'submit'].includes(name)) expect(Reflect.getMetadata(HTTP_CODE_METADATA, handler)).toBe(200);
   });
+
+  if (domain.name === 'Customer') {
+    it('does not register the retired customer workflow binding and activation routes', () => {
+      const prototype = domain.Controller.prototype;
+      const paths = Object.getOwnPropertyNames(prototype).map(name => Reflect.getMetadata(PATH_METADATA, Object.getOwnPropertyDescriptor(prototype, name)?.value));
+      expect(paths).not.toContain('binding');
+      expect(paths).not.toContain('activation');
+    });
+  }
 
   it('publishes sourceId DTOs, rejects core-only input names and reuses the exact document DTO', async () => {
     const types = domain.dto as Record<string, new () => object>;
@@ -263,13 +275,21 @@ describe.each(domains)('$name eight-d HTTP boundary', domain => {
     const app = module.createNestApplication();
     try {
       const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
-      expect(Object.keys(document.paths)).toHaveLength(15);
+      const base = `/api/v1/${domain.path}/eight-d`;
+      expect(Object.keys(document.paths)).toHaveLength(domain.name === 'Customer' ? 13 : 15);
       expect(Object.keys(document.paths).every(path => path.startsWith(`/api/v1/${domain.path}/eight-d`))).toBe(true);
       const team = document.paths[`/api/v1/${domain.path}/eight-d/{id}/team-options`]!.get!;
       expect(team.responses['200']).toMatchObject({ content: { 'application/json': { schema: { $ref: '#/components/schemas/EightDTeamOptionsDto' } } } });
       const check = document.paths[`/api/v1/${domain.path}/eight-d/{id}/closure-check`]!.post!;
       expect(check.responses['200']).toMatchObject({ content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/ProcessEightDSubmissionIssueDto' } } } } });
       const schemas = document.components!.schemas! as Record<string, SchemaObject>;
+      if (domain.name === 'Customer') {
+        expect(document.paths[`${base}/binding`]).toBeUndefined();
+        expect(document.paths[`${base}/activation`]).toBeUndefined();
+        for (const name of ['CustomerEightDBindingDto', 'CustomerEightDBindingResultDto', 'CustomerEightDActivationDto']) {
+          expect(schemas[name]).toBeUndefined();
+        }
+      }
       const report = schemas[`${domain.name}EightDReportDto`]!;
       expect(report.properties!.document).toEqual({ $ref: '#/components/schemas/ProcessEightDDocumentDto' });
       expect(report.properties!.submissionIssues).toMatchObject({ type: 'array', items: { $ref: '#/components/schemas/ProcessEightDSubmissionIssueDto' } });

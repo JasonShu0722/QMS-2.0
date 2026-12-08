@@ -23,6 +23,7 @@ const api = '/api/v1/supplier-incoming';
 const org = '11111111-1111-4111-8111-111111111111';
 const id = '22222222-2222-4222-8222-222222222222';
 const empty = { items: [], total: 0, page: 1, pageSize: 20 };
+const registrationCapabilities = { canRegister: true, canIssue: false };
 const grants = ['supplier-incoming:defects:read', 'supplier-incoming:defects:write', 'supplier-incoming:key-materials:read', 'supplier-incoming:inspections:read'];
 
 function mount(page: ReactElement, path: string) {
@@ -36,7 +37,7 @@ beforeEach(() => {
   vi.stubGlobal('AbortController', function () { return transferableAbortController(); });
   localStorage.setItem('qms:locale:v1', 'zh-CN');
   vi.mocked(apiRequest).mockReset();
-  vi.mocked(apiRequest).mockImplementation(async (path) => String(path).includes('my-permissions') ? { permissions: grants } : empty);
+  vi.mocked(apiRequest).mockImplementation(async (path) => String(path).includes('my-permissions') ? { permissions: grants } : String(path).includes('/defects/capabilities') ? registrationCapabilities : empty);
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
@@ -47,6 +48,7 @@ it.each(['profiles', 'sqes', 'reviewers'] as const)('uses the scoped incoming re
 it('resolves Reel master records, keeps conflicting manual input until confirmation and saves the raw Reel', async () => {
   const reel = 'part&date&SUP-1&LOT-1&MAT-1&qty';
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (String(path).includes('/defects/capabilities')) return registrationCapabilities;
     if (String(path).includes('my-permissions')) return { organizationId: org, permissions: grants };
     if (String(path).includes('/material-options')) return { ...empty, total: 1, items: [{ materialCode: 'MAT-1', materialName: '端子' }] };
     if (String(path).includes('/reference-options?kind=profiles')) return { total: 1, items: [{ id, label: 'SUP-1 · 测试供应商' }] };
@@ -160,6 +162,7 @@ it('uploads selected PNG guidance, replays the original write and confirms the l
 it('saves a manual defect draft without inventing the actual defect count', async () => {
   const record = { id, organizationId: org, materialCode: 'MAT-1', status: 'DRAFT', disposition: 'OPEN', version: 1, evidenceFileIds: [], createdAt: '2026-12-07T00:00:00Z' };
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (String(path).includes('/defects/capabilities')) return registrationCapabilities;
     if (String(path).includes('my-permissions')) return { organizationId: org, permissions: grants };
     if (String(path).includes('/material-options')) return { ...empty, total: 1, items: [{ id, materialCode: 'MAT-1', materialName: '端子', version: 1 }] };
     if (init?.method === 'POST' || String(path).includes(`/defects/${id}`)) return record;
@@ -186,6 +189,7 @@ it('reuses the record returned by the versioned IQC source registration', async 
   const source = { type: 'IQC', id: '33333333-3333-4333-8333-333333333333', version: 7 };
   const record = { id, organizationId: org, materialCode: 'MAT-IQC', incomingBatch: 'IQC-LOT', receivedQuantity: 100, sampledQuantity: 5, status: 'DRAFT', disposition: 'OPEN', version: 3, evidenceFileIds: [], createdAt: '2026-12-07T00:00:00Z', source: { ...source, organizationId: org, snapshot: {}, evidenceFileIds: [] } };
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (String(path).includes('/defects/capabilities')) return registrationCapabilities;
     if (String(path).includes('my-permissions')) return { organizationId: org, permissions: grants };
     if (init?.method === 'POST' || String(path).includes(`/defects/${id}`)) return record;
     return empty;
@@ -209,6 +213,7 @@ it.each(['NG', 'PASS'] as const)('requires explicit confirmation for a newer IQC
   const updated = { ...record, version: 4, source: { ...source, version: 8 } };
   const refreshPath = `${api}/defects/${id}/source-refresh?organizationId=${org}`;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (String(path).includes('/defects/capabilities')) return registrationCapabilities;
     if (String(path).includes('my-permissions')) return { organizationId: org, permissions: grants };
     if (String(path) === `${api}/defects/${id}?organizationId=${org}`) return confirmed ? updated : record;
     if (String(path).includes('/issue-status')) return confirmed ? { status: 'PENDING' } : { status: 'BLOCKED', reason: 'SUPPLIER_INCOMING_ISSUE_SOURCE_CHANGED' };

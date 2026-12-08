@@ -8,7 +8,7 @@ import { ledgerDenied } from './customer-ledger-write';
 
 type Props = {
   label: string; value: string; candidates: LedgerCandidate[]; onChange: (value: string) => void; children?: ReactNode;
-  organizationId?: string; componentCode?: string; stage?: 'NEW_PRODUCT' | 'MASS_PRODUCTION' | null; disabled?: boolean;
+  organizationId?: string; componentCode?: string; stage?: components['schemas']['CustomerLedgerItemDto']['stage']; disabled?: boolean;
   onDenied: (cause: unknown) => void;
 };
 

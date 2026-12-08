@@ -15,7 +15,6 @@ import { SupplierNotificationsPage } from '../supplier-notifications/SupplierNot
 import { AnnouncementsPage } from '../announcements/AnnouncementsPage';
 import { AuditManagementPage } from '../audit-management/AuditManagementPage';
 import { AuditStandardsPage } from '../audit-standards/AuditStandardsPage';
-import { CustomerLegacyQualityPage } from '../customer-quality/CustomerLegacyQualityPage';
 
 vi.mock('../../api/client', async original => ({ ...await original<typeof import('../../api/client')>(), apiRequest: vi.fn() }));
 
@@ -26,7 +25,7 @@ beforeEach(() => {
   useWorkTabsStore.getState().bindSession('INTERNAL:organization:remaining-lists');
   vi.mocked(apiRequest).mockReset().mockImplementation(async path => {
     if (path.endsWith('/my-permissions')) return { organizationId: 'organization', permissions: [] };
-    if (path.endsWith('/complaints') || path.includes('/customers') || path.includes('/fae-tasks')) return [];
+    if (path.includes('/customers') || path.includes('/fae-tasks')) return [];
     if (path.endsWith('/mine')) return { items: [], unreadMustReadCount: 0 };
     const query = new URL(path, 'https://qms.test').searchParams;
     return { items: [], total: 120, page: Number(query.get('page') ?? 1), pageSize: Number(query.get('pageSize') ?? 20), examined: 0, scannedCount: 0, nextCursor: null };
@@ -194,23 +193,6 @@ it('remaining lists paginate actual FAE arrays and keep the task entry required'
   fireEvent.click(screen.getByTitle('2'));
   expect(document.querySelectorAll('tbody a')).toHaveLength(1);
   expect(document.querySelector('tbody a')).toHaveAccessibleName('查看客诉并解析');
-});
-
-it('remaining lists paginate the actual legacy complaint array at twenty', async () => {
-  const original = vi.mocked(apiRequest).getMockImplementation()!;
-  vi.mocked(apiRequest).mockImplementation(async (path, init) => path.endsWith('/complaints')
-    ? Array.from({ length: 21 }, (_, index) => ({ id: `complaint-${index}`, complaint_number: `LEGACY-${index}`, complaint_type: 'ZERO_KM', product_code: 'P', severity: 'LOW', status: 'OPEN', created_at: '2026-10-31T00:00:00Z' })) : original(path, init));
-  mount(<CustomerLegacyQualityPage />);
-  const first = (await screen.findByText('LEGACY-0', { selector: 'button span' })).closest('button')!;
-  expect(first).toHaveAccessibleName('LEGACY-0');
-  const ledger = first.closest('.qms-ledger') as HTMLElement;
-  expect(within(ledger).queryByText('LEGACY-20', { selector: 'button span' })).not.toBeInTheDocument();
-  const last = within(ledger).getByText('LEGACY-19', { selector: 'button span' }).closest('button')!;
-  expect(last).toHaveAccessibleName('LEGACY-19');
-  expect(last).toBeVisible();
-  const settings = ledger.querySelector('.qms-ledger__tools button');
-  expect(settings).toHaveAccessibleName('列设置');
-  expect(settings).toBeVisible();
 });
 
 it('remaining lists expose real management announcement page sizes', async () => {

@@ -17,12 +17,12 @@ it('allocates customer classifications in one series, selects the confirmed sour
     const fixture = await domainFixture(app, 'customer-quality');
     const service = app.get(CustomerEightDService);
     const actor = fixture.professional.actor;
-    const source = async (complaintType: 'ZERO_KM' | 'AFTER_SALES', stage: 'MASS_PRODUCTION' | 'NEW_PRODUCT') => {
+    const source = async (complaintType: 'ZERO_KM' | 'AFTER_SALES', stage: 'MASS_PRODUCTION' | 'NEW_PRODUCT' | 'DISCONTINUED') => {
       const componentCode = randomUUID();
       const project = await fixture.mappings.createProject(actor, fixture.org.id, { code: componentCode, name: stage, stage }, randomUUID(), randomUUID());
       await fixture.mappings.createMapping(actor, fixture.org.id, { componentCode, projectRecordId: project.id, productCategory: 'controller' }, randomUUID(), randomUUID());
       const row = await fixture.customer.create(actor, { fields: { componentCode, complaintType, defectDescription: stage } }, randomUUID(), randomUUID());
-      return { sourceId: row.id, expectedVersion: row.version, factId: row.id };
+      return { sourceId: row.id, expectedVersion: row.version, factId: row.id, projectId: project.id, projectVersion: project.version };
     };
     const massZero = await source('ZERO_KM', 'MASS_PRODUCTION');
     const newAfter = await source('AFTER_SALES', 'NEW_PRODUCT');
@@ -31,6 +31,12 @@ it('allocates customer classifications in one series, selects the confirmed sour
     expect(await service.previewSources(actor, { sources: mixed.sources })).toMatchObject([{ numberClassification: 'CQ0' }, { numberClassification: 'DQ1' }]);
     const key = randomUUID();
     const confirmed = { ...mixed, primarySourceId: newAfter.sourceId };
+    const configureIssue = (version: number, positionId: string) => fixture.prisma.$executeRaw`
+      INSERT INTO problem_workflow_configuration_revisions (organization_id, scope, version, stages, updated_by_id)
+      VALUES (${fixture.org.id}::uuid, 'CUSTOMER_EIGHT_D', ${version}, ${JSON.stringify({ ISSUE: [positionId] })}::jsonb, ${actor.id}::uuid)`;
+    await configureIssue(1, fixture.owner.assignment.positionId);
+    await expect(service.issue(actor, confirmed, randomUUID(), key)).rejects.toMatchObject({ response: { code: 'FEATURE_PERMISSION_DENIED' } });
+    await configureIssue(2, fixture.professional.assignment.positionId);
     const issued = await service.issue(actor, confirmed, randomUUID(), key);
     expect(issued.problem).toMatchObject({ sourceId: newAfter.sourceId, reportNumber: expect.stringMatching(/^ZX8D-DQ1-\d{4}-001$/) });
     expect((await service.read(fixture.owner.actor, String(issued.problem.id))).sources).toEqual(expect.arrayContaining([
@@ -40,10 +46,19 @@ it('allocates customer classifications in one series, selects the confirmed sour
     await expect(service.issue(actor, { ...confirmed, primarySourceId: massZero.sourceId }, randomUUID(), key)).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_REPLAY' } });
     for (const [kind, stage, classification, sequence] of [
       ['ZERO_KM', 'MASS_PRODUCTION', 'CQ0', '002'], ['AFTER_SALES', 'MASS_PRODUCTION', 'CQ1', '003'], ['ZERO_KM', 'NEW_PRODUCT', 'DQ0', '004'],
+      ['ZERO_KM', 'DISCONTINUED', 'CQ0', '005'], ['AFTER_SALES', 'DISCONTINUED', 'CQ1', '006'],
     ] as const) {
       const row = await source(kind, stage);
       const result = await service.issue(actor, fixture.input([row]), randomUUID(), randomUUID());
       expect(result.problem.reportNumber).toMatch(new RegExp(`^ZX8D-${classification}-\\d{4}-${sequence}$`));
     }
+    const retired = await source('AFTER_SALES', 'NEW_PRODUCT');
+    await fixture.mappings.updateProject(actor, fixture.org.id, retired.projectId,
+      { expectedVersion: retired.projectVersion, stage: 'DISCONTINUED' }, randomUUID(), randomUUID());
+    const latest = await service.issue(actor, fixture.input([retired]), randomUUID(), randomUUID());
+    expect(latest.problem.reportNumber).toMatch(/^ZX8D-CQ1-\d{4}-007$/);
+    await fixture.mappings.updateProject(actor, fixture.org.id, newAfter.projectId,
+      { expectedVersion: newAfter.projectVersion, stage: 'DISCONTINUED' }, randomUUID(), randomUUID());
+    await expect(service.issue(actor, confirmed, randomUUID(), key)).resolves.toMatchObject({ replayed: true, problem: issued.problem });
   } finally { await app.close(); }
 }, 120_000);

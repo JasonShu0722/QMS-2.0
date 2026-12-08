@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import type { components } from '@qms/contracts';
 import { completeMfa } from './mfa-login';
@@ -30,6 +31,23 @@ const unique = (prefix: string) => `${prefix}_${randomUUID().replaceAll('-', '')
 
 test.setTimeout(120_000);
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
+
+const governanceTest = test.extend<{ platformAdmin: true }>({
+  platformAdmin: async ({}, use) => {
+    const requireApi = createRequire(new URL('../../api/package.json', import.meta.url));
+    const { PrismaPg } = requireApi('@prisma/adapter-pg');
+    const { PrismaClient } = await import('../../api/dist/generated/prisma/client.js');
+    const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseURL }) });
+    try {
+      const assignment = await prisma.userRole.findFirstOrThrow({ where: { user: { username: 'local.internal', organization: { code: 'LOCAL-INTERNAL' } }, role: { code: 'LOCAL_MEMBER' } } });
+      const marker = await prisma.permission.findUniqueOrThrow({ where: { code: 'platform:admin' } });
+      const grant = { roleId: assignment.roleId, permissionId: marker.id };
+      const added = await prisma.rolePermission.createMany({ data: [grant], skipDuplicates: true });
+      try { await use(true); }
+      finally { if (added.count) await prisma.rolePermission.deleteMany({ where: grant }); }
+    } finally { await prisma.$disconnect(); }
+  },
+});
 
 async function uiLogin(page: Page, identifier: string, password: string) {
   const bodyEvidence = test.info().outputPath('n4-business-body-bytes.ndjson');
@@ -66,7 +84,8 @@ async function attachJson(testInfo: TestInfo, name: string, value: unknown) {
   await testInfo.attach(name, { path, contentType: 'application/json' });
 }
 
-test('registers the formal ledger and follows real CQE, FAE and SQE appointments through the gateway', async ({ page, browser }, testInfo) => {
+governanceTest('registers the formal ledger and follows real CQE, FAE and SQE appointments through the gateway', async ({ page, browser, platformAdmin }, testInfo) => {
+  expect(platformAdmin).toBe(true);
   const admin = await uiLogin(page, 'local.internal', internalPassword!);
   const organizationId = admin.organizationId;
   const grants: PositionGrant[] = [];
@@ -92,7 +111,7 @@ test('registers the formal ledger and follows real CQE, FAE and SQE appointments
   try {
     const common = ['workbench:read', 'customer-quality:complaints:read', 'customer-quality:complaints:write'];
     const qe = await duty([...common, 'customer-quality:complaints:close']);
-    const fae = await duty([...common, 'customer-quality:analyses:fae']);
+    const fae = await duty([...common, 'task:read', 'customer-quality:analyses:fae']);
     const sqe = await duty([...common, 'customer-quality:analyses:supplier']);
     const candidates = await positionRead<Schema['CustomerLedgerCandidatesDto']>(page.request, `${ledger}/candidates`);
     const qeAssignment = candidates.items.find(candidate => candidate.userId === qe.user.id);
@@ -104,6 +123,10 @@ test('registers the formal ledger and follows real CQE, FAE and SQE appointments
     mapping = await positionWrite<Schema['ComponentProjectMappingDto']>(page.request, `${configuration}/component-project-mappings`, 'POST', {
       componentCode, projectRecordId: project.id, productCategory: 'N4 回归大类', productSubcategory: 'N4 回归细分',
     } satisfies Schema['CreateComponentProjectMappingDto'], 201);
+    const customerName = unique('N4客户');
+    const customer = await positionWrite<Schema['CustomerMasterDto']>(page.request, '/api/v1/customer-quality/customers', 'POST', {
+      code: unique('N4_customer'), name: customerName,
+    } satisfies Schema['CreateCustomerDto'], 201);
 
     stage = 'manual UI registration and unique dialog ID';
     await page.goto('/app/customer-quality');
@@ -121,12 +144,14 @@ test('registers the formal ledger and follows real CQE, FAE and SQE appointments
     expect(dialogIds.labelledby).not.toBe('test-id');
     expect(dialogIds).toMatchObject({ targetCount: 1, title: '人工登记客诉' });
     const editor = page.getByRole('dialog', { name: '人工登记客诉', exact: true });
-    const customerName = unique('N4未建档客户');
     const description = unique('N4单件真实客诉');
-    await expect(editor.getByLabel('关联客户主数据', { exact: true })).toHaveValue('');
-    await editor.getByLabel('客户', { exact: true }).fill(customerName);
     await editor.getByLabel('客诉类型', { exact: true }).selectOption('AFTER_SALES');
-    await editor.getByLabel('组件号', { exact: true }).fill(componentCode);
+    await editor.getByRole('combobox', { name: '客户', exact: true }).fill(customerName);
+    await page.getByRole('option', { name: customerName, exact: true }).click();
+    const componentPicker = editor.getByRole('combobox', { name: '组件号', exact: true });
+    await componentPicker.fill(componentCode);
+    await page.getByRole('option', { name: componentCode, exact: true }).click();
+    await expect(editor.getByLabel('项目号', { exact: true })).toHaveValue(project.code);
     await editor.getByLabel('件数', { exact: true }).fill('1');
     await editor.getByLabel('详细故障描述', { exact: true }).fill(description);
     await editor.getByLabel('生产日期', { exact: true }).fill('2026-01-31');
@@ -136,18 +161,17 @@ test('registers the formal ledger and follows real CQE, FAE and SQE appointments
     await expect(editor.getByLabel('拦截状态', { exact: true })).toHaveValue('');
     const created = await uiWrite<Schema['CustomerLedgerItemDto']>(page, ledger, 'POST', 201,
       () => editor.getByRole('button', { name: '登记', exact: true }).click());
-    expect(created).toMatchObject({ organizationId, customerId: null, status: 'FOLLOWING', registeredByUserId: admin.id,
+    expect(created).toMatchObject({ organizationId, customerId: customer.id, status: 'FOLLOWING', registeredByUserId: admin.id,
       qualityEngineerId: qe.user.id, qualityEngineerAssignmentId: qeAssignment!.assignmentId, qualityEngineerSource: 'MAPPING', stage: 'MASS_PRODUCTION',
       normalized: { customerName, complaintType: 'AFTER_SALES', quantity: 1, serviceMode: null, interceptionStatus: null },
       serviceMonths: 3, misTag: '3MIS', mileageBand: '≤5000', mapping: { project: { id: project.id }, mapping: { id: mapping.id } } });
-    expect(created.warnings).toContainEqual({ field: 'customerName', code: 'CUSTOMER_UNRESOLVED' });
     await expect(editor).toBeHidden();
     const href = `/app/customer-quality?${new URLSearchParams({ complaintId: created.id, organizationId })}`;
     const qeSession = await uiLogin(qe.page, qe.user.username, qe.password);
     expect(qeSession).toMatchObject({ id: qe.user.id, organizationId });
     await qe.page.goto(href);
     const detail = qe.page.getByRole('region', { name: '客诉详情', exact: true });
-    await expect(detail.getByRole('heading', { name: created.complaintNumber, exact: true })).toBeVisible();
+    await expect(detail.getByRole('heading', { name: '登记', exact: true })).toBeVisible();
     await expect(detail.getByText('3MIS', { exact: true })).toBeVisible();
 
     stage = 'CQE uploads original customer list and awaits real storage/scan persistence';
@@ -211,6 +235,17 @@ test('registers the formal ledger and follows real CQE, FAE and SQE appointments
     await expect(receiving).toBeHidden();
     await expect(detail.getByText(courierNumber, { exact: true })).toBeVisible();
 
+    stage = 'CQE responsibility section';
+    const responsibility = detail.getByRole('region', { name: '责任', exact: true });
+    await responsibility.getByRole('button', { name: '编辑责任', exact: true }).click();
+    const responsibilityEditor = qe.page.getByRole('dialog', { name: '编辑责任', exact: true });
+    await responsibilityEditor.getByLabel('责任类型', { exact: true }).selectOption('MATERIAL');
+    const classified = await uiWrite<Schema['CustomerLedgerItemDto']>(qe.page, `${ledger}/${created.id}/maintenance`, 'PUT', 200,
+      () => responsibilityEditor.getByRole('button', { name: '保存', exact: true }).click());
+    expect(classified).toMatchObject({ responsibilityCategory: 'MATERIAL', version: received.version + 1 });
+    await expect(responsibility.getByText('物料', { exact: true })).toBeVisible();
+
+    stage = 'CQE close and reopen';
     await detail.getByRole('button', { name: '关闭台账', exact: true }).click();
     const closing = qe.page.getByRole('dialog', { name: '关闭台账', exact: true });
     await closing.getByLabel('调查结论 / 关闭结果', { exact: true }).fill('仅关闭台账，不以解析或 8D 为前置。');
@@ -238,7 +273,7 @@ test('registers the formal ledger and follows real CQE, FAE and SQE appointments
       expect(target, 'Assignee must have a real eligible appointment').toBeDefined();
       const dialog = qe.page.getByRole('dialog', { name: title, exact: true });
       await dialog.getByRole('combobox', { name: '解析人及有效任职', exact: true }).click();
-      await qe.page.getByText(`${user.username} · 任职 ${target!.assignmentId}`, { exact: true }).click();
+      await qe.page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: `（${user.username}）` }).click({ timeout: 10_000 });
       const assigned = await uiWrite<Schema['CustomerAnalysisDto']>(qe.page, `${analysis}/complaints/${created.id}/assign/${section}`, 'POST', 201,
         () => dialog.getByRole('button', { name: '确认指定', exact: true }).click());
       expect(assigned).toMatchObject({ complaintId: created.id, organizationId, section, assigneeUserId: user.id,
@@ -256,24 +291,23 @@ test('registers the formal ledger and follows real CQE, FAE and SQE appointments
     const faeSession = await uiLogin(fae.page, fae.user.username, fae.password);
     expect(faeSession).toMatchObject({ id: fae.user.id, organizationId });
     await fae.page.goto('/app/my-tasks');
-    await fae.page.getByRole('tab', { name: '客诉FAE解析', exact: true }).click();
-    const inbox = fae.page.getByRole('tabpanel', { name: '客诉FAE解析', exact: true });
-    const taskLink = inbox.getByRole('link', { name: '查看客诉并解析', exact: true });
+    const inbox = fae.page.getByRole('region', { name: '我的待办', exact: true });
+    await inbox.getByRole('combobox', { name: '任务类型', exact: true }).selectOption('CUSTOMER_FAE');
+    const taskLink = inbox.getByRole('link', { name: created.complaintNumber, exact: true });
+    const taskHref = `/app/my-tasks?fae=${assignedFae.id}`;
     await expect(taskLink).toHaveCount(1);
-    await expect(taskLink).toHaveAttribute('href', href);
+    await expect(taskLink).toHaveAttribute('href', taskHref);
     await taskLink.click();
-    await expect(fae.page).toHaveURL(new URL(href, baseURL).href);
-    const faeDetail = fae.page.getByRole('region', { name: '客诉详情', exact: true });
-    await expect(faeDetail.getByRole('heading', { name: created.complaintNumber, exact: true })).toBeVisible();
-    const faeSection = faeDetail.getByRole('region', { name: 'FAE 解析', exact: true });
+    await expect(fae.page).toHaveURL(new URL(taskHref, baseURL).href);
+    const faeSection = fae.page.getByRole('region', { name: '客诉FAE解析', exact: true });
+    await expect(faeSection.getByText(description, { exact: true })).toBeVisible();
     const text = '真实 FAE 复核：接插件松脱，仅保存文字，不伪造附件或完成日期。';
-    await faeSection.getByLabel('FAE 解析文字', { exact: true }).fill(text);
+    await faeSection.getByLabel('失效分析', { exact: true }).fill(text);
     const savedFae = await uiWrite<Schema['CustomerAnalysisDto']>(fae.page, `${analysis}/${assignedFae.id}/fae`, 'PUT', 200,
-      () => faeSection.getByRole('button', { name: '保存 FAE 解析', exact: true }).click());
+      () => faeSection.getByRole('button', { name: '保存解析', exact: true }).click());
     expect(savedFae).toMatchObject({ assigneeUserId: fae.user.id, assigneeAssignmentId: assignedFae.assigneeAssignmentId,
       text, faeStatus: 'ANALYSED', completedOn: null, failedPart: null, failedMaterialCode: null, fileIds: [] });
-    await expect(faeSection.getByText('已解析', { exact: true })).toBeVisible();
-    await expect(faeSection.getByText('当前内容已保存', { exact: true })).toBeVisible();
+    await expect(fae.page.getByText('解析已保存，待办已完成。', { exact: true })).toBeVisible();
 
     stage = 'SQE independent content save';
     const sqeSession = await uiLogin(sqe.page, sqe.user.username, sqe.password);
@@ -290,13 +324,18 @@ test('registers the formal ledger and follows real CQE, FAE and SQE appointments
 
     stage = 'persisted business facts and history';
     const persisted = await positionRead<Schema['CustomerLedgerDetailDto']>(qe.page.request, `${ledger}/${created.id}`);
-    expect(persisted).toMatchObject({ customerId: null, courierNumber, receivedOn: '2026-10-27', status: 'FOLLOWING', serviceMonths: 3, misTag: '3MIS' });
-    expect(persisted.history.map(event => event.eventType)).toEqual(['PROGRESS_RECORDED', 'CLOSED', 'REOPENED']);
+    expect(persisted).toMatchObject({ customerId: customer.id, courierNumber, receivedOn: '2026-10-27', status: 'FOLLOWING', serviceMonths: 3, misTag: '3MIS' });
+    expect(persisted.history.map(event => event.eventType)).toEqual(['PROGRESS_RECORDED', 'PROGRESS_RECORDED', 'CLOSED', 'REOPENED']);
+    expect(JSON.parse(persisted.history[0]!.note)).toMatchObject({ operation: 'RECEIVING', courierNumber });
+    expect(JSON.parse(persisted.history[1]!.note)).toMatchObject({ operation: 'RESPONSIBILITY', responsibilityCategory: 'MATERIAL' });
     expect(persisted.history.every(event => event.actorUserId === qe.user.id)).toBe(true);
     const summary = await positionRead<Schema['CustomerAnalysisSummaryDto']>(qe.page.request, `${analysis}/complaints/${created.id}`);
     expect(summary.fae).toMatchObject({ id: savedFae.id, text, faeStatus: 'ANALYSED', fileIds: [] });
     expect(summary.supplier).toMatchObject({ id: savedSqe.id, progress: savedSqe.progress, result: savedSqe.result, fileIds: [] });
     await attachJson(testInfo, 'n4-ledger-cooperation.json', { ledger: persisted, analyses: summary });
+    const drawer = qe.page.getByRole('dialog', { name: '客诉详情', exact: true });
+    await drawer.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(drawer).toBeHidden();
     const originalViewport = qe.page.viewportSize();
     try {
       for (const width of [1440, 375]) {
@@ -304,7 +343,7 @@ test('registers the formal ledger and follows real CQE, FAE and SQE appointments
         appendFileSync(testInfo.outputPath('n4-geometry-progress.ndjson'), `${JSON.stringify({ width, step: 'resize' })}\n`);
         await qe.page.setViewportSize({ width, height: 900 });
         const ledgerPage = qe.page.locator('.customer-quality-page');
-        const table = ledgerPage.locator('.customer-quality-card .ant-table-body').first();
+        const table = ledgerPage.locator('.customer-ledger-table .ant-table-container > :is(.ant-table-content, .ant-table-body)');
         await expect(table).toBeVisible();
         for (const name of ['人工登记客诉', /^刷\s*新$/]) {
           stage = `geometry ${width}: ${String(name)}`;
@@ -331,7 +370,7 @@ test('registers the formal ledger and follows real CQE, FAE and SQE appointments
         await attachJson(testInfo, `n4-geometry-${width}.json`, geometry);
         if (width === 1440) {
           stage = 'geometry 1440: quantity header width';
-          const header = table.getByRole('columnheader', { name: '登记件数', exact: true });
+          const header = ledgerPage.getByRole('columnheader', { name: '不良数量', exact: true });
           await expect(header).toBeVisible();
           const bounds = await header.boundingBox();
           await attachJson(testInfo, 'n4-desktop-quantity-header.json', { minimumWidth: 76, bounds });
@@ -401,7 +440,7 @@ test('previews Chinese TSV and CONTINUE persists a bad quantity as warned raw te
   expect(beforeCommit.total, 'Preview must not persist a complaint').toBe(0);
   await dialog.getByRole('button', { name: '第 2 行 待补正说明', exact: true }).focus();
   const tooltip = page.getByRole('tooltip');
-  await expect(tooltip).toContainText('件数：原填写不符合规范');
+  await expect(tooltip).toContainText('件数：格式无效，规范值为空（不参与计算）');
   await expect(tooltip).toContainText(`原填写：${quantity}`);
   await expect(dialog.getByLabel('第 2 行操作', { exact: true })).toHaveValue('ADD');
   const committed = await uiWrite<Schema['CustomerLedgerImportResultDto']>(page, `${ledger}/import/commit`, 'POST', 201,
@@ -418,11 +457,11 @@ test('previews Chinese TSV and CONTINUE persists a bad quantity as warned raw te
   expect(persisted.warnings).toContainEqual({ field: 'quantity', code: 'INVALID_VALUE' });
   await dialog.getByRole('button', { name: '关闭导入窗口', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await page.getByLabel('搜索客诉', { exact: true }).fill(persisted.complaintNumber);
+  await page.getByLabel('搜索客诉', { exact: true }).fill(description);
   await page.getByLabel('搜索客诉', { exact: true }).press('Enter');
-  const row = page.getByRole('row').filter({ hasText: persisted.complaintNumber });
+  const row = page.getByRole('row').filter({ hasText: description });
   await expect(row).toContainText(description);
-  await row.getByRole('button', { name: persisted.complaintNumber, exact: true }).click();
+  await row.getByRole('button', { name: description, exact: true }).click();
   const detail = page.getByRole('region', { name: '客诉详情', exact: true });
   await detail.locator('summary').filter({ hasText: '登记事实与原填写' }).click();
   await expect(detail.getByText(`原填写：${quantity}`, { exact: true })).toBeVisible();

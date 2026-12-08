@@ -24,7 +24,7 @@ function complaintType(value: unknown) {
   return text === '售后' ? 'AFTER_SALES' : text === '零公里' ? 'ZERO_KM' : text;
 }
 
-function fieldVisible(key: keyof LedgerFields, type: string) {
+export function isRegistrationFieldVisible(key: keyof LedgerFields, type: string | null) {
   return (type !== 'ZERO_KM' || !afterSalesOnly.has(key)) && (type !== 'AFTER_SALES' || !zeroOnly.has(key));
 }
 
@@ -70,7 +70,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     const label = baseline?.normalized.customerName ?? '原客户档案';
     customerOptions.push({ value: selectedCustomer, label, search: label });
   }
-  const visible = (key: keyof LedgerFields) => fieldVisible(key, type);
+  const visible = (key: keyof LedgerFields) => isRegistrationFieldVisible(key, type);
   function values(detail?: LedgerDetail) { return { ...detail?.raw, customerId: detail?.customerId ?? null }; }
   function draftValues() { return { ...fields, customerId: customerId === undefined ? baseline?.customerId ?? null : customerId }; }
   const changed = record ? ledgerChanges(values(baseline), draftValues()) : draftValues();
@@ -96,7 +96,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
         const changes = ledgerChanges(before, local);
         const fieldConflicts = ledgerConflicts(before, local, fresh);
         if (!('complaintType' in changes) && (type === 'ZERO_KM' || type === 'AFTER_SALES') && type !== complaintType(fresh.complaintType)
-          && ledgerFields.some(([key]) => key in changes && visible(key) && !fieldVisible(key, complaintType(fresh.complaintType)))) {
+          && ledgerFields.some(([key]) => key in changes && visible(key) && !isRegistrationFieldVisible(key, complaintType(fresh.complaintType)))) {
           changes.complaintType = local.complaintType;
           fieldConflicts.push({ field: 'complaintType', before: before.complaintType, latest: fresh.complaintType, local: local.complaintType });
         }
@@ -173,7 +173,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
   const mainFields = ledgerFields.filter(([key]) => !['complaintType', 'customerName', 'componentCode', 'projectCode', 'productModel'].includes(key) && !supplemental.has(key) && visible(key));
   if (created) return <Modal open title="人工登记客诉" width={820} onCancel={close} footer={<Button aria-label="完成" type="primary" onClick={close}>完成</Button>}>
     <AttachmentPanel heading="客诉来源附件" resource={{ resourceType: 'CustomerComplaint', resourceId: created.id }} fileIds={[]}
-      beforeUpload={<Alert type="success" showIcon title={`客诉 ${created.complaintNumber} 已登记`} />}
+      beforeUpload={<Alert type="success" showIcon title="客诉已登记" />}
       onLocalPendingChange={setAttachmentPending} onAccessDenied={onDenied} onWriteAccessDenied={() => void recheckAttachmentRead()} />
   </Modal>;
   return <Modal open title={record ? '编辑台账' : '人工登记客诉'} width={820} onCancel={close} keyboard={!writer.busy} mask={{ closable: !writer.busy }} closable={!writer.busy} footer={<div className="qms-dialog-actions">

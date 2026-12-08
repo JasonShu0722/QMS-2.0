@@ -41,7 +41,7 @@ const english: Record<string, string> = {
   '组件项目映射': 'Component project mapping', '项目资料': 'Project records', '组件映射': 'Component mappings',
   '无组件项目映射读取权限': 'You cannot read component project mappings.', '新增项目': 'Add project', '新增组件映射': 'Add component mapping',
   '编辑项目': 'Edit project', '编辑组件': 'Edit component', '项目编码': 'Project code', '项目名称': 'Project name', '项目阶段': 'Project stage', '项目状态': 'Project status',
-  '新品': 'New product', '量产': 'Mass production', '客户质量工程师': 'Customer quality engineer', '项目质量工程师': 'Project quality engineer',
+  '新品': 'New product', '量产': 'Mass production', '停产': 'Discontinued', '客户质量工程师': 'Customer quality engineer', '项目质量工程师': 'Project quality engineer',
   '组件编码': 'Component code', '关联项目': 'Project', '产品大类': 'Product category', '产品细分': 'Product subcategory',
   '搜索项目': 'Search projects', '搜索组件': 'Search components', '请选择项目阶段': 'Select a project stage',
   '请选择关联项目': 'Select a project', '请填写必填内容': 'Complete this required field', '无匹配结果': 'No matching records',
@@ -82,6 +82,7 @@ const english: Record<string, string> = {
   '配置状态': 'Configuration status', '全部配置状态': 'All configuration states', '待配置': 'Pending configuration', '已配置': 'Configured',
   '姓名未填写': 'Name not provided', '部门未填写': 'Department not provided', '账号不可用': 'Account unavailable',
 };
+const projectStageLabels = { NEW_PRODUCT: '新品', MASS_PRODUCTION: '量产', DISCONTINUED: '停产' };
 const assignmentIssues: Record<string, string> = {
   ASSIGNMENT_NOT_FOUND: '原任职不存在或不可读', ORGANIZATION_DISABLED: '组织已停用', INTERNAL_USER_REQUIRED: '需要有效的内部任职',
   ASSIGNMENT_ORGANIZATION_MISMATCH: '任职组织不一致', USER_DISABLED: '用户已停用', ASSIGNMENT_NOT_STARTED: '任职尚未生效',
@@ -91,8 +92,11 @@ function useCopy() {
   const { t, locale } = useLanguage();
   return (text: string) => locale === 'en-US' ? english[text] ?? t(text) : t(text);
 }
+function projectStageOptions(t: (text: string) => string) {
+  return Object.entries(projectStageLabels).map(([value, label]) => ({ value, label: t(label) }));
+}
 function projectLabel(project: ProjectDisplay, t: (text: string) => string) {
-  return `${project.code} · ${project.name} · ${t(project.stage === 'NEW_PRODUCT' ? '新品' : '量产')}${project.status === 'DISABLED' ? ` · ${t('停用')}` : ''}`;
+  return `${project.code} · ${project.name} · ${t(projectStageLabels[project.stage])}${project.status === 'DISABLED' ? ` · ${t('停用')}` : ''}`;
 }
 function assignmentLabel(assignment: Assignment, t: (text: string) => string) {
   return personLabel(assignment, true, t('姓名未填写') === 'Name not provided' ? 'en-US' : 'zh-CN');
@@ -376,7 +380,7 @@ function BulkEditor({ organizationId, selection, onClose, onSaved, onBusyChange,
   function close() { if (!pending.current) leave(() => { if (current()) onClose(); }, true); }
   const frozen = busy || !!uncertain;
   const required = [{ required: true, message: t('请填写必填内容') }];
-  const stages = [{ value: 'NEW_PRODUCT', label: t('新品') }, { value: 'MASS_PRODUCTION', label: t('量产') }];
+  const stages = projectStageOptions(t);
   const fields: Array<{ key: keyof BulkChanges; label: string }> = [
     { key: 'projectRecordId', label: '关联项目' }, { key: 'stage', label: '项目阶段' },
     { key: 'customerEngineerAssignmentId', label: '客户质量工程师' }, { key: 'projectEngineerAssignmentId', label: '项目质量工程师' },
@@ -418,7 +422,7 @@ function BulkEditor({ organizationId, selection, onClose, onSaved, onBusyChange,
         <Typography.Text strong>{t('选中 {selected} 条，影响 {affected} 条组件').replace('{selected}', String(preview.result.selectedCount)).replace('{affected}', String(preview.result.affectedMappingsCount))}</Typography.Text>
         <Typography.Text type="secondary">{t('共享字段发生变化时，同项目未选组件也会受影响；实际影响数以预览结果为准。')}</Typography.Text>
         <ul>{preview.result.affectedProjects.map(project => <li key={project.id} style={{ overflowWrap: 'anywhere' }}>
-          <Typography.Text strong>{project.code} · {project.name} · {t(project.stage === 'NEW_PRODUCT' ? '新品' : '量产')}</Typography.Text>
+          <Typography.Text strong>{project.code} · {project.name} · {t(projectStageLabels[project.stage])}</Typography.Text>
           <Typography.Text type={project.status === 'DISABLED' ? 'warning' : 'secondary'}> · <span>{t(project.status === 'DISABLED' ? '停用' : '启用')}</span></Typography.Text>
           <Typography.Paragraph>{t('同项目另有 {count} 条未选组件').replace('{count}', String(project.otherComponentCount))}</Typography.Paragraph>
         </li>)}</ul>
@@ -620,7 +624,7 @@ function ComponentProjectScope({ organization, projectsOnly }: { organization: A
       dataSource={records?.items.filter((record): record is Project => 'stage' in record) ?? []} columns={[
         { key: 'code', title: t('项目编码'), dataIndex: 'code', width: 140, ellipsis: true, render: text },
         { key: 'name', title: t('项目名称'), dataIndex: 'name', width: 240, ellipsis: true, render: text },
-        { key: 'stage', title: t('项目阶段'), dataIndex: 'stage', width: 120, render: stage => t(stage === 'NEW_PRODUCT' ? '新品' : '量产') },
+        { key: 'stage', title: t('项目阶段'), dataIndex: 'stage', width: 120, render: (_, record) => t(projectStageLabels[record.stage]) },
         { key: 'status', title: t('状态'), dataIndex: 'status', width: 100, render: status => t(status === 'ACTIVE' ? '启用' : '停用') },
         { key: 'actions', title: t('操作'), width: 100, render: (_, record) => <Button type="link" size="small" disabled={busy} aria-label={`${t(manage ? '编辑项目' : '查看项目')} ${record.code}`} onClick={event => editProject(record.id, event.currentTarget)}>{t(manage ? '编辑' : '查看')}</Button> },
       ]} /> : <LedgerTable<Mapping> {...tableProps} compactLayout compactHeaders requiredColumnKeys={['componentCode', 'actions']} dataSource={mappings}
@@ -631,7 +635,7 @@ function ComponentProjectScope({ organization, projectsOnly }: { organization: A
         { key: 'project', title: t('关联项目'), width: 170, render: (_, record) => record.project ? text(`${record.project.code} · ${record.project.name}`) : <Space size={2}>—<Tooltip trigger={['hover', 'focus', 'click']} title={t('尚未关联项目，可稍后完善映射。')}><Button type="text" size="small" aria-label={t('未映射')} icon={<CircleAlert size={16} aria-hidden="true" />} /></Tooltip></Space> },
         { key: 'productCategory', title: t('产品大类'), dataIndex: 'productCategory', width: 110, render: value => value ? text(value) : <Space size={2}>—<Tooltip trigger={['hover', 'focus', 'click']} title={t('产品大类未配置，可稍后完善。')}><Button type="text" size="small" aria-label={t('产品大类未配置')} icon={<CircleAlert size={16} aria-hidden="true" />} /></Tooltip></Space> },
         { key: 'productSubcategory', title: t('产品细分'), dataIndex: 'productSubcategory', width: 120, render: value => value ? text(value) : '—' },
-        { key: 'stage', title: t('项目状态'), width: 100, render: (_, record) => record.project ? text(t(record.project.stage === 'NEW_PRODUCT' ? '新品' : '量产')) : '—' },
+        { key: 'stage', title: t('项目状态'), width: 100, render: (_, record) => record.project ? text(t(projectStageLabels[record.project.stage])) : '—' },
         { key: 'customerEngineer', title: t('客户质量工程师'), width: 150, render: (_, record) => record.project ? <EngineerCell assignment={record.project.customerEngineer} label={t('客户质量工程师')} /> : '—' },
         { key: 'projectEngineer', title: t('项目质量工程师'), width: 150, render: (_, record) => record.project ? <EngineerCell assignment={record.project.projectEngineer} label={t('项目质量工程师')} /> : '—' },
         { key: 'status', title: t('状态'), dataIndex: 'status', width: 72, render: status => text(t(status === 'ACTIVE' ? '启用' : '停用')) },
@@ -650,7 +654,7 @@ function ComponentProjectScope({ organization, projectsOnly }: { organization: A
         {editor.kind === 'project-loading' ? projectLoading && <Spin aria-label={t('加载中')} /> : editor.kind === 'project' ? <>
           <Form.Item name="code" label={t('项目编码')} rules={required}><Input maxLength={100} autoFocus /></Form.Item>
           <Form.Item name="name" label={t('项目名称')} rules={required}><Input maxLength={200} /></Form.Item>
-          <Form.Item name="stage" label={t('项目阶段')} rules={[{ required: true, message: t('请选择项目阶段') }]}><Select aria-label={t('项目阶段')} virtual={false} options={[{ value: 'NEW_PRODUCT', label: t('新品') }, { value: 'MASS_PRODUCTION', label: t('量产') }]} /></Form.Item>
+          <Form.Item name="stage" label={t('项目阶段')} rules={[{ required: true, message: t('请选择项目阶段') }]}><Select aria-label={t('项目阶段')} virtual={false} options={projectStageOptions(t)} /></Form.Item>
           <Form.Item name="customerEngineerAssignmentId" label={t('客户质量工程师')}><EngineerPicker label={t('客户质量工程师')} organizationId={organization.id} disabled={!manage || frozen} onReady={setCustomerReady} onUnauthorized={reportError} /></Form.Item>
           <Form.Item name="projectEngineerAssignmentId" label={t('项目质量工程师')}><EngineerPicker label={t('项目质量工程师')} organizationId={organization.id} disabled={!manage || frozen} onReady={setEngineerReady} onUnauthorized={reportError} /></Form.Item>
         </> : <>

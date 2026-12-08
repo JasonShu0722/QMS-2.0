@@ -18,6 +18,7 @@ interface UpdateInput extends VersionInput { description?: string; draft: Workfl
 interface PublishInput extends VersionInput { changeNote?: string }
 interface CopyInput extends WorkflowManagementContext { definitionId: string; expectedRevision?: number; sourceVersionId?: string; description?: string }
 type IncludedVersion = Prisma.WorkflowVersionGetPayload<{ include: { nodes: true; transitions: true } }>;
+const BUILT_IN_EIGHT_D_PREFIX = 'qms-built-in-eight-d-';
 
 @Injectable()
 export class WorkflowDefinitionService {
@@ -26,6 +27,7 @@ export class WorkflowDefinitionService {
 
   async createDraft(input: CreateInput, transaction?: Prisma.TransactionClient): Promise<WorkflowDefinitionResponseDto> {
     this.checkText(input.code, 100);
+    if (input.actor && input.code.trim().startsWith(BUILT_IN_EIGHT_D_PREFIX)) throw new BadRequestException();
     this.checkText(input.name, 200);
     this.checkOptionalText(input.description, 1000);
     const graph = this.validation.normalizeDraft(input.draft);
@@ -72,6 +74,32 @@ export class WorkflowDefinitionService {
   }
 
   async publishDefinition(input: PublishInput, transaction?: Prisma.TransactionClient): Promise<WorkflowDefinitionResponseDto> {
+    return this.publish(input, transaction);
+  }
+
+  async publishBuiltInEightD(input: Omit<CreateInput, 'code' | 'actor' | 'userId'> & { template: string }, tx: Prisma.TransactionClient) {
+    const code = `${BUILT_IN_EIGHT_D_PREFIX}${input.template}`;
+    const read = async () => {
+      const definition = await tx.workflowDefinition.findUnique({ where: { organizationId_code: { organizationId: input.organizationId, code } },
+        select: { id: true, createdById: true, versions: { where: { version: 1, status: 'PUBLISHED' }, select: { id: true } } } });
+      if (!definition) return null;
+      const version = definition.versions[0];
+      if (!version || definition.createdById !== null) workflowError('WORKFLOW_ACTION_INVALID', 409);
+      return { workflowDefinitionId: definition.id, workflowVersionId: version.id };
+    };
+    const existing = await read();
+    if (existing) return existing;
+    const lock = `${input.organizationId}:${code}`;
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
+    const concurrent = await read();
+    if (concurrent) return concurrent;
+    const draft = await this.createDraft({ ...input, code }, tx);
+    const published = await this.publish({ organizationId: input.organizationId, traceId: input.traceId, definitionId: draft.id,
+      expectedRevision: draft.revision, draftVersionId: draft.version.id }, tx, true);
+    return { workflowDefinitionId: published.id, workflowVersionId: published.version.id };
+  }
+
+  private async publish(input: PublishInput, transaction?: Prisma.TransactionClient, builtIn = false): Promise<WorkflowDefinitionResponseDto> {
     this.checkOptionalText(input.changeNote, 500);
     const publish = async (tx: Prisma.TransactionClient) => {
       const definition = await this.lockDefinition(tx, input);
@@ -84,7 +112,7 @@ export class WorkflowDefinitionService {
       const reviews = graph.nodes.flatMap(node => node.config?.closureReview === undefined ? [] : [node.config.closureReview as { domainCode: string }]);
       if (reviews.length) {
         const organization = await tx.organization.findUnique({ where: { id: input.organizationId }, select: { type: true } });
-        if (!input.actor || input.actor.accountType !== 'INTERNAL' || organization?.type !== 'INTERNAL'
+        if ((!builtIn && input.actor?.accountType !== 'INTERNAL') || organization?.type !== 'INTERNAL'
           || reviews.some(review => !this.closureRegistry?.hasDomain(review.domainCode))) workflowError('WORKFLOW_ACTION_INVALID', 409);
       }
       await this.lockLiveDirectAssignees(tx, graph);
@@ -208,6 +236,7 @@ export class WorkflowDefinitionService {
     await tx.$queryRaw`SELECT id FROM workflow_definitions WHERE id = ${input.definitionId}::uuid AND organization_id = ${input.organizationId}::uuid FOR UPDATE`;
     const definition = await tx.workflowDefinition.findFirst({ where: { id: input.definitionId, organizationId: input.organizationId } });
     if (!definition) workflowError('WORKFLOW_VERSION_NOT_FOUND', 404);
+    if (input.actor && definition.code.startsWith(BUILT_IN_EIGHT_D_PREFIX)) workflowError('WORKFLOW_VERSION_IMMUTABLE', 409);
     return definition;
   }
 

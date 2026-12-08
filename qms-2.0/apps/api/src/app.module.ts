@@ -16,6 +16,7 @@ import { TaskNotificationModule } from './modules/task-notification/task-notific
 import { ReportingModule } from './modules/reporting/reporting.module.js';
 import { ProblemIndexModule } from './modules/problem-index/problem-index.module.js';
 import { ProblemSavedViewModule } from './modules/problem-index/problem-saved-view.module.js';
+import { ProblemWorkflowConfigurationController } from './problem-workflow-configuration.controller.js';
 import { WorkflowModule } from './modules/workflow/workflow.module.js';
 import { APPLICATION_OUTBOX_HANDLER, type AtomicOutboxHandler } from './modules/task-notification/outbox-worker.service.js';
 import { WorkflowEventHandler } from './modules/task-notification/workflow-event.handler.js';
@@ -56,7 +57,7 @@ import { WorkbenchGraphModule } from './modules/workbench-graph/workbench-graph.
 import { MyInboxModule } from './modules/my-inbox/my-inbox.module.js';
 
 @Module({
-  controllers: [AdministrativeReconfigurationController, AdministrativeProblemReconfigurationController],
+  controllers: [AdministrativeReconfigurationController, AdministrativeProblemReconfigurationController, ProblemWorkflowConfigurationController],
   providers: [AdministrativeProblemReconfigurationService, { provide: APPLICATION_OUTBOX_HANDLER, inject: [WorkflowEventHandler, ClosureEventHandler, ProcessEightDReminderService, CUSTOMER_EIGHT_D_RUNTIME, NEW_PRODUCT_EIGHT_D_RUNTIME, SupplierEightDReminderService, IncomingDefectIssueService],
     useFactory: (legacy: WorkflowEventHandler, closure: ClosureEventHandler, process: ProcessEightDReminderService, customer: InternalEightDRuntime, newProduct: InternalEightDRuntime, supplier: SupplierEightDReminderService, incoming: IncomingDefectIssueService): AtomicOutboxHandler =>
       internalEightDReminderHandler([process, customer.reminders, newProduct.reminders, supplier, incoming, closure, legacy]) }],

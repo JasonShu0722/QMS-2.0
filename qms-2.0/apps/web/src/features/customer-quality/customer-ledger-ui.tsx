@@ -13,7 +13,7 @@ export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 export const scopedLedger = (path: string, organizationId?: string) => organizationId ? `${path}${path.includes('?') ? '&' : '?'}organizationId=${encodeURIComponent(organizationId)}` : path;
 export const candidateLabel = (candidate: LedgerCandidate) => personLabel(candidate, true);
 export const typeLabel = (value: string | null) => value === 'ZERO_KM' ? '零公里' : value === 'AFTER_SALES' ? '售后' : '待补正';
-export const stageLabel = (value: LedgerItem['stage']) => value === 'NEW_PRODUCT' ? '新品' : value === 'MASS_PRODUCTION' ? '量产' : '阶段待匹配';
+export const stageLabel = (value: LedgerItem['stage']) => value === 'NEW_PRODUCT' ? '新品' : value === 'MASS_PRODUCTION' ? '量产' : value === 'DISCONTINUED' ? '停产' : '阶段待匹配';
 export const ledgerMappedProject = (mapping: LedgerItem['mapping']) => mapping?.outcome !== 'inactive' && mapping?.project?.status === 'ACTIVE' ? mapping.project : null;
 export function ledgerProjectLabel(record: LedgerItem) {
   const mapped = ledgerMappedProject(record.mapping);
