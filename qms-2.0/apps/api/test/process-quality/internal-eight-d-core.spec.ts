@@ -17,7 +17,10 @@ function fixture(domain = INTERNAL_EIGHT_D_DOMAINS.PROCESS as (typeof domains)[n
   const queries: Prisma.Sql[] = [];
   const tx = {
     $queryRaw: async (query: Prisma.Sql | TemplateStringsArray, ...values: unknown[]) => {
-      queries.push(Array.isArray(query) ? Prisma.sql(query as TemplateStringsArray, ...values) : query as Prisma.Sql);
+      const statement = Array.isArray(query) ? Prisma.sql(query as TemplateStringsArray, ...values) : query as Prisma.Sql;
+      queries.push(statement);
+      if (statement.sql.includes('FROM organizations')) return [{ id: actor.organizationId, type: 'INTERNAL', status: 'ACTIVE', deletedAt: null, configurationRequired: false }];
+      if (statement.sql.includes('FROM problem_workflow_configuration_revisions')) return [];
       return [{ organizationId: actor.organizationId, present: true, digest: 'digest', response: {} }];
     },
     $executeRaw: async (query: Prisma.Sql | TemplateStringsArray, ...values: unknown[]) => {
@@ -217,6 +220,7 @@ describe('bounded shared internal 8D core (unit only)', () => {
       service.stagePositions = async () => ({});
       service.assertQualifiedStages = async () => undefined;
     }
+    else if (domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER) service.templates = { ensureBuiltInEightD: async () => binding };
     else service.readBinding = async () => binding;
     service.validateFlow = async () => undefined;
     service.assertOwnerAssignment = async () => { events.push('owner-assignment'); };
@@ -246,8 +250,8 @@ describe('bounded shared internal 8D core (unit only)', () => {
     expect(resolver.mock.calls[0]).toEqual(domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS ? [tx, source] : [tx, source, actor]);
     expect(permissions).toContain(domain.sourceReadPermission);
     expect(permissions.filter(p => p === `${domain.permissionPrefix}:issue`)).toHaveLength(3);
-    expect(queries[0]!.sql).toContain(`INSERT INTO ${domain.storagePrefix}_reports`);
-    expect(queries[0]!.values[3]).toBe(actor.id);
+    const reportInsert = queries.find(query => query.sql.includes(`INSERT INTO ${domain.storagePrefix}_reports`));
+    expect(reportInsert?.values[3]).toBe(actor.id);
     expect(audit[0]).toMatchObject({ action: `${name}_EIGHT_D_ISSUED`, actorUserId: actor.id });
   });
 
