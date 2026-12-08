@@ -594,8 +594,8 @@ it.each([
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   let updateCount = 0;
   vi.mocked(apiRequest).mockImplementation(async (path, init, options) => {
-    if (path.includes('/project-options')) return { exactMatch: true, items: [{ code: 'PROJECT-A', name: '项目 A', projectCode: 'PROJECT-A', stage: 'MASS_PRODUCTION' }] };
-    if (path.includes('/component-options')) return { exactMatch: true, items: [{ code: 'LOCAL', name: '本地组件', projectCode: updateCount ? 'PROJECT-B' : null, stage: null }] };
+    if (path.includes('/project-options?')) return { exactMatch: true, items: path.includes('search=PROJECT-A') ? [{ code: 'PROJECT-A', name: '项目 A', projectCode: 'PROJECT-A', stage: 'MASS_PRODUCTION' }] : [] };
+    if (path.includes('/component-options?')) return { exactMatch: true, items: path.includes('search=LOCAL') ? [{ code: 'LOCAL', name: '本地组件', projectCode: updateCount ? 'PROJECT-B' : null, stage: null }] : [] };
     if (init?.method === 'PUT' && ++updateCount === 1) throw new ApiError({ code: errorCode, message: '' }, 409);
     return read(path, init, options);
   });
@@ -605,12 +605,12 @@ it.each([
     const component = dialog.getByRole('combobox', { name: '组件号' });
     fireEvent.mouseDown(component);
     fireEvent.change(component, { target: { value: 'LOCAL' } });
-    fireEvent.click(await screen.findByRole('option', { name: /本地组件/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'LOCAL · 本地组件' }, { timeout: 5000 }));
   }
   const project = dialog.getByRole('combobox', { name: '项目号' });
   fireEvent.mouseDown(project);
   fireEvent.change(project, { target: { value: 'PROJECT-A' } });
-  fireEvent.click(await screen.findByRole('option', { name: /项目 A/ }));
+  fireEvent.click(await screen.findByRole('option', { name: 'PROJECT-A · 项目 A' }, { timeout: 5000 }));
   fireEvent.change(dialog.getByLabelText('详细故障描述'), { target: { value: '保留其他修改' } });
   fireEvent.click(dialog.getByLabelText('保存台账'));
   const adopt = await dialog.findByRole('button', { name: '采用组件映射项目' });
