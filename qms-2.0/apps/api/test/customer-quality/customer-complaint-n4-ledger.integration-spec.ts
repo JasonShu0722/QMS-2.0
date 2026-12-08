@@ -80,6 +80,25 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     expect(fact.eight_d_content).toEqual({});
   });
 
+  it('uses the same active internal directory for analyst selection and maintenance', async () => {
+    const marker = `N4-Analyst-${randomUUID()}`;
+    const [first, second, pending] = await Promise.all([
+      prisma.user.create({ data: { organizationId, username: `${marker}-a`, fullName: `${marker} A`, accountType: 'INTERNAL', passwordHash: 'test-only' } }),
+      prisma.user.create({ data: { organizationId, username: `${marker}-b`, accountType: 'INTERNAL', passwordHash: 'test-only' } }),
+      prisma.user.create({ data: { organizationId, username: `${marker}-c`, accountType: 'INTERNAL', passwordHash: 'test-only', status: 'DISABLED', configurationRequired: true } }),
+    ]);
+    const options = { kind: 'personnel' as const, page: 1, pageSize: 1, search: ` ${marker.toUpperCase()} ` };
+    await expect(ledger.maintenanceOptions(registrar, options)).resolves.toEqual({ total: 2, items: [{ id: first.id, label: first.fullName }] });
+    await expect(ledger.maintenanceOptions(registrar, { ...options, page: 2 })).resolves.toEqual({ total: 2, items: [{ id: second.id, label: second.username }] });
+    await expect(ledger.maintenanceOptions(registrar, { ...options, page: 2, selectedId: second.id, search: 'no match' })).resolves.toEqual({ total: 1, items: [{ id: second.id, label: second.username }] });
+    await expect(ledger.maintenanceOptions(registrar, { ...options, selectedId: pending.id })).resolves.toEqual({ total: 0, items: [] });
+    const record = await make();
+    const input = { stage: 'ANALYSIS' as const, expectedVersion: record.version };
+    await expect(ledger.maintain(registrar, record.id, { ...input, analysisUserId: pending.id }, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_REFERENCE_INVALID' } });
+    await ledger.maintain(registrar, record.id, { ...input, analysisUserId: second.id }, randomUUID(), randomUUID());
+    await expect(ledger.detail(registrar, record.id)).resolves.toMatchObject({ maintenance: { analysisUserId: second.id, analysisUserName: second.username } });
+  });
+
   it('preserves full maintenance text when JSON escaping expands the history note', async () => {
     const record = await make();
     const dispositionNote = '"\\\n'.repeat(3333) + '😀';

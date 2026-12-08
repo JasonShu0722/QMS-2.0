@@ -85,6 +85,7 @@
     "customer-quality -> audit-log",
     "customer-quality -> authorization",
     "customer-quality -> file-management",
+    "customer-quality -> identity",
     "customer-quality -> material-master",
     "customer-quality -> organization",
     "customer-quality -> platform-configuration",

@@ -10,6 +10,7 @@ import { assertActiveAuthentication } from '../../common/security/session-securi
 import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import type { SupplierCollaborationProjection } from '../../common/eight-d/supplier-collaboration.types.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
+import { findActiveInternalUser, listActiveInternalUsers } from '../identity/administrative-identity-read-model.js';
 import { ComponentProjectService, listComponentEngineerAssignments, readComponentEngineerAssignment } from '../platform-configuration/component-project.service.js';
 import type { ComponentProjectResolutionDto } from '../platform-configuration/component-project.dto.js';
 import { OrganizationService } from '../organization/organization.service.js';
@@ -379,10 +380,8 @@ export class CustomerComplaintLedgerService {
       if (selectedId && !isUUID(selectedId)) ledgerFail('CUSTOMER_LEDGER_REFERENCE_INVALID');
       if (kind === 'suppliers' && this.suppliers) return this.suppliers.profileReferences(tx, organizationId, { ...options, selectedId });
       if (kind !== 'personnel') return { items: [], total: 0 };
-      const where: Prisma.UserWhereInput = { organizationId, accountType: 'INTERNAL', status: 'ACTIVE', deletedAt: null, configurationRequired: false,
-        ...(selectedId ? { id: selectedId } : options.search ? { OR: [{ fullName: { contains: options.search, mode: 'insensitive' } }, { username: { contains: options.search, mode: 'insensitive' } }] } : {}) };
-      const users = await tx.user.findMany({ where, take: pageSize, skip: selectedId ? 0 : (page - 1) * pageSize, orderBy: [{ fullName: 'asc' }, { username: 'asc' }], select: { id: true, fullName: true, username: true } });
-      return { total: await tx.user.count({ where }), items: users.map(user => ({ id: user.id, label: user.fullName || user.username })) };
+      const { items, total } = await listActiveInternalUsers(tx, organizationId, { ...options, selectedId });
+      return { total, items: items.map(user => ({ id: user.id, label: user.fullName || user.username })) };
     });
   }
 
@@ -409,7 +408,7 @@ export class CustomerComplaintLedgerService {
       if (!current || current.archived_at || current.version !== expectedVersion) ledgerFail('CONCURRENCY_CONFLICT', 409);
       if (dto.analysisCompletedOn && !parseComplaintDate(dto.analysisCompletedOn)) ledgerFail('CUSTOMER_LEDGER_DATE_INVALID');
       if (dto.analysisUserId !== undefined) {
-        const analyst = dto.analysisUserId ? await tx.user.findFirst({ where: { id: dto.analysisUserId, organizationId, accountType: 'INTERNAL', status: 'ACTIVE', deletedAt: null, configurationRequired: false }, select: { fullName: true, username: true } }) : null;
+        const analyst = dto.analysisUserId ? await findActiveInternalUser(tx, organizationId, dto.analysisUserId) : null;
         if (dto.analysisUserId && !analyst) ledgerFail('CUSTOMER_LEDGER_REFERENCE_INVALID');
         changes.analysisUserName = analyst?.fullName || analyst?.username || null;
       }
