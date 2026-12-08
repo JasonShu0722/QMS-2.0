@@ -12,8 +12,8 @@
 .supplier-reference-select .ant-select { width: 100%; }
 .supplier-reference-select .ant-alert { margin-top: var(--qms-section-gap); }
 .supplier-filters .ant-select { min-width: 160px; }
-.supplier-problem-ledger th > .qms-ledger__heading { text-align: center; }
-.supplier-problem-ledger th > .qms-ledger__heading:has(> .qms-ledger__grip) { padding-inline-end: 15px; }
+.supplier-problem-title, .supplier-problem-ledger .supplier-secondary { display: block; overflow: hidden; text-overflow: ellipsis; }
+.supplier-problem-ledger .supplier-secondary { margin-top: 0; }
 .supplier-issue { min-width: 0; max-width: 100%; margin-top: var(--qms-section-gap); }
 .supplier-issue fieldset { min-width: 0; max-width: 100%; margin: 8px 0; padding: 0; border: 0; }
 .supplier-issue label { display: grid; min-width: 0; gap: 4px; margin: 8px 0; }

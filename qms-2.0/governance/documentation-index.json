@@ -630,7 +630,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "613ec295faea10959d740913fd38324ae4d19d3f66803fc5447e43a96a1db951"
+            "sha256": "42266193524c6031051311e5a0ec6b4d8e8c18f8534d74aa8626cad8b641b0b1"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-analysis-panel.tsx",
@@ -682,7 +682,7 @@
           },
           {
             "path": "apps/web/src/ui/ledger/index.tsx",
-            "sha256": "828c97c680b2922cc3deeb4d3999eb43f956c9747f710a44b9cac60b4047b361"
+            "sha256": "a4ba83cffed8a49206578091778b4e83cb1ffb642b99127a5c47e481036cbaa3"
           },
           {
             "path": "apps/web/src/ui/ledger/model.ts",
@@ -694,7 +694,7 @@
           },
           {
             "path": "apps/web/src/ui/ledger/ledger.css",
-            "sha256": "e3b5f2cfc6e6b78e57ebe601f0d57bdad46d9089da73e481f5b4407ff37788b7"
+            "sha256": "75c9fd2f8e9d743cd4ed8ad10f6a41c9ba28a9573bd9002797f99952d0f628c3"
           },
           {
             "path": "apps/web/src/ui/ledger/ledger.test.tsx",

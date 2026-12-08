@@ -16,7 +16,6 @@
 .customer-ledger-views { display: flex; gap: 8px; margin-bottom: var(--qms-section-gap); }
 .customer-ledger-table .ant-table-cell { overflow-wrap: anywhere; }
 .customer-ledger-table .ant-table-thead th { white-space: nowrap; }
-.customer-ledger-table th > .qms-ledger__heading { text-align: center; --qms-ledger-filter-display: inline-flex; }
 .customer-ledger-table .customer-ledger-number { max-width: 100%; height: auto; padding-inline: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .customer-ledger-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--qms-form-column-min)), 1fr)); gap: var(--qms-section-gap); min-width: 0; padding: 0; margin: var(--qms-section-gap) 0; border: 0; }
 .customer-ledger-form > label { display: grid; align-content: start; gap: var(--qms-section-gap); min-width: 0; overflow-wrap: anywhere; }

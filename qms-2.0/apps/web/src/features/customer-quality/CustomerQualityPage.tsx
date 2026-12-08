@@ -6,6 +6,7 @@ import { ApiError, apiRequest, getSession, type SessionView } from '../../api/cl
 import { useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
+import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
 import { CustomerLegacyQualityPage } from './CustomerLegacyQualityPage';
 import { CustomerAnalysisPanel } from './customer-analysis-panel';
@@ -163,8 +164,32 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, renderAnaly
   }
   const canIssue = permissions.includes('customer-quality:issues:issue');
   const staleSelected = (result?.items ?? []).filter(row => selectedSources.some(source => source.id === row.id && source.version !== row.version));
+  const pageSources = result?.items ?? [];
+  const selectedIds = new Set(selectedSources.map(source => source.id));
+  const selectedOnPage = pageSources.filter(row => selectedIds.has(row.id)).length;
+  const selectionColumn = canIssue ? ledgerSelectionColumn<LedgerItem>({
+    label: '选择',
+    all: {
+      label: '选择当前页客诉', checked: pageSources.length > 0 && selectedOnPage === pageSources.length,
+      indeterminate: selectedOnPage > 0 && selectedOnPage < pageSources.length,
+      disabled: !pageSources.length || (selectedOnPage === 0 && selectedSources.length >= 100),
+      onChange: checked => setSelectedSources(current => {
+        if (!checked) {
+          const pageIds = new Set(pageSources.map(row => row.id));
+          return current.filter(source => !pageIds.has(source.id));
+        }
+        const currentIds = new Set(current.map(source => source.id));
+        return [...current, ...pageSources.filter(row => !currentIds.has(row.id)).slice(0, 100 - current.length)];
+      }),
+    },
+    row: row => ({ label: `选择客诉 ${row.complaintNumber}`, checked: selectedIds.has(row.id),
+      disabled: selectedSources.length >= 100 && !selectedIds.has(row.id),
+      onChange: checked => setSelectedSources(current => checked
+        ? current.length >= 100 || current.some(source => source.id === row.id) ? current : [...current, row]
+        : current.filter(source => source.id !== row.id)),
+    }),
+  }) : undefined;
   const columns: TableColumnsType<LedgerItem> = [
-    ...(canIssue ? [{ title: '选择', width: 65, key: 'eight-d-select', render: (_: unknown, row: LedgerItem) => <Checkbox aria-label={`选择客诉 ${row.complaintNumber}`} checked={selectedSources.some(source => source.id === row.id)} disabled={selectedSources.length >= 100 && !selectedSources.some(source => source.id === row.id)} onChange={event => setSelectedSources(current => event.target.checked ? [...current.filter(source => source.id !== row.id), row] : current.filter(source => source.id !== row.id))} /> }] : []),
     { title: '客诉编号', key: 'complaintNumber', width: 180, render: (_, row) => <Space><Button className="customer-ledger-number" aria-label={row.complaintNumber} type="link" onClick={() => requestLeave(() => { void openDetail(row.id).catch(() => undefined); })}>{row.complaintNumber}</Button><LedgerWarnings label={row.complaintNumber} warnings={row.warnings} raw={row.raw} /></Space> },
     { title: filterHeader('客户 / 类型', '按客户筛选', '筛选客户', !!customerId), onHeaderCell: () => ({ 'aria-label': '客户 / 类型' }), key: 'customerType', width: 180, render: (_, row) => <><div>{row.normalized.customerName ?? '客户待匹配'}</div><Typography.Text type="secondary">{typeLabel(row.normalized.complaintType)}</Typography.Text></> },
     { title: filterHeader('组件 / 项目 / 阶段', '按组件、项目或阶段筛选', '筛选组件号', !!(component || project || stage)), onHeaderCell: () => ({ 'aria-label': '组件 / 项目 / 阶段' }), key: 'componentProjectStage', width: 210, render: (_, row) => <><div>{row.normalized.componentCode ?? '组件待补'}</div><div>{ledgerProjectLabel(row)}</div><Tag>{stageLabel(row.stage)}</Tag></> },
@@ -220,7 +245,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, renderAnaly
         </div></LedgerFilterPanel></LedgerFilterPopover>
         <Button aria-label="刷新" onClick={refresh} loading={loading}>刷新</Button>
         <Button onClick={() => requestLeave(() => { detailController.current?.abort(); setDetail(undefined); setLegacy(true); })}>历史台账</Button>
-        </div>} bodyFallback={loading ? <div className="customer-quality-loading"><Spin /></div> : error ? <Button onClick={refresh}>重试台账读取</Button> : undefined} ledgerId="customer-quality-ledger" organizationId={targetOrganizationId} viewId={view} requiredColumnKeys={['eight-d-select', 'complaintNumber']} className="customer-ledger-table" tableLayout="fixed" rowKey="id" dataSource={result?.items ?? []} columns={columns} locale={{ emptyText: <Empty description="权限范围内暂无符合条件的客诉" /> }} pagination={{ current: page, pageSize, total: result?.total ?? 0, showTotal: total => <Typography.Text>共 {total} 条</Typography.Text>, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => requestLeave(() => { setPage(size === pageSize ? next : 1); setPageSize(size); }) }} />
+        </div>} bodyFallback={loading ? <div className="customer-quality-loading"><Spin /></div> : error ? <Button onClick={refresh}>重试台账读取</Button> : undefined} ledgerId="customer-quality-ledger" organizationId={targetOrganizationId} viewId={view} requiredColumnKeys={['complaintNumber']} selectionColumn={selectionColumn} className="customer-ledger-table" tableLayout="fixed" rowKey="id" dataSource={result?.items ?? []} columns={columns} locale={{ emptyText: <Empty description="权限范围内暂无符合条件的客诉" /> }} pagination={{ current: page, pageSize, total: result?.total ?? 0, showTotal: total => <Typography.Text>共 {total} 条</Typography.Text>, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => requestLeave(() => { setPage(size === pageSize ? next : 1); setPageSize(size); }) }} />
       </section>
       {detailLoading && !detail ? <Spin aria-label="正在加载客诉详情" /> : null}<LedgerError cause={detailError} />
       {detailError && selectedId.current ? <Button onClick={() => { void openDetail(selectedId.current!).catch(() => undefined); }}>重试详情读取</Button> : null}

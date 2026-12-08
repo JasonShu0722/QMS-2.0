@@ -78,7 +78,7 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
     <IncomingError error={grants.error} retry={grants.reload} />
     <Tabs activeKey={view} items={Object.entries(viewLabels).map(([key, label]) => ({ key, label }))} onChange={key => requestLeave(() => select(undefined, key as View))} />
     <IncomingFilters fields={fields} organizationId={organizationId} applied={filter} onApply={next => { setFilter(next); read.resetPage(); }}>
-      {({ control, header }) => <IncomingTable className="supplier-incoming-ledger" read={read} empty={`暂无${viewLabels[view]}`} ledgerId={`key-material-${view}`} viewId={view} organizationId={organizationId} requiredColumnKeys={['materialCode']}
+      {({ control, header }) => <IncomingTable read={read} empty={`暂无${viewLabels[view]}`} ledgerId={`key-material-${view}`} viewId={view} organizationId={organizationId} requiredColumnKeys={['materialCode']}
         actionBar={<Space wrap>{control}<Button onClick={read.reload}>刷新</Button>{writable && allowed ? <Button type="primary" onClick={() => setCreate(true)}>新建{view === 'checks' ? '检查' : titles[view]}</Button> : null}</Space>}
         columns={[
           { key: 'materialCode', title: header('materialCode'), width: 160, render: (_, row) => <Button type="link" onClick={() => requestLeave(() => select(row.id))}>{row.materialCode}</Button> },

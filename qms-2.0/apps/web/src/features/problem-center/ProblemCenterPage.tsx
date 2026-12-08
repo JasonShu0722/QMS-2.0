@@ -652,7 +652,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
     <section aria-label={t('问题列表')} className="process-quality-card process-quality-compact-ledger">
       {deletion.feedback}
       <span className="sr-only" role="status">{resultLoading ? t('加载中') : ''}</span>
-      <LedgerTable<ProblemItem> compactHeaders compactLayout fillWidth pinnedHorizontalScroll className="process-quality-ledger"
+      <LedgerTable<ProblemItem> compactHeaders compactLayout fillWidth pinnedHorizontalScroll
         actionBar={<div className="process-quality-toolbar-main" role="group" aria-label={t('台账工具栏')}>
           <Input.Search aria-label={t('搜索报告编号或问题标题')} placeholder={t('搜索报告编号或问题标题')} allowClear maxLength={100} disabled={!organizationId} value={searchInput}
             onChange={event => setSearchInput(event.target.value)} onSearch={search => applyFilters(false, normalizeFollowupFilters({ ...(filterOpen ? filters : appliedFilters), search }), true)} />
@@ -718,7 +718,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
         </div>}
         ledgerId={ledgerId} organizationId={organizationId} viewId="default" requiredColumnKeys={['reportNumber']}
         columnOrder={columnOrder} visibleColumnKeys={visibleColumns} onColumnOrderChange={updateColumnOrder} onVisibleColumnKeysChange={updateVisibleColumns}
-        rowKey="id" rowSelection={deletion.rowSelection} loading={resultLoading} columns={columns} dataSource={result?.items ?? []} locale={{ emptyText: resultLoading ? null : emptyText }}
+        rowKey="id" selectionColumn={deletion.selectionColumn} loading={resultLoading} columns={columns} dataSource={result?.items ?? []} locale={{ emptyText: resultLoading ? null : emptyText }}
         bodyFallback={resultError ? <Space wrap><Feedback error={resultError} t={t} /><Button onClick={refresh}>{t('重试')}</Button></Space> : undefined}
         pagination={{ current: page, pageSize, total: result?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], showTotal: total => <Typography.Text>{t('总数')}: {total}</Typography.Text>,
           disabled: deletion.locked, onChange: (next, size) => { setPageSize(size); setPage(size === pageSize ? Math.min(10001, next) : 1); } }} />
@@ -742,7 +742,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
       <span className="sr-only" role="status">{resultLoading ? t('加载中') : ''}</span>
       {statusCounts}
       <Feedback error={resultError} t={t} />
-      <LedgerTable<ProblemItem> rowSelection={deletion.rowSelection} actionBar={<details className="problem-center__query" open={true}><summary>{t('筛选与排序')}</summary>
+      <LedgerTable<ProblemItem> compactHeaders compactLayout fillWidth pinnedHorizontalScroll selectionColumn={deletion.selectionColumn} actionBar={<details className="problem-center__query" open={true}><summary>{t('筛选与排序')}</summary>
       <div className="problem-center__filters">
         <label>{t('报告编号检索')}<Input aria-label={t('报告编号检索')} value={filters.search ?? ''} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value || undefined }))} /></label>
         {!processQuality ? <label>{t('领域代码')}<Input aria-label={t('领域代码')} value={filters.domainCode ?? ''} onChange={(event) => setFilters((current) => ({ ...current, domainCode: event.target.value || undefined }))} /></label> : null}

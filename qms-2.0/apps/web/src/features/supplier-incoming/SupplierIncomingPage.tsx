@@ -90,7 +90,7 @@ function InspectionLedger({ initialId, organizationId, clearInitial }: { initial
     <h1 className="sr-only">来料检验台账</h1>
     {error ? <Alert type={isDenied(error) ? 'warning' : 'error'} showIcon title={errorTitle(error, 'IQC 台账加载失败，请重试。')} description={error instanceof ApiError ? error.traceId : undefined} action={isDenied(error) ? undefined : <Button onClick={() => void load()}>重试</Button>} /> : null}
     <section className="supplier-incoming-card">
-      <LedgerTable<Inspection> className="supplier-incoming-ledger" compactLayout compactHeaders fillWidth pinnedHorizontalScroll ledgerId="supplier-incoming" organizationId={organizationId} requiredColumnKeys={['supplierName']} rowKey="id" loading={loading} dataSource={loading || error ? [] : rows} actionBar={<Space wrap>
+      <LedgerTable<Inspection> compactLayout compactHeaders fillWidth pinnedHorizontalScroll ledgerId="supplier-incoming" organizationId={organizationId} requiredColumnKeys={['supplierName']} rowKey="id" loading={loading} dataSource={loading || error ? [] : rows} actionBar={<Space wrap>
         <Input.Search aria-label="按物料编码筛选" placeholder="物料编码" allowClear value={materialCode} onChange={(event) => setMaterialCode(event.target.value)} onSearch={(value) => { setPage(1); setQueryMaterial(value); }} />
         <Select aria-label="按状态筛选" placeholder="全部状态" allowClear value={status} onChange={(value) => { setStatus(value); setPage(1); }} options={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))} />
         <Button onClick={() => setRevision((value) => value + 1)} loading={loading}>刷新</Button><Button type="primary" onClick={() => setCreateOpen(true)}>新建检验草稿</Button>

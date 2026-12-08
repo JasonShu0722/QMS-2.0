@@ -1,10 +1,11 @@
 import type { components } from '@qms/contracts';
-import { Alert, Button, Input, Modal, Popconfirm, Space, Spin, type TableProps } from 'antd';
+import { Alert, Button, Input, Modal, Popconfirm, Space, Spin } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiRequest, csrfToken, safeAccountError } from '../../api/client';
 import { useLanguage } from '../../i18n/Language';
 import { useNavigationBusy } from '../../layouts/UnsavedChanges';
 import { sessionSignalVersion } from '../auth/session-invalidation';
+import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 
 type Capability = components['schemas']['FollowupDeletionCapabilityDto'];
 type Selection = components['schemas']['FollowupDeletionSelectionDto'];
@@ -87,27 +88,35 @@ export function useFollowupDeletion<Row extends { id: string; reportNumber: stri
   const selected = state.scope === pageScope ? [...state.selected].filter(([id]) => dialog || visible.has(id)) : [];
   const count = selected.length;
   const locked = disabled || !!dialog;
-  const rowSelection: TableProps<Row>['rowSelection'] = allowed ? {
-    selectedRowKeys: selected.map(([id]) => id),
-    getTitleCheckboxProps: () => ({ 'aria-label': t('选择当前页'), disabled: locked || !visible.size }),
-    getCheckboxProps: row => ({ 'aria-label': `${t('选择')} ${row.reportNumber}`, disabled: locked || !visible.has(row.id) }),
-    onChange: keys => {
-      if (locked) return;
-      const next = new Map<string, Item>();
-      for (const key of keys.map(String)) {
-        const item = visible.get(key);
-        if (item) next.set(key, state.selected.get(key) ?? item);
-      }
-      setState({ scope: pageScope, selected: next });
+  const selectedIds = new Set(selected.map(([id]) => id));
+  const selectionColumn = allowed ? ledgerSelectionColumn<Row>({
+    label: t('选择'),
+    all: {
+      label: t('选择当前页'), checked: visible.size > 0 && count === visible.size,
+      indeterminate: count > 0 && count < visible.size, disabled: locked || !visible.size,
+      onChange: checked => { if (!locked) setState(current => ({ ...current, scope: pageScope, selected: checked ? new Map([...visible].map(([id, item]) => [id, current.selected.get(id) ?? item])) : new Map() })); },
     },
-  } : undefined;
+    row: record => ({
+      label: `${t('选择')} ${record.reportNumber}`, checked: selectedIds.has(record.id), disabled: locked || !visible.has(record.id),
+      onChange: checked => {
+        const item = visible.get(record.id);
+        if (locked || !item) return;
+        setState(current => {
+          const next = new Map([...current.selected].filter(([id]) => visible.has(id)));
+          if (checked) next.set(record.id, next.get(record.id) ?? item);
+          else next.delete(record.id);
+          return { ...current, scope: pageScope, selected: next };
+        });
+      },
+    }),
+  }) : undefined;
   function clearForRefresh() {
     setState({ scope: pageScope, selected: new Map() });
     setCapability(undefined);
     setRevision(value => value + 1);
   }
   return {
-    rowSelection,
+    selectionColumn,
     locked: !!dialog,
     prepareRefresh: () => {
       if (organizationId && !dialog) clearForRefresh();

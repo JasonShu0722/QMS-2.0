@@ -4,7 +4,6 @@
 .supplier-incoming-heading h1 { margin: 0 0 var(--qms-section-gap); }
 .supplier-incoming-heading p { margin-bottom: 0; max-width: 720px; }
 .supplier-incoming-card { padding: var(--qms-card-padding); border: 1px solid var(--qms-border, #dce3ea); border-radius: 8px; background: var(--qms-surface, #fff); min-width: 0; }
-.supplier-incoming-ledger th > .qms-ledger__heading { text-align: center; --qms-ledger-filter-display: inline-flex; }
 .supplier-incoming-toolbar { margin-bottom: var(--qms-section-gap); }
 .supplier-incoming-toolbar .ant-input-search { max-width: 320px; }
 .supplier-incoming-loading { display: grid; min-height: 220px; place-items: center; }

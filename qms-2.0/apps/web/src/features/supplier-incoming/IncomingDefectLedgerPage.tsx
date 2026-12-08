@@ -93,7 +93,7 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
     <IncomingError error={grants.error} retry={grants.reload} />
     <IncomingFilters fields={filters} applied={filterParams} organizationId={organizationId}
       onApply={values => { setFilterParams(values); read.resetPage(); }}>
-      {({ control, header }) => <IncomingTable className="supplier-incoming-ledger" read={read} empty="暂无符合条件的来料不良记录" ledgerId={id} organizationId={organizationId} requiredColumnKeys={['materialCode']}
+      {({ control, header }) => <IncomingTable read={read} empty="暂无符合条件的来料不良记录" ledgerId={id} organizationId={organizationId} requiredColumnKeys={['materialCode']}
         actionBar={<Space wrap>
           <Input.Search aria-label="搜索来料不良" placeholder="OA 单号、供应商、物料或描述" allowClear maxLength={160} value={search} onChange={event => setSearch(event.target.value)} onSearch={value => { const next = new URLSearchParams(filterParams); if (value.trim()) next.set('search', value.trim()); else next.delete('search'); setFilterParams(next); read.resetPage(); }} />
           {control}<Button onClick={read.reload}>刷新</Button>{canEdit && canOpen ? <Button type="primary" onClick={() => setManual(true)}>登记来料不良</Button> : null}
