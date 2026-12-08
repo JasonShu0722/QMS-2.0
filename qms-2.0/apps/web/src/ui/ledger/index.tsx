@@ -1,4 +1,4 @@
-import { Button, Checkbox, Popover, Table, type TableProps } from 'antd';
+import { Button, Checkbox, Popover, Table, type TableColumnType, type TableProps } from 'antd';
 import { ArrowDown, ArrowUp, GripVertical, RotateCcw, Settings2 } from 'lucide-react';
 import { createContext, isValidElement, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type ElementType, type ReactNode } from 'react';
 import { useLanguage } from '../../i18n/Language';
@@ -8,6 +8,7 @@ import { useLedgerStickyLayout } from './stickyLayout';
 import './ledger.css';
 export { LedgerScopeProvider, useLedgerPageSize } from './preferences';
 export type LedgerTableProps<RecordType extends object> = TableProps<RecordType> & {
+  selectionColumn?: TableColumnType<RecordType>;
   ledgerId: string; organizationId?: string; viewId?: string; requiredColumnKeys?: string[];
   resizableSelection?: boolean;
   compactHeaders?: boolean;
@@ -39,7 +40,7 @@ function WidthInput({ value, minimum, label, onCommit }: { value: number; minimu
   }
   return <input aria-label={label} type="number" min={minimum} max={MAX_WIDTH} step={10} value={draft ?? value} onChange={event => setDraft(event.target.value)} onBlur={submit} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); submit(); } else if (event.key === 'Escape') { event.preventDefault(); setDraft(undefined); } }} />;
 }
-export function LedgerTable<RecordType extends object>({ ledgerId, organizationId, viewId, requiredColumnKeys = [], columnOrder, visibleColumnKeys, defaultVisibleColumnKeys, insertNewColumnsBefore, resetColumnsLabel, onColumnOrderChange, onVisibleColumnKeysChange, columns = [], scroll, sticky, className, components, expandable, rowSelection, resizableSelection = false, compactHeaders = false, compactLayout = false, fillWidth = false, pinnedHorizontalScroll = false, actionBar, bodyFallback, toolbarContent, ...tableProps }: LedgerTableProps<RecordType>) {
+export function LedgerTable<RecordType extends object>({ ledgerId, organizationId, viewId, requiredColumnKeys = [], columnOrder, visibleColumnKeys, defaultVisibleColumnKeys, insertNewColumnsBefore, resetColumnsLabel, onColumnOrderChange, onVisibleColumnKeysChange, columns = [], scroll, sticky, className, components, expandable, selectionColumn, rowSelection, resizableSelection = false, compactHeaders = false, compactLayout = false, fillWidth = false, pinnedHorizontalScroll = false, actionBar, bodyFallback, toolbarContent, ...tableProps }: LedgerTableProps<RecordType>) {
   const { locale } = useLanguage();
   const text = (chinese: string, english: string) => locale === 'en-US' ? english : chinese;
   const scope = useLedgerScope(organizationId);
@@ -111,7 +112,8 @@ export function LedgerTable<RecordType extends object>({ ledgerId, organizationI
   const businessWidth = keys.filter(key => visible.includes(key) || required.includes(key)).reduce((total, key) => total + widthFor(key), 0);
   const fitSelection = Boolean(!compactLayout && rowSelection && resizableSelection && businessWidth);
   const selectionWidth = widthFor(SELECTION_WIDTH_KEY);
-  const columnWidth = (key: string) => fitSelection && key !== SELECTION_WIDTH_KEY ? `${widthFor(key) / businessWidth * 100}%` : widthFor(key);
+  const distributeBusinessWidth = fitSelection || Boolean(compactLayout && fillWidth && selectionColumn && businessWidth);
+  const columnWidth = (key: string) => distributeBusinessWidth && key !== SELECTION_WIDTH_KEY ? `${widthFor(key) / businessWidth * 100}%` : widthFor(key);
   function commit(next: Preferences) { save(normalize({ ...next, fixed: resolveFixed(next.fixed, columnOrder ?? next.order) })); }
   function setWidth(key: string, width: number) { commit({ ...saved, widths: { ...saved.widths, [key]: clampWidth(key, width) } }); }
   function setOrder(next: string[]) {
@@ -262,14 +264,17 @@ export function LedgerTable<RecordType extends object>({ ledgerId, organizationI
   </div>;
   const expansion = expandable?.expandedRowRender ? { ...expandable, columnTitle: expandable.columnTitle === undefined ? text('明细', 'Details') : expandable.columnTitle, columnWidth: expandable.columnWidth ?? 64, showExpandColumn: expandable.showExpandColumn ?? (tableProps.dataSource?.some(record => !expandable.rowExpandable || expandable.rowExpandable(record)) ?? false) } : expandable;
   const nativeSelectionWidth = selection?.columnWidth ?? rowSelection?.columnWidth ?? 32;
-  const compactWidth = businessWidth + (rowSelection ? Number(nativeSelectionWidth) || 32 : 0) + (expansion?.showExpandColumn ? Number(expansion.columnWidth) || 64 : 0);
+  const extraSelectionWidth = selectionColumn ? Number(selectionColumn.width) : rowSelection ? Number(nativeSelectionWidth) || 32 : 0;
+  const compactWidth = businessWidth + extraSelectionWidth + (expansion?.showExpandColumn ? Number(expansion.columnWidth) || 64 : 0);
+  const tableColumns = decorate(columns);
+  if (selectionColumn) tableColumns.unshift(selectionColumn);
   const tableScroll = { x: 'max-content', ...scroll };
   if (compactLayout && businessWidth) tableScroll.x = fillWidth ? `max(100%, ${compactWidth}px)` : compactWidth;
   else if (fitSelection) tableScroll.x = `max(100%, ${businessWidth + selectionWidth}px)`;
   return <div ref={tableRoot} className={`qms-ledger${compactHeaders ? ' qms-ledger--compact-headers' : ''}${compactLayout ? ' qms-ledger--compact-layout' : ''}${toolbarContent == null && tableProps.pagination !== false ? ' qms-ledger--native-pagination' : ''}${manageSticky ? ' qms-ledger--sticky' : ''}`}>
     {hasActionBar && <div className="qms-ledger__action-bar">{actionBar}</div>}
     {hasTable ? <><div className="qms-ledger__tools">{toolbarContent}<Popover content={settings} trigger="click" placement="bottomRight"><Button size="small" icon={<Settings2 size={13} />} disabled={!keys.length && !selection}>{text('列设置', 'Columns')}</Button></Popover></div>
-    <HeaderCellComponent value={{ Cell: (components?.header?.cell ?? 'th') as ElementType, selectionResize: selection ? resizeHandle(SELECTION_WIDTH_KEY, selectionName) : undefined }}><Table<RecordType> {...tableProps} sticky={manageSticky ? true : sticky} pagination={tableProps.pagination === false ? false : { placement: tableProps.pagination?.position ? undefined : ['topStart'], size: 'small', showTotal: total => text(`共 ${total} 条`, `${total} records`), showQuickJumper: true, ...tableProps.pagination }} tableLayout={compactLayout || fitSelection ? 'fixed' : tableProps.tableLayout} className={className} columns={decorate(columns)} rowSelection={selection ?? rowSelection} scroll={tableScroll} expandable={expansion} components={{ ...components, header: { ...components?.header, cell: LedgerHeaderCell } }} /></HeaderCellComponent>
+    <HeaderCellComponent value={{ Cell: (components?.header?.cell ?? 'th') as ElementType, selectionResize: selection ? resizeHandle(SELECTION_WIDTH_KEY, selectionName) : undefined }}><Table<RecordType> {...tableProps} sticky={manageSticky ? true : sticky} pagination={tableProps.pagination === false ? false : { placement: tableProps.pagination?.position ? undefined : ['topStart'], size: 'small', showTotal: total => text(`共 ${total} 条`, `${total} records`), showQuickJumper: true, ...tableProps.pagination }} tableLayout={compactLayout || fitSelection ? 'fixed' : tableProps.tableLayout} className={className} columns={tableColumns} rowSelection={selection ?? rowSelection} scroll={tableScroll} expandable={expansion} components={{ ...components, header: { ...components?.header, cell: LedgerHeaderCell } }} /></HeaderCellComponent>
     </> : <>{toolbarContent}{bodyFallback}</>}
     {manageSticky && pinnedHorizontalScroll && <input type="range" className="qms-ledger__horizontal-scroll" aria-label={text('横向滚动台账', 'Scroll ledger horizontally')} hidden />}
   </div>;

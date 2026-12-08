@@ -9,6 +9,7 @@ import './process-quality.css';
 import { useCompletedSessionNavigation, useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
+import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { LedgerFilterCondition, LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
 import { RecordList } from '../../ui/list/RecordList';
 import { preferenceKey } from '../../ui/ledger/model';
@@ -492,7 +493,15 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
   if (accessLost) return <main className="process-quality-page"><Alert type="warning" showIcon title="暂无制程不良访问权限" description="当前会话或权限已变化，已清除来源、选择与草稿；请重新进入。" /></main>;
 
   const columns: TableColumnsType<Defect> = ([
-    { title: <span aria-label="选择"><Checkbox aria-label="选择当前页制程不良" checked={!!selectablePage.length && selectedOnPage.length === selectablePage.length} indeterminate={!!selectedOnPage.length && selectedOnPage.length < selectablePage.length} disabled={locked || loading || !selectablePage.length || (!selectedOnPage.length && selectedCount >= selectionLimit)} onChange={event => togglePage(event.target.checked && selectedCount < selectionLimit)} /></span>, onHeaderCell: () => ({ 'aria-label': '选择' }), key: 'select', width: 40, align: 'center', fixed: 'left', render: (_, record) => <label className="process-quality-row-checkbox"><input type="checkbox" aria-label={`选择制程不良 ${record.description}`} disabled={locked || loading || (!selected[record.id] && selectedCount >= selectionLimit) || !!record.archivedAt} checked={Boolean(selected[record.id])} onChange={event => toggle(record, event.target.checked)} /></label> },
+    ledgerSelectionColumn<Defect>({ label: '选择', all: {
+      label: '选择当前页制程不良', checked: !!selectablePage.length && selectedOnPage.length === selectablePage.length,
+      indeterminate: !!selectedOnPage.length && selectedOnPage.length < selectablePage.length,
+      disabled: locked || loading || !selectablePage.length || (!selectedOnPage.length && selectedCount >= selectionLimit),
+      onChange: checked => togglePage(checked && selectedCount < selectionLimit),
+    }, row: record => ({ label: `选择制程不良 ${record.description}`, checked: Boolean(selected[record.id]),
+      disabled: locked || loading || (!selected[record.id] && selectedCount >= selectionLimit) || !!record.archivedAt,
+      onChange: checked => toggle(record, checked),
+    }) }),
     { title: filterTitle('occurredAt', '发生时间'), key: 'occurredAt', dataIndex: 'occurredAt', width: 104, className: 'process-quality-compact-column', align: 'center', ellipsis: { showTitle: false }, onCell: record => ({ title: record.occurredAt ? listTimestamp.format(new Date(record.occurredAt)) : undefined }), render: (value: string | null) => value ? occurrenceDate.format(new Date(value)) : '—' },
     { title: filterTitle('factoryCode', factoryTitle), key: 'factoryCode', dataIndex: 'factoryCode', width: 100, className: 'process-quality-compact-column', align: 'center', render: (_, record) => factoryLabel(record.factoryCode, english) },
     { title: filterTitle('shift', '班次'), key: 'shift', dataIndex: 'shift', width: 88, className: 'process-quality-compact-column', align: 'center', render: value => value === 'DAY' ? '白班' : value === 'NIGHT' ? '夜班' : '未知' },
