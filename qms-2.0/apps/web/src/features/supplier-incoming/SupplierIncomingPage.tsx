@@ -10,7 +10,8 @@ import type { Attachment } from '../attachments/attachments';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
 import { MaterialMasterSelect } from './MaterialMasterSelect';
 import { referencePath } from './IncomingFilters';
-import { defectSourceUrl, incomingPath, incomingUrl } from './incomingRoutes';
+import { defectSourceUrl, incomingApi, incomingPath, incomingUrl } from './incomingRoutes';
+import { useIncomingRead } from './incomingUi';
 import './supplier-incoming.css';
 
 type CreateInput = components['schemas']['CreateIncomingInspectionDto'];
@@ -172,7 +173,10 @@ function InspectionDrawer({ id, organizationId, close, refreshed }: { id: string
     finally { pending.current = false; setPhotoBusy(false); }
   }
   const linkedProblemId = record?.problemLinks?.[0]?.problem_id;
-  const defectTarget = record && !linkedProblemId && !locked && record.conclusion === 'NG' && record.status !== 'DRAFT'
+  const canOfferDefect = record && !linkedProblemId && record.conclusion === 'NG' && record.status !== 'DRAFT';
+  const defectCapabilities = useIncomingRead<components['schemas']['IncomingDefectCapabilitiesDto']>(canOfferDefect
+    ? incomingUrl(`${incomingApi}/defects/capabilities`, organizationId) : undefined);
+  const defectTarget = canOfferDefect && !locked && defectCapabilities.data?.canRegister
     ? defectSourceUrl('IQC', record.id, record.version, organizationId) : undefined;
   return <Drawer open title="来料检验详情" size={Math.min(720, window.innerWidth - 16)} onClose={closeDrawer} closable={!locked} keyboard={!locked} mask={{ closable: !locked }}>
     {loading ? <div className="supplier-incoming-loading"><Spin /></div> : error ? <Alert type={isDenied(error) ? 'warning' : 'error'} showIcon title={errorTitle(error, '详情加载失败，请重试。')} action={!isDenied(error) ? <Button onClick={() => void load()}>重试</Button> : undefined} /> : record ? <div className="supplier-incoming-detail">

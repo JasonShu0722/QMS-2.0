@@ -1,5 +1,6 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
+import { assertProblemWorkflowPosition } from '../../common/problem-workflow/problem-workflow-access.js';
 import { AdminMutationService, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { effectivePositionAssignmentWhere } from '../../common/security/effective-role-grants.js';
@@ -19,10 +20,10 @@ import type { IncomingFollowupQueryDto, IncomingIssueConfigurationDto, IncomingI
 import { IncomingDefectService, type IncomingDefectIssueFact } from './incoming-defect.service.js';
 import type { IncomingVersionDto } from './incoming-defect.dto.js';
 import { DEFECT_READ, KEY_READ, scope } from './incoming-facts.store.js';
-import { INCOMING_AUTO_ISSUE, incomingAnalysisDueAt, incomingAutoIssueKey, qualifiesForAutomaticIssue } from './incoming-issue-policy.js';
+import { INCOMING_AUTO_ISSUE, INCOMING_ISSUE_PERMISSION, incomingAnalysisDueAt, incomingAutoIssueKey, qualifiesForAutomaticIssue } from './incoming-issue-policy.js';
 import { fail, READ_PERMISSION } from './supplier-incoming.rules.js';
 
-export const INCOMING_ISSUE_PERMISSION = 'supplier-incoming:defects:issue';
+export { INCOMING_ISSUE_PERMISSION } from './incoming-issue-policy.js';
 const workflowPermission = 'workflow:manage';
 
 @Injectable()
@@ -48,7 +49,7 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
       if (fact.problemId) return this.eightD.readIncomingIssue(tx, organizationId, id, fact.problemId);
       if (fact.version !== body.expectedVersion) fail('CONCURRENCY_CONFLICT', 409);
       return this.issueLocked(tx, fact, traceId, actor.id);
-    });
+    }, tx => assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_EIGHT_D', 'ISSUE'));
   }
 
   async handle(tx: AdminTransaction, event: OutboxEvent) {

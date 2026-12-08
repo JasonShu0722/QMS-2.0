@@ -18,6 +18,7 @@ import { OutboxService } from '../../modules/task-notification/outbox.service.js
 import { ServiceOperationReceiptService } from '../../modules/task-notification/service-operation-receipt.service.js';
 import { WorkflowClosureRegistry } from '../../modules/workflow/workflow-closure-registry.js';
 import { WorkflowClosureRoundService } from '../../modules/workflow/workflow-closure-round.service.js';
+import { WorkflowClosureTemplateService } from '../../modules/workflow/workflow-closure-template.service.js';
 import { WorkflowDeadlineExtensionService } from '../../modules/workflow/workflow-deadline-extension.service.js';
 import { WorkflowRuntimeService } from '../../modules/workflow/workflow-runtime.service.js';
 import { InternalEightDClosureAdapter, InternalEightDFileAdapter, InternalEightDReadAdapter } from './internal-eight-d-adapters.js';
@@ -30,9 +31,9 @@ export function createInternalEightDRuntime(domain: InternalEightDDomainDescript
   domainIssues: DomainSourceIssueService, links: DomainSourceLinkService, runtime: WorkflowRuntimeService, problems: ProblemIndexService,
   rounds: WorkflowClosureRoundService, responsibilities: OrganizationResponsibilityService, resources: FileResourceAccess, audit: AuditLogService,
   outbox: OutboxService, readRegistry: ProblemDomainRegistry, extensions: WorkflowDeadlineExtensionService, closureRegistry: WorkflowClosureRegistry,
-  files: FileLifecycleService, storage: ObjectStorage, receipts?: ServiceOperationReceiptService) {
+  files: FileLifecycleService, storage: ObjectStorage, receipts?: ServiceOperationReceiptService, templates?: WorkflowClosureTemplateService) {
   assertInternalEightDDomain(domain);
-  const core = new ProcessEightDService(prisma, source, domainIssues, links, runtime, problems, rounds, responsibilities, resources, audit, outbox, readRegistry, extensions, domain);
+  const core = new ProcessEightDService(prisma, source, domainIssues, links, runtime, problems, rounds, responsibilities, resources, audit, outbox, readRegistry, extensions, domain, undefined, templates);
   const reminders = new ProcessEightDReminderService(prisma, core, extensions, rounds, outbox, domain);
   const tasks = new ProcessEightDTaskService(prisma, core, extensions, rounds, reminders, domain);
   const report = new ProcessEightDReportService(prisma, core, files, storage, audit, domain, receipts);
@@ -47,6 +48,6 @@ export type InternalEightDRuntime = ReturnType<typeof createInternalEightDRuntim
 export function internalEightDRuntimeProvider(token: symbol, sourceToken: Type<InternalEightDSourcePort>, domain: InternalEightDDomainDescriptor): Provider {
   return { provide: token, inject: [PrismaService, sourceToken, DomainSourceIssueService, DomainSourceLinkService, WorkflowRuntimeService,
     ProblemIndexService, WorkflowClosureRoundService, OrganizationResponsibilityService, FileResourceAccess, AuditLogService, OutboxService,
-    ProblemDomainRegistry, WorkflowDeadlineExtensionService, WorkflowClosureRegistry, FileLifecycleService, OBJECT_STORAGE, ServiceOperationReceiptService],
+    ProblemDomainRegistry, WorkflowDeadlineExtensionService, WorkflowClosureRegistry, FileLifecycleService, OBJECT_STORAGE, ServiceOperationReceiptService, WorkflowClosureTemplateService],
   useFactory: (...args: Parameters<typeof createInternalEightDRuntime> extends [unknown, ...infer Dependencies] ? Dependencies : never) => createInternalEightDRuntime(domain, ...args) };
 }

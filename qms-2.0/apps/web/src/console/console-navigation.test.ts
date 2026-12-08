@@ -27,7 +27,7 @@ it('provides explicit icons for all authorized paths with a gear only for config
   const permissions = ['supplier-quality:profiles:read', 'customer-quality:complaints:read', 'material-master:read', 'component-project:read', 'console:api:read', 'console:exchanges:read', 'console:services:read', 'workflow:manage'];
   const value = context(...(['users', 'organizations', 'supplier-accounts', 'reconfiguration', 'problem-reconfiguration', 'master-data', 'configuration', 'workflows', 'audit', 'outbox', 'api-monitoring', 'data-exchanges', 'services'] as const).map(key => module(key, permissions)));
   const entries = consoleNavigation(value);
-  expect(entries).toHaveLength(19);
+  expect(entries).toHaveLength(18);
   for (const entry of entries) {
     expect(entry).toHaveProperty('icon');
     if (entry.path === '/console/configuration') expect(entry.icon).toBe(Settings);
@@ -36,14 +36,14 @@ it('provides explicit icons for all authorized paths with a gear only for config
   }
 });
 
-it('allows workflow management and binding routes, and removes version deep links', () => {
+it('shows one workflow entry and authorizes the old binding link as an alias', () => {
   const value = context(module('workflows', ['workflow:manage']));
-  expect(consoleNavigation(value).map(item => item.path)).toEqual(['/console', '/console/workflows', '/console/eight-d-bindings']);
+  expect(consoleNavigation(value).map(item => item.path)).toEqual(['/console', '/console/workflows']);
   expect(consoleRoute('/console', value).status).toBe('allowed');
   expect(consoleRoute('/console/users', value).status).toBe('forbidden');
   const route = consoleRoute('/console/workflows/12345678-1234-4234-8234-123456789abc/87654321-4321-4321-8321-123456789abc', value);
   expect(route.status).toBe('not-found');
-  expect(consoleRoute('/console/eight-d-bindings', value)).toMatchObject({ status: 'allowed', module: value.modules[0] });
+  expect(consoleRoute('/console/eight-d-bindings', value)).toMatchObject({ status: 'allowed', item: { path: '/console/workflows' }, module: value.modules[0] });
   expect(consoleRoute('/console/eight-d-bindings', context(module('configuration', ['configuration:manage']))).status).toBe('forbidden');
 });
 it('allows an explicitly assigned API monitoring specialist without user administration', () => {

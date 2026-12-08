@@ -29,7 +29,8 @@ it('boots both real domain runtimes and protects their public read, report and t
     for (const [domain, token] of [['customer-quality', CUSTOMER_EIGHT_D_RUNTIME], ['new-product-quality', NEW_PRODUCT_EIGHT_D_RUNTIME]] as const) {
       const runtime = app.get<InternalEightDRuntime>(token);
       expect(runtime.core.domain.domainCode).toBe(domain);
-      for (const suffix of ['binding', 'tasks', 'notifications', '00000000-0000-4000-8000-000000000000', '00000000-0000-4000-8000-000000000000/report']) {
+      const configuration = domain === 'new-product-quality' ? ['binding'] : [];
+      for (const suffix of [...configuration, 'tasks', 'notifications', '00000000-0000-4000-8000-000000000000', '00000000-0000-4000-8000-000000000000/report']) {
         await request(app.getHttpServer()).get(`/api/v1/${domain}/eight-d/${suffix}`).expect(401);
       }
     }

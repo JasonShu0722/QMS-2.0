@@ -7,6 +7,24 @@ type LifecycleUser = Pick<User, keyof typeof lifecycleUserSelect>;
 const lifecycleUserWhere = (organizationId: string, userIds?: string[]): Prisma.UserWhereInput =>
   ({ organizationId, deletedAt: null, ...(userIds ? { id: { in: userIds } } : {}) });
 
+const activeInternalUserWhere = (organizationId: string): Prisma.UserWhereInput =>
+  ({ organizationId, accountType: 'INTERNAL', status: 'ACTIVE', deletedAt: null, configurationRequired: false });
+const internalUserReferenceSelect = { id: true, fullName: true, username: true } as const;
+
+export function findActiveInternalUser(tx: Prisma.TransactionClient, organizationId: string, id: string) {
+  return tx.user.findFirst({ where: { ...activeInternalUserWhere(organizationId), id }, select: internalUserReferenceSelect });
+}
+
+export async function listActiveInternalUsers(tx: Prisma.TransactionClient, organizationId: string,
+  { search, selectedId, page, pageSize }: { search?: string; selectedId?: string; page: number; pageSize: number }) {
+  const where: Prisma.UserWhereInput = { ...activeInternalUserWhere(organizationId),
+    ...(selectedId ? { id: selectedId } : search ? { OR: [{ fullName: { contains: search, mode: 'insensitive' } }, { username: { contains: search, mode: 'insensitive' } }] } : {}),
+  };
+  const items = await tx.user.findMany({ where, take: pageSize, skip: selectedId ? 0 : (page - 1) * pageSize,
+    orderBy: [{ fullName: 'asc' }, { username: 'asc' }], select: internalUserReferenceSelect });
+  return { items, total: await tx.user.count({ where }) };
+}
+
 export function administrativeUserDisplayName(userId: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`(SELECT COALESCE(person.full_name, person.username) FROM users person WHERE person.id = ${userId})`;
 }

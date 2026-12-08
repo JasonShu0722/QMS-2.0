@@ -13,6 +13,11 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import type { WorkflowDefinitionResponseDto } from './workflow.dto.js';
 import type { WorkflowDraft } from './workflow-validation.service.js';
 
+const builtInEightD = {
+  'customer-quality': { policy: 'INTERNAL', name: '客户内部 8D' },
+  'supplier-quality': { policy: 'SUPPLIER', name: '供应商 8D' },
+} as const;
+
 @Injectable()
 export class WorkflowClosureTemplateService {
   constructor(private readonly prisma: PrismaService, private readonly definitions: WorkflowDefinitionService, private readonly mutations: AdminMutationService) {}
@@ -45,6 +50,13 @@ export class WorkflowClosureTemplateService {
 
   async publishedVersionBinding(tx: Prisma.TransactionClient, organizationId: string, workflowVersionId: string) {
     return tx.workflowVersion.findFirst({ where: { organizationId, id: workflowVersionId, status: 'PUBLISHED' }, select: { workflowDefinitionId: true } });
+  }
+
+  ensureBuiltInEightD(tx: Prisma.TransactionClient, organizationId: string, domainCode: keyof typeof builtInEightD, traceId: string) {
+    const template = `${domainCode}-v1`;
+    const { policy, name } = builtInEightD[domainCode];
+    return this.definitions.publishBuiltInEightD({ organizationId, traceId, template, name,
+      draft: this.graph({ policy, domainCode, code: template, name }) }, tx);
   }
 
   private async authorize(tx: Prisma.TransactionClient, actor: WorkflowActor): Promise<void> {

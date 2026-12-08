@@ -19,7 +19,7 @@ import { ConsoleLayout } from './console/ConsoleLayout';
 import { LegacyConsoleRedirect } from './features/navigation/LegacyConsoleRedirect';
 
 const ConsoleManagementPage = lazy(() => import('./console/ConsoleManagementPage').then(module => ({ default: module.ConsoleManagementPage })));
-const ConsoleEightDBindingsPage = lazy(() => import('./console/ConsoleWorkflowPage').then(module => ({ default: module.ConsoleEightDBindingsPage })));
+const ConsoleEightDBindingsRedirect = lazy(() => import('./console/ConsoleWorkflowPage').then(module => ({ default: module.ConsoleEightDBindingsRedirect })));
 const ConsoleWorkflowPage = lazy(() => import('./console/ConsoleWorkflowPage').then(module => ({ default: module.ConsoleWorkflowPage })));
 const ConsoleHome = lazy(() => import('./console/ConsoleHome').then(module => ({ default: module.ConsoleHome })));
 const ApiMonitoringPage = lazy(() => import('./console/ApiMonitoringPage').then(module => ({ default: module.ApiMonitoringPage })));
@@ -68,7 +68,7 @@ function AppRoutes() {
           <Route path="api-ingestion" element={<ApiIngestionPage />} />
           {['users', 'organizations', 'master-data/suppliers', 'master-data/customers', 'master-data/materials', 'master-data/component-projects', 'master-data/projects', 'master-data/operations', 'configuration', 'ai-connections', 'ai-applications', 'audit-log', 'outbox', 'reconfiguration', 'problem-reconfiguration', 'supplier-accounts'].map(path => <Route key={path} path={path} element={<ConsoleManagementPage />} />)}
           <Route path="workflows" element={<ConsoleWorkflowPage />} />
-          <Route path="eight-d-bindings" element={<ConsoleEightDBindingsPage />} />
+          <Route path="eight-d-bindings" element={<ConsoleEightDBindingsRedirect />} />
         </Route>
         <Route
           path="/app/*"

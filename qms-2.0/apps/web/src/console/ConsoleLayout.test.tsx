@@ -195,7 +195,8 @@ it('renders semantic icons for every menu and reserves the gear for platform con
   renderLayout('/console');
   await screen.findByText('受保护内容');
   const links = screen.getByRole('navigation', { name: '管理导航' }).querySelectorAll('a');
-  expect(links).toHaveLength(20);
+  expect(links).toHaveLength(19);
+  expect(Array.from(links).some(link => link.getAttribute('href') === '/console/eight-d-bindings')).toBe(false);
   links.forEach(link => {
     const icon = link.querySelector('svg');
     expect(icon).toHaveAttribute('aria-hidden', 'true');

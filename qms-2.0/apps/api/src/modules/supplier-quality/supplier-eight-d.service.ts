@@ -30,6 +30,7 @@ import { analysisCompletionIssues, analysisPlan, completedD7EvidenceIssues, comp
 import type { EightDTeamOptionsQueryDto } from '../process-quality/process-eight-d-document-team.dto.js';
 import { eightDError as fail, eightDRequestDigest } from '../process-quality/process-eight-d-policy.js';
 import { SupplierWorkflowBindingService } from './supplier-workflow-binding.service.js';
+import { WorkflowClosureTemplateService } from '../workflow/workflow-closure-template.service.js';
 import type { IssueSupplierEightDDto, SaveSupplierEightDDto, SupplierEightDAnalysisCompleteDto, SupplierEightDCollaboratorsDto, SupplierEightDDeadlinesDto, SupplierEightDReportDto, SupplierEightDVersionDto, SupplierPortalEightDApprovalRoundDto } from './supplier-eight-d.dto.js';
 import type { IncomingFollowupQuery, IncomingIssueReceipt, SupplierEightDActor, SupplierEightDControl, SupplierEightDDeadlineContext, SupplierEightDDisclosureContext, SupplierEightDIncomingIssueInput, SupplierEightDRecord } from './supplier-eight-d.types.js';
 import type { SupplierEightDReportRead } from './supplier-eight-d-report.model.js';
@@ -59,7 +60,7 @@ export class SupplierEightDService {
     private readonly bindings: SupplierWorkflowBindingService, private readonly rounds: WorkflowClosureRoundService,
     private readonly responsibilities: OrganizationResponsibilityService, private readonly files: FileLifecycleService,
     private readonly audit: AuditLogService, private readonly outbox: OutboxService,
-    private readonly runtime: WorkflowRuntimeService) {}
+    private readonly runtime: WorkflowRuntimeService, private readonly templates: WorkflowClosureTemplateService) {}
 
   async listIncomingFollowup(actor: SupplierEightDActor, query: IncomingFollowupQuery) {
     if (actor.accountType !== 'INTERNAL') fail('ORGANIZATION_SCOPE_DENIED', 403);
@@ -181,9 +182,7 @@ export class SupplierEightDService {
     if (!await this.feature(tx, organizationId, sqe.userId, 'supplier-quality:responses:read')
       || !await this.feature(tx, organizationId, sqe.userId, 'supplier-quality:responses:write')) fail('SUPPLIER_EIGHT_D_SQE_ASSIGNMENT_INVALID', 403);
     await this.incomingProfessional(tx, organizationId, professionalUserId, lock);
-    const binding = await this.bindings.resolve(tx, organizationId, { severity: input.severity, responseForm: 'EIGHT_D', replyMode: 'INTERNAL' });
-    if (!binding.controlledEightD) fail('SUPPLIER_WORKFLOW_CONFIGURATION_INVALID', 409);
-    return { profile, sqe, binding };
+    return { profile, sqe };
   }
 
   async issueFromIncoming(tx: Prisma.TransactionClient, input: SupplierEightDIncomingIssueInput): Promise<IncomingIssueReceipt> {
@@ -197,11 +196,12 @@ export class SupplierEightDService {
       FROM supplier_eight_d_controls control JOIN problem_indexes problem ON problem.organization_id = control.organization_id AND problem.id = control.problem_index_id
       WHERE control.organization_id = ${organizationId}::uuid AND control.incoming_source_id = ${defectId}::uuid`;
     if (existing) return existing;
-    const { profile, sqe, binding } = await this.incomingIssueFacts(tx, input, true);
+    const { profile, sqe } = await this.incomingIssueFacts(tx, input, true);
     if (issuerId) {
       const issuer = await tx.user.findUnique({ where: { id: issuerId }, select: { organizationId: true, accountType: true, status: true } });
       if (issuer?.accountType !== 'INTERNAL' || issuer.status !== 'ACTIVE') fail('WORKFLOW_NODE_FORBIDDEN', 403);
     }
+    const binding = await this.templates.ensureBuiltInEightD(tx, organizationId, 'supplier-quality', traceId);
     const { id: supplierProblemId } = await tx.supplierQualityProblem.create({ data: {
       ownerOrganizationId: organizationId, supplierOrganizationId: profile.supplierOrganizationId, profileId,
       title: `${materialCode.trim()} 来料不良`, materialCode: materialCode.trim(), materialCategory, defectDescription: defectDescription.trim(), defectQuantity,
@@ -219,7 +219,7 @@ export class SupplierEightDService {
       idempotencyKey: `s8d-incoming:${defectId}:${sourceVersion}`, traceId }, eightDRequestDigest({ defectId, sourceVersion }),
       { problems: this.problems, audit: this.audit, outbox: this.outbox }, null, undefined, undefined, true);
     const supplier = await tx.supplierQualityProblem.update({ where: { id: supplierProblemId }, data: {
-      problemIndexId, workflowBindingId: binding.bindingId, workflowBindingVersion: binding.bindingVersion, version: { increment: 1 },
+      problemIndexId, version: { increment: 1 },
     } });
     await tx.$executeRaw`INSERT INTO supplier_eight_d_controls
       (supplier_problem_id, organization_id, problem_index_id, sqe_user_id, sqe_assignment_id, responsible_section_department_id,

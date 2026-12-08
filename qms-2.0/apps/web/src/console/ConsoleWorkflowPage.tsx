@@ -1,9 +1,9 @@
 import { Alert, Button, Collapse, Form, Select, Space, Spin, Typography } from 'antd';
 import type { components } from '@qms/contracts';
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { ApiError, apiRequest, csrfToken, safeAccountError } from '../api/client';
-import { ProcessEightDBinding, type EightDBindingDomain } from '../features/workflows/ProcessEightDBinding';
+import { ProcessEightDBinding } from '../features/workflows/ProcessEightDBinding';
 import { SupplierEightDBinding } from '../features/workflows/SupplierEightDBinding';
 import { IncomingIssueConfiguration } from '../features/workflows/IncomingIssueConfiguration';
 import { useLanguage } from '../i18n/Language';
@@ -20,6 +20,9 @@ type LedgerConfiguration = components['schemas']['ProcessLedgerWorkflowConfigura
 type LedgerUpdate = components['schemas']['UpdateProcessLedgerWorkflowConfigurationDto'];
 type EightDConfiguration = components['schemas']['ProcessEightDWorkflowConfigurationDto'];
 type EightDUpdate = components['schemas']['UpdateProcessEightDWorkflowConfigurationDto'];
+type ProblemConfiguration = components['schemas']['ProblemWorkflowConfigurationDto'];
+type ProblemUpdate = components['schemas']['UpdateProblemWorkflowConfigurationDto'];
+type ProblemStage = ProblemUpdate['stages'][number]['stage'];
 type PositionSelection<Key extends string> = { key: Key; positionIds: string[] };
 type EditorConfiguration<Key extends string> = Pick<LedgerConfiguration, 'version' | 'positions'> & {
   selections: PositionSelection<Key>[];
@@ -28,8 +31,9 @@ type EditorConfiguration<Key extends string> = Pick<LedgerConfiguration, 'versio
 type WorkflowEditor<Key extends string> = {
   endpoint: string;
   labels: readonly (readonly [Key, string, string])[];
+  positionPolicy?: 'stage' | 'manual-issue';
   read: (init: RequestInit) => Promise<EditorConfiguration<Key>>;
-  body: (expectedVersion: number, selections: PositionSelection<Key>[]) => LedgerUpdate | EightDUpdate;
+  body: (expectedVersion: number, selections: PositionSelection<Key>[]) => LedgerUpdate | EightDUpdate | ProblemUpdate;
 };
 
 const ledgerEditor: WorkflowEditor<LedgerUpdate['boards'][number]['board']> = {
@@ -58,26 +62,70 @@ const eightDEditor: WorkflowEditor<EightDUpdate['stages'][number]['stage']> = {
   body: (expectedVersion, selections) => ({ expectedVersion, stages: selections.map(({ key, positionIds }) => ({ stage: key, positionIds })) }),
 };
 
+function problemWorkflowEditor(slug: string, labels: WorkflowEditor<ProblemStage>['labels']): WorkflowEditor<ProblemStage> {
+  const endpoint = `/api/v1/problem-workflow-configurations/${slug}`;
+  return {
+    endpoint, labels, positionPolicy: slug === 'incoming-eight-d' ? 'manual-issue' : 'stage',
+    async read(init) {
+      const { version, positions, stages } = await apiRequest<ProblemConfiguration>(endpoint, init, init.method === 'PUT' ? { replayAfterReauthentication: false } : undefined);
+      return { version, positions, selections: stages.map(({ stage, positionIds }) => ({ key: stage, positionIds })) };
+    },
+    body: (expectedVersion, selections) => ({ expectedVersion, stages: selections.map(({ key, positionIds }) => ({ stage: key, positionIds })) }),
+  };
+}
+
+const registration = ['REGISTRATION', '登记', 'Registration'] as const;
+const customerLedgerEditor = problemWorkflowEditor('customer-ledger', [
+  registration,
+  ['ANALYSIS', '失效分析', 'Failure analysis'],
+  ['RESPONSIBILITY', '责任判定', 'Responsibility assessment'],
+  ['DISPOSITION', '处置', 'Disposition'],
+  ['CLOSURE', '关闭', 'Closure'],
+]);
+const customerEightDEditor = problemWorkflowEditor('customer-eight-d', [['ISSUE', '发单', 'Issue']]);
+const incomingLedgerEditor = problemWorkflowEditor('incoming-ledger', [registration]);
+const incomingEightDEditor = problemWorkflowEditor('incoming-eight-d', [['ISSUE', '手动发单', 'Manual issue']]);
+
 export function ConsoleWorkflowPage() {
+  const { context } = useConsoleContext();
   const { locale } = useLanguage();
+  const text = (zh: string, en: string) => locale === 'en-US' ? en : zh;
   return <WorkflowScope path="/console/workflows">{session => <Collapse items={[{
-    key: 'process-ledger', label: locale === 'en-US' ? 'Process defect ledger' : '制程不合格台账',
+    key: 'process-ledger', label: text('制程不合格台账', 'Process defect ledger'),
     children: <WorkflowPositionConfiguration session={session} editor={ledgerEditor} />,
   }, {
-    key: 'process-eight-d', label: locale === 'en-US' ? 'Internal Process 8D' : '制程内部 8D',
+    key: 'process-eight-d', label: text('制程内部 8D', 'Internal Process 8D'),
     children: <WorkflowPositionConfiguration session={session} editor={eightDEditor} />,
+  }, {
+    key: 'customer-ledger', label: text('客诉台账', 'Customer complaint ledger'),
+    children: <WorkflowPositionConfiguration session={session} editor={customerLedgerEditor} />,
+  }, {
+    key: 'customer-eight-d', label: text('客诉 8D', 'Customer complaint 8D'),
+    children: <WorkflowPositionConfiguration session={session} editor={customerEightDEditor} />,
+  }, {
+    key: 'incoming-ledger', label: text('来料不良台账', 'Incoming defect ledger'),
+    children: <WorkflowPositionConfiguration session={session} editor={incomingLedgerEditor} />,
+  }, {
+    key: 'incoming-eight-d', label: text('来料问题跟进', 'Incoming issue follow-up'),
+    children: <Space orientation="vertical" size="large" style={{ width: '100%' }}>
+      <WorkflowPositionConfiguration session={session} editor={incomingEightDEditor} />
+      <IncomingIssueConfiguration key={context.targetOrganization.id} organizationId={context.targetOrganization.id}
+        organizationName={context.targetOrganization.id === context.actor.homeOrganization.id ? undefined : context.targetOrganization.name} />
+    </Space>,
+  }, {
+    key: 'new-product-bindings', label: text('新品 8D 流程绑定', 'New product 8D workflow binding'),
+    children: <div className="workflow-bindings"><ProcessEightDBinding domain="new-product-quality" /></div>,
+  }, {
+    key: 'supplier-bindings', label: text('供应商 8D 流程绑定', 'Supplier 8D workflow bindings'),
+    children: <div className="workflow-bindings"><SupplierEightDBinding /></div>,
   }]} />}</WorkflowScope>;
 }
 
-export function ConsoleEightDBindingsPage() {
-  const [domain, setDomain] = useState<EightDBindingDomain>('customer-quality');
-  const { context } = useConsoleContext();
-  const organizationId = context.targetOrganization.id;
-  return <WorkflowScope path="/console/eight-d-bindings">{() => <section className="workflow-bindings">
-    <ProcessEightDBinding domain={domain} onDomainChange={setDomain} allowedDomains={['customer-quality', 'new-product-quality']} />
-    <SupplierEightDBinding />
-    <IncomingIssueConfiguration key={organizationId} organizationId={organizationId} />
-  </section>}</WorkflowScope>;
+export function ConsoleEightDBindingsRedirect() {
+  const { search, hash } = useLocation();
+  return <WorkflowScope path="/console/eight-d-bindings">{() =>
+    <Navigate to={{ pathname: '/console/workflows', search, hash }} replace />
+  }</WorkflowScope>;
 }
 
 function WorkflowScope({ path, children }: { path: string; children: (session: string) => ReactNode }) {
@@ -123,6 +171,10 @@ function WorkflowPositionConfiguration<Key extends string>({ session, editor }: 
   const ledger = editor.endpoint === ledgerEndpoint;
   const selections = editor.labels.map(([key]) => ({ key, positionIds: changes[key] ?? configuration?.selections.find(item => item.key === key)?.positionIds ?? [] }));
   const missing = editor.labels.filter(([key]) => configuration?.missing?.includes(key)).map(([, zh, en]) => text(zh, en));
+  const missingProblemStages = editor.positionPolicy && configuration && configuration.version > 0
+    ? editor.labels.filter(([key]) => !configuration.selections.find(item => item.key === key)?.positionIds.some(id => available.has(id)))
+      .map(([, zh, en]) => text(zh, en))
+    : [];
   const hasInactivePositions = selections.some(({ positionIds }) => positionIds.some(id => !available.has(id)));
   const canSave = !hasInactivePositions && (configuration?.version === 0 || dirty);
   useUnsavedChanges(dirty);
@@ -206,6 +258,15 @@ function WorkflowPositionConfiguration<Key extends string>({ session, editor }: 
         {configuration.version === 0 && text('首次保存前，台账沿用现有业务权限。', 'Until the first save, existing ledger permissions apply. ')}
         {text('可为每个板块选择多个岗位。保存后，未选择岗位的板块无法维护。', 'Select multiple positions per board. After saving, boards with no positions cannot be maintained.')}
       </Typography.Paragraph>}
+      {editor.positionPolicy && <Typography.Paragraph>
+        {configuration.version === 0 && text('首次保存前沿用现有业务权限。', 'Existing business permissions apply until the first save. ')}
+        {text('保存后，缺少有效岗位的环节普通账号无法操作，平台管理员除外。', 'After saving, only platform administrators can act at stages without an active position.')}
+      </Typography.Paragraph>}
+      {editor.positionPolicy === 'manual-issue' && <Typography.Paragraph>
+        {text('自动发单按下方配置独立运行。', 'Automatic issuance follows its own settings below.')}
+      </Typography.Paragraph>}
+      {missingProblemStages.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+        title={text(`${missingProblemStages.join('、')}缺少有效岗位`, `No active positions for ${missingProblemStages.join(', ')}`)} />}
       {missing.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
         title={text('缺少有效岗位，普通用户无法发单。', 'Standard users need an active position to issue a report.')} />}
       {hasInactivePositions && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={text('请移除已失效的岗位后再保存。', 'Remove inactive positions before saving.')} />}

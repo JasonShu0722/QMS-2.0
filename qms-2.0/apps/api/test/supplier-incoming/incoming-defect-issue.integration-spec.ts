@@ -45,7 +45,7 @@ describe('incoming formal issue', () => {
   }, 90_000);
 
   it('issues through the outbox to the assigned SQE and returns the same number on authorized manual replay', async () => {
-    const fixture = await supplierEightDFixture(app, 'HIGH', false, 'INTERNAL');
+    const fixture = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
     for (const code of ['supplier-incoming:defects:read', 'supplier-incoming:defects:write', 'supplier-incoming:defects:issue']) {
       const permission = await fixture.db.permission.findUniqueOrThrow({ where: { code } });
       await fixture.db.rolePermission.create({ data: { roleId: fixture.f.role.id, permissionId: permission.id } });
@@ -81,12 +81,19 @@ describe('incoming formal issue', () => {
       responsibleSqeId: sqe.actor.id, reportReplyDueOn: '2027-01-30',
     }).expect(201)).body;
     const submitted = (await http(sqe.cookie, 'put', `supplier-incoming/defects/${draft.id}/submit`, { expectedVersion: draft.version }).expect(200)).body;
+    await db.$executeRaw`INSERT INTO problem_workflow_configuration_revisions (organization_id, scope, version, stages, updated_by_id)
+      VALUES (${fixture.f.org.id}::uuid, 'INCOMING_EIGHT_D', 1, '{"ISSUE":[]}'::jsonb, ${sqe.actor.id}::uuid)`;
+    const expectedVersion = submitted.version;
+    await http(sqe.cookie, 'post', `supplier-incoming/defects/${draft.id}/issue`, { expectedVersion }).expect(403);
     const handler = app.get(IncomingDefectIssueService);
     const processed = await app.get(OutboxWorkerService).processAtomicDue(25, handler);
     expect(processed).toMatchObject({ failed: 0, retried: 0 });
     const fact = (await http(sqe.cookie, 'get', `supplier-incoming/defects/${draft.id}`).expect(200)).body;
     expect(fact.problemId).toBeTruthy();
-    const receipt = (await http(sqe.cookie, 'post', `supplier-incoming/defects/${draft.id}/issue`, { expectedVersion: submitted.version }).expect(201)).body;
+    await http(outsider.cookie, 'post', `supplier-incoming/defects/${draft.id}/issue`, { expectedVersion }).expect(403);
+    await db.$executeRaw`INSERT INTO problem_workflow_configuration_revisions (organization_id, scope, version, stages, updated_by_id)
+      VALUES (${fixture.f.org.id}::uuid, 'INCOMING_EIGHT_D', 2, ${JSON.stringify({ ISSUE: [fixture.f.professional.assignment.positionId] })}::jsonb, ${sqe.actor.id}::uuid)`;
+    const receipt = (await http(outsider.cookie, 'post', `supplier-incoming/defects/${draft.id}/issue`, { expectedVersion }).expect(201)).body;
     expect(receipt).toMatchObject({ id: fact.problemId, reportNumber: expect.stringMatching(/^ZX8D-IQ0-\d{4}-\d{3}$/) });
     const problem = await db.problemIndex.findUniqueOrThrow({ where: { id: receipt.problemIndexId } });
     expect(problem).toMatchObject({ ownerId: sqe.actor.id, createdById: null });

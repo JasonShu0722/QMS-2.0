@@ -1,4 +1,5 @@
 import { HttpException } from '@nestjs/common';
+import type { ComponentProjectStage } from '../platform-configuration/component-project.dto.js';
 import { parseComplaintDate } from './customer-complaint-derived.js';
 
 export const LEDGER_PERMISSIONS = {
@@ -10,7 +11,7 @@ export const LEDGER_PERMISSIONS = {
 export const CUSTOMER_SOURCE_PERMISSIONS = ['customer-quality:issues:issue', 'customer-quality:issues:sources'] as const;
 export type LedgerOperation = 'read' | 'update' | 'analysis' | 'source-upload' | 'receiving' | 'close' | 'reopen' | 'closed-edit';
 export type LedgerStatus = 'FOLLOWING' | 'CLOSED';
-export type LedgerStage = 'NEW_PRODUCT' | 'MASS_PRODUCTION';
+export type LedgerStage = ComponentProjectStage;
 export const COMPLAINT_TEXT_LIMITS = {
   customerName: 200, terminalCustomerName: 200, componentCode: 100, productModel: 100, projectCode: 100,
   defectDescription: 10000, vin: 100, barcode: 200, batch: 200, occurredAtLocation: 200,

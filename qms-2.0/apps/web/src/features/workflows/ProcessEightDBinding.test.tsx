@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { transferableAbortController } from 'node:util';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -7,17 +8,13 @@ import { ApiError, apiRequest, csrfToken } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { UnsavedChangesProvider, useUnsavedChanges } from '../../layouts/UnsavedChanges';
-import { ConsoleEightDBindingsPage } from '../../console/ConsoleWorkflowPage';
-import { ProcessEightDBinding } from './ProcessEightDBinding';
+import { ProcessEightDBinding, type EightDBindingDomain } from './ProcessEightDBinding';
+import { IncomingIssueConfiguration } from './IncomingIssueConfiguration';
 import * as api from './workflow-api';
 
 vi.mock('../../api/client', async original => ({ ...await original<typeof import('../../api/client')>(), apiRequest: vi.fn(), csrfToken: vi.fn() }));
-vi.mock('../../console/ConsoleLayout', () => ({ useConsoleContext: () => ({ context: {
-  actor: { id: 'user', homeOrganization: { id: 'org' } }, targetOrganization: { id: 'org' },
-  modules: [{ key: 'workflows', organizationId: 'org', scope: 'SESSION_HOME', coverage: 'ORGANIZATION', permissions: ['workflow:manage'] }],
-} }) }));
 vi.mock('./workflow-api', async original => ({ ...await original<typeof api>(), getWorkflows: vi.fn(), getWorkflow: vi.fn(), getWorkflowVersion: vi.fn() }));
-const binding: components['schemas']['CustomerEightDBindingResultDto'] = { organizationId: 'org', workflowDefinitionId: 'definition', workflowVersionId: 'published', enabled: false, version: 4 };
+const binding: components['schemas']['NewProductEightDBindingResultDto'] = { organizationId: 'org', workflowDefinitionId: 'definition', workflowVersionId: 'published', enabled: false, version: 4 };
 const version = { id: 'draft', workflowDefinitionId: 'definition', version: 2, status: 'DRAFT' as const, publishedAt: null, publishedById: null, changeNote: null };
 const head = { id: 'definition', organizationId: 'org', code: '8D', name: '内部8D流程', description: null, revision: 7 };
 const publishedWorkflow = (domainCode: string): components['schemas']['WorkflowDefinitionResponseDto'] => ({ ...head, version: { ...version, id: 'published', version: 1, status: 'PUBLISHED', structureSnapshot: { nodes: [
@@ -29,19 +26,23 @@ beforeEach(() => {
   vi.mocked(csrfToken).mockResolvedValue('csrf');
   vi.mocked(api.getWorkflows).mockResolvedValue({ items: [{ ...head, version, draftVersionId: 'draft' }], total: 1 });
   vi.mocked(api.getWorkflow).mockResolvedValue({ ...head, versions: [version, { ...version, id: 'published', version: 1, status: 'PUBLISHED' }] });
-  vi.mocked(api.getWorkflowVersion).mockResolvedValue(publishedWorkflow('customer-quality'));
+  vi.mocked(api.getWorkflowVersion).mockResolvedValue(publishedWorkflow('new-product-quality'));
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
     if (path === '/api/v1/system/my-permissions') return { organizationId: 'org', permissions: ['workflow:manage', 'configuration:read', 'configuration:manage'] };
-    if (path === '/api/v1/supplier-quality/workflow-bindings') return { items: [] } satisfies components['schemas']['SupplierWorkflowBindingsDto'];
-    if (/^\/api\/v1\/(customer-quality|new-product-quality)\/eight-d\/(binding|activation)(\?organizationId=org)?$/.test(path)) {
+    if (/^\/api\/v1\/(process-quality|new-product-quality)\/eight-d\/(binding|activation)(\?organizationId=org)?$/.test(path)) {
       return init?.method === 'PUT' ? { ...binding, version: 5 } : binding;
     }
     throw new Error(`Unexpected API request: ${path}`);
   });
 });
 afterEach(() => vi.unstubAllGlobals());
-const mount = () => render(<MemoryRouter initialEntries={['/console/eight-d-bindings']}><LanguageProvider><UnsavedChangesProvider><ConsoleEightDBindingsPage /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
-it('keeps binding controls available and retries when the incoming reviewer list is malformed', async () => {
+function DomainBinding() {
+  const [domain, setDomain] = useState<EightDBindingDomain>('new-product-quality');
+  return <ProcessEightDBinding domain={domain} onDomainChange={setDomain} />;
+}
+const mount = () => render(<MemoryRouter><LanguageProvider><UnsavedChangesProvider><DomainBinding /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
+
+it('retries when the incoming reviewer list is malformed', async () => {
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   const settingsPath = '/api/v1/supplier-incoming/issue-configuration?organizationId=org';
   const professionalsPath = '/api/v1/supplier-incoming/issue-configuration/professionals?organizationId=org&search=&pageSize=50';
@@ -56,33 +57,32 @@ it('keeps binding controls available and retries when the incoming reviewer list
     return read(path, init);
   });
 
-  mount();
+  render(<MemoryRouter><LanguageProvider><UnsavedChangesProvider><IncomingIssueConfiguration organizationId="org" /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
   fireEvent.click(screen.getByRole('button', { name: '来料8D发单配置' }));
   expect(await screen.findByText('请求失败，请重试')).toBeVisible();
-  expect(screen.getByLabelText('8D已发布流程版本')).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: '重新读取配置' }));
   expect(await screen.findByText('专业审核员 · 质量部 · reviewer')).toBeVisible();
   expect(screen.queryByText('请求失败，请重试')).not.toBeInTheDocument();
 });
-it('defaults to customer and excludes process quality from legacy binding', async () => {
+it('offers only process and new-product workflow binding', async () => {
   mount();
   const selector = screen.getByLabelText<HTMLSelectElement>('8D绑定领域');
   await waitFor(() => expect(selector).toBeEnabled());
-  expect(selector).toHaveValue('customer-quality');
-  expect(Array.from(selector.options, option => option.value)).toEqual(['customer-quality', 'new-product-quality']);
+  expect(selector).toHaveValue('new-product-quality');
+  expect(Array.from(selector.options, option => option.value)).toEqual(['process-quality', 'new-product-quality']);
   expect(screen.queryByRole('heading', { name: '过程8D流程绑定与启用' })).not.toBeInTheDocument();
   expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.startsWith('/api/v1/process-quality/eight-d/'))).toBe(false);
 });
 it('loads persisted binding and real published history, binding does not activate or publish a draft', async () => {
   mount();
-  expect(await screen.findByRole('heading', { name: '客户8D流程绑定与启用' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: '新品8D流程绑定与启用' })).toBeVisible();
   await waitFor(() => expect(screen.getByLabelText('8D已发布流程版本')).toHaveValue('published'));
   expect(Array.from((screen.getByLabelText('8D已发布流程版本') as HTMLSelectElement).options).map(item => item.value)).not.toContain('draft');
   fireEvent.click(screen.getByRole('button', { name: '保存8D绑定' }));
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/customer-quality/eight-d/binding', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ organizationId: 'org', expectedVersion: 4, workflowDefinitionId: 'definition', workflowVersionId: 'published' }) }), { replayAfterReauthentication: false }));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/new-product-quality/eight-d/binding', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ organizationId: 'org', expectedVersion: 4, workflowDefinitionId: 'definition', workflowVersionId: 'published' }) }), { replayAfterReauthentication: false }));
   expect(vi.mocked(apiRequest).mock.calls.filter(([path, init]) => path.endsWith('/activation') && init?.method === 'PUT')).toHaveLength(0);
-  fireEvent.click(screen.getByRole('button', { name: '启用客户8D' }));
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/customer-quality/eight-d/activation', expect.objectContaining({ body: JSON.stringify({ organizationId: 'org', expectedVersion: 5, enabled: true }) }), { replayAfterReauthentication: false }));
+  fireEvent.click(screen.getByRole('button', { name: '启用新品8D' }));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/new-product-quality/eight-d/activation', expect.objectContaining({ body: JSON.stringify({ organizationId: 'org', expectedVersion: 5, enabled: true }) }), { replayAfterReauthentication: false }));
 });
 it('shows a configuration load failure without inventing workflow IDs or enabling writes', async () => {
   vi.mocked(apiRequest).mockImplementation(async path => {
@@ -91,7 +91,7 @@ it('shows a configuration load failure without inventing workflow IDs or enablin
   });
   mount(); expect(await screen.findByText('无法加载8D绑定配置，请重试。')).toBeVisible();
   expect(screen.getByRole('button', { name: '保存8D绑定' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: '启用客户8D' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '启用新品8D' })).toBeDisabled();
 });
 it('does not attempt configuration reads without the old session permission', async () => {
   vi.mocked(apiRequest).mockResolvedValue({ organizationId: 'org', permissions: ['workflow:manage'] });
@@ -129,7 +129,7 @@ it('completes binding 401 navigation past its busy guard and a parent dirty draf
     if (init?.method === 'PUT') throw new ApiError({ code: 'AUTH_SESSION_REQUIRED', message: 'unsafe' }, 401);
     return read(path, init);
   });
-  function Page() { useUnsavedChanges(true); return <ProcessEightDBinding domain="customer-quality" />; }
+  function Page() { useUnsavedChanges(true); return <ProcessEightDBinding domain="new-product-quality" />; }
   const router = createMemoryRouter([
     { path: '/console/eight-d-bindings', element: <LanguageProvider><UnsavedChangesProvider><Page /></UnsavedChangesProvider></LanguageProvider> },
     { path: '/login', element: <p>8D配置登录目的页</p> },
@@ -148,16 +148,16 @@ it('requires configuration manage in the old session even if workflow manage is 
     ? { organizationId: 'org', permissions: ['workflow:manage', 'configuration:read'] } : read(path, init));
   mount(); await waitFor(() => expect(screen.getByLabelText('8D已发布流程版本')).toHaveValue('published'));
   expect(screen.getByRole('button', { name: '保存8D绑定' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: '启用客户8D' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '启用新品8D' })).toBeDisabled();
 });
 it('shows an absent binding explicitly and only creates one using a selected real published version', async () => {
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => path.includes('/eight-d/binding') && !init?.method ? null : read(path, init));
   mount(); expect(await screen.findByText('当前组织尚未绑定8D流程，请选择真实已发布版本后保存。')).toBeVisible();
-  expect(screen.getByRole('button', { name: '启用客户8D' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '启用新品8D' })).toBeDisabled();
   fireEvent.change(screen.getByLabelText('8D已发布流程版本'), { target: { value: 'published' } });
   fireEvent.click(screen.getByRole('button', { name: '保存8D绑定' }));
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/customer-quality/eight-d/binding', expect.objectContaining({ body: JSON.stringify({ organizationId: 'org', expectedVersion: 0, workflowDefinitionId: 'definition', workflowVersionId: 'published' }) }), { replayAfterReauthentication: false }));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/new-product-quality/eight-d/binding', expect.objectContaining({ body: JSON.stringify({ organizationId: 'org', expectedVersion: 0, workflowDefinitionId: 'definition', workflowVersionId: 'published' }) }), { replayAfterReauthentication: false }));
 });
 it('aborts an old organization write while obtaining CSRF', async () => {
   let finish!: (value: string) => void;
@@ -211,7 +211,7 @@ it.each([{ stage: 'CSRF', status: 429 }, { stage: 'PUT', status: 400 }, { stage:
     }
     return read(path, init);
   });
-  render(<MemoryRouter><LanguageProvider><UnsavedChangesProvider><ProcessEightDBinding domain="customer-quality" /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
+  render(<MemoryRouter><LanguageProvider><UnsavedChangesProvider><ProcessEightDBinding domain="new-product-quality" /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
   await waitFor(() => expect(screen.getByLabelText('8D已发布流程版本')).toHaveValue('published'));
   fireEvent.click(screen.getByRole('button', { name: '保存8D绑定' }));
   await screen.findByText('配置写入结果未确认，输入已冻结，只能重试原请求。');
@@ -240,7 +240,7 @@ it.each([400, 422, 429])('keeps binding editable after initial explicit %s rejec
     if (init?.method === 'PUT') throw new ApiError({ code: `HTTP_${status}`, message: 'refused' }, status);
     return read(path, init);
   });
-  render(<MemoryRouter><LanguageProvider><UnsavedChangesProvider><ProcessEightDBinding domain="customer-quality" /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
+  render(<MemoryRouter><LanguageProvider><UnsavedChangesProvider><ProcessEightDBinding domain="new-product-quality" /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
   await waitFor(() => expect(screen.getByLabelText('8D已发布流程版本')).toHaveValue('published'));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存8D绑定' })); });
   expect(screen.getByLabelText('8D已发布流程版本')).toBeEnabled();
@@ -250,9 +250,9 @@ it.each([400, 422, 429])('keeps binding editable after initial explicit %s rejec
 });
 
 it.each([
-  { domain: 'customer-quality', label: '客户' },
+  { domain: 'process-quality', label: '过程' },
   { domain: 'new-product-quality', label: '新品' },
-] as const)('binds and explicitly activates only the fixed $domain endpoint from the real list entry', async ({ domain, label }) => {
+] as const)('binds and explicitly activates only the selected $domain endpoint', async ({ domain, label }) => {
   vi.mocked(api.getWorkflowVersion).mockResolvedValue(publishedWorkflow(domain));
   mount();
   await waitFor(() => expect(screen.getByLabelText('8D绑定领域')).toBeEnabled());
@@ -271,7 +271,7 @@ it.each([
   expect(vi.mocked(api.getWorkflowVersion).mock.calls.every(([, id]) => id === 'published')).toBe(true);
 });
 
-it.each(['customer-quality', 'new-product-quality'] as const)('filters published INTERNAL candidates by %s instead of trusting arbitrary source domains', async domain => {
+it.each(['process-quality', 'new-product-quality'] as const)('filters published INTERNAL candidates by %s instead of trusting arbitrary source domains', async domain => {
   const variants = ['matching', 'other-domain', 'supplier', 'no-review', 'foreign-org', 'mixed-domains', 'retired'];
   vi.mocked(api.getWorkflow).mockResolvedValue({ ...head, versions: [...variants.map(id => ({ ...version, id, status: 'PUBLISHED' as const })), version] });
   vi.mocked(api.getWorkflowVersion).mockImplementation(async (_, id) => {
@@ -296,26 +296,25 @@ it.each(['customer-quality', 'new-product-quality'] as const)('filters published
 it('protects a dirty domain change and resets the binding scope only after explicit discard', async () => {
   mount(); await waitFor(() => expect(screen.getByLabelText('8D已发布流程版本')).toBeEnabled());
   fireEvent.change(screen.getByLabelText('8D已发布流程版本'), { target: { value: '' } });
-  fireEvent.change(screen.getByLabelText('8D绑定领域'), { target: { value: 'new-product-quality' } });
+  fireEvent.change(screen.getByLabelText('8D绑定领域'), { target: { value: 'process-quality' } });
   const keep = await screen.findByRole('button', { name: '继续编辑' });
   await waitFor(() => expect(keep).toBeVisible()); fireEvent.click(keep);
-  expect(screen.getByLabelText('8D绑定领域')).toHaveValue('customer-quality');
+  expect(screen.getByLabelText('8D绑定领域')).toHaveValue('new-product-quality');
   expect(screen.getByLabelText('8D已发布流程版本')).toHaveValue('');
-  const nextBinding = '/api/v1/new-product-quality/eight-d/binding?organizationId=org';
+  const nextBinding = '/api/v1/process-quality/eight-d/binding?organizationId=org';
   expect(apiRequest).not.toHaveBeenCalledWith(nextBinding, expect.anything());
-  vi.mocked(api.getWorkflowVersion).mockResolvedValue(publishedWorkflow('new-product-quality'));
-  fireEvent.change(screen.getByLabelText('8D绑定领域'), { target: { value: 'new-product-quality' } });
+  vi.mocked(api.getWorkflowVersion).mockResolvedValue(publishedWorkflow('process-quality'));
+  fireEvent.change(screen.getByLabelText('8D绑定领域'), { target: { value: 'process-quality' } });
   const discard = await screen.findByRole('button', { name: '放弃修改' });
   await waitFor(() => expect(discard).toBeVisible()); fireEvent.click(discard);
-  expect(await screen.findByRole('heading', { name: '新品8D流程绑定与启用' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: '过程8D流程绑定与启用' })).toBeVisible();
   await waitFor(() => expect(screen.getByLabelText('8D已发布流程版本')).toHaveValue('published'));
-  expect(screen.getByLabelText('8D绑定领域')).toHaveValue('new-product-quality');
+  expect(screen.getByLabelText('8D绑定领域')).toHaveValue('process-quality');
   expect(apiRequest).toHaveBeenCalledWith(nextBinding, expect.objectContaining({ signal: expect.any(AbortSignal) }));
-  expect(screen.getAllByRole('heading', { level: 3, name: /^(过程|客户|新品)8D流程绑定与启用$/ })).toHaveLength(1);
-  expect(screen.getByRole('heading', { level: 3, name: '供应商8D流程绑定与启用' })).toBeVisible();
+  expect(screen.getAllByRole('heading', { level: 3, name: /^(过程|新品)8D流程绑定与启用$/ })).toHaveLength(1);
 });
 
-it.each(['customer-quality', 'new-product-quality'] as const)('keeps %s unknown requests private and blocks domain switches until exact retry succeeds', async domain => {
+it.each(['process-quality', 'new-product-quality'] as const)('keeps %s unknown requests private and blocks domain switches until exact retry succeeds', async domain => {
   vi.mocked(api.getWorkflowVersion).mockResolvedValue(publishedWorkflow(domain));
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   let writes = 0;
@@ -339,8 +338,8 @@ it.each(['customer-quality', 'new-product-quality'] as const)('keeps %s unknown 
 });
 
 it.each([
-  { domain: 'customer-quality', status: 409 }, { domain: 'new-product-quality', status: 409 },
-  { domain: 'customer-quality', status: 403 }, { domain: 'new-product-quality', status: 403 },
+  { domain: 'process-quality', status: 409 }, { domain: 'new-product-quality', status: 409 },
+  { domain: 'process-quality', status: 403 }, { domain: 'new-product-quality', status: 403 },
 ] as const)('preserves CAS and revocation handling for $domain HTTP $status', async ({ domain, status }) => {
   vi.mocked(api.getWorkflowVersion).mockResolvedValue(publishedWorkflow(domain));
   const read = vi.mocked(apiRequest).getMockImplementation()!;
@@ -362,7 +361,7 @@ it.each([
   expect(vi.mocked(apiRequest).mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
 });
 
-it.each(['customer-quality', 'new-product-quality'] as const)('aborts %s writes before PUT after the session changes during CSRF', async domain => {
+it.each(['process-quality', 'new-product-quality'] as const)('aborts %s writes before PUT after the session changes during CSRF', async domain => {
   vi.mocked(api.getWorkflowVersion).mockResolvedValue(publishedWorkflow(domain));
   let finish!: (value: string) => void;
   vi.mocked(csrfToken).mockImplementation(() => new Promise(resolve => { finish = resolve; }));

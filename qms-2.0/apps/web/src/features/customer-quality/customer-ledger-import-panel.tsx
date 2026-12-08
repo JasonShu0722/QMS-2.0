@@ -61,6 +61,10 @@ export function CustomerLedgerImportPanel({ organizationId, existing, customers 
     setRows(current => current.map(row => row.rowNumber === rowNumber ? { ...row, ...patch } : row));
     setConfirmed(current => { const next = new Set(current); next.delete(rowNumber); return next; });
   }
+  function supplementLabel(item: LedgerItem) {
+    const { customerName, occurredOn, defectDescription, quantity } = item.normalized;
+    return [customerName ?? '客户待补', occurredOn, defectDescription ?? '问题描述待补', `件数 ${quantity ?? '待补'}`, `v${item.version}`].filter(Boolean).join(' · ');
+  }
   function customerLabel(id: string | null) {
     const customer = customers.find(item => item.id === id);
     return customer ? `${customer.code} · ${customer.name}` : id ? `${id}（名称未解析）` : '未关联';
@@ -102,7 +106,7 @@ export function CustomerLedgerImportPanel({ organizationId, existing, customers 
       {writer.uncertain ? <Alert type="warning" showIcon title="结果未知，原请求、输入和幂等键已锁定；只能重试原操作以核对结果。" /> : null}
       <Button aria-label="预览" loading={writer.busy && attempt.current === 'PREVIEW'} disabled={reading || !!result || writer.uncertain && attempt.current !== 'PREVIEW' || !text && !rows.length} onClick={() => void showPreview()}>{writer.uncertain ? '重试原预览' : '预览'}</Button>
       {preview && !result ? <>
-        <Space wrap><Input aria-label="查找已有客诉" placeholder="按编号 / 客户 / 描述查找补充目标" value={targetSearch} disabled={locked} onChange={event => setTargetSearch(event.target.value)} /><Button onClick={() => void searchTargets()} loading={searching} disabled={locked}>查找补充目标</Button></Space>
+        <Space wrap><Input aria-label="查找已有客诉" placeholder="按客户 / 描述查找补充目标" value={targetSearch} disabled={locked} onChange={event => setTargetSearch(event.target.value)} /><Button onClick={() => void searchTargets()} loading={searching} disabled={locked}>查找补充目标</Button></Space>
         <Table<ImportRow> rowKey="rowNumber" dataSource={rows} size="small" pagination={{ placement: ['topStart'], pageSize: 10 }} scroll={{ x: 1150 }} columns={[
           { title: '原行号', dataIndex: 'rowNumber' },
           { title: '原填写', render: (_, row) => <details><summary>{rawText(row.fields.customerName) || '客户待补'} · 件数 {rawText(row.fields.quantity) || '待补'}</summary><dl className="customer-ledger-facts">{ledgerFields.filter(([key]) => key in row.fields).map(([key, label]) => <div key={key}><dt>{label}</dt><dd className="customer-ledger-raw">{rawText(row.fields[key]) || '（空）'}</dd></div>)}</dl></details> },
@@ -115,7 +119,7 @@ export function CustomerLedgerImportPanel({ organizationId, existing, customers 
             </select>;
           } },
           { title: '字段问题', render: (_, row) => { const receipt = preview.items.find(item => item.rowNumber === row.rowNumber); return <><LedgerWarnings warnings={receipt?.warnings ?? []} raw={row.fields} label={`第 ${row.rowNumber} 行`} />{receipt?.errorCode ? <span>{receipt.errorCode}</span> : null}{!receipt?.warnings.length && !receipt?.errorCode ? '无字段问题' : null}</>; } },
-          { title: '疑似已有条目', render: (_, row) => { const similar = preview.items.find(item => item.rowNumber === row.rowNumber)?.similarities ?? []; return similar.length ? similar.map(item => <div key={item.id}>{item.complaintNumber} · {item.normalized.customerName ?? '客户待补'} · 件数 {item.normalized.quantity ?? '待补'} · v{item.version}</div>) : '未发现疑似条目'; } },
+          { title: '疑似已有条目', render: (_, row) => { const similar = preview.items.find(item => item.rowNumber === row.rowNumber)?.similarities ?? []; return similar.length ? similar.map(item => <div key={item.id}>{supplementLabel(item)}</div>) : '未发现疑似条目'; } },
           { title: '逐行决定', render: (_, row) => <select aria-label={`第 ${row.rowNumber} 行操作`} value={row.action} disabled={locked} onChange={event => {
             const action = event.target.value; if (action === 'ADD' || action === 'SKIP' || action === 'SUPPLEMENT') changeRow(row.rowNumber, { action, targetId: undefined, expectedVersion: undefined });
           }}><option value="ADD">新增</option><option value="SKIP">跳过</option><option value="SUPPLEMENT">补充已有</option></select> },
@@ -123,8 +127,8 @@ export function CustomerLedgerImportPanel({ organizationId, existing, customers 
             if (row.action !== 'SUPPLEMENT') return '—';
             const options = [...new Map([...(preview.items.find(item => item.rowNumber === row.rowNumber)?.similarities ?? []), ...targets].map(item => [item.id, item])).values()];
             const target = options.find(item => item.id === row.targetId);
-            return <div className="customer-ledger-supplement"><select aria-label={`第 ${row.rowNumber} 行补充目标`} value={row.targetId ?? ''} disabled={locked} onChange={event => { const selected = options.find(item => item.id === event.target.value); changeRow(row.rowNumber, { targetId: selected?.id, expectedVersion: selected?.version }); }}><option value="">明确选择已有条目</option>{options.map(item => <option key={item.id} value={item.id}>{item.complaintNumber} · v{item.version}</option>)}</select>
-              {target ? <><details><summary>核对具体变更 · {target.complaintNumber} · v{row.expectedVersion}</summary><dl className="customer-ledger-facts">{ledgerFields.filter(([key]) => row.fields[key] != null && rawText(row.fields[key]).trim() !== '').map(([key, label]) => <div key={key}><dt>{label}</dt><dd className="customer-ledger-raw">原：{rawText(target.raw[key]) || '（空）'} → 补充：{rawText(row.fields[key])}</dd></div>)}{row.customerId && row.customerId !== target.customerId ? <div><dt>客户主数据关联</dt><dd className="customer-ledger-raw">原：{customerLabel(target.customerId)} → 补充：{customerLabel(row.customerId)}</dd></div> : null}</dl></details><label><input type="checkbox" aria-label={`第 ${row.rowNumber} 行确认补充变更`} checked={confirmed.has(row.rowNumber)} disabled={locked} onChange={event => { const checked = event.target.checked; setConfirmed(current => { const next = new Set(current); if (checked) next.add(row.rowNumber); else next.delete(row.rowNumber); return next; }); }} />确认补充以上非空字段及所列客户关联；不清空旧值，不覆盖人员、解析和附件</label></> : null}
+            return <div className="customer-ledger-supplement"><select aria-label={`第 ${row.rowNumber} 行补充目标`} value={row.targetId ?? ''} disabled={locked} onChange={event => { const selected = options.find(item => item.id === event.target.value); changeRow(row.rowNumber, { targetId: selected?.id, expectedVersion: selected?.version }); }}><option value="">明确选择已有条目</option>{options.map(item => <option key={item.id} value={item.id}>{supplementLabel(item)}</option>)}</select>
+              {target ? <><details><summary>核对具体变更 · {supplementLabel(target)}</summary><dl className="customer-ledger-facts">{ledgerFields.filter(([key]) => row.fields[key] != null && rawText(row.fields[key]).trim() !== '').map(([key, label]) => <div key={key}><dt>{label}</dt><dd className="customer-ledger-raw">原：{rawText(target.raw[key]) || '（空）'} → 补充：{rawText(row.fields[key])}</dd></div>)}{row.customerId && row.customerId !== target.customerId ? <div><dt>客户主数据关联</dt><dd className="customer-ledger-raw">原：{customerLabel(target.customerId)} → 补充：{customerLabel(row.customerId)}</dd></div> : null}</dl></details><label><input type="checkbox" aria-label={`第 ${row.rowNumber} 行确认补充变更`} checked={confirmed.has(row.rowNumber)} disabled={locked} onChange={event => { const checked = event.target.checked; setConfirmed(current => { const next = new Set(current); if (checked) next.add(row.rowNumber); else next.delete(row.rowNumber); return next; }); }} />确认补充以上非空字段及所列客户关联；不清空旧值，不覆盖人员、解析和附件</label></> : null}
             </div>;
           } },
         ]} />
@@ -133,7 +137,7 @@ export function CustomerLedgerImportPanel({ organizationId, existing, customers 
       </> : null}
       {result ? <><Alert type={result.failed ? 'warning' : 'success'} showIcon title={`实际新增 ${result.created} 条；补充 ${result.supplemented} 条；待补正 ${result.pendingCorrection} 条；跳过 ${result.skipped} 条；失败 ${result.failed} 条。`} />
         <Table<ImportResult['items'][number]> rowKey="rowNumber" size="small" dataSource={result.items} pagination={{ placement: ['topStart'], pageSize: 10 }} columns={[
-          { title: '原行号', dataIndex: 'rowNumber' }, { title: '实际结果', render: (_, receipt) => outcomeLabels[receipt.outcome] }, { title: '编号', render: (_, receipt) => receipt.record?.complaintNumber ?? '—' },
+          { title: '原行号', dataIndex: 'rowNumber' }, { title: '实际结果', render: (_, receipt) => outcomeLabels[receipt.outcome] }, { title: '问题描述', render: (_, receipt) => receipt.record?.normalized.defectDescription ?? '—' },
           { title: '失败 / 待补正', render: (_, receipt) => <>{receipt.errorCode}<LedgerWarnings label={`第 ${receipt.rowNumber} 行结果`} warnings={receipt.warnings} raw={rows.find(row => row.rowNumber === receipt.rowNumber)?.fields ?? {}} /></> },
         ]} />{result.failed ? <Button onClick={() => { const failed = new Set(result.items.filter(item => item.outcome === 'FAILED').map(item => item.rowNumber)); void refreshVersions(rows.filter(row => failed.has(row.rowNumber))); }} disabled={locked}>保留失败行并刷新版本，重新预览</Button> : <Button onClick={() => { setRows([]); setResult(undefined); setPreview(undefined); setConfirmed(new Set()); }}>开始下一批</Button>}</> : null}
     </div>

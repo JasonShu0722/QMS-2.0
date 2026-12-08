@@ -79,6 +79,56 @@ it('loads all bound source FileDto IDs through the public ledger list without co
   expect(screen.getByRole('button', { name: '刷新来源附件' })).toBeEnabled();
 });
 
+it('keeps failure analysis files in their own attachment section', async () => {
+  const analysisFile = { ...other, resourceType: 'CustomerComplaintFailureAnalysis', originalName: '失效验证照片.png' };
+  const analysisPath = path.replace('/attachments?', '/analysis-attachments?');
+  const read = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url === path) return json([file]);
+    if (url === analysisPath) return json([analysisFile]);
+    if (url === `/api/v1/files/${analysisFile.id}`) return json(analysisFile);
+    return read(input, init);
+  });
+  render(detail());
+  const source = within(screen.getByRole('region', { name: '客诉来源附件' }));
+  const analysis = within(screen.getByRole('region', { name: '失效分析附件' }));
+  expect(await source.findByText(file.originalName)).toBeVisible();
+  expect(await analysis.findByText(analysisFile.originalName)).toBeVisible();
+  expect(source.queryByText(analysisFile.originalName)).not.toBeInTheDocument();
+  expect(analysis.queryByText(file.originalName)).not.toBeInTheDocument();
+});
+
+it('starts a fresh failure analysis upload after a completion version conflict', async () => {
+  const analysisPath = path.replace('/attachments?', '/analysis-attachments?');
+  const oldFile = { ...file, resourceType: 'CustomerComplaintFailureAnalysis', status: 'QUARANTINED', scanStatus: 'WAITING_UPLOAD' };
+  const newFile = { ...other, resourceType: oldFile.resourceType, status: 'AVAILABLE', scanStatus: 'CLEAN' };
+  const uploadKeys: string[] = [];
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url === '/api/v1/auth/session') return json(session);
+    if (url.endsWith('/csrf')) return json({ csrfToken: 'csrf' });
+    if (url === analysisPath) return json(uploadKeys.length === 2 ? [oldFile, newFile] : uploadKeys.length ? [oldFile] : []);
+    if (url === '/api/v1/files/uploads') {
+      uploadKeys.push(new Headers(init?.headers).get('Idempotency-Key')!);
+      expect(JSON.parse(String(init?.body))).toMatchObject({ resourceType: oldFile.resourceType, resourceId: id });
+      return json({ file: uploadKeys.length === 1 ? oldFile : { ...newFile, status: 'QUARANTINED', scanStatus: 'WAITING_UPLOAD' }, uploadUrl: 'https://objects.example.test/upload', headers: {} });
+    }
+    if (url.startsWith('https://')) return new Response(null);
+    if (url === `/api/v1/files/${oldFile.id}/complete`) return json({ code: 'CONCURRENCY_CONFLICT', traceId: 'analysis-conflict' }, 409);
+    if (url.startsWith(`/api/v1/files/${newFile.id}`)) return json(newFile);
+    if (url === `/api/v1/files/${oldFile.id}`) return json(oldFile);
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  render(<LanguageProvider><CustomerLedgerSourceAttachments analysis recordId={id} organizationId={org} readOnly={false} onDenied={vi.fn()} /></LanguageProvider>);
+  await chooseUpload();
+  await screen.findByText('analysis-conflict');
+  fireEvent.click(screen.getByRole('button', { name: '重新选择失效分析附件' }));
+  await chooseUpload();
+  expect(await screen.findByText(newFile.originalName)).toBeVisible();
+  expect(new Set(uploadKeys).size).toBe(2);
+});
+
 function uploadNetwork(oldPending = false, metadata = other) {
   let uploaded: components['schemas']['FileDto'] = { ...metadata, status: 'QUARANTINED', scanStatus: 'WAITING_UPLOAD', version: 1 };
   let bound = false;
@@ -145,7 +195,7 @@ it.each(['ZERO_KM', 'AFTER_SALES'] as const)('registers %s once and preserves th
   fireEvent.change(within(entry).getByLabelText('件数'), { target: { value: '4' } });
   fireEvent.click(within(entry).getByRole('button', { name: '登记并添加附件' }));
   fireEvent.click(await within(entry).findByText('核对并重试原请求', { selector: 'button span' }));
-  await within(entry).findByText(`客诉 ${record.complaintNumber} 已登记`);
+  await within(entry).findByText('客诉已登记');
   expect(within(entry).getByRole('checkbox', { name: '保留原图' })).toBeEnabled();
   expect(within(entry).getByRole('button', { name: '拍照上传' })).toBeVisible();
   expect(createRequests).toHaveLength(2);
@@ -207,7 +257,7 @@ it.each([
   const url = `/api/v1/customer-quality/ledger/${id}/${endpoint}`;
   await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => input === url)).toBe(true));
   expect(JSON.parse(String(fetchMock.mock.calls.find(([input]) => input === url)?.[1]?.body))).toEqual({ organizationId: org, expectedVersion: 1, note: '实际结论' });
-  expect(screen.getByText('27', { selector: '.ant-descriptions-item-content' })).toBeVisible();
+  expect(within(screen.getByRole('region', { name: '登记' })).getByText('27', { selector: 'dd' })).toBeVisible();
 });
 
 it('blocks edit and reassignment saves but allows cancelling the editor back to the same pending panel', async () => {
@@ -215,7 +265,7 @@ it('blocks edit and reassignment saves but allows cancelling the editor back to 
   render(detail());
   await screen.findByText(file.originalName);
   const panel = screen.getByRole('region', { name: '客诉来源附件' });
-  fireEvent.click(screen.getByLabelText('编辑台账'));
+  fireEvent.click(screen.getByLabelText('编辑登记'));
   const dialog = screen.getByRole('dialog', { name: '编辑台账' });
   fireEvent.change(within(dialog).getByLabelText('详细故障描述'), { target: { value: '保留草稿' } });
   await chooseUpload();
@@ -262,7 +312,7 @@ it.each(['close', 'reopen', 'edit'] as const)('uses live source pending after de
     ? new Promise(resolve => { release = resolve; }) : dispatch(input, init));
   render(detail({ ...record, status: action === 'reopen' ? 'CLOSED' : 'FOLLOWING' }));
   await screen.findByText(file.originalName);
-  fireEvent.click(screen.getByLabelText(action === 'edit' ? '编辑台账' : action === 'close' ? '关闭台账' : '恢复跟进'));
+  fireEvent.click(screen.getByLabelText(action === 'edit' ? '编辑登记' : action === 'close' ? '关闭台账' : '恢复跟进'));
   const field = action === 'edit' ? '详细故障描述' : action === 'close' ? '调查结论 / 关闭结果' : '恢复原因';
   const save = action === 'edit' ? '保存台账' : '保存台账动作';
   fireEvent.change(screen.getByLabelText(field), { target: { value: '不能丢的实际草稿' } });
@@ -413,7 +463,7 @@ it('mounts two source attachments without changing the canonical quantity or cre
   render(detail());
   expect(await screen.findByText(file.originalName)).toBeVisible();
   expect(await screen.findByText(other.originalName)).toBeVisible();
-  expect(screen.getByText('27', { selector: '.ant-descriptions-item-content' })).toBeVisible();
+  expect(within(screen.getByRole('region', { name: '登记' })).getByText('27', { selector: 'dd' })).toBeVisible();
   expect(fetchMock.mock.calls.filter(([, init]) => init?.method && init.method !== 'GET')).toHaveLength(0);
 });
 
@@ -442,6 +492,8 @@ it.each([401, 403])('clears the whole owning ledger page on source list %s', asy
     if (url.includes('/my-permissions')) return json({ organizationId: org, permissions });
     if (url.includes('/candidates')) return json({ items: people });
     if (url.includes('/customers')) return json([]);
+    if (url.includes('/capabilities')) return json({ stages: ['REGISTRATION'] });
+    if (url.includes('/analysis-attachments')) return json([]);
     if (url === path) return pendingAttachments;
     if (url.includes(`/${id}`)) return json(record);
     if (url.includes('/ledger')) return json({ items: [record], total: 1, page: 1, pageSize: 20 });
@@ -451,12 +503,12 @@ it.each([401, 403])('clears the whole owning ledger page on source list %s', asy
     render(<ConfigProvider theme={{ token: { motion: false } }}><LanguageProvider><MemoryRouter initialEntries={[`/app/customer-quality?complaintId=${id}&organizationId=${org}`]}><UnsavedChangesProvider><CustomerQualityPage renderAnalysis={() => null} /></UnsavedChangesProvider></MemoryRouter></LanguageProvider></ConfigProvider>);
   });
   expect(fetchMock.mock.calls.map(([url]) => url)).toContain(path);
-  expect(screen.getByLabelText(record.complaintNumber, { selector: 'button' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: '客诉详情' })).toBeVisible();
   expect(screen.getByLabelText('客诉详情', { selector: 'section' })).toBeInTheDocument();
   await act(async () => denyAttachments());
   await screen.findByText('source-denied');
   expect(screen.queryByRole('region', { name: '客诉详情' })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText(record.complaintNumber)).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: '客诉详情' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('选择附件')).not.toBeInTheDocument();
 });
 
@@ -588,7 +640,7 @@ it('G5 adds only genuinely CLEAN uploaded source IDs to previews and keeps them 
   fireEvent.click(source.getByLabelText('刷新来源附件'));
   await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(3));
   expect(source.getByLabelText(`预览附件 ${current.originalName}`)).toBeEnabled();
-  expect(screen.getByText('27', { selector: '.ant-descriptions-item-content' })).toBeVisible();
+  expect(within(screen.getByRole('region', { name: '登记' })).getByText('27', { selector: 'dd' })).toBeVisible();
   expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes('/ledger/') && init?.method)).toBe(false);
 });
 

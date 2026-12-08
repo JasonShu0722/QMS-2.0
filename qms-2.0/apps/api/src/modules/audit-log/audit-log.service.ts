@@ -196,7 +196,7 @@ export class AuditLogService {
       if (value === null && ['projectRecordId', 'previousProjectRecordId', 'customerEngineerAssignmentId', 'previousCustomerEngineerAssignmentId', 'projectEngineerAssignmentId', 'previousProjectEngineerAssignmentId'].includes(key)) return true;
       return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
     }
-    if (['componentProjectStage', 'previousComponentProjectStage'].includes(key)) return value === 'NEW_PRODUCT' || value === 'MASS_PRODUCTION';
+    if (['componentProjectStage', 'previousComponentProjectStage'].includes(key)) return value === 'NEW_PRODUCT' || value === 'MASS_PRODUCTION' || value === 'DISCONTINUED';
     if (key === 'previousStatus') return value === 'ACTIVE' || value === 'DISABLED';
     if (key === 'responsibility') return value === 'SECTION_MANAGER' || value === 'MINISTER';
     if (key === 'bindingVersion' || key === 'previousResourceVersion') return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2147483647;

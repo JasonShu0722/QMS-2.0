@@ -129,5 +129,5 @@ it.each([['APPROVED', '已批准'], ['SUBMITTED', '已提交'], ['DRAFT', '草�
   expect(vi.mocked(AttachmentPanel).mock.lastCall?.[0]).toMatchObject({ readOnly: true, fileIds: ['evidence-1'] });
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  expect(apiRequest).toHaveBeenCalledExactlyOnceWith('/api/v1/customer-quality/complaints/complaint-1/8d?organizationId=org-1', { signal: expect.any(AbortSignal) });
+  expect(apiRequest).toHaveBeenCalledExactlyOnceWith('/api/v1/customer-quality/complaints/complaint-1/8d?organizationId=org-1', { signal: expect.any(AbortSignal) }, { replayAfterReauthentication: false });
 });

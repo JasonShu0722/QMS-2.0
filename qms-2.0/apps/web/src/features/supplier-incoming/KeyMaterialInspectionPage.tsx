@@ -47,6 +47,9 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
   const grants = useIncomingGrants(organizationId);
   const canInspect = grants.has('supplier-incoming:key-materials:inspect');
   const canConfigure = grants.has('supplier-incoming:key-materials:configure');
+  const canRegisterDefects = grants.has('supplier-incoming:defects:write');
+  const defectCapabilities = useIncomingRead<Schemas['IncomingDefectCapabilitiesDto']>(view === 'checks' && recordId && canRegisterDefects
+    ? incomingUrl(`${incomingApi}/defects/capabilities`, organizationId) : undefined);
   const writable = view === 'requirements' ? canConfigure : canInspect;
   const [create, setCreate] = useState(!!inspectionId);
   const [filter, setFilter] = useState(new URLSearchParams());
@@ -97,7 +100,7 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
         ]} />}
     </IncomingFilters>
     {recordId && !record ? <Drawer open title={titles[view]} onClose={() => select()}>{detail.loading ? <Spin /> : <IncomingError error={detail.error} retry={detail.reload} />}</Drawer> : null}
-    {allowed && view === 'checks' && isCheck(record) ? <CheckEditor key={`${record.id}:${record.version}`} {...actions} record={record} canAssign={canConfigure} canReview={grants.has('supplier-incoming:key-materials:review') && record.responsibleSqeId === userId} canRegister={grants.has('supplier-incoming:defects:write')} /> : null}
+    {allowed && view === 'checks' && isCheck(record) ? <CheckEditor key={`${record.id}:${record.version}`} {...actions} record={record} canAssign={canConfigure} canReview={grants.has('supplier-incoming:key-materials:review') && record.responsibleSqeId === userId} canRegister={canRegisterDefects && defectCapabilities.data?.canRegister === true} /> : null}
     {allowed && view === 'checks' && create && writable ? <CreateCheck {...actions} inspectionId={inspectionId} /> : null}
     {allowed && view === 'requirements' && ((record && 'requirements' in record && !('status' in record)) || (create && writable)) ? <RequirementEditor key={record?.version ?? 'new'} {...actions} record={record as Requirement | undefined} onCreated={read.reload} /> : null}
     {allowed && view === 'solderability' && ((record && 'testedOn' in record) || (create && writable)) ? <SolderEditor key={record?.version ?? 'new'} {...actions} record={record as Solder | undefined} /> : null}

@@ -29,8 +29,9 @@ function signature(userId: string | null, at: unknown) {
   return [userId, date && Number.isFinite(date.getTime()) ? date.toLocaleString() : undefined].filter(Boolean).join(' · ') || '—';
 }
 
-export function CustomerComplaintEightDPanel({ complaintId, organizationId, title, canWrite = false, refreshComplaint }: {
+export function CustomerComplaintEightDPanel({ complaintId, organizationId, title, canWrite = false, refreshComplaint, hideMissing = false, onDenied }: {
   complaintId: string; organizationId?: string; title?: string; canWrite?: boolean; refreshComplaint?: () => Promise<unknown>;
+  hideMissing?: boolean; onDenied?: (cause: unknown) => void;
 }) {
   const [record, setRecord] = useState<History>();
   const [failure, setFailure] = useState<{ message: string; missing: boolean }>();
@@ -38,18 +39,19 @@ export function CustomerComplaintEightDPanel({ complaintId, organizationId, titl
   const readPath = scopedLedger(writePath, organizationId);
   const load = useCallback(async (signal: AbortSignal) => {
     try {
-      const value = await apiRequest<History>(readPath, { signal });
+      const value = await apiRequest<History>(readPath, { signal }, { replayAfterReauthentication: false });
       if (signal.aborted) return;
       if (value.complaintId !== complaintId) throw new Error('历史客诉 8D 来源不匹配');
       setFailure(undefined);
       setRecord(value);
     } catch (cause) {
       if (signal.aborted) return;
-      const missing = cause instanceof ApiError && cause.status === 409 && cause.code === 'CUSTOMER_8D_REQUIRES_FORMAL_ISSUE';
+      if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) onDenied?.(cause);
+      const missing = cause instanceof ApiError && cause.status === 409 && ['CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', 'CUSTOMER_LEDGER_ROUTE_REQUIRED'].includes(cause.code);
       setRecord(undefined);
       setFailure({ missing, message: missing ? '暂无历史客诉 8D 报告' : safeAccountError(cause) });
     }
-  }, [complaintId, readPath]);
+  }, [complaintId, readPath, onDenied]);
   useEffect(() => {
     const controller = new AbortController();
     setRecord(undefined); setFailure(undefined);
@@ -63,6 +65,7 @@ export function CustomerComplaintEightDPanel({ complaintId, organizationId, titl
   const active = canWrite && record?.legacyWorkflowActive === true && Boolean(record.workflowInstanceId);
   const editDraft = active && record?.status === 'DRAFT' && (record.canSaveDraft === true || record.canSubmit === true);
   const approve = active && record?.status === 'SUBMITTED' && record.canApprove === true;
+  if (hideMissing && (!record && !failure || failure?.missing)) return null;
   return <section aria-label="历史客诉 8D">
     <Typography.Title level={4}>{title?.trim() || '历史客诉 8D'}</Typography.Title>
     {failure ? (failure.missing ? <Typography.Text type="secondary" role="status">{failure.message}</Typography.Text> : <Alert type="error" showIcon title={failure.message} />) : record ? <>

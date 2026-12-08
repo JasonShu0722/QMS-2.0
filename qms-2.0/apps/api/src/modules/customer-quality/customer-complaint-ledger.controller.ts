@@ -12,6 +12,8 @@ import { CustomerLedgerCandidatesDto, CustomerLedgerCandidatesQueryDto, Customer
 import { LEDGER_PERMISSIONS } from './customer-complaint-ledger.types.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
 import { FileDto } from '../file-management/file.dto.js';
+import { CustomerLedgerCapabilitiesDto, CustomerLedgerMaintenanceOptionsQueryDto, CustomerLedgerMaintenanceUpdateDto, failureAnalysisResource } from './customer-ledger-maintenance.dto.js';
+import { SupplierReferenceOptionsDto } from '../supplier-quality/supplier-quality.dto.js';
 
 function actor(request: Request) {
   const authorized = request as AuthorizedRequest;
@@ -30,6 +32,14 @@ export class CustomerComplaintLedgerController {
   @Get('') @ApiOkResponse({ type: CustomerLedgerPageDto })
   @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.read, organizationScope: queryScope })
   list(@Req() request: Request, @Query() dto: CustomerLedgerListDto) { return this.service.list(actor(request), dto); }
+
+  @Get('capabilities') @ApiOkResponse({ type: CustomerLedgerCapabilitiesDto })
+  @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.read, organizationScope: queryScope })
+  capabilities(@Req() request: Request, @Query() _query: CustomerLedgerScopeDto) { return this.service.capabilities(actor(request)); }
+
+  @Get('maintenance-options') @ApiOkResponse({ type: SupplierReferenceOptionsDto })
+  @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.write, organizationScope: queryScope })
+  maintenanceOptions(@Req() request: Request, @Query() query: CustomerLedgerMaintenanceOptionsQueryDto) { return this.service.maintenanceOptions(actor(request), query); }
 
   @Get('candidates') @ApiOkResponse({ type: CustomerLedgerCandidatesDto })
   @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.read, organizationScope: queryScope })
@@ -61,6 +71,18 @@ export class CustomerComplaintLedgerController {
     const currentActor = actor(request);
     await this.service.detail(currentActor, id);
     return this.files.listResource(currentActor, { resourceType: 'CustomerComplaint', resourceId: id });
+  }
+
+  @Get(':id/analysis-attachments') @ApiOkResponse({ type: [FileDto] })
+  @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.read, organizationScope: queryScope })
+  analysisAttachments(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Query() _query: CustomerLedgerScopeDto) {
+    return this.files.listResource(actor(request), { resourceType: failureAnalysisResource, resourceId: id });
+  }
+
+  @Put(':id/maintenance') @ApiOkResponse({ type: CustomerLedgerItemDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
+  @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.write, organizationScope: bodyScope })
+  maintain(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CustomerLedgerMaintenanceUpdateDto) {
+    return this.service.maintain(actor(request), id, dto, requestTraceId(request), request.get('Idempotency-Key'));
   }
 
   @Post('') @ApiCreatedResponse({ type: CustomerLedgerItemDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })

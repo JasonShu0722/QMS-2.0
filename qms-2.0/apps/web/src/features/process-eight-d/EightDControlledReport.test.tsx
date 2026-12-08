@@ -138,7 +138,7 @@ it('shows customer source facts from the selected saved report, never live works
     const value = saved(approved ? 'APPROVED' : 'CURRENT', 'Saved content');
     value.snapshot.sources = [{ sourceDomain: 'customer-quality', sourceType: 'customer-complaint', sourceId: 'complaint-1', sourceVersion: approved ? 2 : 3,
       sourceSnapshot: { complaintNumber: 'CQ-1', customerName: approved ? 'Approved customer' : 'Current customer',
-        stage: 'MASS_PRODUCTION', complaintType: 'ZERO_KM', normalized: { defectDescription: 'Saved defect', componentCode: 'COMP-1', quantity: 2 } } },
+        stage: approved ? 'DISCONTINUED' : 'MASS_PRODUCTION', complaintType: 'ZERO_KM', normalized: { defectDescription: 'Saved defect', componentCode: 'COMP-1', quantity: 2 } } },
     { sourceDomain: 'customer-quality', sourceType: 'customer-complaint', sourceId: 'complaint-2', sourceVersion: 2,
       sourceSnapshot: { complaintNumber: 'CQ-2', stage: 'NEW_PRODUCT', complaintType: 'AFTER_SALES' } }];
     return value as T;
@@ -146,11 +146,12 @@ it('shows customer source facts from the selected saved report, never live works
   render(<LanguageProvider><EightDControlledReport domain="customer" report={report} read={read} download={vi.fn()} /></LanguageProvider>);
   let facts = await screen.findByRole('region', { name: '来源基础信息' });
   expect(within(facts).getByText('Current customer')).toBeVisible();
+  expect(within(facts).getByText('量产')).toBeVisible();
   fireEvent.change(screen.getByLabelText('报告版本'), { target: { value: 'APPROVED' } });
   await waitFor(() => expect(screen.queryByText('Current customer')).not.toBeInTheDocument());
   facts = await screen.findByRole('region', { name: '来源基础信息' });
   expect(within(facts).getByText('Approved customer')).toBeVisible();
-  for (const value of ['零公里', '量产', '售后', '新品']) expect(within(facts).getByText(value)).toBeVisible();
+  for (const value of ['零公里', '停产', '售后', '新品']) expect(within(facts).getByText(value)).toBeVisible();
   expect(within(facts).queryByText('保存来源版本')).not.toBeInTheDocument();
 });
 

@@ -1,5 +1,6 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { assertProblemWorkflowPosition, type ProblemWorkflowStage } from '../../common/problem-workflow/problem-workflow-access.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AdminMutationService, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
@@ -81,14 +82,17 @@ export class CustomerComplaintProcessingService {
       ${eventType}, ${complaint.status}, ${toStatus}, ${description}, ${complaint.category}, ${complaint.responsible_department_id}::uuid, ${complaint.owner_user_id}::uuid, ${evidenceFileObjectId}::uuid, ${actor.id}::uuid)`;
   }
 
-  private async mutate(actor: AdminActor, id: string, expectedVersion: number, action: string, payload: unknown, traceId: string, key: string | undefined, work: (tx: AdminTransaction, organizationId: string, complaint: Row) => Promise<Row>) {
+  private async mutate(actor: AdminActor, id: string, expectedVersion: number, stage: ProblemWorkflowStage, action: string, payload: unknown, traceId: string, key: string | undefined, work: (tx: AdminTransaction, organizationId: string, complaint: Row) => Promise<Row>) {
     const organizationId = this.scope(actor); id = validUuid(id); version(expectedVersion);
     return this.mutations.run({ actor, organizationId, key, traceId, action, payload: { id, ...payload as object }, permission: 'customer-quality:complaints:write', isolationLevel: 'ReadCommitted' }, async (tx) => {
       const complaint = await this.locked(tx, organizationId, id, expectedVersion);
       const updated = await work(tx, organizationId, complaint);
       await this.audit.record({ organizationId, actorUserId: actor.id, action, resourceType: 'CustomerComplaint', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: updated.version } }, tx);
       return updated;
-    }, async (tx) => { await this.locked(tx, organizationId, id); });
+    }, async tx => {
+      await assertProblemWorkflowPosition(tx, actor, organizationId, 'CUSTOMER_LEDGER', stage);
+      await this.locked(tx, organizationId, id);
+    });
   }
 
   async triage(actor: AdminActor, id: string, input: TriageInput, traceId: string, key?: string) {
@@ -97,7 +101,7 @@ export class CustomerComplaintProcessingService {
     const categoryNote = input.categoryNote?.trim() || null;
     if ((category === 'OTHER' && (!categoryNote || categoryNote.length > 200)) || (category !== 'OTHER' && categoryNote)) fail('CUSTOMER_QUALITY_INPUT_INVALID', 400);
     const departmentId = validUuid(input.responsibleDepartmentId); const ownerId = validUuid(input.ownerUserId); const description = note(input.note);
-    return this.mutate(actor, id, input.expectedVersion, 'CUSTOMER_COMPLAINT_TRIAGED', { ...input, categoryNote, note: description }, traceId, key, async (tx, organizationId, complaint) => {
+    return this.mutate(actor, id, input.expectedVersion, 'RESPONSIBILITY', 'CUSTOMER_COMPLAINT_TRIAGED', { ...input, categoryNote, note: description }, traceId, key, async (tx, organizationId, complaint) => {
       if (!['OPEN', 'IN_ANALYSIS'].includes(complaint.status)) fail('CUSTOMER_COMPLAINT_TRANSITION_INVALID', 409);
       const department = await this.organizations.lockActiveDepartment(tx, organizationId, departmentId);
       const owner = await tx.user.findFirst({ where: { id: ownerId, organizationId, accountType: 'INTERNAL', status: 'ACTIVE' } });
@@ -110,7 +114,7 @@ export class CustomerComplaintProcessingService {
 
   async progress(actor: AdminActor, id: string, input: ProgressInput, traceId: string, key?: string) {
     const description = note(input.note); const evidenceId = input.evidenceFileObjectId ? validUuid(input.evidenceFileObjectId) : null;
-    return this.mutate(actor, id, input.expectedVersion, 'CUSTOMER_COMPLAINT_PROGRESS_RECORDED', { expectedVersion: input.expectedVersion, note: description, evidenceId }, traceId, key, async (tx, organizationId, complaint) => {
+    return this.mutate(actor, id, input.expectedVersion, 'ANALYSIS', 'CUSTOMER_COMPLAINT_PROGRESS_RECORDED', { expectedVersion: input.expectedVersion, note: description, evidenceId }, traceId, key, async (tx, organizationId, complaint) => {
       if (complaint.status !== 'IN_ANALYSIS') fail('CUSTOMER_COMPLAINT_TRANSITION_INVALID', 409);
       if (evidenceId) {
         await this.files.assertAttachable(tx, actor, { resourceType: 'CustomerComplaint', resourceId: id }, [evidenceId]);
@@ -123,7 +127,7 @@ export class CustomerComplaintProcessingService {
 
   async resolve(actor: AdminActor, id: string, input: ResolveInput, traceId: string, key?: string) {
     const summary = note(input.resolutionSummary);
-    return this.mutate(actor, id, input.expectedVersion, 'CUSTOMER_COMPLAINT_RESOLVED', { expectedVersion: input.expectedVersion, summary }, traceId, key, async (tx, organizationId, complaint) => {
+    return this.mutate(actor, id, input.expectedVersion, 'DISPOSITION', 'CUSTOMER_COMPLAINT_RESOLVED', { expectedVersion: input.expectedVersion, summary }, traceId, key, async (tx, organizationId, complaint) => {
       if (complaint.status !== 'IN_ANALYSIS' || !complaint.category || !complaint.responsible_department_id || !complaint.owner_user_id) fail('CUSTOMER_COMPLAINT_TRANSITION_INVALID', 409);
       if (complaint.physical_analysis_required) {
         const analyses = await tx.$queryRaw<Row[]>`SELECT status, evidence_summary FROM customer_quality_physical_analyses WHERE organization_id = ${organizationId}::uuid AND complaint_id = ${complaint.id}::uuid ORDER BY version DESC LIMIT 1`;
@@ -146,7 +150,7 @@ export class CustomerComplaintProcessingService {
 
   async close(actor: AdminActor, id: string, input: NoteInput, traceId: string, key?: string) {
     const description = note(input.note);
-    return this.mutate(actor, id, input.expectedVersion, 'CUSTOMER_COMPLAINT_CLOSED', { expectedVersion: input.expectedVersion, note: description }, traceId, key, async (tx, organizationId, complaint) => {
+    return this.mutate(actor, id, input.expectedVersion, 'CLOSURE', 'CUSTOMER_COMPLAINT_CLOSED', { expectedVersion: input.expectedVersion, note: description }, traceId, key, async (tx, organizationId, complaint) => {
       if (complaint.status !== 'RESOLVED') fail('CUSTOMER_COMPLAINT_TRANSITION_INVALID', 409);
       if (complaint.resolved_by_id === actor.id) fail('CUSTOMER_COMPLAINT_INDEPENDENT_REVIEW_REQUIRED', 403);
       const problems = await tx.$queryRaw<Row[]>`SELECT p.status AS problem_status, p.archived_at, wi.status AS workflow_status,
@@ -167,7 +171,7 @@ export class CustomerComplaintProcessingService {
 
   async reopen(actor: AdminActor, id: string, input: NoteInput, traceId: string, key?: string) {
     const description = note(input.note);
-    return this.mutate(actor, id, input.expectedVersion, 'CUSTOMER_COMPLAINT_REOPENED', { expectedVersion: input.expectedVersion, note: description }, traceId, key, async (tx, organizationId, complaint) => {
+    return this.mutate(actor, id, input.expectedVersion, 'CLOSURE', 'CUSTOMER_COMPLAINT_REOPENED', { expectedVersion: input.expectedVersion, note: description }, traceId, key, async (tx, organizationId, complaint) => {
       if (!['RESOLVED', 'CLOSED'].includes(complaint.status)) fail('CUSTOMER_COMPLAINT_TRANSITION_INVALID', 409);
       const department = await this.organizations.lockActiveDepartment(tx, organizationId, complaint.responsible_department_id);
       const owner = await tx.user.findFirst({ where: { id: complaint.owner_user_id, organizationId, accountType: 'INTERNAL', status: 'ACTIVE' } });
@@ -208,8 +212,28 @@ export class CustomerComplaintProcessingService {
   }
 
   private assertEightDInProgress(workflow: LegacyEightDWorkflow | undefined, complaint: Row) {
-    if (!workflow) fail('CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', 409);
+    if (!workflow) this.noLegacyEightD(complaint);
     if (!this.isEightDInProgress(workflow, complaint)) fail('CUSTOMER_8D_HISTORY_READ_ONLY', 409);
+  }
+
+  private noLegacyEightD(complaint: Row): never {
+    fail(complaint.ledger_status === null ? 'CUSTOMER_8D_REQUIRES_FORMAL_ISSUE' : 'CUSTOMER_LEDGER_ROUTE_REQUIRED', 409);
+  }
+
+  private async assertEightDComplaintScope(tx: AdminTransaction, actor: AdminActor, organizationId: string, complaint: Row | undefined): Promise<Row> {
+    if (!complaint) fail('CUSTOMER_COMPLAINT_NOT_FOUND', 404);
+    if (complaint.ledger_status !== null) {
+      await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read');
+      if ((await this.organizations.lookup(organizationId, tx))?.type !== 'INTERNAL') fail('ORGANIZATION_SCOPE_DENIED', 403);
+    }
+    return complaint;
+  }
+
+  private async lockEightDComplaint(tx: AdminTransaction, actor: AdminActor, organizationId: string, id: string, expectedVersion?: number) {
+    const [row] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`;
+    const complaint = await this.assertEightDComplaintScope(tx, actor, organizationId, row);
+    if (expectedVersion !== undefined && complaint.version !== expectedVersion) fail('CONCURRENCY_CONFLICT', 409);
+    return complaint;
   }
 
   private async eightDApprovalLevel(tx: AdminTransaction, organizationId: string, workflowVersionId: string) {
@@ -223,10 +247,10 @@ export class CustomerComplaintProcessingService {
     return this.prisma.$transaction(async (tx) => {
       await assertActiveAuthentication(tx, actor);
       const permissions = await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read');
-      const [row] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid`;
-      assertLegacyCustomerComplaint(row);
+      const [source] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid`;
+      const row = await this.assertEightDComplaintScope(tx, actor, organizationId, source);
       const workflow = await this.legacyEightDWorkflow(tx, organizationId, id);
-      if (!workflow && row.eight_d_version === 0 && row.eight_d_status === 'DRAFT') fail('CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', 409);
+      if (!workflow && row.eight_d_version === 0 && row.eight_d_status === 'DRAFT') this.noLegacyEightD(row);
       const legacyWorkflowActive = this.isEightDInProgress(workflow, row);
       const writable = legacyWorkflowActive && permissions.includes('customer-quality:complaints:write');
       const draft = row.eight_d_status === 'DRAFT';
@@ -255,7 +279,7 @@ export class CustomerComplaintProcessingService {
     const organizationId = this.scope(actor); const complaintId = validUuid(id);
     return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_COMPLAINT_8D_DRAFT_SAVED', payload: { id: complaintId, ...input }, permission: 'customer-quality:complaints:write', isolationLevel: 'ReadCommitted' }, async (tx) => {
       const lockedWorkflow = await this.legacyEightDWorkflow(tx, organizationId, complaintId, true);
-      const complaint = await this.locked(tx, organizationId, complaintId);
+      const complaint = await this.lockEightDComplaint(tx, actor, organizationId, complaintId);
       const workflow = await this.legacyEightDWorkflow(tx, organizationId, complaintId);
       this.assertEightDInProgress(workflow, complaint);
       if (workflow!.instance_id !== lockedWorkflow?.instance_id || complaint.version !== input.expectedVersion) fail('CONCURRENCY_CONFLICT', 409);
@@ -264,7 +288,7 @@ export class CustomerComplaintProcessingService {
       const [row] = await tx.$queryRaw<Row[]>`UPDATE customer_quality_complaints SET eight_d_content = ${JSON.stringify(content)}::jsonb, eight_d_version = eight_d_version + 1, eight_d_approval_level = ${approvalLevel}, version = version + 1, updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP WHERE id = ${complaint.id}::uuid AND version = ${input.expectedVersion} RETURNING *`;
       await this.audit.record({ organizationId: complaint.organization_id, actorUserId: actor.id, action: 'CUSTOMER_COMPLAINT_8D_DRAFT_SAVED', resourceType: 'CustomerComplaint8D', resourceId: complaintId, outcome: 'SUCCESS', traceId, metadata: { version: row!.version, eightDVersion: row!.eight_d_version } }, tx);
       return this.eightDDto(row!);
-    }, undefined, async (tx) => { await this.locked(tx, organizationId, complaintId); });
+    }, undefined, async tx => { await this.lockEightDComplaint(tx, actor, organizationId, complaintId); });
   }
 
   private async runLegacyEightDAction(actor: AdminActor, complaintId: string, action: 'SUBMIT' | 'APPROVE',
@@ -274,14 +298,14 @@ export class CustomerComplaintProcessingService {
     return this.prisma.$transaction(async (tx) => {
       await assertActiveAuthentication(tx, actor);
       await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:write');
-      const [complaint] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid`;
-      assertLegacyCustomerComplaint(complaint);
+      const [source] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid`;
+      const complaint = await this.assertEightDComplaintScope(tx, actor, organizationId, source);
       if (!key || !/^[a-zA-Z0-9._:-]{8,128}$/.test(key)) fail('IDEMPOTENCY_KEY_REQUIRED', 400);
       const lock = `workflow:${organizationId}:${actor.id}:${key}`;
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
       const receipt = await tx.workflowMutation.findUnique({ where: { organizationId_actorUserId_key: { organizationId, actorUserId: actor.id, key } } });
       const workflow = await this.legacyEightDWorkflow(tx, organizationId, complaintId);
-      if (!workflow) fail('CUSTOMER_8D_REQUIRES_FORMAL_ISSUE', 409);
+      if (!workflow) this.noLegacyEightD(complaint);
       if (receipt) {
         if (receipt.instanceId !== workflow.instance_id || receipt.action !== action) fail('IDEMPOTENCY_REPLAY', 409);
       } else this.assertEightDInProgress(workflow, complaint);
@@ -293,7 +317,7 @@ export class CustomerComplaintProcessingService {
         expectedVersion: receipt ? receipt.instanceVersion - 1 : workflow.instance_version, action, commandPayload,
       }, tx, mutate(organizationId, workflow), async (tx, { replay }) => {
         await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:write');
-        const currentComplaint = await this.locked(tx, organizationId, complaintId);
+        const currentComplaint = await this.lockEightDComplaint(tx, actor, organizationId, complaintId);
         const currentWorkflow = await this.legacyEightDWorkflow(tx, organizationId, complaintId);
         if (currentWorkflow?.instance_id !== workflow.instance_id) fail('CONCURRENCY_CONFLICT', 409);
         if (!replay) this.assertEightDInProgress(currentWorkflow, currentComplaint);
@@ -308,7 +332,7 @@ export class CustomerComplaintProcessingService {
     try { content = validateEightDContent(input.content, 'SUBMIT'); } catch (error) { fail((error as Error).message === 'CUSTOMER_8D_SUBMISSION_INCOMPLETE' ? 'CUSTOMER_8D_SUBMISSION_INCOMPLETE' : 'CUSTOMER_8D_INPUT_INVALID', 400); }
     const complaintId = validUuid(id);
     return this.runLegacyEightDAction(actor, complaintId, 'SUBMIT', { complaintId, expectedVersion: input.expectedVersion }, traceId, key, (organizationId, workflow) => async (tx) => {
-      const complaint = await this.locked(tx, organizationId, complaintId, input.expectedVersion);
+      const complaint = await this.lockEightDComplaint(tx, actor, organizationId, complaintId, input.expectedVersion);
       if (complaint.eight_d_status !== 'DRAFT') fail('CUSTOMER_8D_LOCKED', 409);
       const evidence = await this.files.readEvidence(tx, actor, [{ resource: { resourceType: 'CustomerComplaint', resourceId: complaintId }, fileIds: content.verificationEvidenceFileIds }]);
       if (evidence.length !== content.verificationEvidenceFileIds.length || evidence.some((file) => !file.downloadable)) fail('CUSTOMER_8D_EVIDENCE_INVALID', 409);
@@ -321,7 +345,7 @@ export class CustomerComplaintProcessingService {
     const noteText = note(input.note, 2000);
     const complaintId = validUuid(id);
     return this.runLegacyEightDAction(actor, complaintId, 'APPROVE', { complaintId, expectedVersion: input.expectedVersion, note: noteText }, traceId, key, (organizationId) => async (tx) => {
-      const complaint = await this.locked(tx, organizationId, complaintId, input.expectedVersion);
+      const complaint = await this.lockEightDComplaint(tx, actor, organizationId, complaintId, input.expectedVersion);
       if (complaint.eight_d_status !== 'SUBMITTED') fail('CUSTOMER_8D_APPROVAL_INVALID', 409);
       if (complaint.eight_d_submitted_by_id === actor.id) fail('CUSTOMER_8D_INDEPENDENT_APPROVAL_REQUIRED', 403);
       const content = complaint.eight_d_content as CustomerComplaintEightDContent;

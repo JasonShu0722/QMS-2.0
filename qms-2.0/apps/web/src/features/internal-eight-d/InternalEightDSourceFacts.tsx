@@ -97,7 +97,7 @@ export function InternalEightDSourceFacts({ domain, sources }: {
   const style = useEightDStyle();
   const labels: Record<string, string> = {
     ZERO_KM: text('零公里', 'Zero kilometer'), AFTER_SALES: text('售后', 'After-sales'),
-    NEW_PRODUCT: text('新品', 'New product'), MASS_PRODUCTION: text('量产', 'Mass production'),
+    NEW_PRODUCT: text('新品', 'New product'), MASS_PRODUCTION: text('量产', 'Mass production'), DISCONTINUED: text('停产', 'Discontinued'),
     MANUAL_CONFIRMATION: text('人工确认', 'Manual confirmation'), UNVERIFIED: text('未核实', 'Unverified'),
   };
   return <section aria-label={text('来源基础信息', 'Source facts')} className={styles.section}

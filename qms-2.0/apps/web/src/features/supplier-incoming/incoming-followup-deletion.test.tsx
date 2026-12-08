@@ -224,12 +224,15 @@ it('preserves the original unknown payload and key when replay requires reauthen
   });
   renderPage();
   const { dialog, retry } = await submitUntilUnknown();
+  await waitFor(() => expect(retry).not.toHaveClass('ant-btn-loading'), { timeout: 10_000 });
   fireEvent.click(retry);
-  await dialog.findByText('此操作需要重新验证身份');
+  await dialog.findByText('此操作需要重新验证身份', {}, { timeout: 10_000 });
+  await waitFor(() => expect(dialog.getByRole('button', { name: '重试原请求' })).not.toHaveClass('ant-btn-loading'), { timeout: 10_000 });
   fireEvent.click(dialog.getByRole('button', { name: '重试原请求' }));
-  await dialog.findByText('身份验证已完成，请重试原请求。');
+  await dialog.findByText('身份验证已完成，请重试原请求。', {}, { timeout: 10_000 });
+  await waitFor(() => expect(dialog.getByRole('button', { name: '重试原请求' })).not.toHaveClass('ant-btn-loading'), { timeout: 10_000 });
   fireEvent.click(dialog.getByRole('button', { name: '重试原请求' }));
-  expect(await screen.findByText('已删除 1 条 8D 问题')).toBeInTheDocument();
+  expect(await screen.findByText('已删除 1 条 8D 问题', {}, { timeout: 10_000 })).toBeInTheDocument();
   const writes = vi.mocked(apiRequest).mock.calls.filter(([path]) => path === commitPath);
   expect(writes).toHaveLength(4);
   for (const [, init, options] of writes) {

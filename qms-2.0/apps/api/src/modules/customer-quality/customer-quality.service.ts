@@ -1,8 +1,10 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
+import { assertProblemWorkflowPosition, type ProblemWorkflowStage } from '../../common/problem-workflow/problem-workflow-access.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AdminMutationService, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import type { DomainSourceRecord, DomainSourceReference } from '../problem-index/domain-source-issue.service.js';
 import type { MasterDataBulkDeleteDto } from '../../common/master-data/master-data-bulk-delete.dto.js';
@@ -87,8 +89,9 @@ export class CustomerQualityService {
     });
   }
 
-  private async authorizeLegacyComplaint(tx: AdminTransaction, organizationId: string, id: string) {
+  private async authorizeLegacyComplaint(tx: AdminTransaction, actor: AdminActor, organizationId: string, id: string, stage: ProblemWorkflowStage) {
     // Resource authorization runs before receipt replay, not just before the first write.
+    await assertProblemWorkflowPosition(tx, actor, organizationId, 'CUSTOMER_LEDGER', stage);
     const [row] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`;
     assertLegacyCustomerComplaint(row);
   }
@@ -158,7 +161,7 @@ export class CustomerQualityService {
   async createComplaint(actor: AdminActor, input: CustomerComplaintInput, traceId: string, key?: string) {
     const organizationId = this.scope(actor); const facts = this.normalize(input);
     facts.customerId = uuid(facts.customerId);
-    return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_COMPLAINT_CREATED', payload: { ...facts, purchaseDate: facts.purchaseDate?.toISOString(), sourceObservedAt: facts.sourceObservedAt?.toISOString() }, permission: 'customer-quality:complaints:write', duplicateCode: 'CONCURRENCY_CONFLICT' }, async (tx) => {
+    return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_COMPLAINT_CREATED', payload: { ...facts, purchaseDate: facts.purchaseDate?.toISOString(), sourceObservedAt: facts.sourceObservedAt?.toISOString() }, permission: 'customer-quality:complaints:write', duplicateCode: 'CONCURRENCY_CONFLICT', isolationLevel: 'ReadCommitted' }, async (tx) => {
       const customer = await tx.$queryRaw<Row[]>`SELECT id, active FROM customer_quality_customers WHERE id = ${facts.customerId}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`;
       if (!customer[0]) fail('CUSTOMER_MASTER_NOT_FOUND', 404); if (!customer[0].active) fail('CUSTOMER_MASTER_INACTIVE', 409);
       const id = randomUUID(); const complaintNumber = `CQ-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${id.slice(0, 8).toUpperCase()}`;
@@ -167,7 +170,7 @@ export class CustomerQualityService {
       if (facts.externalSourceSystem) await tx.$executeRaw`INSERT INTO customer_quality_ingestion_audits (id, organization_id, complaint_id, external_source_system, external_record_key, status, observed_at, recorded_by_id) VALUES (${randomUUID()}::uuid, ${organizationId}::uuid, ${id}::uuid, ${facts.externalSourceSystem}, ${facts.externalRecordKey}, 'PENDING_VERIFICATION', ${facts.sourceObservedAt}, ${actor.id}::uuid)`;
       await this.audit.record({ organizationId, actorUserId: actor.id, action: 'CUSTOMER_COMPLAINT_CREATED', resourceType: 'CustomerComplaint', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: 1 } }, tx);
       return record;
-    }).catch(mapUnique);
+    }, tx => assertProblemWorkflowPosition(tx, actor, organizationId, 'CUSTOMER_LEDGER', 'REGISTRATION')).catch(mapUnique);
   }
 
   async listCustomerRelations(actor: AdminActor, customerId: string) {
@@ -243,6 +246,11 @@ export class CustomerQualityService {
     if (!Array.isArray(rows) || rows.length < 1 || rows.length > 100) fail('CUSTOMER_QUALITY_IMPORT_ROWS_INVALID', 400);
     const batchKey = key;
     if (!batchKey) fail('IDEMPOTENCY_KEY_REQUIRED', 400);
+    await this.prisma.$transaction(async tx => {
+      await assertActiveAuthentication(tx, actor);
+      await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:write');
+      await assertProblemWorkflowPosition(tx, actor, organizationId, 'CUSTOMER_LEDGER', 'REGISTRATION');
+    });
     const items: { rowNumber: number; status: 'CREATED' | 'DUPLICATE' | 'REJECTED'; complaintId: string | null; complaintNumber: string | null; errorCode: string | null }[] = [];
     for (const row of rows) {
       const rowKey = `${batchKey}:${row.rowNumber}`.slice(0, 128);
@@ -257,7 +265,9 @@ export class CustomerQualityService {
           const status = error instanceof HttpException ? error.getStatus() : 500;
           if (status === 409) {
             const existing = await this.prisma.$transaction(async (tx) => {
+              await assertActiveAuthentication(tx, actor);
               await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:write');
+              await assertProblemWorkflowPosition(tx, actor, organizationId, 'CUSTOMER_LEDGER', 'REGISTRATION');
               const records = await tx.$queryRaw<Row[]>`SELECT id, complaint_number, ledger_status FROM customer_quality_complaints WHERE organization_id = ${organizationId}::uuid AND external_source_system = ${facts.externalSourceSystem} AND external_record_key = ${facts.externalRecordKey}`;
               if (records[0]) assertLegacyCustomerComplaint(records[0]);
               return records[0] ?? null;
@@ -283,10 +293,10 @@ export class CustomerQualityService {
     const severityFields = [input.severity, input.severityPolicyVersion, input.severitySnapshot];
     if (severityFields.some((value) => value !== undefined) && severityFields.some((value) => value === undefined)) fail('CUSTOMER_QUALITY_SEVERITY_SNAPSHOT_REQUIRED', 400);
     const description = input.defectDescription === undefined ? null : text(input.defectDescription, 10000); const severity = input.severity === undefined ? null : text(input.severity, 32); const policy = input.severityPolicyVersion === undefined ? null : text(input.severityPolicyVersion, 100); const snapshot = input.severitySnapshot === undefined ? null : JSON.stringify(severitySnapshot(input.severitySnapshot, severity!, policy!));
-    return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_COMPLAINT_UPDATED', payload: { id, ...input }, permission: 'customer-quality:complaints:write' }, async (tx) => {
+    return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_COMPLAINT_UPDATED', payload: { id, ...input }, permission: 'customer-quality:complaints:write', isolationLevel: 'ReadCommitted' }, async (tx) => {
       const rows = await tx.$queryRaw<Row[]>`UPDATE customer_quality_complaints SET defect_description = COALESCE(${description}, defect_description), severity = COALESCE(${severity}, severity), severity_policy_version = COALESCE(${policy}, severity_policy_version), severity_snapshot = COALESCE(${snapshot}::jsonb, severity_snapshot), version = version + 1, updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid AND version = ${input.expectedVersion} AND archived_at IS NULL RETURNING *`;
       if (!rows[0]) fail('CONCURRENCY_CONFLICT', 409); await this.audit.record({ organizationId, actorUserId: actor.id, action: 'CUSTOMER_COMPLAINT_UPDATED', resourceType: 'CustomerComplaint', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: rows[0].version } }, tx); return rows[0];
-    }, async (tx) => { await this.authorizeLegacyComplaint(tx, organizationId, id); });
+    }, tx => this.authorizeLegacyComplaint(tx, actor, organizationId, id, 'REGISTRATION'));
   }
 
   async detailComplaint(actor: AdminActor, id: string) {
@@ -348,7 +358,7 @@ export class CustomerQualityService {
 
   async archiveComplaint(actor: AdminActor, id: string, expectedVersion: number, traceId: string, key?: string) {
     const organizationId = this.scope(actor); id = uuid(id); if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) fail('CUSTOMER_QUALITY_INPUT_INVALID', 400);
-    return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_COMPLAINT_ARCHIVED', payload: { id, expectedVersion }, permission: 'customer-quality:complaints:write' }, async (tx) => {
+    return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_COMPLAINT_ARCHIVED', payload: { id, expectedVersion }, permission: 'customer-quality:complaints:write', isolationLevel: 'ReadCommitted' }, async (tx) => {
       const eightD = await tx.$queryRaw<{ eight_d_status: string }[]>`SELECT c.eight_d_status FROM customer_quality_complaints c JOIN domain_source_issue_links l ON l.organization_id = c.organization_id AND l.source_domain = 'customer-quality' AND l.source_type = 'customer-complaint' AND l.source_id = c.id AND l.removed_at IS NULL JOIN problem_indexes p ON p.organization_id = l.organization_id AND p.id = l.problem_index_id JOIN workflow_instances wi ON wi.organization_id = p.organization_id AND wi.id = p.workflow_instance_id JOIN workflow_definitions wd ON wd.organization_id = wi.organization_id AND wd.id = wi.workflow_definition_id WHERE c.organization_id = ${organizationId}::uuid AND c.id = ${id}::uuid AND wd.code = 'CUSTOMER_8D'`;
       if (eightD.some((entry) => entry.eight_d_status !== 'APPROVED')) throw new HttpException({ code: 'CUSTOMER_8D_APPROVAL_REQUIRED', message: 'CUSTOMER_8D_APPROVAL_REQUIRED' }, 409);
       const rows = await tx.$queryRaw<Row[]>`UPDATE customer_quality_complaints SET status = 'ARCHIVED', archived_at = CURRENT_TIMESTAMP, version = version + 1, updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid AND version = ${expectedVersion} AND status = 'CLOSED' RETURNING *`;
@@ -356,12 +366,12 @@ export class CustomerQualityService {
       await tx.$executeRaw`INSERT INTO customer_quality_complaint_events (id, organization_id, complaint_id, seq, event_type, from_status, to_status, note, category, responsible_department_id, owner_user_id, actor_user_id) VALUES (${randomUUID()}::uuid, ${organizationId}::uuid, ${id}::uuid, (SELECT COALESCE(MAX(seq), 0) + 1 FROM customer_quality_complaint_events WHERE organization_id = ${organizationId}::uuid AND complaint_id = ${id}::uuid), 'ARCHIVED', 'CLOSED', 'ARCHIVED', '复核关闭后归档', ${rows[0].category}, ${rows[0].responsible_department_id}::uuid, ${rows[0].owner_user_id}::uuid, ${actor.id}::uuid)`;
       await this.audit.record({ organizationId, actorUserId: actor.id, action: 'CUSTOMER_COMPLAINT_ARCHIVED', resourceType: 'CustomerComplaint', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: rows[0].version } }, tx);
       return rows[0];
-    }, async (tx) => { await this.authorizeLegacyComplaint(tx, organizationId, id); });
+    }, tx => this.authorizeLegacyComplaint(tx, actor, organizationId, id, 'CLOSURE'));
   }
 
   async recordPhysicalDisposition(actor: AdminActor, complaintId: string, input: { action: string; status: string; responsibility?: string | null; notes?: string | null }, traceId: string, key?: string) {
     const organizationId = this.scope(actor); complaintId = uuid(complaintId); const action = text(input.action, 32).toUpperCase(); const status = text(input.status, 32).toUpperCase(); if (!['RETURN', 'REPAIR', 'SCRAP', 'NO_RETURN', 'OTHER'].includes(action) || !['PENDING', 'RECEIVED', 'REPAIRED', 'SCRAPPED', 'CLOSED'].includes(status)) fail('CUSTOMER_QUALITY_INPUT_INVALID', 400); const responsibility = optional(input.responsibility, 200); const notes = optional(input.notes, 10000);
-    return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_PHYSICAL_DISPOSITION_RECORDED', payload: { complaintId, action, status, responsibility, notes }, permission: 'customer-quality:complaints:write' }, async (tx) => {
+    return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_PHYSICAL_DISPOSITION_RECORDED', payload: { complaintId, action, status, responsibility, notes }, permission: 'customer-quality:complaints:write', isolationLevel: 'ReadCommitted' }, async (tx) => {
       const complaint = await tx.$queryRaw<Row[]>`SELECT id, return_required FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid AND archived_at IS NULL FOR UPDATE`; if (!complaint[0]) fail('CUSTOMER_COMPLAINT_NOT_FOUND', 404);
       const previous = await tx.$queryRaw<Row[]>`SELECT status, action, version FROM customer_quality_physical_dispositions WHERE complaint_id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid ORDER BY version DESC LIMIT 1`;
       if ((status === 'REPAIRED' && action !== 'REPAIR') || (status === 'SCRAPPED' && action !== 'SCRAP') || (action === 'NO_RETURN' && !['PENDING', 'CLOSED'].includes(status))) fail('CUSTOMER_PHYSICAL_DISPOSITION_ACTION_STATUS_INVALID', 400);
@@ -372,12 +382,12 @@ export class CustomerQualityService {
       const rows = await tx.$queryRaw<Row[]>`INSERT INTO customer_quality_physical_dispositions (id, organization_id, complaint_id, action, status, responsibility, notes, version, created_by_id, updated_at) VALUES (${randomUUID()}::uuid, ${organizationId}::uuid, ${complaintId}::uuid, ${action}, ${status}, ${responsibility}, ${notes}, ${previous[0] ? previous[0].version + 1 : 1}, ${actor.id}::uuid, CURRENT_TIMESTAMP) RETURNING *`;
       await tx.$executeRaw`UPDATE customer_quality_complaints SET version = version + 1, updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid`;
       await this.audit.record({ organizationId, actorUserId: actor.id, action: 'CUSTOMER_PHYSICAL_DISPOSITION_RECORDED', resourceType: 'CustomerPhysicalDisposition', resourceId: rows[0].id, outcome: 'SUCCESS', traceId }, tx); return rows[0];
-    }, async (tx) => { await this.authorizeLegacyComplaint(tx, organizationId, complaintId); });
+    }, tx => this.authorizeLegacyComplaint(tx, actor, organizationId, complaintId, 'DISPOSITION'));
   }
 
   async recordPhysicalAnalysis(actor: AdminActor, complaintId: string, input: { summary: string; status: string; evidenceSummary?: string | null }, traceId: string, key?: string) {
     const organizationId = this.scope(actor); complaintId = uuid(complaintId); const summary = text(input.summary, 10000); const status = text(input.status, 32).toUpperCase(); if (!['MISSING', 'IN_PROGRESS', 'COMPLETED'].includes(status)) fail('CUSTOMER_QUALITY_INPUT_INVALID', 400); const evidenceSummary = optional(input.evidenceSummary, 10000);
-    return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_PHYSICAL_ANALYSIS_RECORDED', payload: { complaintId, summary, status, evidenceSummary }, permission: 'customer-quality:complaints:write' }, async (tx) => {
+    return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_PHYSICAL_ANALYSIS_RECORDED', payload: { complaintId, summary, status, evidenceSummary }, permission: 'customer-quality:complaints:write', isolationLevel: 'ReadCommitted' }, async (tx) => {
       const complaint = await tx.$queryRaw<Row[]>`SELECT id, physical_analysis_required FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid AND archived_at IS NULL FOR UPDATE`; if (!complaint[0]) fail('CUSTOMER_COMPLAINT_NOT_FOUND', 404);
       if (!complaint[0].physical_analysis_required) fail('CUSTOMER_PHYSICAL_ANALYSIS_NOT_REQUIRED', 409);
       const previous = await tx.$queryRaw<Row[]>`SELECT status, version FROM customer_quality_physical_analyses WHERE complaint_id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid ORDER BY version DESC LIMIT 1`;
@@ -385,7 +395,7 @@ export class CustomerQualityService {
       const rows = await tx.$queryRaw<Row[]>`INSERT INTO customer_quality_physical_analyses (id, organization_id, complaint_id, summary, status, evidence_summary, version, created_by_id, updated_at) VALUES (${randomUUID()}::uuid, ${organizationId}::uuid, ${complaintId}::uuid, ${summary}, ${status}, ${evidenceSummary}, ${previous[0] ? previous[0].version + 1 : 1}, ${actor.id}::uuid, CURRENT_TIMESTAMP) RETURNING *`;
       await tx.$executeRaw`UPDATE customer_quality_complaints SET version = version + 1, updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid`;
       await this.audit.record({ organizationId, actorUserId: actor.id, action: 'CUSTOMER_PHYSICAL_ANALYSIS_RECORDED', resourceType: 'CustomerPhysicalAnalysis', resourceId: rows[0].id, outcome: 'SUCCESS', traceId }, tx); return rows[0];
-    }, async (tx) => { await this.authorizeLegacyComplaint(tx, organizationId, complaintId); });
+    }, tx => this.authorizeLegacyComplaint(tx, actor, organizationId, complaintId, 'ANALYSIS'));
   }
 
   private normalize(input: CustomerComplaintInput) {

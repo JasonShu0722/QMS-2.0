@@ -75,7 +75,8 @@ export function ReportSources({ sources, organizationId, confirmations }: { sour
       const description = normalized.defectDescription ?? source.description;
       const complaintType = source.complaintType ?? normalized.complaintType;
       const complaintTypeLabel = complaintType === 'ZERO_KM' ? text('零公里', 'Zero mileage') : complaintType === 'AFTER_SALES' ? text('售后', 'After-sales') : complaintType;
-      const stageLabel = source.stage === 'MASS_PRODUCTION' ? text('量产', 'Mass production') : source.stage === 'NEW_PRODUCT' ? text('新品', 'Pre-production') : source.stage;
+      const stageLabels: Record<string, string> = { NEW_PRODUCT: text('新品', 'Pre-production'), MASS_PRODUCTION: text('量产', 'Mass production'), DISCONTINUED: text('停产', 'Discontinued') };
+      const stageLabel = typeof source.stage === 'string' && Object.hasOwn(stageLabels, source.stage) ? stageLabels[source.stage] : source.stage;
       return <section key={sourceId} className={previewStyles.source}>
         <h4>{text('来源', 'Source')} {index + 1} · {path ? <Link to={path}>{reference}</Link> : reference}</h4>
         {hasValue(description) && <p className={previewStyles.narrative}>{String(description)}</p>}

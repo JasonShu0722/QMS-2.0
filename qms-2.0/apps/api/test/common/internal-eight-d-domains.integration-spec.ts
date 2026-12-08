@@ -389,7 +389,8 @@ describe('customer and new-product real internal 8D domain chains', () => {
       const instance = await prisma.workflowInstance.findUniqueOrThrow({ where: { id: current.instanceId } });
       const problem = await prisma.problemIndex.findUniqueOrThrow({ where: { id: matrixId } });
       const command = { organizationId: f.org.id, actor: f.professional.actor, problemIndexId: matrixId,
-        ...f.workflowBinding, expectedProblemVersion: problem.version, idempotencyKey: randomUUID(), traceId: randomUUID() };
+        workflowDefinitionId: instance.workflowDefinitionId, workflowVersionId: instance.workflowVersionId, instanceKey: instance.instanceKey,
+        expectedProblemVersion: problem.version, idempotencyKey: randomUUID(), traceId: randomUUID() };
       // Existing instances fail CAS before reaching the generic controlled-start guard.
       await expect(runtime.startInstance(command)).rejects.toMatchObject({ status: 409, response: { code: 'CONCURRENCY_CONFLICT' } });
       const unbound = await prisma.problemIndex.create({ data: { organizationId: f.org.id, reportNumber: randomUUID(),

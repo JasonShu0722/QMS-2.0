@@ -5,7 +5,7 @@ import { Allow, ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsD
 import { PROCESS_DEFECT_LEDGER_MAX_ROWS, PROCESS_DISPOSITION_PLANS, PROCESS_LEDGER_BOARDS, PROCESS_LEDGER_TIMESTAMP, PROCESS_FILTER_FIELDS, PROCESS_FILTER_MAX_ITEMS, PROCESS_FILTER_MAX_LENGTH, PROCESS_FILTER_OPERATORS, PROCESS_MATERIAL_VERIFICATIONS, PROCESS_RESPONSIBILITY_CATEGORIES, type ProcessDispositionPlan, type ProcessLedgerBoard, type ProcessLedgerStatus, type ProcessMaterialVerification, type ProcessResponsibilityCategory } from './process-defect-ledger.service.js';
 import { PROCESS_FACTORY_CODES, type ProcessFactoryCode } from './process-defect-registration.policy.js';
 
-import { ComponentProjectMappingDto, ComponentProjectRecordDto } from '../platform-configuration/component-project.dto.js';
+import { COMPONENT_PROJECT_STAGES, ComponentProjectMappingDto, ComponentProjectRecordDto, type ComponentProjectStage } from '../platform-configuration/component-project.dto.js';
 
 export class ProcessScopeDto {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
@@ -401,7 +401,7 @@ export class ProcessDefectDto {
   @ApiProperty({ type: String, nullable: true }) productCategory!: string | null;
   @ApiProperty({ type: String, nullable: true }) productSubcategory!: string | null;
   @ApiProperty({ type: String, nullable: true }) projectName!: string | null;
-  @ApiProperty({ type: String, enum: ['NEW_PRODUCT', 'MASS_PRODUCTION'], nullable: true }) projectStage!: 'NEW_PRODUCT' | 'MASS_PRODUCTION' | null;
+  @ApiProperty({ type: String, enum: COMPONENT_PROJECT_STAGES, nullable: true }) projectStage!: ComponentProjectStage | null;
   @ApiProperty() pendingCompletion!: boolean;
   @ApiProperty() pendingConfiguration!: boolean;
   @ApiProperty({ type: [String] }) registrationIssues!: string[];

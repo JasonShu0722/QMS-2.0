@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
-import { ApiCookieAuth, ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiResponse } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiProperty, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { ErrorResponse } from '../../common/contracts/error-response.js';
 import { requestTraceId } from '../../common/contracts/request-trace.js';
@@ -13,12 +13,20 @@ export function incomingActor(request: Request) { const authorized = request as 
 export const queryScope = { source: 'query', field: 'organizationId', optional: true } as const;
 export const bodyScope = { source: 'body', field: 'organizationId', optional: true } as const;
 
+export class IncomingDefectCapabilitiesDto {
+  @ApiProperty() canRegister!: boolean;
+  @ApiProperty() canIssue!: boolean;
+}
+
 @Controller('api/v1/supplier-incoming/defects')
 @ApiCookieAuth('qms_session') @ApiResponse({ status: 'default', type: ErrorResponse })
 export class IncomingDefectController {
   constructor(private readonly service: IncomingDefectService) {}
   @Get() @ApiOkResponse({ type: IncomingDefectPageDto }) @RequireAccess({ featurePermission: DEFECT_READ, organizationScope: queryScope })
   list(@Req() request: Request, @Query() query: IncomingDefectQueryDto) { return this.service.list(incomingActor(request), query); }
+  @Get('capabilities') @ApiOkResponse({ type: IncomingDefectCapabilitiesDto }) @RequireAccess({ featurePermission: DEFECT_READ, organizationScope: queryScope })
+  @ApiQuery({ name: 'organizationId', required: false, schema: { type: 'string', format: 'uuid' } })
+  capabilities(@Req() request: Request) { return this.service.capabilities(incomingActor(request)); }
   @Get(':id') @ApiOkResponse({ type: IncomingDefectDto }) @RequireAccess({ featurePermission: DEFECT_READ, organizationScope: queryScope })
   detail(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string) { return this.service.detail(incomingActor(request), id); }
   @Post() @ApiCreatedResponse({ type: IncomingDefectDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: DEFECT_WRITE, organizationScope: bodyScope })

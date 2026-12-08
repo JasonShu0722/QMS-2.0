@@ -13,6 +13,7 @@ import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { administrativeUserDisplayName } from '../identity/administrative-identity-read-model.js';
 import { MaterialMasterService } from '../material-master/material-master.service.js';
 import type { DomainSourceRecord, DomainSourceReference } from '../problem-index/domain-source-issue.service.js';
+import { COMPONENT_PROJECT_STAGES } from '../platform-configuration/component-project.dto.js';
 import { ComponentProjectService } from '../platform-configuration/component-project.service.js';
 import { SupplierQualityService, supplierProfileIdentityForReference } from '../supplier-quality/supplier-quality.service.js';
 import type { SupplierCopyProjection, SupplierCopySource } from '../../common/eight-d/supplier-copy.types.js';
@@ -190,7 +191,7 @@ export const PROCESS_FILTER_OPERATORS: Record<ProcessFilterType, readonly Proces
   boolean: ['EQ'],
 };
 const PROCESS_FILTER_ENUMS: Partial<Record<ProcessFilterField, readonly string[]>> = {
-  shift: ['DAY', 'NIGHT'], projectStage: ['NEW_PRODUCT', 'MASS_PRODUCTION'], ledgerStatus: ['FOLLOWING', 'CLOSED'],
+  shift: ['DAY', 'NIGHT'], projectStage: COMPONENT_PROJECT_STAGES, ledgerStatus: ['FOLLOWING', 'CLOSED'],
   responsibilityCategory: PROCESS_RESPONSIBILITY_CATEGORIES, factoryCode: PROCESS_FACTORY_CODES, dispositionPlan: PROCESS_DISPOSITION_PLANS,
 };
 

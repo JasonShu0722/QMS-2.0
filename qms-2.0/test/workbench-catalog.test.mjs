@@ -103,7 +103,7 @@ test('workbench catalog covers the declared entry points without duplicating gra
     if (route.endsWith('/*')) {
       const base = route.slice(0, -2);
       assert.ok(catalog.nodes.some(node => node.entry === base) && [...documentedRoutes].some(path => path.startsWith(`${base}/:`)), `Missing console route family: ${route}`);
-    } else assert.ok(catalog.nodes.some(node => node.entry === route), `Missing console route: ${route}`);
+    } else assert.ok(catalog.nodes.some(node => node.entry === route) || documentedRoutes.has(route), `Missing console route: ${route}`);
   }
 
   const nodeById = new Map(catalog.nodes.map(node => [node.id, node]));

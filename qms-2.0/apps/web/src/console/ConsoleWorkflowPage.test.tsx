@@ -54,6 +54,86 @@ async function addReviewer() {
   fireEvent.click(await screen.findByText('复核员'));
 }
 
+it.each([
+  ['客诉台账', 'customer-ledger', ['登记', '失效分析', '责任判定', '处置', '关闭'], boards],
+  ['客诉 8D', 'customer-eight-d', ['发单'], ['ISSUE']],
+  ['来料不良台账', 'incoming-ledger', ['登记'], ['REGISTRATION']],
+  ['来料问题跟进', 'incoming-eight-d', ['手动发单'], ['ISSUE']],
+] as const)('reads and saves only the configured stages for %s', async (section, slug, labels, stages) => {
+  const path = `/api/v1/problem-workflow-configurations/${slug}`;
+  const response = { version: 4, positions: configuration.positions, stages: stages.map(stage => ({ stage, positionIds: [] })) };
+  vi.mocked(apiRequest).mockResolvedValueOnce(response).mockResolvedValueOnce({ ...response, version: 5 });
+  view();
+  expect(apiRequest).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: section }));
+  const field = await screen.findByRole('combobox', { name: labels[0] });
+  const form = within(field.closest('form')!);
+  expect(form.getAllByRole('combobox').map(control => control.getAttribute('aria-label'))).toEqual(labels);
+  expect(form.getByText(`${labels.join('、')}缺少有效岗位`)).toBeVisible();
+  expect(form.getByText(/普通账号无法操作，平台管理员除外/)).toBeVisible();
+  fireEvent.mouseDown(field);
+  fireEvent.click(await screen.findByText('分析员'));
+  const save = form.getByRole('button', { name: '保存配置' });
+  fireEvent.click(save);
+  await waitFor(() => expect(save).toBeDisabled());
+  expect(vi.mocked(apiRequest).mock.calls.map(([endpoint]) => endpoint)).toEqual([path, path]);
+  expect(apiRequest).toHaveBeenLastCalledWith(path, expect.objectContaining({
+    method: 'PUT', headers: { 'x-csrf-token': 'csrf', 'Idempotency-Key': expect.any(String) },
+    body: JSON.stringify({ expectedVersion: 4, stages: stages.map((stage, index) => ({ stage, positionIds: index ? [] : ['analyst'] })) }),
+  }), { replayAfterReauthentication: false });
+});
+
+it('shows the business permission fallback until the first customer workflow save', async () => {
+  const response = { version: 0, positions: [], stages: [{ stage: 'ISSUE', positionIds: [] }] };
+  vi.mocked(apiRequest).mockResolvedValueOnce(response).mockResolvedValueOnce({ ...response, version: 1 });
+  view();
+  fireEvent.click(screen.getByRole('button', { name: '客诉 8D' }));
+  const field = await screen.findByRole('combobox', { name: '发单' });
+  const form = within(field.closest('form')!);
+  expect(form.getByText(/首次保存前沿用现有业务权限/)).toBeVisible();
+  expect(form.queryByText('发单缺少有效岗位')).not.toBeInTheDocument();
+  fireEvent.click(form.getByRole('button', { name: '保存配置' }));
+  expect(await form.findByText('发单缺少有效岗位')).toBeVisible();
+  expect(form.queryByText(/首次保存前沿用现有业务权限/)).not.toBeInTheDocument();
+});
+
+it('keeps the incoming automatic and reviewer settings scoped to the console target', async () => {
+  const manualEndpoint = '/api/v1/problem-workflow-configurations/incoming-eight-d';
+  const settingsEndpoint = `/api/v1/supplier-incoming/issue-configuration?organizationId=${target.id}`;
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path === manualEndpoint) return { version: 0, positions: [], stages: [{ stage: 'ISSUE', positionIds: [] }] };
+    if (path === settingsEndpoint) return { version: 1, enabled: true, professionalUserId: null };
+    if (path.startsWith('/api/v1/supplier-incoming/issue-configuration/professionals?')) return { items: [] };
+    throw new Error(`Unexpected endpoint ${path}`);
+  });
+  view();
+  fireEvent.click(screen.getByRole('button', { name: '来料问题跟进' }));
+  expect(await screen.findByRole('combobox', { name: '手动发单' })).toBeVisible();
+  expect(screen.getByText('自动发单按下方配置独立运行。')).toBeVisible();
+  expect(apiRequest).toHaveBeenCalledExactlyOnceWith(manualEndpoint, expect.anything(), undefined);
+  fireEvent.click(screen.getByRole('button', { name: '来料8D发单配置' }));
+  expect(await screen.findByRole('checkbox', { name: '量产物料中、高严重度自动发单' })).toBeChecked();
+  expect(screen.getByText(`管理目标组织 · ${target.name}`)).toBeVisible();
+});
+
+it('opens only the new-product binding editor without fetching the retired customer binding', async () => {
+  const versions = '/api/v1/workflows?pageSize=100&offset=0';
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path === '/api/v1/system/my-permissions') return { organizationId: home.id, permissions: ['workflow:manage', 'configuration:read'] };
+    if (path === `/api/v1/new-product-quality/eight-d/binding?organizationId=${home.id}`) return null;
+    if (path === versions) return { items: [], total: 0 };
+    throw new Error(`Unexpected endpoint ${path}`);
+  });
+  view();
+  expect(apiRequest).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '新品 8D 流程绑定' }));
+  expect(await screen.findByRole('heading', { name: '新品8D流程绑定与启用' })).toBeVisible();
+  expect(await screen.findByText('当前组织尚未绑定8D流程，请选择真实已发布版本后保存。')).toBeVisible();
+  expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).toEqual([
+    '/api/v1/system/my-permissions', `/api/v1/new-product-quality/eight-d/binding?organizationId=${home.id}`, versions,
+  ]);
+});
+
 it('loads the home organization configuration on demand and saves all five boards with multiple positions', async () => {
   view();
   expect(apiRequest).not.toHaveBeenCalled();

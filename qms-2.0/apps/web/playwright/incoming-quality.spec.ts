@@ -68,9 +68,12 @@ test('opens customer and incoming quality ledgers under a real internal session 
           const title = group?.querySelector('span') ?? heading.querySelector('.qms-ledger__title')!;
           const text = document.createRange();
           text.selectNodeContents(title);
-          const left = text.getBoundingClientRect().left;
-          const right = group?.querySelector('button')?.getBoundingClientRect().right ?? text.getBoundingClientRect().right;
-          return Math.abs((left + right - cell.left - cell.right) / 2) > 1.5 ? [title.textContent] : [];
+          const bounds = text.getBoundingClientRect();
+          const button = group?.querySelector('button')?.getBoundingClientRect();
+          const centerOffset = (bounds.left + bounds.right - cell.left - cell.right) / 2;
+          const overlaps = !!button && button.left < bounds.right && button.right > bounds.left
+            && button.top < bounds.bottom && button.bottom > bounds.top;
+          return Math.abs(centerOffset) > 1.5 || overlaps ? [{ title: title.textContent, centerOffset, overlaps }] : [];
         })), `${title} at ${width}px`).toEqual([]);
       }
     }

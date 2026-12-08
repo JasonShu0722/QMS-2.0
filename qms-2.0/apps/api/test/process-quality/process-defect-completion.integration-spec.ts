@@ -160,6 +160,11 @@ describe('process registration snapshots and real bounded Worker completion', ()
     expect(completed.componentProject?.project?.stage).toBe('NEW_PRODUCT');
     const next = await fixture.manual({ operationName: '工序甲' });
     expect(next).toMatchObject({ projectStage: 'MASS_PRODUCTION', projectName: '已转量产' });
+    await fixture.mappings.updateProject(fixture.actor, fixture.actor.organizationId, mapped.project.id,
+      { expectedVersion: 2, stage: 'DISCONTINUED', name: '已停产' }, randomUUID(), randomUUID());
+    const discontinued = await fixture.manual({ operationName: '工序甲' });
+    expect(discontinued).toMatchObject({ projectStage: 'DISCONTINUED', projectName: '已停产' });
+    expect(await fixture.ledger.detail(fixture.actor, next.id)).toMatchObject({ projectStage: 'MASS_PRODUCTION', projectName: '已转量产' });
     const restarted = new ProcessDefectCompletionService(fixture.prisma, fixture.audit, fixture.mappings);
     await restarted.processDue(100);
     expect((await fixture.ledger.detail(fixture.actor, first.id)).version).toBe(completed.version);

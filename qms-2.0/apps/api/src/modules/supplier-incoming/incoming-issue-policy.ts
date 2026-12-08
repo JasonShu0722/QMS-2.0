@@ -18,3 +18,4 @@ export function qualifiesForAutomaticIssue(fact: {
 export function incomingAnalysisDueAt(value: string) {
   return new Date(`${incomingCalendarDate(value)}T23:59:59.999+08:00`);
 }
+export const INCOMING_ISSUE_PERMISSION = 'supplier-incoming:defects:issue';

@@ -1,6 +1,8 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { isUUID } from 'class-validator';
+import { assertProblemWorkflowPosition } from '../../common/problem-workflow/problem-workflow-access.js';
+import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { FileResourceAccess, type FileActor, type FileResourceAccessAdapter, type FileResourceAction, type FileResourceGrant, type FileResourceRef } from '../file-management/file-resource-access.js';
 import { assertWorkflowFeature } from '../workflow/workflow-access-policy.js';
 import { workflowError } from '../workflow/workflow-runtime-policy.js';
@@ -34,9 +36,18 @@ export class IncomingFactsFileResourceRegistry implements OnModuleInit {
 
   private async authorizeAndLock(tx: Prisma.TransactionClient, actor: FileActor, resource: FileResourceRef, action: FileResourceAction, resourceType: FactResource): Promise<FileResourceGrant> {
     if (!isUUID(resource.resourceId) || actor.accountType !== 'INTERNAL') workflowError('FILE_RESOURCE_DENIED', 403);
-    const [row] = await tx.$queryRaw<{ owner_organization_id: string; version: number }[]>(Prisma.sql`SELECT owner_organization_id, version FROM ${factTable(resourceType)} WHERE id = ${resource.resourceId}::uuid FOR UPDATE`);
-    if (!row) workflowError('FILE_RESOURCE_DENIED', 403);
     const isDefect = resourceType === 'supplier-incoming-defect';
+    const table = factTable(resourceType);
+    if (isDefect) await assertActiveAuthentication(tx, actor);
+    if (isDefect && action !== 'read') {
+      const [record] = await tx.$queryRaw<{ owner_organization_id: string }[]>(Prisma.sql`SELECT owner_organization_id FROM ${table} WHERE id = ${resource.resourceId}::uuid`);
+      if (!record) workflowError('FILE_RESOURCE_DENIED', 403);
+      const organizationId = record.owner_organization_id;
+      await assertWorkflowFeature(tx, actor, organizationId, DEFECT_WRITE);
+      await assertProblemWorkflowPosition(tx, { ...actor, scopeOrganizationId: organizationId }, organizationId, 'INCOMING_LEDGER', 'REGISTRATION');
+    }
+    const [row] = await tx.$queryRaw<{ owner_organization_id: string; version: number }[]>(Prisma.sql`SELECT owner_organization_id, version FROM ${table} WHERE id = ${resource.resourceId}::uuid FOR UPDATE`);
+    if (!row) workflowError('FILE_RESOURCE_DENIED', 403);
     const writePermission = isDefect ? DEFECT_WRITE : resourceType === 'supplier-key-material-requirement' ? KEY_CONFIGURE : KEY_INSPECT;
     await assertWorkflowFeature(tx, actor, row.owner_organization_id, action === 'read' ? (isDefect ? DEFECT_READ : KEY_READ) : writePermission);
     if (action === 'delete') {
