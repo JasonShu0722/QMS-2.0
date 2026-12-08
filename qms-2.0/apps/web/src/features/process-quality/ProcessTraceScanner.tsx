@@ -73,6 +73,6 @@ export function ProcessTraceScanner({ purpose = 'trace', onScan, onClose }: { pu
   const materialBatch = purpose === 'material-batch';
   return <Modal open title={materialBatch ? '扫描批次标签' : '扫描追溯码'} footer={<Button onClick={close}>返回手动输入</Button>} onCancel={close} destroyOnHidden>
     {error ? <Alert type="warning" showIcon title={error} /> : <Alert type="info" title={materialBatch ? '将批次标签对准相机，识别后回填此物料明细。' : '将二维码或条码对准相机，识别后回填追溯码。'} />}
-    <video ref={video} aria-label="扫码相机预览" className="process-trace-video" autoPlay muted playsInline hidden={!!error} />
+    <video ref={video} aria-label="扫码相机预览" className="process-trace-video" style={{ width: '100%', maxHeight: '50vh', objectFit: 'contain' }} autoPlay muted playsInline hidden={!!error} />
   </Modal>;
 }

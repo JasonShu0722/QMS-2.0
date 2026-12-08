@@ -37,11 +37,56 @@ describe('N4 ledger HTTP with real guards and PostgreSQL', () => {
   afterAll(async () => app?.close());
   const post = (suffix: string, body: object, key = randomUUID()) => request(app.getHttpServer()).post(`${path}${suffix}`).set('Cookie', cookie).set('x-csrf-token',csrf).set('Idempotency-Key',key).send(body);
 
+  it('rejects manual assignment at registration but accepts legacy ADD rows with that field ignored', async () => {
+    const qualityEngineerAssignmentId = randomUUID();
+    await post('', { fields: {}, qualityEngineerAssignmentId }).expect(400);
+    const result = await post('/import/commit', { mode: 'CONTINUE', rows: [{ rowNumber: 1, action: 'ADD', fields: {}, qualityEngineerAssignmentId }] }).expect(201);
+    expect(result.body.items[0]).toMatchObject({ outcome: 'CREATED', record: { qualityEngineerId: null } });
+  });
+
+  it('keeps blank mileage and unresolved project cells as imported and mirrors the normalized mileage', async () => {
+    const fields = { complaintType: '零公里', mileage: '  ', projectCode: '  HISTORIC-251  ', defectDescription: '原文' };
+    const result = await post('/import/commit', { mode: 'CONTINUE', rows: [{ rowNumber: 1, action: 'ADD', fields }] }).expect(201);
+    const record = result.body.items[0].record;
+    expect(record).toMatchObject({ raw: fields, normalized: { mileage: 0, projectCode: null }, warnings: expect.arrayContaining([{ field: 'projectCode', code: 'PROJECT_UNAVAILABLE' }]) });
+    const updated = await request(app.getHttpServer()).put(`${path}/${record.id}`).set('Cookie', cookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID())
+      .send({ expectedVersion: record.version, fields: { defectDescription: '补正' } }).expect(200);
+    expect(updated.body).toMatchObject({ raw: { mileage: '  ', projectCode: fields.projectCode }, normalized: { mileage: 0, projectCode: null } });
+    expect(await prisma.customerQualityComplaint.findUniqueOrThrow({ where: { id: record.id } })).toMatchObject({ mileage: 0 });
+  });
+
+  it('registers a pending component atomically, defaults new zero-km mileage and exposes the pending component to complaint users', async () => {
+    const componentCode = 'CP-PENDING-251';
+    const key = randomUUID();
+    const body = { registerPendingComponent: true, fields: { complaintType: 'ZERO_KM', componentCode, occurredAtRegion: '华东' } };
+    const first = await post('', body, key).expect(201);
+    expect(first.body).toMatchObject({ normalized: { mileage: 0, occurredAtRegion: '华东', productionOn: null }, mapping: { outcome: 'unmapped' } });
+    expect((await post('', body, key).expect(201)).body.id).toBe(first.body.id);
+    const options = await request(app.getHttpServer()).get(`${path}/component-options`).set('Cookie', cookie).query({ search: componentCode }).expect(200);
+    expect(options.body).toEqual({ exactMatch: true, items: [{ code: componentCode, name: null, projectCode: null, stage: null }] });
+    await request(app.getHttpServer()).get(`${path}/component-options`).query({ search: componentCode }).expect(401);
+    await post('', { registerPendingComponent: true, fields: { complaintType: 'ZERO_KM', componentCode: 'CP-ROLLBACK-251', projectCode: 'UNKNOWN-251' } }).expect(409);
+    const rolledBack = await request(app.getHttpServer()).get(`${path}/component-options`).set('Cookie', cookie).query({ search: 'CP-ROLLBACK-251' }).expect(200);
+    expect(rolledBack.body).toEqual({ exactMatch: false, items: [] });
+  });
+
+  it('recalculates aftermarket MIS after supplementing production date and preserves old model and region values', async () => {
+    const record = (await post('', { fields: { complaintType: 'AFTER_SALES', quantity: 1,
+      productModel: 'old model', mileage: 3600, occurredOn: '2026-07-31' } }).expect(201)).body;
+    expect(record.misTag).toBeNull();
+    const edited = await request(app.getHttpServer()).put(`${path}/${record.id}`).set('Cookie', cookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID())
+      .send({ expectedVersion: record.version, fields: { productionOn: '2026-01-31' } }).expect(200);
+    expect(edited.body).toMatchObject({ misTag: '6MIS', normalized: { mileage: 3600, productModel: 'old model', projectCode: null } });
+    const imported = await post('/import/commit', { mode: 'CONTINUE', rows: [{ rowNumber: 1, action: 'ADD', fields: { complaintType: '售后', occurredAtRegion: '历史自由文本', productModel: '旧模板' } }] }).expect(201);
+    expect(imported.body.items[0].record.raw).toMatchObject({ occurredAtRegion: '历史自由文本', productModel: '旧模板' });
+  });
+
   it('persists invalid original cells via manual and import without fictitious normalized facts', async () => {
     const manual = await post('', { fields: { complaintType: 'AFTER_SALES', quantity: '待补正', mileage: -1, occurredOn: '2026-02-30' } }).expect(201);
     expect(manual.body).toMatchObject({ status: 'FOLLOWING', normalized: { quantity: null, mileage: null, occurredOn: null }, raw: { quantity: '待补正' } });
     const batch = await post('/import/commit', { mode: 'CONTINUE', rows: [{ rowNumber: 1, action: 'ADD', fields: { complaintType: 'ZERO_KM', customerName: 'unresolved' } }] }).expect(201);
     expect(batch.body.created).toBe(1);
+    expect(batch.body.items[0].record).toMatchObject({ customerId: null, normalized: { mileage: 0, customerName: 'unresolved' }, qualityEngineerId: null });
     const read = await request(app.getHttpServer()).get(`${path}/${manual.body.id}`).set('Cookie',cookie).expect(200);
     expect(read.body.raw.quantity).toBe('待补正');
     expect(read.body.history).toEqual([]);
@@ -66,6 +111,30 @@ describe('N4 ledger HTTP with real guards and PostgreSQL', () => {
     await request(app.getHttpServer()).get(endpoint).query({ componentCode }).expect(401);
     const scoped = await request(app.getHttpServer()).get(endpoint).set('Cookie', cookie).query({ componentCode, limit: 10 }).expect(200);
     expect(scoped.body).toMatchObject({ mapping: { outcome: 'matched', componentCode, project: { code: projectCode, stage: 'MASS_PRODUCTION' } } });
+    const projects = await request(app.getHttpServer()).get(`${path}/project-options`).set('Cookie', cookie).query({ search: projectCode }).expect(200);
+    expect(projects.body).toEqual({ exactMatch: true, items: [{ code: projectCode, name: 'Customer project', projectCode, stage: 'MASS_PRODUCTION' }] });
+    const mapped = (await post('', { fields: { complaintType: 'ZERO_KM', componentCode } }).expect(201)).body;
+    const standalone = (await post('', { registerPendingComponent: true, fields: { complaintType: 'AFTER_SALES', componentCode: 'CP-PENDING-WITH-PROJECT', projectCode } }).expect(201)).body;
+    expect(standalone).toMatchObject({ stage: 'MASS_PRODUCTION', qualityEngineerId: null });
+    const listed = await request(app.getHttpServer()).get(path).set('Cookie', cookie).query({ projectCode }).expect(200);
+    expect(listed.body.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: mapped.id, normalized: expect.objectContaining({ mileage: 0 }), mapping: expect.objectContaining({ mapping: expect.objectContaining({ productCategory: 'controller' }) }) }),
+      expect.objectContaining({ id: standalone.id, normalized: expect.objectContaining({ projectCode }) }),
+    ]));
+    const byStage = await request(app.getHttpServer()).get(path).set('Cookie', cookie).query({ projectCode, stage: 'MASS_PRODUCTION' }).expect(200);
+    expect(byStage.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: standalone.id, stage: 'MASS_PRODUCTION' })]));
+    const replacementCode = 'PROJECT-CUSTOMER-18';
+    await prisma.$executeRaw`UPDATE component_project_records SET status = 'DISABLED' WHERE id = ${projectId}::uuid`;
+    await prisma.$executeRaw`INSERT INTO component_project_records (organization_id, code, name, stage, created_by_user_id, updated_by_user_id)
+      VALUES (${organizationId}::uuid, ${replacementCode}, 'Current project', 'NEW_PRODUCT', ${userId}::uuid, ${userId}::uuid)`;
+    const fallback = (await post('', { fields: { componentCode, projectCode: replacementCode } }).expect(201)).body;
+    const detail = await request(app.getHttpServer()).get(`${path}/${fallback.id}`).set('Cookie', cookie).expect(200);
+    expect(detail.body).toMatchObject({ stage: 'NEW_PRODUCT', normalized: { projectCode: replacementCode }, mapping: { outcome: 'inactive' } });
+    const replacementList = await request(app.getHttpServer()).get(path).set('Cookie', cookie).query({ projectCode: replacementCode, stage: 'NEW_PRODUCT' }).expect(200);
+    expect(replacementList.body.items.map((row: { id: string }) => row.id)).toContain(fallback.id);
+    const inactiveList = await request(app.getHttpServer()).get(path).set('Cookie', cookie).query({ projectCode }).expect(200);
+    expect(inactiveList.body.items.map((row: { id: string }) => row.id)).not.toContain(fallback.id);
+    await post('', { fields: { complaintType: 'ZERO_KM', occurredAtRegion: '自由输入' } }).expect(400);
     const broad = await request(app.getHttpServer()).get(endpoint).set('Cookie', cookie).expect(200);
     expect(broad.body).not.toHaveProperty('mapping');
   });
@@ -89,7 +158,7 @@ describe('N4 ledger HTTP with real guards and PostgreSQL', () => {
       .send({ customerId: customer.body.id, complaintType: 'ZERO_KM', defectDescription: 'old facts', severity: 'LOW', severityPolicyVersion: 'legacy', severitySnapshot: { level: 'LOW' } }).expect(201);
     const adopted = await request(app.getHttpServer()).put(`${path}/${original.body.id}`).set('Cookie',cookie).set('x-csrf-token',csrf).set('Idempotency-Key',randomUUID())
       .send({ expectedVersion: 1, customerId: null, fields: { defectDescription: null } }).expect(200);
-    expect(adopted.body).toMatchObject({ status: 'FOLLOWING', customerId: null, normalized: { defectDescription: null } });
+    expect(adopted.body).toMatchObject({ status: 'FOLLOWING', customerId: null, normalized: { defectDescription: null, mileage: null } });
     await request(app.getHttpServer()).get(`${base}/complaints/${original.body.id}`).set('Cookie',cookie).expect(409);
     await request(app.getHttpServer()).get(`${base}/complaints/${original.body.id}/8d`).set('Cookie',cookie).expect(409);
     await request(app.getHttpServer()).put(`${base}/complaints/${original.body.id}`).set('Cookie',cookie).set('x-csrf-token',csrf).set('Idempotency-Key',randomUUID())

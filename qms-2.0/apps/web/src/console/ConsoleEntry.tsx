@@ -8,7 +8,7 @@ import { useLanguage } from '../i18n/Language';
 import { useWorkTabsStore } from '../work-tabs/workTabsStore';
 import { getConsoleContext } from './console-api';
 import { consoleNavigation } from './console-navigation';
-import { subscribeSessionSignals, subscribeWindowResume } from '../features/auth/session-invalidation';
+import { subscribeSessionSignals } from '../features/auth/session-invalidation';
 
 export function ConsoleEntry({ profile }: { profile: AccountProfile }) {
   const { locale } = useLanguage();
@@ -23,15 +23,11 @@ export function ConsoleEntry({ profile }: { profile: AccountProfile }) {
   const entry = useRef<HTMLAnchorElement>(null);
   const retry = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
-  const resume = useRef<() => void>(() => {});
-  const [resumeError, setResumeError] = useState<symbol>();
 
   useEffect(() => {
     if (!eligible) return;
-    let active: AbortController | undefined;
-    let pending = false;
-    let allowed = false;
-    const revalidate = () => { active?.abort(); setResult(undefined); setResumeError(undefined); setRevision(value => value + 1); };
+    const controller = new AbortController();
+    const revalidate = () => { controller.abort(); setResult(undefined); setRevision(value => value + 1); };
     const stopSignals = subscribeSessionSignals(revalidate);
     // Invalidate even a batched A -> B -> A session transition before React renders.
     const unsubscribe = useWorkTabsStore.subscribe((next, previous) => {
@@ -39,27 +35,17 @@ export function ConsoleEntry({ profile }: { profile: AccountProfile }) {
         revalidate();
       }
     });
-    const verify = (background = false) => {
-      if (pending) return;
-      const controller = new AbortController(); active = controller; pending = true;
-      setResumeError(undefined);
-      const current = () => !controller.signal.aborted && currentKey.current === key && active === controller && useWorkTabsStore.getState().sessionScope === sessionScope;
-      void getConsoleContext(undefined, controller.signal).then(context => {
-        if (!current()) return;
-        const matchesActor = context.actor.accountType === 'INTERNAL' && context.actor.id === id && context.actor.homeOrganization.id === organization.id;
-        allowed = matchesActor && consoleNavigation(context).length > 0;
-        setResult({ key, status: allowed ? 'allowed' : 'denied' });
-      }).catch(error => {
-        if (!current()) return;
-        const denied = error instanceof ApiError && (error.status === 401 || error.status === 403);
-        if (background && allowed && !denied) setResumeError(key);
-        else { allowed = false; setResult({ key, status: denied ? 'denied' : 'network' }); }
-      }).finally(() => { if (current()) pending = false; });
-    };
-    resume.current = () => verify(true);
-    const stopResume = subscribeWindowResume(resume.current);
-    verify();
-    return () => { active?.abort(); unsubscribe(); stopSignals(); stopResume(); };
+    const current = () => !controller.signal.aborted && currentKey.current === key && useWorkTabsStore.getState().sessionScope === sessionScope;
+    void getConsoleContext(undefined, controller.signal).then(context => {
+      if (!current()) return;
+      const matchesActor = context.actor.accountType === 'INTERNAL' && context.actor.id === id && context.actor.homeOrganization.id === organization.id;
+      setResult({ key, status: matchesActor && consoleNavigation(context).length > 0 ? 'allowed' : 'denied' });
+    }).catch(error => {
+      if (!current()) return;
+      const denied = error instanceof ApiError && (error.status === 401 || error.status === 403);
+      setResult({ key, status: denied ? 'denied' : 'network' });
+    });
+    return () => { controller.abort(); unsubscribe(); stopSignals(); };
   }, [eligible, sessionScope, id, organization.id, key]);
 
   const status = result?.key === key ? result.status : undefined;
@@ -73,5 +59,5 @@ export function ConsoleEntry({ profile }: { profile: AccountProfile }) {
   if (!eligible || status === 'denied') return null;
   if (!status) return <QmsLoading label={text('正在验证管理入口', 'Verifying management access')} />;
   if (status === 'network') return <Alert type="error" showIcon title={text('无法验证管理入口，请重试', 'Unable to verify management access. Retry.')} action={<Button ref={retry} aria-label={text('重试', 'Retry')} style={{ minHeight: 44, minWidth: 44 }} onClick={() => { restoreFocus.current = true; setRevision(value => value + 1); }}>{text('重试', 'Retry')}</Button>} />;
-  return <><Button ref={entry} href="/console" target="_blank" rel="noopener noreferrer" title={text('在新窗口打开', 'Opens in a new window')} aria-description={text('在新窗口打开', 'Opens in a new window')} icon={<ExternalLink size={16} aria-hidden="true" />} style={{ minHeight: 44, minWidth: 44 }}>{text('管理控制台', 'Management console')}</Button>{resumeError === key && <Alert role="alert" type="warning" showIcon title={text('无法验证管理入口，请重试', 'Unable to verify management access. Retry.')} action={<Button aria-label={text('重试', 'Retry')} onClick={() => resume.current()}>{text('重试', 'Retry')}</Button>} />}</>;
+  return <Button ref={entry} href="/console" target="_blank" rel="noopener noreferrer" title={text('在新窗口打开', 'Opens in a new window')} aria-description={text('在新窗口打开', 'Opens in a new window')} icon={<ExternalLink size={16} aria-hidden="true" />} style={{ minHeight: 44, minWidth: 44 }}>{text('管理控制台', 'Management console')}</Button>;
 }

@@ -151,7 +151,6 @@ it('blocks edit and reassignment saves but allows cancelling the editor back to 
   const panel = screen.getByRole('region', { name: '客诉来源附件' });
   fireEvent.click(screen.getByLabelText('编辑台账'));
   const dialog = screen.getByRole('dialog', { name: '编辑台账' });
-  fireEvent.change(within(dialog).getByLabelText('实际跟进质量工程师'), { target: { value: '' } });
   fireEvent.change(within(dialog).getByLabelText('详细故障描述'), { target: { value: '保留草稿' } });
   await chooseUpload();
   await waitFor(() => expect(network.ready()).toBe(true));

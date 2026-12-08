@@ -181,7 +181,14 @@ export class SupplierQualityService {
     });
   }
 
-  async profileReferences(transaction: AdminTransaction, organizationId: string, query: SupplierDirectoryQueryDto) {
+  async profileReferences(transaction: AdminTransaction, organizationId: string, query: SupplierDirectoryQueryDto, exactBusinessCode?: string) {
+    if (exactBusinessCode !== undefined) {
+      const profile = await transaction.supplierBusinessProfile.findUnique({
+        where: { ownerOrganizationId_businessCode: { ownerOrganizationId: organizationId, businessCode: exactBusinessCode } },
+        select: { id: true, businessCode: true, displayName: true },
+      });
+      return profile ? { items: [{ id: profile.id, label: `${profile.businessCode} · ${profile.displayName}` }], total: 1 } : { items: [], total: 0 };
+    }
     const where: Prisma.SupplierBusinessProfileWhereInput = { ownerOrganizationId: organizationId, ...(query.selectedId ? { id: query.selectedId } : query.search ? { OR: [{ displayName: { contains: query.search, mode: 'insensitive' } }, { businessCode: { contains: query.search, mode: 'insensitive' } }] } : {}) };
     const profiles = await transaction.supplierBusinessProfile.findMany({ where, take: query.pageSize,
       skip: query.selectedId ? 0 : (query.page - 1) * query.pageSize, orderBy: [{ businessCode: 'asc' }, { id: 'asc' }] });

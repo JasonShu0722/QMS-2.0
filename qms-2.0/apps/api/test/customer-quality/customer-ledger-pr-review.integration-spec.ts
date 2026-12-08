@@ -70,18 +70,17 @@ describe('PR75 creation responsibility and displayed customer search on PostgreS
   });
   afterAll(async () => app?.close());
 
-  it.each(['manual', 'mapped', 'unassigned'])('rejects nonempty investigation by the registrar with %s responsibility without facts or success receipts', async mode => {
+  it.each(['mapped', 'unassigned'])('rejects nonempty investigation by the registrar with %s responsibility without facts or success receipts', async mode => {
     const before = await facts();
-    const extra = mode === 'manual' ? { qualityEngineerAssignmentId: assignmentId } : {};
     const fields = { investigation: 'Registrar must not author the QE conclusion', ...(mode === 'mapped' ? { componentCode } : {}) };
-    await expect(create(registrar, fields, extra)).rejects.toMatchObject(denied);
+    await expect(create(registrar, fields)).rejects.toMatchObject(denied);
     expect(await facts()).toEqual(before);
   });
 
   it('returns an actual HTTP 403 rather than silently dropping the submitted investigation', async () => {
     const before = await facts();
     const result = await request(app.getHttpServer()).post(path).set('Cookie', cookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID())
-      .send({ fields: { investigation: { original: 'Not just a string' } }, qualityEngineerAssignmentId: assignmentId }).expect(403);
+      .send({ fields: { componentCode, investigation: { original: 'Not just a string' } } }).expect(403);
     expect(result.body.code).toBe('HTTP_403');
     expect(await facts()).toEqual(before);
   });
@@ -109,16 +108,15 @@ describe('PR75 creation responsibility and displayed customer search on PostgreS
   });
 
   it('preserves optional self-QE conclusions and blank/null inputs without quantity or risk defaults', async () => {
-    for (const fields of [{ investigation: 'Self-authored original' }, { componentCode, investigation: 'Mapped self' }, { investigation: null }, { investigation: ' \t ' }, {}]) {
+    for (const fields of [{ componentCode, investigation: 'Mapped self' }, { investigation: null }, { investigation: ' \t ' }, {}]) {
       const actor = typeof fields.investigation === 'string' && fields.investigation.trim() ? engineer : registrar;
-      const extra = actor === engineer && !fields.componentCode ? { qualityEngineerAssignmentId: assignmentId } : {};
-      const row = await create(actor, fields, extra);
+      const row = await create(actor, fields);
       expect(row.raw).toEqual(fields);
       expect(row.normalized.quantity).toBeNull();
       const stored = await prisma.customerQualityComplaint.findUniqueOrThrow({ where: { id: row.id } });
       expect(stored).toMatchObject({ severity: null, severityPolicyVersion: null, severitySnapshot: null });
     }
-    const imported = { mode: 'CONTINUE' as const, rows: [{ rowNumber: 1, action: 'ADD' as const, qualityEngineerAssignmentId: assignmentId, fields: { investigation: 'Self import' } }] };
+    const imported = { mode: 'CONTINUE' as const, rows: [{ rowNumber: 1, action: 'ADD' as const, fields: { componentCode, investigation: 'Self import' } }] };
     expect((await ledger.preview(engineer, imported)).failed).toBe(0);
     expect((await ledger.commit(engineer, imported, randomUUID(), randomUUID())).items[0]!.record!.raw.investigation).toBe('Self import');
     await prisma.userPosition.update({ where: { id: assignmentId }, data: { endedAt: new Date(Date.now() - 1000) } });

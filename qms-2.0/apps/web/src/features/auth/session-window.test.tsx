@@ -68,52 +68,27 @@ it('keeps a network-failed explicit revalidation blocked and retries without los
   expect(await screen.findByRole('textbox')).toHaveValue('unsaved'); expect(mounts).toBe(1);
 });
 
-it('silently resumes a modal draft without a security dialog and coalesces focus with visible', async () => {
-  let finish!: (value: Response) => void;
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(session())).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })));
+it('keeps a modal draft and focus without a session request on window resume', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => response(session())));
   application(false, true);
   const draft = await screen.findByRole('textbox', { name: 'draft' });
   fireEvent.change(draft, { target: { value: 'private modal draft' } }); draft.focus();
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-  act(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
-  await waitFor(() => expect(finish).toBeDefined());
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(50);
+    });
+  } finally { vi.useRealTimers(); }
   expect(screen.queryByRole('dialog', { name: '会话安全验证' })).not.toBeInTheDocument();
   expect(HTMLDialogElement.prototype.showModal).not.toHaveBeenCalled();
   expect(draft).toHaveFocus(); expect(draft).toHaveValue('private modal draft');
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledTimes(1);
   fireEvent.change(draft, { target: { value: 'continued typing' } });
-  await act(async () => finish(response(session())));
   expect(screen.getByRole('textbox', { name: 'draft' })).toBe(draft);
   expect(draft).toHaveFocus(); expect(draft).toHaveValue('continued typing'); expect(mounts).toBe(1);
-});
-
-it('silently resumes after a network failure with a light alert and preserves the retry draft', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(session())).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(response(session())));
-  application(); const draft = await screen.findByRole('textbox');
-  fireEvent.change(draft, { target: { value: 'unsaved' } }); draft.focus();
-  fireEvent.focus(window);
-  expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法验证登录状态');
-  expect(screen.queryByRole('dialog', { name: '会话安全验证' })).not.toBeInTheDocument();
-  expect(draft).toHaveFocus(); expect(draft).toHaveValue('unsaved');
-  expect(document.querySelector('.route-error')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
-  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-  expect(screen.getByRole('textbox')).toBe(draft); expect(mounts).toBe(1);
-});
-
-it('merges later resumes into the current session check without aborting it', async () => {
-  let finish!: (value: Response) => void;
-  const requests = vi.fn().mockResolvedValueOnce(response(session())).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  vi.stubGlobal('fetch', requests); application(); await screen.findByRole('textbox');
-  vi.useFakeTimers();
-  try {
-    act(() => { window.dispatchEvent(new Event('focus')); vi.advanceTimersByTime(50); });
-    expect(requests).toHaveBeenCalledTimes(2);
-    const signal = requests.mock.calls[1]![1].signal as AbortSignal;
-    act(() => { window.dispatchEvent(new Event('focus')); vi.advanceTimersByTime(50); });
-    expect(requests).toHaveBeenCalledTimes(2); expect(signal.aborted).toBe(false);
-    await act(async () => finish(response(session())));
-  } finally { vi.useRealTimers(); }
 });
 
 it('clears drafts on an invalidation signal and never treats the signal as proof of a session', async () => {
@@ -129,7 +104,7 @@ it('does not restore a late session check over a newer invalidation in StrictMod
   let finish!: (value: Response) => void; let delayed = false;
   vi.stubGlobal('fetch', vi.fn(async () => delayed ? new Promise<Response>(resolve => { finish = resolve; }) : response(session())));
   application(true); await screen.findByRole('textbox'); delayed = true;
-  fireEvent.focus(window); await waitFor(() => expect(finish).toBeDefined());
+  act(() => publishSessionSignal('revalidate')); await waitFor(() => expect(finish).toBeDefined());
   const old = finish;
   vi.stubGlobal('fetch', vi.fn(async () => response({ code: 'AUTH_SESSION_REQUIRED' }, 401)));
   act(() => publishSessionSignal('invalidate'));
@@ -138,11 +113,10 @@ it('does not restore a late session check over a newer invalidation in StrictMod
   expect(screen.queryByLabelText('draft')).not.toBeInTheDocument();
 });
 
-it('rechecks when the document becomes visible and clears an old account draft', async () => {
+it('rechecks on an explicit authorization event and clears an old account draft', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(session())).mockImplementation(async () => response(session('other'))));
   application(); fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'old account secret' } });
-  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-  fireEvent(document, new Event('visibilitychange'));
+  act(() => publishSessionSignal('revalidate'));
   await waitFor(() => expect(useWorkTabsStore.getState().sessionScope).toBe('INTERNAL:a:other'));
   expect(await screen.findByRole('textbox')).toHaveValue('');
 });
@@ -167,22 +141,31 @@ it('quarantines a real body Modal portal through pending and failed checks, pres
   expect(screen.queryByLabelText('draft')).not.toBeInTheDocument();
 });
 
-it('bypasses ordinary dirty navigation confirmation after server session refusal', async () => {
+it('bypasses ordinary dirty navigation confirmation when saving returns an expired session', async () => {
   const original = globalThis.AbortController;
   globalThis.AbortController = function () { return transferableAbortController(); } as unknown as typeof AbortController;
-  function Dirty() { useUnsavedChanges(true); return <Draft />; }
+  function Dirty() {
+    useUnsavedChanges(true);
+    return <><Draft /><button onClick={() => { void apiRequest('/api/v1/customer-complaints/fixture', { method: 'PATCH', body: '{}' }).catch(() => {}); }}>save draft</button></>;
+  }
   let sessionReads = 0;
   const version = sessionSignalVersion();
-  vi.stubGlobal('fetch', vi.fn(async (path: string) => path.endsWith('/auth/session') && ++sessionReads === 1 ? response(session()) : response({ code: 'AUTH_SESSION_REQUIRED' }, 401)));
+  const fetchMock = vi.fn(async (path: string, _options?: RequestInit) => {
+    if (path.endsWith('/auth/session') && ++sessionReads === 1) return response(session());
+    if (path.endsWith('/auth/csrf')) return response({ csrfToken: 'test-token' });
+    return response({ code: 'AUTH_SESSION_REQUIRED' }, 401);
+  });
+  vi.stubGlobal('fetch', fetchMock);
   const router = createMemoryRouter([{ path: '/app/*', element: <AuthenticatedRoute accountType="INTERNAL"><UnsavedChangesProvider><Dirty /></UnsavedChangesProvider></AuthenticatedRoute> }, { path: '/login', element: <p>login destination</p> }], { initialEntries: ['/app/workbench'] });
   try {
     await act(async () => { render(<RouterProvider router={router} />); });
     await screen.findByRole('textbox');
-    fireEvent.focus(window);
+    fireEvent.click(screen.getByRole('button', { name: 'save draft' }));
     expect(await screen.findByText('login destination')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/customer-complaints/fixture', expect.objectContaining({ method: 'PATCH' }));
     expect(screen.queryByText('当前草稿尚未保存，继续将放弃修改。')).not.toBeInTheDocument();
     expect(sessionSignalVersion()).toBe(version + 1);
-    expect(sessionReads).toBe(3);
+    expect(sessionReads).toBe(2);
   } finally { router.dispose(); globalThis.AbortController = original; }
 });
 
@@ -190,7 +173,7 @@ it('never revives a stale A session over a batched A to B to A store transition'
   let finish!: (value: Response) => void;
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(session())).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValue(response(session())));
   application(); fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'obsolete draft' } });
-  fireEvent.focus(window); await waitFor(() => expect(finish).toBeDefined());
+  act(() => publishSessionSignal('revalidate')); await waitFor(() => expect(finish).toBeDefined());
   act(() => { useWorkTabsStore.getState().bindSession('INTERNAL:a:b'); useWorkTabsStore.getState().bindSession('INTERNAL:a:actor'); });
   await waitFor(() => expect(useWorkTabsStore.getState().sessionScope).toBe('INTERNAL:a:actor'));
   await act(async () => finish(response(session('old-sensitive-identity'))));

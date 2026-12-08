@@ -1,14 +1,17 @@
 import type { components, operations } from '@qms/contracts';
 import { Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Popconfirm, Select, Space, Spin, Tag } from 'antd';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { apiRequest } from '../../api/client';
 import { useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
+import { parseMaterialBatchLabel } from '../process-quality/materialBatchLabel';
+import { ProcessTraceScanner } from '../process-quality/ProcessTraceScanner';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
 import { incomingApi, incomingPath, incomingUrl } from './incomingRoutes';
 import { IncomingError, IncomingTable, incomingCalendarLabel, isIncomingDenied, useIncomingGrants, useIncomingLedger, useIncomingMutation, useIncomingRead, useIncomingScope, uuid } from './incomingUi';
 import { IncomingFilters, referencePath, type IncomingFilter } from './IncomingFilters';
-import { MaterialMasterSelect } from './MaterialMasterSelect';
+import { findIncomingMaterial, MaterialMasterSelect } from './MaterialMasterSelect';
 
 type Schemas = components['schemas'];
 type Defect = Schemas['IncomingDefectDto'];
@@ -17,6 +20,8 @@ type UpdateDefect = Schemas['UpdateIncomingDefectDto'];
 type Source = Schemas['IncomingSourceRefDto'];
 type FormValues = Omit<CreateDefect, 'organizationId' | 'source' | 'evidenceFileIds'>;
 type Query = NonNullable<operations['IncomingDefectController_list']['parameters']['query']>;
+type ReelSupplierQuery = operations['IncomingDefectIssueController_references']['parameters']['query'];
+const reelFields = ['profileId', 'materialCode', 'incomingBatch'] as const;
 const base = `${incomingApi}/defects`;
 const id = 'incoming-defects';
 export const arrivalLabels = { MASS_PRODUCTION: '量产', NEW_PRODUCT: '新品' };
@@ -89,7 +94,7 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
     <IncomingFilters fields={filters} applied={filterParams} organizationId={organizationId}
       onApply={values => { setFilterParams(values); read.resetPage(); }}>
       {({ control, header }) => <IncomingTable read={read} empty="暂无符合条件的来料不良记录" ledgerId={id} organizationId={organizationId} requiredColumnKeys={['materialCode']}
-        scroll={{ x: 1980 }} actionBar={<Space wrap>
+        actionBar={<Space wrap>
           <Input.Search aria-label="搜索来料不良" placeholder="OA 单号、供应商、物料或描述" allowClear maxLength={160} value={search} onChange={event => setSearch(event.target.value)} onSearch={value => { const next = new URLSearchParams(filterParams); if (value.trim()) next.set('search', value.trim()); else next.delete('search'); setFilterParams(next); read.resetPage(); }} />
           {control}<Button onClick={read.reload}>刷新</Button>{canEdit && canOpen ? <Button type="primary" onClick={() => setManual(true)}>登记来料不良</Button> : null}
         </Space>} columns={[
@@ -98,8 +103,8 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
           { key: 'profileId', title: header('profileId'), render: (_, row) => row.supplierName || row.supplierBusinessCode || '—', width: 180 },
           { key: 'materialCode', title: header('materialCode'), width: 150, render: (_, row) => <Button type="link" onClick={() => requestLeave(() => select(row.id))}>{row.materialCode || '未填写物料'}</Button> },
           { key: 'materialName', title: '物料名称', dataIndex: 'materialName', width: 160, render: name => name || '—' },
-          { key: 'incomingBatch', dataIndex: 'incomingBatch', title: header('incomingBatch'), width: 130 },
-          { key: 'reelCode', dataIndex: 'reelCode', title: header('reelCode'), width: 140 },
+          { key: 'incomingBatch', dataIndex: 'incomingBatch', title: header('incomingBatch'), width: 130, ellipsis: true },
+          { key: 'reelCode', dataIndex: 'reelCode', title: header('reelCode'), width: 140, ellipsis: true },
           { key: 'arrivalCategory', title: header('arrivalCategory'), render: (_, row) => row.arrivalCategory ? arrivalLabels[row.arrivalCategory] : '—', width: 105 },
           { key: 'materialCategory', title: header('materialCategory'), render: (_, row) => row.materialCategory ? materialLabels[row.materialCategory] : '—', width: 105 },
           { key: 'defectDescription', title: '不良描述', dataIndex: 'defectDescription', ellipsis: true, width: 210 },
@@ -129,15 +134,22 @@ function DefectEditor({ organizationId, record, source, canEdit, canIssue, canRe
   const [uploadPending, setUploadPending] = useState(false);
   const [receipt, setReceipt] = useState<Schemas['IncomingIssueResultDto']>();
   const [compareSource, setCompareSource] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [resolvingReel, setResolvingReel] = useState(false);
+  const [reelNotice, setReelNotice] = useState<string>();
+  const [reelCandidate, setReelCandidate] = useState<{ fields: Pick<FormValues, 'profileId' | 'materialCode' | 'incomingBatch'>; supplier: string; material: string }>();
+  const reelLookup = useRef<AbortController>(undefined);
   const requestLeave = useNavigationGuard();
   const mutation = useIncomingMutation(onDenied);
   const path = record ? `${base}/${record.id}` : base;
   useUnsavedChanges(dirty || uploadPending);
+  useLayoutEffect(() => () => reelLookup.current?.abort(), [organizationId, canEdit]);
   const origin = record?.source;
   const sourceSnapshot = origin?.snapshot;
   const initial = record ? Object.fromEntries(filters.filter(field => field.key !== 'status' && field.key !== 'createdOn').map(field => [field.key, record[field.key as keyof Defect]])) : { disposition: 'OPEN' };
   function complete(value: Defect) { setDirty(false); saved(value); }
   function save(values: FormValues) {
+    if (reelLookup.current) return;
     const normalized = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === '' ? null : value]));
     if (record) {
       const body: UpdateDefect = { ...normalized, expectedVersion: record.version, evidenceFileIds: files };
@@ -147,9 +159,63 @@ function DefectEditor({ organizationId, record, source, canEdit, canIssue, canRe
       void mutation.run<Defect>(base, 'POST', body, complete);
     }
   }
+  function applyReel(fields: NonNullable<typeof reelCandidate>['fields']) {
+    form.setFieldsValue(fields);
+    setDirty(true);
+    setReelCandidate(undefined);
+  }
+  function resetReelLookup() {
+    reelLookup.current?.abort();
+    reelLookup.current = undefined;
+    setResolvingReel(false);
+    setReelNotice(undefined);
+    setReelCandidate(undefined);
+  }
+  async function resolveReel(raw?: string) {
+    if (!canEdit || mutation.busy || uploadPending) return;
+    resetReelLookup();
+    if (raw !== undefined) {
+      if (raw.length > 160) { setReelNotice('条码超过 160 字符，请核对标签。'); return; }
+      form.setFieldValue('reelCode', raw);
+      setDirty(true);
+    }
+    const reel = form.getFieldValue('reelCode') as string | undefined;
+    const label = reel && parseMaterialBatchLabel(reel);
+    if (!label) { setReelNotice('未识别为批次标签，可手工填写物料信息。'); return; }
+    const controller = new AbortController();
+    reelLookup.current = controller;
+    setResolvingReel(true);
+    try {
+      const { signal } = controller;
+      const supplierQuery = { kind: 'profiles', businessCode: label.supplierCode } satisfies ReelSupplierQuery;
+      const [material, suppliers] = await Promise.all([
+        findIncomingMaterial(label.materialCode, organizationId, signal),
+        apiRequest<Schemas['SupplierReferenceOptionsDto']>(`${referencePath(supplierQuery.kind, organizationId)}&businessCode=${encodeURIComponent(supplierQuery.businessCode)}`, { signal }),
+      ]);
+      if (signal.aborted) return;
+      const supplier = suppliers.total === 1 ? suppliers.items[0] : undefined;
+      if (!material || !supplier) {
+        setReelNotice(!material ? `物料「${label.materialCode}」未匹配，请核对编码或手工选择。` : `供应商「${label.supplierCode}」未匹配，请核对编码或手工选择。`);
+        return;
+      }
+      const fields = { profileId: supplier.id, materialCode: material.materialCode, incomingBatch: label.materialBatch };
+      if (reelFields.some(key => {
+        const prior = form.getFieldValue(key);
+        return !!prior && prior !== fields[key];
+      })) setReelCandidate({ fields, supplier: supplier.label, material: `${material.materialCode} · ${material.materialName}` });
+      else applyReel(fields);
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        if (isIncomingDenied(cause)) onDenied();
+        setReelNotice('条码查档失败，请重试或手工填写。');
+      }
+    } finally {
+      if (reelLookup.current === controller) { reelLookup.current = undefined; setResolvingReel(false); }
+    }
+  }
   const lock = mutation.busy || uploadPending;
   const refreshable = canEdit && canReadSource && record && origin && record.disposition !== 'CLOSED' && !record.problemId && !record.legacyProblemId && !receipt;
-  return <Drawer open title={record ? '来料不良详情' : '登记来料不良'} size="large" mask={{ closable: false }} closable={!lock} keyboard={!lock} onClose={() => requestLeave(close, true)}>
+  return <Drawer open title={record ? '来料不良详情' : '登记来料不良'} size="large" mask={{ closable: !lock && !scanning }} closable={!lock} keyboard={!lock && !scanning} onClose={() => { if (!lock && !scanning) requestLeave(close, true); }}>
     <div className="supplier-incoming-detail">
       <IncomingError error={mutation.error} />
       {source && !record ? <Space orientation="vertical">
@@ -164,8 +230,8 @@ function DefectEditor({ organizationId, record, source, canEdit, canIssue, canRe
         ]} /> : null}
         {origin?.evidenceFileIds.length ? <AttachmentPanel resource={{ resourceType: origin.type === 'IQC' ? 'supplier-incoming' : 'supplier-key-material-check', resourceId: origin.id }} heading="来源证据" fileIds={origin.evidenceFileIds} readOnly /> : null}
         {refreshable && <Space orientation="vertical" align="start">
-          <Button disabled={dirty || lock} onClick={() => setCompareSource(true)}>检查来源新版本</Button>
-          {compareSource && <IncomingSourceComparison origin={origin} organizationId={organizationId} submitted={record.status === 'SUBMITTED'} disabled={dirty || lock} close={() => setCompareSource(false)}
+          <Button disabled={dirty || lock || resolvingReel} onClick={() => setCompareSource(true)}>检查来源新版本</Button>
+          {compareSource && <IncomingSourceComparison origin={origin} organizationId={organizationId} submitted={record.status === 'SUBMITTED'} disabled={dirty || lock || resolvingReel} close={() => setCompareSource(false)}
             confirm={version => {
               setCompareSource(false);
               const body: Schemas['IncomingSourceRefreshDto'] = { expectedVersion: record.version, source: { version } };
@@ -173,14 +239,26 @@ function DefectEditor({ organizationId, record, source, canEdit, canIssue, canRe
             }} />}
         </Space>}
         {record?.legacyProblemId ? <Link to={incomingUrl(`/app/supplier-quality/problems/${record.legacyProblemId}`, organizationId)}>查看原供应商问题</Link> : null}
-        <Form form={form} layout="vertical" disabled={!canEdit || mutation.busy} onValuesChange={() => setDirty(true)} onFinish={save}
+        <Form form={form} layout="vertical" disabled={!canEdit || mutation.busy} onValuesChange={changed => {
+          setDirty(true);
+          if ('reelCode' in changed) resetReelLookup();
+          else if (reelFields.some(key => key in changed)) setReelCandidate(undefined);
+        }} onFinish={save}
           initialValues={{ ...initial, defectDescription: record?.defectDescription, receivedQuantity: record?.receivedQuantity, sampledQuantity: record?.sampledQuantity, defectQuantity: record?.defectQuantity }}>
+          <Form.Item label="Reel / 追溯码" htmlFor="incoming-reel">
+            <Space wrap>
+              <Form.Item name="reelCode" noStyle><Input id="incoming-reel" maxLength={160} onPressEnter={event => { event.preventDefault(); void resolveReel(); }} /></Form.Item>
+              {canEdit && <><Button loading={resolvingReel} onClick={() => void resolveReel()}>识别条码</Button><Button disabled={resolvingReel} onClick={() => setScanning(true)}>扫描批次标签</Button></>}
+            </Space>
+          </Form.Item>
+          {reelNotice && <Alert type="warning" showIcon title={reelNotice} />}
+          {reelCandidate && <Alert type="warning" showIcon title="条码信息与已填写内容不同" description={`${reelCandidate.material} / ${reelCandidate.supplier} / 批次 ${reelCandidate.fields.incomingBatch}`}
+            action={<Space wrap><Button onClick={() => setReelCandidate(undefined)}>保留原值</Button><Button type="primary" onClick={() => applyReel(reelCandidate.fields)}>采用条码信息</Button></Space>} />}
           <div className="supplier-incoming-form-grid">
             <Form.Item name="oaNumber" label="OA 单号"><Input maxLength={160} /></Form.Item>
             <Form.Item name="profileId" label="供应商" extra={record?.supplierName ? `原登记供应商：${record.supplierName}` : undefined}><SupplierReferenceSelect path={referencePath('profiles', organizationId)} /></Form.Item>
             <Form.Item name="materialCode" label="物料编码" rules={record ? undefined : [{ required: true, message: '请选择物料编码' }]}><MaterialMasterSelect organizationId={organizationId} originalCode={record?.materialCode} originalName={record?.materialName} /></Form.Item>
             <Form.Item name="incomingBatch" label="来料批次"><Input maxLength={160} /></Form.Item>
-            <Form.Item name="reelCode" label="Reel / 追溯码"><Input maxLength={160} /></Form.Item>
             <Form.Item name="arrivalCategory" label="到料分类"><Select allowClear options={options(arrivalLabels)} onClear={() => form.setFieldValue('arrivalCategory', null)} /></Form.Item>
             <Form.Item name="materialCategory" label="物料类别"><Select allowClear options={options(materialLabels)} onClear={() => form.setFieldValue('materialCategory', null)} /></Form.Item>
             <Form.Item name="receivedQuantity" label="到货数量"><InputNumber min={1} max={2147483647} precision={0} /></Form.Item>
@@ -196,11 +274,12 @@ function DefectEditor({ organizationId, record, source, canEdit, canIssue, canRe
             onLocalPendingChange={setUploadPending} onReady={file => { setFiles(current => [...new Set([...current, file.id])]); setDirty(true); }}
             onDetach={fileId => { setFiles(current => current.filter(value => value !== fileId)); setDirty(true); }} /> : null}
           <Space wrap>
-            {canEdit ? <Button type="primary" htmlType="submit" loading={mutation.busy} disabled={uploadPending}>{record?.status === 'SUBMITTED' ? '保存修订' : '保存草稿'}</Button> : null}
-            {canEdit && record?.status === 'DRAFT' ? <Button disabled={dirty || lock} onClick={() => void mutation.run<Defect>(incomingUrl(`${path}/submit`, organizationId), 'PUT', { expectedVersion: record.version } satisfies Schemas['IncomingVersionDto'], complete)}>提交不良记录</Button> : null}
-            {canIssue && record?.status === 'SUBMITTED' && !record.problemId && !receipt ? <Popconfirm title="确认向责任 SQE 发出正式 8D？" onConfirm={() => void mutation.run<Schemas['IncomingIssueResultDto']>(incomingUrl(`${path}/issue`, organizationId), 'POST', { expectedVersion: record.version } satisfies Schemas['IncomingVersionDto'], setReceipt)}><Button disabled={dirty || lock}>手动发单</Button></Popconfirm> : null}
+            {canEdit ? <Button type="primary" htmlType="submit" loading={mutation.busy} disabled={uploadPending || resolvingReel}>{record?.status === 'SUBMITTED' ? '保存修订' : '保存草稿'}</Button> : null}
+            {canEdit && record?.status === 'DRAFT' ? <Button disabled={dirty || lock || resolvingReel} onClick={() => void mutation.run<Defect>(incomingUrl(`${path}/submit`, organizationId), 'PUT', { expectedVersion: record.version } satisfies Schemas['IncomingVersionDto'], complete)}>提交不良记录</Button> : null}
+            {canIssue && record?.status === 'SUBMITTED' && !record.problemId && !receipt ? <Popconfirm title="确认向责任 SQE 发出正式 8D？" onConfirm={() => void mutation.run<Schemas['IncomingIssueResultDto']>(incomingUrl(`${path}/issue`, organizationId), 'POST', { expectedVersion: record.version } satisfies Schemas['IncomingVersionDto'], setReceipt)}><Button disabled={dirty || lock || resolvingReel}>手动发单</Button></Popconfirm> : null}
           </Space>
         </Form>
+        {scanning && canEdit && <ProcessTraceScanner purpose="material-batch" onScan={raw => void resolveReel(raw)} onClose={() => setScanning(false)} />}
         {receipt ? <Alert type="success" showIcon title={`已发单 ${receipt.reportNumber}`} action={<Link to={incomingUrl(`/app/supplier-quality/eight-d/${receipt.id}`, organizationId)}>打开 8D</Link>} /> : null}
         {record?.status === 'SUBMITTED' ? <IssueStatus path={path} organizationId={organizationId} /> : null}
       </>}

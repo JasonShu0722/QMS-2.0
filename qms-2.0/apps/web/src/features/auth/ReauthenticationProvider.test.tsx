@@ -171,13 +171,13 @@ async function globalPrompt() {
   };
   const submit = () => fireEvent.submit(screen.getByLabelText('当前密码').closest('form')!);
   const switchActor = async (hard = true) => {
-    actor = 'b'; act(() => { if (hard) publishSessionSignal('invalidate'); else window.dispatchEvent(new Event('focus')); });
+    actor = 'b'; act(() => publishSessionSignal(hard ? 'invalidate' : 'revalidate'));
     await waitFor(() => expect(useWorkTabsStore.getState().sessionScope).toBe('INTERNAL:org:b'));
   };
   return { view, open, submit, switchActor, attempts, mutations, failures };
 }
 
-it.each(['hard', 'focus'] as const)('clears the global provider password, factor and pending prompt when %s detects a changed protected actor', async kind => {
+it.each(['hard', 'revalidate'] as const)('clears the global provider password, factor and pending prompt when %s detects a changed protected actor', async kind => {
   const fixture = await globalPrompt();
   try {
     await fixture.open('secret-a'); const version = sessionSignalVersion(); await fixture.switchActor(kind === 'hard');

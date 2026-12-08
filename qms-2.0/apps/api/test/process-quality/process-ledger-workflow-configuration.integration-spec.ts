@@ -153,6 +153,37 @@ describe('process ledger workflow configuration', () => {
     expect(events.map(event => event.actorUserId)).toEqual([effectiveManager.user.id, effectiveManager.user.id, manager.user.id]);
   });
 
+  it('keeps all platform administrator boards while unioning ordinary appointments', async () => {
+    const org = await organization();
+    const administrator = await person(org.id, ['platform:admin']);
+    const writer = await person(org.id, [read, write]);
+    const analyst = await position(org.id);
+    const registrar = await position(org.id);
+    await save(administrator, { expectedVersion: 0, boards: [
+      { board: 'REGISTRATION', positionIds: [registrar.id] },
+      { board: 'ANALYSIS', positionIds: [analyst.id] },
+    ] }).expect(200);
+
+    const allBoards = { boards: [...boardNames, 'MATERIAL_REVIEW'] };
+    await get(administrator, `${path}/capabilities`).expect(200, allBoards);
+    await prisma.userPosition.createMany({ data: [
+      { organizationId: org.id, userId: administrator.user.id, positionId: analyst.id },
+      { organizationId: org.id, userId: writer.user.id, positionId: analyst.id },
+      { organizationId: org.id, userId: writer.user.id, positionId: registrar.id },
+    ] });
+    await get(administrator, `${path}/capabilities`).expect(200, allBoards);
+    await get(writer, `${path}/capabilities`).expect(200, { boards: ['REGISTRATION', 'ANALYSIS'] });
+
+    const imported = await prisma.processDefect.create({ data: {
+      organizationId: org.id, description: 'IMS registration', sourceKind: 'IMS', externalSourceSystem: 'IMS',
+      sourceReceiptId: randomUUID(), sourceRowIndex: 0, createdById: writer.user.id, updatedById: writer.user.id,
+    } });
+    await request(app.getHttpServer()).put(`/api/v1/process-quality/defects/${imported.id}`).set('Cookie', administrator.cookie)
+      .set('x-csrf-token', administrator.csrf).set('Idempotency-Key', randomUUID())
+      .send({ expectedVersion: imported.version, description: 'Updated IMS registration' }).expect(200)
+      .expect(({ body }) => { expect(body).toMatchObject({ description: 'Updated IMS registration', sourceKind: 'IMS' }); });
+  });
+
   it('uses the same board policy for bulk and legacy writes and reapplies it to both receipts', async () => {
     const org = await organization();
     const manager = await person(org.id, [manage]);

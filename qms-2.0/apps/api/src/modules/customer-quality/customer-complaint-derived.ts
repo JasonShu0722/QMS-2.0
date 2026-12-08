@@ -5,7 +5,7 @@ export type ComplaintMileageBand =
   | '60000<m\u2264100000'
   | '>100000';
 
-export type ComplaintMisTag = '3MIS' | '12MIS' | 'OTHER';
+export type ComplaintMisTag = '3MIS' | '6MIS' | '12MIS' | '24MIS' | 'OTHER';
 
 function daysInMonth(year: number, month: number): number {
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
@@ -57,7 +57,8 @@ export function complaintMisTag(productionDate: string | null, occurredDate: str
   const start = parseComplaintDate(productionDate);
   const end = parseComplaintDate(occurredDate);
   if (start === null || end === null || end < start) return null;
-  if (dateKey(end) <= calendarMonthBoundary(start, 3)) return '3MIS';
-  if (dateKey(end) <= calendarMonthBoundary(start, 12)) return '12MIS';
+  for (const months of [3, 6, 12, 24] as const) {
+    if (dateKey(end) <= calendarMonthBoundary(start, months)) return `${months}MIS`;
+  }
   return 'OTHER';
 }

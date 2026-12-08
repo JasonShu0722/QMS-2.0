@@ -13,7 +13,7 @@ import { getConsoleContext } from './console-api';
 import { consoleGroups, consoleNavigation, consoleRoute, type ConsoleContext as Context, type ConsoleNavigationItem } from './console-navigation';
 import { ConsoleTheme, useConsoleAppearance } from './ConsoleTheme';
 import { SessionVerificationGate } from '../features/auth/SessionVerificationGate';
-import { subscribeSessionSignals, subscribeWindowResume } from '../features/auth/session-invalidation';
+import { subscribeSessionSignals } from '../features/auth/session-invalidation';
 import { LedgerScopeProvider } from '../ui/ledger';
 import { useSidebarState } from '../layouts/sidebarState';
 import { FeedbackButton } from '../features/feedback/FeedbackButton';
@@ -41,7 +41,6 @@ function ConsoleShell({ children }: { children?: ReactNode }) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: symbol; context?: Context; error?: 'denied' | 'network' }>();
   const [preserved, setPreserved] = useState<{ scope: symbol; context: Context }>();
-  const [resumeError, setResumeError] = useState<symbol>();
   const verified = useRef<{ scope: symbol; context: Context }>(undefined);
   const sidebar = useSidebarState('console');
   const navigationElement = useRef<HTMLElement>(null);
@@ -50,7 +49,7 @@ function ConsoleShell({ children }: { children?: ReactNode }) {
   const [expandedGroups, setExpandedGroups] = useState(sidebar.value.expandedDomains);
   const [mobileOpen, setMobileOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const activeRequest = useRef<{ key: symbol; controller: AbortController; pending: boolean } | null>(null);
+  const activeRequest = useRef<{ key: symbol; controller: AbortController } | null>(null);
   const { mode, setMode } = useConsoleAppearance();
   // Returning to the same URL is a new verification, never a reusable authorization cache key.
   const scope = useMemo(() => Symbol('console-scope'), [sessionScope, organizationId, location.pathname]);
@@ -58,7 +57,6 @@ function ConsoleShell({ children }: { children?: ReactNode }) {
   const currentKey = useRef(key); currentKey.current = key;
   const restart = useCallback((keepDraft = false) => {
     activeRequest.current?.controller.abort(); activeRequest.current = null;
-    setResumeError(undefined);
     setPreserved(keepDraft ? verified.current : undefined);
     if (!keepDraft) verified.current = undefined;
     setResult(undefined); setRevision(value => value + 1);
@@ -75,37 +73,26 @@ function ConsoleShell({ children }: { children?: ReactNode }) {
     // Abort synchronously, including a batched A -> B -> A identity transition.
     if (next.sessionScope !== previous.sessionScope) restart();
   }), [restart]);
-  const verify = useCallback((background = false) => {
+  useEffect(() => {
     if (!sessionScope) return;
-    if (background && activeRequest.current?.pending) return;
     const controller = new AbortController();
-    const request = { key, controller, pending: true };
+    const request = { key, controller };
     activeRequest.current = request;
-    setResumeError(undefined);
     void getConsoleContext(organizationId, controller.signal).then(context => {
       if (controller.signal.aborted || currentKey.current !== key || activeRequest.current !== request || useWorkTabsStore.getState().sessionScope !== sessionScope) return;
       const matchesSession = sessionScope === `INTERNAL:${context.actor.homeOrganization.id}:${context.actor.id}`;
       if (matchesSession && (organizationId === undefined || context.targetOrganization.id === organizationId)) {
-        // Preserve equal context references so child reads and menu restoration do not restart on resume.
-        if (background && verified.current?.scope === scope && JSON.stringify(verified.current.context) === JSON.stringify(context)) context = verified.current.context;
         verified.current = { scope, context }; setPreserved(undefined); setResult({ key, context });
       } else { discardPreserved(); setResult({ key, error: 'denied' }); }
     }).catch(error => {
       if (!controller.signal.aborted && currentKey.current === key && activeRequest.current === request && useWorkTabsStore.getState().sessionScope === sessionScope) {
         const denied = error instanceof ApiError && (error.status === 401 || error.status === 403);
         if (denied) discardPreserved();
-        if (background && !denied) setResumeError(scope);
-        else setResult({ key, error: denied ? 'denied' : 'network' });
+        setResult({ key, error: denied ? 'denied' : 'network' });
       }
-    }).finally(() => { if (activeRequest.current === request) request.pending = false; });
+    });
+    return () => controller.abort();
   }, [sessionScope, organizationId, key, scope, discardPreserved]);
-  useEffect(() => {
-    verify();
-    return () => activeRequest.current?.controller.abort();
-  }, [verify]);
-  useEffect(() => subscribeWindowResume(() => {
-    if (result?.key === key && result.context) verify(true);
-  }), [result, key, verify]);
   useEffect(() => { setMobileOpen(false); }, [location.pathname, location.search]);
 
   const value = result?.key === key ? result : undefined;
@@ -192,7 +179,6 @@ function ConsoleShell({ children }: { children?: ReactNode }) {
         {!sessionScope || value?.error && !context ? <div className="qms-console-state"><Alert type="error" showIcon title={!sessionScope || value?.error === 'denied' ? text('管理访问已失效或无权限', 'Management access expired or denied') : text('无法验证管理权限，请重试', 'Unable to verify management access. Retry.')} /><Button aria-label={text('重试', 'Retry')} onClick={refresh}>{text('重试', 'Retry')}</Button></div>
           : !context ? <div className="qms-console-state" role="status" aria-label={text('验证管理权限中', 'Verifying management access')}><QmsLoadingMark /></div>
             : <>
-              {resumeError === scope && <Alert className="qms-session-resume-error qms-console-resume-error" role="alert" type="warning" showIcon title={text('无法验证管理权限，请重试', 'Unable to verify management access. Retry.')} action={<Button aria-label={text('重试', 'Retry')} onClick={() => verify(true)}>{text('重试', 'Retry')}</Button>} />}
               <h1 ref={heading} className="sr-only" tabIndex={-1}>{route?.item ? label(route.item) : text('管理页面', 'Management page')}</h1>
               {route?.status === 'allowed' ? <Context.Provider key={capabilityKey} value={{ context, refresh, invalidate }}><LedgerScopeProvider organizationId={resourceOrganization?.id} portal="console"><RouteContent key={location.pathname}>{children ?? <Outlet />}</RouteContent></LedgerScopeProvider></Context.Provider>
                 : <Alert type="warning" showIcon title={route?.status === 'not-found' ? text('管理页面不存在', 'Management page not found') : text('无权访问此管理模块', 'You cannot access this management module')} />}

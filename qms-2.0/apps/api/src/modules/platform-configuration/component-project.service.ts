@@ -251,6 +251,44 @@ export class ComponentProjectService {
     return this.resolveCurrent(transaction, organizationId, query, true);
   }
 
+  async optionsForDomain(transaction: AdminTransaction, actor: AdminActor, organizationId: string, kind: 'component' | 'project', search: string) {
+    await this.internalScope(transaction, actor, organizationId);
+    const source = kind === 'component' ? Prisma.sql`
+      SELECT mapping.component_code AS code, mapping.component_name AS name, project.code AS "projectCode", project.stage
+      FROM component_project_mappings mapping
+      LEFT JOIN component_project_records project ON project.id = mapping.project_record_id
+        AND project.organization_id = mapping.organization_id AND project.status = 'ACTIVE'
+      WHERE mapping.organization_id = ${organizationId}::uuid AND mapping.status = 'ACTIVE'`
+      : Prisma.sql`SELECT code, name, code AS "projectCode", stage FROM component_project_records
+        WHERE organization_id = ${organizationId}::uuid AND status = 'ACTIVE'`;
+    const items = await transaction.$queryRaw<{ code: string; name: string | null; projectCode: string | null; stage: ComponentProjectRecordDto['stage'] | null }[]>`
+      SELECT * FROM (${source}) AS options
+      WHERE strpos(lower(code), lower(${search})) > 0 OR strpos(lower(name), lower(${search})) > 0
+      ORDER BY (code = ${search}) DESC, code LIMIT 30`;
+    return { items, exactMatch: items[0]?.code === search };
+  }
+
+  async activeProjectsForDomain(transaction: AdminTransaction, organizationId: string, codes: readonly string[], lock = false) {
+    if (!codes.length) return new Map<string, Pick<ComponentProjectRecordDto, 'code' | 'stage'>>();
+    const projects = await transaction.$queryRaw<Pick<ComponentProjectRecordDto, 'code' | 'stage'>[]>(Prisma.sql`
+      SELECT code, stage FROM component_project_records
+      WHERE organization_id = ${organizationId}::uuid AND status = 'ACTIVE'
+        AND code IN (SELECT jsonb_array_elements_text(${JSON.stringify(codes)}::jsonb))
+      ${lock ? Prisma.sql`FOR SHARE` : Prisma.empty}`);
+    return new Map(projects.map(project => [project.code, project]));
+  }
+
+  async registerPendingForDomain(transaction: AdminTransaction, actor: AdminActor, organizationId: string, componentCode: string, traceId: string) {
+    await this.internalScope(transaction, actor, organizationId);
+    const query = await this.input(ResolveComponentProjectQueryDto, { componentCode });
+    const id = randomUUID();
+    const count = await transaction.$executeRaw`INSERT INTO component_project_mappings (id, organization_id, component_code, created_by_user_id, updated_by_user_id)
+      VALUES (${id}::uuid, ${organizationId}::uuid, ${query.componentCode}, ${actor.id}::uuid, ${actor.id}::uuid)
+      ON CONFLICT (organization_id, component_code) DO NOTHING`;
+    if (count) await this.record(transaction, actor, organizationId, 'COMPONENT_PROJECT_MAPPING_CREATED', 'ComponentProjectMapping', await this.mapping(transaction, organizationId, id), traceId);
+    return this.resolveCurrent(transaction, organizationId, query, true);
+  }
+
   bulkDeleteMappings(actor: AdminActor, organizationId: string, input: MasterDataBulkDeleteDto, traceId: string, key?: string) {
     const dto = validateMasterDataDeletion(input);
     return this.mutations.run({ actor, organizationId, key, traceId, action: 'COMPONENT_PROJECT_MAPPINGS_BULK_DELETED', payload: dto,

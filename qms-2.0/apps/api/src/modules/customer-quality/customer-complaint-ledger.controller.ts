@@ -8,7 +8,7 @@ import { RequireAccess } from '../authorization/access.decorator.js';
 import { CustomerComplaintLedgerService } from './customer-complaint-ledger.service.js';
 import { CustomerLedgerCandidatesDto, CustomerLedgerCandidatesQueryDto, CustomerLedgerCreateDto, CustomerLedgerDetailDto, CustomerLedgerImportDto,
   CustomerLedgerImportResultDto, CustomerLedgerItemDto, CustomerLedgerListDto, CustomerLedgerNoteDto,
-  CustomerLedgerPageDto, CustomerLedgerReceivingDto, CustomerLedgerReassignDto, CustomerLedgerScopeDto, CustomerLedgerUpdateDto } from './customer-complaint-ledger.dto.js';
+  CustomerLedgerMasterOptionsDto, CustomerLedgerMasterOptionsQueryDto, CustomerLedgerPageDto, CustomerLedgerReceivingDto, CustomerLedgerReassignDto, CustomerLedgerScopeDto, CustomerLedgerUpdateDto } from './customer-complaint-ledger.dto.js';
 import { LEDGER_PERMISSIONS } from './customer-complaint-ledger.types.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
 import { FileDto } from '../file-management/file.dto.js';
@@ -34,6 +34,14 @@ export class CustomerComplaintLedgerController {
   @Get('candidates') @ApiOkResponse({ type: CustomerLedgerCandidatesDto })
   @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.read, organizationScope: queryScope })
   candidates(@Req() request: Request, @Query() dto: CustomerLedgerCandidatesQueryDto) { return this.service.candidates(actor(request), dto); }
+
+  @Get('component-options') @ApiOkResponse({ type: CustomerLedgerMasterOptionsDto })
+  @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.read, organizationScope: queryScope })
+  componentOptions(@Req() request: Request, @Query() dto: CustomerLedgerMasterOptionsQueryDto) { return this.service.masterOptions(actor(request), dto, 'component'); }
+
+  @Get('project-options') @ApiOkResponse({ type: CustomerLedgerMasterOptionsDto })
+  @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.read, organizationScope: queryScope })
+  projectOptions(@Req() request: Request, @Query() dto: CustomerLedgerMasterOptionsQueryDto) { return this.service.masterOptions(actor(request), dto, 'project'); }
 
   @Post('import/preview') @ApiCreatedResponse({ type: CustomerLedgerImportResultDto }) @ApiHeader({ name: 'x-csrf-token', required: true })
   @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.write, organizationScope: bodyScope })

@@ -14,6 +14,11 @@ export const scopedLedger = (path: string, organizationId?: string) => organizat
 export const candidateLabel = (candidate: LedgerCandidate) => personLabel(candidate, true);
 export const typeLabel = (value: string | null) => value === 'ZERO_KM' ? '零公里' : value === 'AFTER_SALES' ? '售后' : '待补正';
 export const stageLabel = (value: LedgerItem['stage']) => value === 'NEW_PRODUCT' ? '新品' : value === 'MASS_PRODUCTION' ? '量产' : '阶段待匹配';
+export const ledgerMappedProject = (mapping: LedgerItem['mapping']) => mapping?.outcome !== 'inactive' && mapping?.project?.status === 'ACTIVE' ? mapping.project : null;
+export function ledgerProjectLabel(record: LedgerItem) {
+  const mapped = ledgerMappedProject(record.mapping);
+  return mapped ? `${mapped.code} · ${mapped.name}` : record.normalized.projectCode ?? '—';
+}
 export type LedgerConflict = { field: string; before: unknown; latest: unknown; local: unknown };
 export function ledgerChanges<T extends object>(before: T, draft: T): Partial<T> {
   return Object.fromEntries((Object.keys(draft) as (keyof T)[]).filter(key => rawText(draft[key]) !== rawText(before[key])).map(key => [key, draft[key]])) as Partial<T>;
@@ -36,6 +41,8 @@ const warningLabels: Record<string, string> = {
   AGGREGATE_DERIVATION_NOT_APPLICABLE: '汇总或未知件数，不计算单车派生值',
   MAPPING_NOT_FOUND: '未检索到映射关系',
   PROJECT_STAGE_CHANGED: '项目阶段已变化，请核对跟进人',
+  PROJECT_MISMATCH: '原项目号与当前组件映射不一致',
+  PROJECT_UNAVAILABLE: '原项目号暂无有效档案',
 };
 export function LedgerError({ cause }: { cause: unknown }) {
   return cause ? <Alert showIcon type={ledgerDenied(cause) ? 'warning' : 'error'} title={cause instanceof ApiError ? safeAccountError(cause) : cause instanceof Error ? cause.message : '操作失败，请重试。'} description={cause instanceof ApiError ? cause.traceId : undefined} /> : null;

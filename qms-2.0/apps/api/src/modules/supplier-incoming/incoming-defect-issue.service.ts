@@ -154,6 +154,11 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
     return this.prisma.$transaction(async tx => {
       const allowed = query.kind === 'profiles' ? [DEFECT_READ, KEY_READ, READ_PERMISSION] : query.kind === 'sqes' ? [DEFECT_READ] : [KEY_READ];
       await this.assertReferenceAccess(tx, actor, organizationId, allowed);
+      if (query.businessCode !== undefined) {
+        const code = query.businessCode.trim();
+        if (query.kind !== 'profiles' || query.selectedId !== undefined || query.search !== undefined || !code) fail('SUPPLIER_INCOMING_INPUT_INVALID');
+        return this.supplierQuality.profileReferences(tx, organizationId, query, code);
+      }
       if (query.kind === 'profiles') return this.supplierQuality.profileReferences(tx, organizationId, query);
 
       const candidates = await tx.user.findMany({ where: {

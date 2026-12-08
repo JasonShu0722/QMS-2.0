@@ -5,6 +5,10 @@ import { readXlsxFile } from '../imports/read-xlsx';
 vi.mock('../imports/read-xlsx', () => ({ readXlsxFile: vi.fn() }));
 
 describe('formal customer ledger input', () => {
+  it('keeps project codes and historical model values in separate fields', () => {
+    expect(parseLedgerTsv('项目号\t产品型号\t里程\nPRJ-42\t旧型号\t0')[0]?.fields)
+      .toEqual({ projectCode: 'PRJ-42', productModel: '旧型号', mileage: '0' });
+  });
   it('preserves unknown customers, empty quantity and abnormal long raw values without guessing or trimming', () => {
     const description = `  ${'异'.repeat(2000)}  `;
     expect(parseLedgerTsv(`客户\t客诉类型\t件数\t故障里程\t生产日期\t详细故障描述\n未知客户\t售后\t\t不是数字\t2026-02-30\t${description}`)).toEqual([

@@ -6,7 +6,7 @@ import { ApiError } from '../api/client';
 import { QmsLoading } from '../components/QmsLoading';
 import { getConsoleContext } from '../console/console-api';
 import { consoleRoute } from '../console/console-navigation';
-import { subscribeSessionSignals, subscribeWindowResume } from '../features/auth/session-invalidation';
+import { subscribeSessionSignals } from '../features/auth/session-invalidation';
 import { supplierNavigation } from '../features/navigation/navigation';
 import { useInternalAccess } from '../features/navigation/InternalAccess';
 import { internalEntryAccess, type EntryAccess } from '../features/navigation/internal-route-access';
@@ -37,9 +37,8 @@ function useConsoleEntryAccess(entry: string, sessionScope: string, enabled: boo
       if (signal === 'revalidate') check();
       else { invalidated = true; request?.abort(); setAccess('unavailable'); }
     });
-    const stopResume = subscribeWindowResume(check);
     check();
-    return () => { unsubscribe(); stopResume(); request?.abort(); };
+    return () => { unsubscribe(); request?.abort(); };
   }, [entry, enabled, sessionScope]);
   return access;
 }

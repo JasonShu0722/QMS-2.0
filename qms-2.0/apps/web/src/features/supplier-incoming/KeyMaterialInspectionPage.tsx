@@ -1,15 +1,16 @@
 import type { components, operations } from '@qms/contracts';
 import { Alert, Button, Descriptions, Drawer, Form, Input, Select, Space, Spin, Tabs, Tag, Typography } from 'antd';
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../api/client';
-import { useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
+import { useCompletedSessionNavigation, useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
 import { IncomingFilters, referencePath, type IncomingFilter } from './IncomingFilters';
 import { defectSourceUrl, incomingApi, incomingPath, incomingUrl } from './incomingRoutes';
 import { IncomingError, IncomingTable, isIncomingDenied, useIncomingGrants, useIncomingLedger, useIncomingMutation, useIncomingRead, useIncomingScope, uuid } from './incomingUi';
 import { MaterialMasterSelect } from './MaterialMasterSelect';
+import { uploadRequirementGuidance, type QueuedGuidance } from './requirementGuidance';
 
 type Schemas = components['schemas'];
 type Check = Schemas['KeyMaterialCheckDto'];
@@ -78,7 +79,7 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
     <Tabs activeKey={view} items={Object.entries(viewLabels).map(([key, label]) => ({ key, label }))} onChange={key => requestLeave(() => select(undefined, key as View))} />
     <IncomingFilters fields={fields} organizationId={organizationId} applied={filter} onApply={next => { setFilter(next); read.resetPage(); }}>
       {({ control, header }) => <IncomingTable read={read} empty={`暂无${viewLabels[view]}`} ledgerId={`key-material-${view}`} viewId={view} organizationId={organizationId} requiredColumnKeys={['materialCode']}
-        scroll={{ x: view === 'checks' ? 1120 : 680 }} actionBar={<Space wrap>{control}<Button onClick={read.reload}>刷新</Button>{writable && allowed ? <Button type="primary" onClick={() => setCreate(true)}>新建{view === 'checks' ? '检查' : titles[view]}</Button> : null}</Space>}
+        actionBar={<Space wrap>{control}<Button onClick={read.reload}>刷新</Button>{writable && allowed ? <Button type="primary" onClick={() => setCreate(true)}>新建{view === 'checks' ? '检查' : titles[view]}</Button> : null}</Space>}
         columns={[
           { key: 'materialCode', title: header('materialCode'), width: 160, render: (_, row) => <Button type="link" onClick={() => requestLeave(() => select(row.id))}>{row.materialCode}</Button> },
           { key: 'materialName', title: '物料名称', dataIndex: 'materialName', width: 160, render: name => name || '—' },
@@ -98,7 +99,7 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
     {recordId && !record ? <Drawer open title={titles[view]} onClose={() => select()}>{detail.loading ? <Spin /> : <IncomingError error={detail.error} retry={detail.reload} />}</Drawer> : null}
     {allowed && view === 'checks' && isCheck(record) ? <CheckEditor key={`${record.id}:${record.version}`} {...actions} record={record} canAssign={canConfigure} canReview={grants.has('supplier-incoming:key-materials:review') && record.responsibleSqeId === userId} canRegister={grants.has('supplier-incoming:defects:write')} /> : null}
     {allowed && view === 'checks' && create && writable ? <CreateCheck {...actions} inspectionId={inspectionId} /> : null}
-    {allowed && view === 'requirements' && ((record && 'requirements' in record && !('status' in record)) || (create && writable)) ? <RequirementEditor key={record?.version ?? 'new'} {...actions} record={record as Requirement | undefined} /> : null}
+    {allowed && view === 'requirements' && ((record && 'requirements' in record && !('status' in record)) || (create && writable)) ? <RequirementEditor key={record?.version ?? 'new'} {...actions} record={record as Requirement | undefined} onCreated={read.reload} /> : null}
     {allowed && view === 'solderability' && ((record && 'testedOn' in record) || (create && writable)) ? <SolderEditor key={record?.version ?? 'new'} {...actions} record={record as Solder | undefined} /> : null}
     {inspectionId && !grants.loading && !writable ? <Alert type="warning" showIcon title="当前账号无权登记重点物料检查" /> : null}
   </main>;
@@ -114,7 +115,14 @@ function evidenceSummary(record: Check) {
 
 function EditDrawer({ title, busy, close, children }: { title: string; busy: boolean; close: () => void; children: ReactNode }) {
   const requestLeave = useNavigationGuard();
-  return <Drawer open title={title} size="large" onClose={() => requestLeave(close, true)} keyboard={!busy} closable={!busy} mask={{ closable: false }}><div className="supplier-incoming-detail">{children}</div></Drawer>;
+  return <Drawer open title={title} size="large" onClose={() => { if (!busy) requestLeave(close, true); }} keyboard={!busy} closable={!busy} mask={{ closable: !busy }}><div className="supplier-incoming-detail">{children}</div></Drawer>;
+}
+
+function ReadGuidance({ item, requirementId, onDenied }: { item: RequirementItem; requirementId: string; onDenied: () => void }) {
+  return <><Typography.Paragraph>{item.parameters}</Typography.Paragraph>
+    {!!item.guidanceFileIds?.length && <AttachmentPanel resource={{ resourceType: 'supplier-key-material-requirement', resourceId: requirementId }}
+      heading="指导附件" fileIds={item.guidanceFileIds} onAccessDenied={onDenied} readOnly />}
+  </>;
 }
 
 function CreateCheck({ organizationId, inspectionId, close, saved, onDenied }: Editor<Check> & { inspectionId?: string }) {
@@ -131,7 +139,10 @@ function CreateCheck({ organizationId, inspectionId, close, saved, onDenied }: E
     <Form layout="vertical" disabled={mutation.busy} onFinish={() => { if (materialCode && requirement) void mutation.run<Check>(endpoints.checks, 'POST', { organizationId, inspectionId: inspectionId ?? null, materialCode, profileId: profile ?? null } satisfies Schemas['CreateKeyMaterialCheckDto'], saved); }}>
       <Form.Item label="物料编码"><MaterialMasterSelect organizationId={organizationId} value={materialCode} disabled={!!inspectionId} originalCode={source.data?.materialCode} originalName={source.data?.materialName} onChange={setMaterial} /></Form.Item>
       {!inspectionId ? <Form.Item label="供应商"><SupplierReferenceSelect value={profile} onChange={setProfile} path={referencePath('profiles', organizationId)} /></Form.Item> : null}
-      {materialCode && applicable.data ? requirement ? <Descriptions column={1} items={requirement.requirements.map(item => ({ key: item.kind, label: kindLabels[item.kind], children: item.parameters }))} /> : <Alert type="warning" showIcon title="该物料尚未配置检查要求" /> : null}
+      {materialCode && applicable.data ? requirement ? <section className="supplier-incoming-detail-section">
+        <Typography.Text type="secondary">检查要求版本 {requirement.version}</Typography.Text>
+        {requirement.requirements.map(item => <div key={item.kind}><Typography.Title level={4}>{kindLabels[item.kind]}</Typography.Title><ReadGuidance item={item} requirementId={requirement.id} onDenied={onDenied} /></div>)}
+      </section> : <Alert type="warning" showIcon title="该物料尚未配置检查要求" /> : null}
       <Button type="primary" htmlType="submit" loading={mutation.busy} disabled={!requirement}>创建检查草稿</Button>
     </Form>
   </EditDrawer>;
@@ -177,9 +188,7 @@ function CheckEditor({ record, organizationId, writable, canAssign, canReview, c
       <IncomingError error={latestRequirements.error} retry={latestRequirements.reload} />
       {candidate ? <Space orientation="vertical" style={{ width: '100%' }}>
         <Typography.Title level={4}>新版检查要求（版本 {candidate.version}）</Typography.Title>
-        <Descriptions column={1} items={candidate.requirements.map(item => ({ key: item.kind, label: kindLabels[item.kind], children: item.parameters }))} />
-        {candidate.requirements.some(item => item.guidanceFileIds?.length) ? <AttachmentPanel resource={{ resourceType: 'supplier-key-material-requirement', resourceId: candidate.id }}
-          heading="新版指导附件" fileIds={[...new Set(candidate.requirements.flatMap(item => item.guidanceFileIds ?? []))]} readOnly /> : null}
+        {candidate.requirements.map(item => <div key={item.kind}><Typography.Title level={4}>{kindLabels[item.kind]}</Typography.Title><ReadGuidance item={item} requirementId={candidate.id} onDenied={onDenied} /></div>)}
         {dirty && <Typography.Text type="secondary">请先保存当前检查记录</Typography.Text>}
         <Typography.Text>变更或移除的检查项证据保留在原版本。请按新版要求补录证据。</Typography.Text>
         <Button type="primary" disabled={blockSubmit} onClick={() => confirmRequirements(candidate)}>确认采用新版要求</Button>
@@ -200,8 +209,8 @@ function CheckEditor({ record, organizationId, writable, canAssign, canReview, c
         const item = evidence.find(entry => entry.kind === requirement.kind);
         const kind = requirement.kind;
         return <section key={kind} className="supplier-incoming-detail-section">
-          <Typography.Title level={4}>{kindLabels[kind]}</Typography.Title><Typography.Paragraph>{requirement.parameters}</Typography.Paragraph>
-          {requirement.guidanceFileIds?.length ? <AttachmentPanel resource={{ resourceType: 'supplier-key-material-requirement', resourceId: record.requirementId }} heading="指导附件" fileIds={requirement.guidanceFileIds} readOnly /> : null}
+          <Typography.Title level={4}>{kindLabels[kind]}</Typography.Title>
+          <ReadGuidance item={requirement} requirementId={record.requirementId} onDenied={onDenied} />
           <Form.Item label="检查记录"><Input.TextArea aria-label={`${kindLabels[kind]}检查记录`} value={item?.observation ?? ''} maxLength={4000} onChange={event => updateEvidence(kind, old => ({ ...old, observation: event.target.value }))} /></Form.Item>
           <AttachmentPanel resource={{ resourceType: 'supplier-key-material-check', resourceId: record.id }} heading="检查证据" fileIds={item?.fileIds ?? []} readOnly={!canEdit || mutation.busy}
             onLocalPendingChange={value => setPending(old => old[kind] === value ? old : { ...old, [kind]: value })}
@@ -224,36 +233,169 @@ function CheckEditor({ record, organizationId, writable, canAssign, canReview, c
   </EditDrawer>;
 }
 
-function RequirementEditor({ record, writable, organizationId, close, saved, onDenied }: Editor<Requirement>) {
+function RequirementEditor({ record, writable, organizationId, close, saved, onDenied, onCreated }: Editor<Requirement> & { onCreated: () => void }) {
   const [items, setItems] = useState<RequirementItem[]>(record?.requirements ?? []);
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [queued, setQueued] = useState<Partial<Record<RequirementItem['kind'], QueuedGuidance[]>>>({});
+  const [created, setCreated] = useState<Requirement>();
+  const [guidanceBusy, setGuidanceBusy] = useState(false);
+  const [guidanceError, setGuidanceError] = useState<string>();
+  const [retrySave, setRetrySave] = useState<() => void>();
+  const [reviewLatest, setReviewLatest] = useState(false);
+  const guidanceUpload = useRef<AbortController>(undefined);
+  const navigateAfterSave = useCompletedSessionNavigation();
   const mutation = useIncomingMutation(onDenied);
+  const latest = useIncomingRead<Requirement>(reviewLatest && created ? incomingUrl(`${endpoints.requirements}/${created.id}`, organizationId) : undefined);
+  const latestRequirement = latest.data;
   const uploading = Object.values(pending).some(Boolean);
-  useUnsavedChanges(dirty || uploading);
+  const busy = mutation.busy || uploading || guidanceBusy;
+  useUnsavedChanges(dirty || uploading || !!created || !!retrySave);
+  useNavigationBusy(guidanceBusy);
+  useLayoutEffect(() => () => guidanceUpload.current?.abort(), [organizationId, writable]);
   function guidance(kind: RequirementItem['kind'], fileId: string, attach: boolean) {
     setDirty(true);
     setItems(current => current.map(item => item.kind === kind ? { ...item, guidanceFileIds: attach ? [...new Set([...(item.guidanceFileIds ?? []), fileId])] : item.guidanceFileIds?.filter(id => id !== fileId) } : item));
   }
-  return <EditDrawer title="适用物料与检查要求" busy={mutation.busy || uploading} close={close}>
-    <IncomingError error={mutation.error} />
-    <Form<Schemas['CreateKeyMaterialRequirementDto']> layout="vertical" disabled={!writable || mutation.busy} initialValues={record} onValuesChange={() => setDirty(true)} onFinish={values => {
+  function selectImages(kind: RequirementItem['kind'], files: File[]) {
+    if (!files.length) return;
+    if (files.some(file => !['image/png', 'image/jpeg'].includes(file.type) || !file.size || file.size > 25 * 1024 * 1024)) {
+      setGuidanceError('请选择有效的 PNG 或 JPEG 图片，每张不超过 25 MiB。');
+      return;
+    }
+    const prior = queued[kind] ?? [];
+    if (prior.length + files.length > 20) { setGuidanceError('每个检查项最多选择 20 张图片。'); return; }
+    setGuidanceError(undefined);
+    setDirty(true);
+    setQueued(current => ({ ...current, [kind]: [...prior, ...files.map(selected => ({ key: crypto.randomUUID(), selected }))] }));
+  }
+  function saveWithGuidanceRetry(path: string, method: 'POST' | 'PUT', body: object, done: (value: Requirement) => void) {
+    function submit() {
+      void mutation.run<Requirement>(path, method, body, result => {
+        setRetrySave(undefined);
+        done(result);
+      }, cause => {
+        if (!(cause instanceof ApiError) || cause.status === undefined || cause.status >= 500 || [408, 425].includes(cause.status)) {
+          setRetrySave(() => submit);
+          return;
+        }
+        setRetrySave(undefined);
+        if (method === 'PUT' && cause.status === 409 && cause.code === 'CONCURRENCY_CONFLICT') {
+          setReviewLatest(true);
+          latest.reload();
+        } else if (method === 'PUT' && cause.status === 409 && cause.code === 'FILE_NOT_AVAILABLE') {
+          setGuidanceError('有指导图片已不可用。请重试核对扫描状态，或移除失效的图片。');
+        }
+      });
+    }
+    submit();
+  }
+  async function associateImages(target: Requirement) {
+    if (guidanceUpload.current || !writable) return;
+    const blocked = Object.entries(queued).find(([kind, images]) => {
+      const item = target.requirements.find(requirement => requirement.kind === kind);
+      return images.length && (!item || (item.guidanceFileIds?.length ?? 0) + images.length > 20);
+    });
+    if (blocked) {
+      setGuidanceError(`${kindLabels[blocked[0] as RequirementItem['kind']]}：新版已移除此检查项或图片数量将超过上限，请调整待关联图片。`);
+      return;
+    }
+    if (!Object.values(queued).some(images => images.length)) {
+      navigateAfterSave(close);
+      return;
+    }
+    const controller = new AbortController();
+    guidanceUpload.current = controller;
+    setGuidanceBusy(true);
+    setGuidanceError(undefined);
+    let activeImage: QueuedGuidance | undefined;
+    try {
+      const requirements = [];
+      for (const item of target.requirements) {
+        const fileIds = [...(item.guidanceFileIds ?? [])];
+        for (const image of queued[item.kind] ?? []) {
+          activeImage = image;
+          fileIds.push(await uploadRequirementGuidance(image, target.id, controller.signal));
+        }
+        requirements.push({ ...item, guidanceFileIds: fileIds });
+      }
+      if (controller.signal.aborted) return;
+      const body: Schemas['UpdateKeyMaterialRequirementDto'] = { organizationId, materialCode: target.materialCode, responsibleSqeId: target.responsibleSqeId, requirements, expectedVersion: target.version };
+      saveWithGuidanceRetry(incomingUrl(`${endpoints.requirements}/${target.id}`, organizationId), 'PUT', body, saved);
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        if (isIncomingDenied(cause)) onDenied();
+        const messages: Record<string, string> = {
+          GUIDANCE_PENDING: '图片仍在扫描，请重试。',
+          GUIDANCE_SCAN_ERROR: '扫描服务暂不可用，图片仍隔离。再次完成图片关联可重试扫描。',
+          GUIDANCE_REJECTED: '图片未通过扫描，请移除后重新选图。',
+          GUIDANCE_UNAVAILABLE: '图片已不可用于关联，请移除后重新选图。',
+        };
+        setGuidanceError(`${activeImage?.selected.name ?? '指导图片'}：${(cause instanceof Error && messages[cause.message]) || '上传或读取失败，请重试。'}`);
+      }
+    } finally {
+      if (guidanceUpload.current === controller) {
+        guidanceUpload.current = undefined;
+        if (!controller.signal.aborted) setGuidanceBusy(false);
+      }
+    }
+  }
+  return <EditDrawer title="适用物料与检查要求" busy={busy} close={close}>
+    {!retrySave && !(reviewLatest && mutation.error instanceof ApiError && mutation.error.code === 'CONCURRENCY_CONFLICT') && <IncomingError error={mutation.error} />}
+    {guidanceError && <Alert showIcon type="error" title={guidanceError} />}
+    {created && <Alert type="info" showIcon title={guidanceBusy ? '检查参数已保存，正在上传并扫描指导图片' : '检查参数已保存，指导图片待关联'} />}
+    {retrySave && <Alert type="warning" showIcon title="保存结果未知，请重放原请求核对结果" action={<Button loading={mutation.busy} disabled={!writable} onClick={retrySave}>重放原保存请求</Button>} />}
+    {reviewLatest && !retrySave && <section className="supplier-incoming-detail-section">
+      <IncomingError error={latest.error} retry={latest.reload} />
+      {latest.loading && <Spin size="small" />}
+      {latestRequirement && <>
+        <Typography.Title level={4}>核对新版检查要求（版本 {latestRequirement.version}）</Typography.Title>
+        {latestRequirement.requirements.map(item => <div key={item.kind}><Typography.Text strong>{kindLabels[item.kind]}</Typography.Text><ReadGuidance item={item} requirementId={latestRequirement.id} onDenied={onDenied} /></div>)}
+        <Button type="primary" disabled={busy || !writable} onClick={() => void associateImages(latestRequirement)}>确认按新版要求关联图片</Button>
+      </>}
+    </section>}
+    <Form<Schemas['CreateKeyMaterialRequirementDto']> layout="vertical" disabled={!writable || mutation.busy || !!retrySave} initialValues={record} onValuesChange={() => setDirty(true)} onFinish={values => {
       const input: Schemas['CreateKeyMaterialRequirementDto'] = { ...values, organizationId, requirements: items };
-      void mutation.run<Requirement>(record ? `${endpoints.requirements}/${record.id}` : endpoints.requirements, record ? 'PUT' : 'POST', record ? { ...input, expectedVersion: record.version } satisfies Schemas['UpdateKeyMaterialRequirementDto'] : input, saved);
+      if (busy || retrySave || reviewLatest) return;
+      if (created) { void associateImages(created); return; }
+      if (record) {
+        void mutation.run<Requirement>(`${endpoints.requirements}/${record.id}`, 'PUT', { ...input, expectedVersion: record.version } satisfies Schemas['UpdateKeyMaterialRequirementDto'], saved);
+      } else {
+        const hasImages = items.some(item => queued[item.kind]?.length);
+        if (!hasImages) { void mutation.run<Requirement>(endpoints.requirements, 'POST', input, saved); return; }
+        saveWithGuidanceRetry(endpoints.requirements, 'POST', input, result => {
+          setCreated(result);
+          onCreated();
+          void associateImages(result);
+        });
+      }
     }}>
       <div className="supplier-incoming-form-grid">
-        <Form.Item name="materialCode" label="物料编码" rules={[{ required: true, whitespace: true }]}><MaterialMasterSelect organizationId={organizationId} originalCode={record?.materialCode} originalName={record?.materialName} /></Form.Item>
-        <Form.Item name="responsibleSqeId" label="默认核对 SQE"><SupplierReferenceSelect path={referencePath('reviewers', organizationId)} /></Form.Item>
+        <Form.Item name="materialCode" label="物料编码" rules={[{ required: true, whitespace: true }]}><MaterialMasterSelect disabled={!!created || !!retrySave} organizationId={organizationId} originalCode={record?.materialCode} originalName={record?.materialName} /></Form.Item>
+        <Form.Item name="responsibleSqeId" label="默认核对 SQE"><SupplierReferenceSelect disabled={!!created || !!retrySave} path={referencePath('reviewers', organizationId)} /></Form.Item>
       </div>
-      {writable ? <Form.Item label="适用检查项"><Select aria-label="适用检查项" mode="multiple" value={items.map(item => item.kind)} options={optionList(kindLabels)} onChange={(kinds: RequirementItem['kind'][]) => { setDirty(true); setItems(kinds.map(kind => items.find(item => item.kind === kind) ?? { kind, parameters: '' })); }} /></Form.Item> : null}
+      {writable ? <Form.Item label="适用检查项"><Select disabled={!!created || uploading || !!retrySave} aria-label="适用检查项" mode="multiple" value={items.map(item => item.kind)} options={optionList(kindLabels)} onChange={(kinds: RequirementItem['kind'][]) => {
+        setDirty(true);
+        setItems(kinds.map(kind => items.find(item => item.kind === kind) ?? { kind, parameters: '' }));
+        setQueued(current => Object.fromEntries(Object.entries(current).filter(([kind]) => kinds.includes(kind as RequirementItem['kind']))));
+      }} /></Form.Item> : null}
       {items.map(item => <section key={item.kind} className="supplier-incoming-detail-section">
         <Typography.Title level={4}>{kindLabels[item.kind]}</Typography.Title>
-        <Form.Item label="检查参数"><Input.TextArea aria-label={`${kindLabels[item.kind]}检查参数`} value={item.parameters} maxLength={4000} onChange={event => { setDirty(true); setItems(current => current.map(entry => entry.kind === item.kind ? { ...entry, parameters: event.target.value } : entry)); }} /></Form.Item>
-        {record ? <AttachmentPanel resource={{ resourceType: 'supplier-key-material-requirement', resourceId: record.id }} heading="指导附件" fileIds={item.guidanceFileIds ?? []} readOnly={!writable || mutation.busy}
+        <Form.Item label="检查参数"><Input.TextArea disabled={!!created || !writable || mutation.busy || !!retrySave} aria-label={`${kindLabels[item.kind]}检查参数`} value={item.parameters} maxLength={4000} onChange={event => { setDirty(true); setItems(current => current.map(entry => entry.kind === item.kind ? { ...entry, parameters: event.target.value } : entry)); }} /></Form.Item>
+        {record ? <AttachmentPanel resource={{ resourceType: 'supplier-key-material-requirement', resourceId: record.id }} heading="指导附件" fileIds={item.guidanceFileIds ?? []} readOnly={!writable || mutation.busy} onAccessDenied={onDenied}
           onLocalPendingChange={value => setPending(current => current[item.kind] === value ? current : { ...current, [item.kind]: value })}
-          onReady={file => guidance(item.kind, file.id, true)} onDetach={fileId => guidance(item.kind, fileId, false)} /> : null}
+          onReady={file => guidance(item.kind, file.id, true)} onDetach={fileId => guidance(item.kind, fileId, false)} /> : writable && <>
+          <Form.Item label="指导图片"><input type="file" multiple accept=".png,.jpg,.jpeg" disabled={busy || !!retrySave} aria-label={`${kindLabels[item.kind]}指导图片`} onChange={event => {
+            selectImages(item.kind, Array.from(event.currentTarget.files ?? []));
+            event.currentTarget.value = '';
+          }} /></Form.Item>
+          {queued[item.kind]?.map(image => <Space key={image.key} wrap><Typography.Text>{image.selected.name}</Typography.Text><Button disabled={busy || !!retrySave} type="link" onClick={() => {
+            setGuidanceError(undefined);
+            setQueued(current => ({ ...current, [item.kind]: current[item.kind]?.filter(entry => entry.key !== image.key) }));
+          }}>移除</Button></Space>)}
+        </>}
       </section>)}
-      {writable ? <Button type="primary" htmlType="submit" loading={mutation.busy} disabled={uploading || !items.length || items.some(item => !item.parameters.trim())}>保存检查要求</Button> : null}
+      {writable && !retrySave && !reviewLatest ? <Button type="primary" htmlType="submit" loading={mutation.busy || guidanceBusy} disabled={uploading || !items.length || items.some(item => !item.parameters.trim())}>{created ? '完成图片关联' : '保存检查要求'}</Button> : null}
     </Form>
   </EditDrawer>;
 }

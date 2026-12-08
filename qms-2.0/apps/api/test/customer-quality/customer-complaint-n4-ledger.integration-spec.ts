@@ -25,7 +25,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
   let registrar: AdminActor; let engineer: AdminActor; let other: AdminActor; let assignmentId: string;
   let projectId: string;
   const componentCode = `N4-${randomUUID()}`;
-  const make = (fields: object = {}, extra = {}) => ledger.create(registrar, { fields: { complaintType: 'AFTER_SALES', ...fields }, ...extra }, randomUUID(), randomUUID());
+  const make = (fields: object = {}, options: { customerId?: string } = {}) => ledger.create(registrar, { ...options, fields: { complaintType: 'AFTER_SALES', ...fields } }, randomUUID(), randomUUID());
 
   async function person(permissions: string[]) {
     const id = randomUUID(); const sessionId = randomUUID(); const roleId = randomUUID();
@@ -68,7 +68,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     const mixed = await make({ quantity: 3, productionOn: '2026-01-31', occurredOn: '2026-05-01', mileage: 5000 });
     expect(mixed.misTag).toBeNull();
     const single = await make({ quantity: 1, productionOn: '2026-01-31', occurredOn: '2026-05-01', mileage: 5000 });
-    expect(single).toMatchObject({ serviceMonths: 3, misTag: '12MIS' });
+    expect(single).toMatchObject({ serviceMonths: 3, misTag: '6MIS' });
   });
   it('does not deduplicate the same VIN or barcode; preview only suggests authorized rows', async () => {
     const barcode = randomUUID(); const first = await make({ barcode }); const second = await make({ barcode });
@@ -89,7 +89,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     await expect(ledger.update(registrar, first.id, { fields: { quantity: 1 }, expectedVersion: 999 }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
   });
   it('provides a read-only analysis lock, without requiring quality-engineer identity', async () => {
-    const row = await make({}, { qualityEngineerAssignmentId: assignmentId });
+    const row = await make({ componentCode });
     await expect(prisma.$transaction(tx => ledger.readCase(tx, other, row.id, 'analysis'), { isolationLevel: 'ReadCommitted' })).resolves.toMatchObject({ id: row.id, qualityEngineerId: engineer.id });
     await expect(prisma.$transaction(tx => ledger.lockCase(tx, other, row.id, row.version, 'update'), { isolationLevel: 'ReadCommitted' })).rejects.toMatchObject({ status: 403 });
     await expect(prisma.$transaction(tx => ledger.readCase(tx, other, row.id, 'analysis'), { isolationLevel: 'Serializable' })).rejects.toMatchObject({ status: 409 });
@@ -97,25 +97,40 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
   it('preserves manual engineer, keeps automatic in-flight engineer and fills late empty mappings', async () => {
     const mapped = await make({ componentCode });
     expect(mapped).toMatchObject({ qualityEngineerId: engineer.id, qualityEngineerSource: 'MAPPING', stage: 'NEW_PRODUCT' });
-    const manual = await make({ componentCode }, { qualityEngineerAssignmentId: assignmentId });
+    const manual = await make({ componentCode });
+    await prisma.customerQualityComplaint.update({ where: { id: manual.id }, data: { qualityEngineerSource: 'MANUAL' } });
     const lateCode = randomUUID(); const late = await make({ componentCode: lateCode });
     expect(late.qualityEngineerId).toBeNull();
     await components.createMapping(engineer, organizationId, { componentCode: lateCode, projectRecordId: projectId, productCategory: 'controller' }, randomUUID(), randomUUID());
     expect((await ledger.detail(registrar, late.id)).qualityEngineerId).toBe(engineer.id);
-    await components.updateProject(engineer, organizationId, projectId, { expectedVersion: 1, stage: 'MASS_PRODUCTION', customerEngineerAssignmentId: null }, randomUUID(), randomUUID());
-    expect((await ledger.detail(registrar, mapped.id)).qualityEngineerId).toBe(engineer.id);
-    expect((await ledger.detail(registrar, manual.id)).qualityEngineerSource).toBe('MANUAL');
-    expect((await ledger.detail(registrar, mapped.id)).warnings.map(w => w.code)).toContain('PROJECT_STAGE_CHANGED');
-    expect((await ledger.detail(registrar, late.id)).qualityEngineerId).toBe(engineer.id);
+    const flipped = await components.updateProject(engineer, organizationId, projectId, { expectedVersion: 1, stage: 'MASS_PRODUCTION', customerEngineerAssignmentId: null }, randomUUID(), randomUUID());
+    try {
+      expect((await ledger.detail(registrar, mapped.id)).qualityEngineerId).toBe(engineer.id);
+      expect((await ledger.detail(registrar, manual.id)).qualityEngineerSource).toBe('MANUAL');
+      expect((await ledger.detail(registrar, mapped.id)).warnings.map(w => w.code)).toContain('PROJECT_STAGE_CHANGED');
+      expect((await ledger.detail(registrar, late.id)).qualityEngineerId).toBe(engineer.id);
+    } finally {
+      await components.updateProject(engineer, organizationId, projectId, { expectedVersion: flipped.version, stage: 'NEW_PRODUCT' }, randomUUID(), randomUUID());
+    }
   });
   it('receiving is exact registrar or current effective engineer, with no quantity side channel', async () => {
-    const row = await make({ quantity: 2 }, { qualityEngineerAssignmentId: assignmentId });
+    const row = await make({ quantity: 2, componentCode });
     await expect(ledger.receiving(other, row.id, { expectedVersion: row.version, courierNumber: 'denied' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
     const updated = await ledger.receiving(registrar, row.id, { expectedVersion: row.version, courierNumber: 'SF-1', receivedOn: '2026-10-26' }, randomUUID(), randomUUID());
     expect(updated).toMatchObject({ courierNumber: 'SF-1', receivedOn: '2026-10-26', normalized: { quantity: 2 } });
   });
+  it('rejects assignments mixed with a fact update and assignments on an unowned complaint', async () => {
+    const owned = await make({ componentCode });
+    const unowned = await make();
+    await expect(ledger.update(engineer, owned.id, { expectedVersion: owned.version, fields: { quantity: 2 }, qualityEngineerAssignmentId: assignmentId }, randomUUID(), randomUUID()))
+      .rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_HANDOFF_REQUIRED' } });
+    await expect(ledger.update(registrar, unowned.id, { expectedVersion: unowned.version, fields: {}, qualityEngineerAssignmentId: assignmentId }, randomUUID(), randomUUID()))
+      .rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_HANDOFF_REQUIRED' } });
+    expect(await ledger.detail(registrar, owned.id)).toMatchObject({ version: owned.version, qualityEngineerSource: 'MAPPING' });
+    expect(await ledger.detail(registrar, unowned.id)).toMatchObject({ version: unowned.version, qualityEngineerId: null });
+  });
   it('closes/reopens independent of old 8D, preserves events and protects closed edit', async () => {
-    const row = await make({ quantity: 1 }, { qualityEngineerAssignmentId: assignmentId });
+    const row = await make({ quantity: 1, componentCode });
     const closed = await ledger.close(engineer, row.id, { expectedVersion: row.version, note: '调查完成，处理结果已记录' }, randomUUID(), randomUUID());
     expect(closed.status).toBe('CLOSED');
     await expect(ledger.update(registrar, row.id, { expectedVersion: closed.version, fields: { quantity: 3 } }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
@@ -129,7 +144,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     expect(fact).toMatchObject({ eight_d_status: 'DRAFT', closed_by_id: engineer.id, closure_note: '调查完成，处理结果已记录' });
   });
   it('commits actual partial batch outcomes; supplements explicit targets without empty-cell clearing', async () => {
-    const target = await make({ vin: 'keep', quantity: 2 }, { qualityEngineerAssignmentId: assignmentId });
+    const target = await make({ vin: 'keep', quantity: 2, componentCode });
     const input = { mode: 'CONTINUE' as const, rows: [
       { rowNumber: 1, action: 'ADD' as const, fields: { quantity: 'bad' } },
       { rowNumber: 2, action: 'SUPPLEMENT' as const, targetId: target.id, expectedVersion: 999, fields: { quantity: 5 } },
@@ -173,7 +188,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     await expect(ledger.list(writer, new CustomerLedgerListDto())).rejects.toMatchObject({ status: 403 });
   });
   it('blocks expired engineer appointments and mere display-name/feature permission impersonation', async () => {
-    const row = await make({}, { qualityEngineerAssignmentId: assignmentId });
+    const row = await make({ componentCode });
     await expect(ledger.close(other, row.id, { expectedVersion: row.version, note: 'Not corresponding' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
     await prisma.userPosition.update({ where: { id: assignmentId }, data: { endedAt: new Date(Date.now()-1000) } });
     try {

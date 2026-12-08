@@ -2,7 +2,7 @@ import type { components } from '@qms/contracts';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { ApiError, apiRequest } from '../../api/client';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
-import { subscribeSessionSignals, subscribeWindowResume } from '../auth/session-invalidation';
+import { subscribeSessionSignals } from '../auth/session-invalidation';
 import type { EntryAccess, PermissionSnapshot, ScopedProblemDestination } from './internal-route-access';
 
 const loading: PermissionSnapshot = { status: 'loading' };
@@ -18,8 +18,8 @@ export function useScopedProblemAccess({ endpoint, organizationId }: ScopedProbl
     const sessionScope = useWorkTabsStore.getState().sessionScope;
     let request: AbortController | undefined;
     let invalidated = false;
-    function read(restart = false) {
-      if (invalidated || (!restart && request)) return;
+    function read() {
+      if (invalidated) return;
       request?.abort();
       const controller = new AbortController();
       request = controller;
@@ -33,14 +33,13 @@ export function useScopedProblemAccess({ endpoint, organizationId }: ScopedProbl
         }).finally(() => { if (request === controller) request = undefined; });
     }
     const stopSession = subscribeSessionSignals(signal => {
-      if (signal === 'revalidate') { read(true); return; }
+      if (signal === 'revalidate') { read(); return; }
       invalidated = true;
       request?.abort();
       setAccess('denied');
     });
-    const stopResume = subscribeWindowResume(() => read());
     read();
-    return () => { request?.abort(); stopSession(); stopResume(); };
+    return () => { request?.abort(); stopSession(); };
   }, [endpoint, organizationId, revision]);
   return { access, retry: () => setRevision(value => value + 1) };
 }
@@ -53,12 +52,12 @@ export function InternalAccessProvider({ sessionScope, children }: { sessionScop
     if (!organizationId) return;
     let request: AbortController | undefined;
     let invalidated = false;
-    function read(restart: boolean) {
-      if (invalidated || (!restart && request)) return;
+    function read() {
+      if (invalidated) return;
       request?.abort();
       const controller = new AbortController();
       request = controller;
-      setSnapshot(current => !restart && current.status === 'ready' ? { status: 'loading', previousSidebar: current } : loading);
+      setSnapshot(loading);
       const isCurrent = () => !controller.signal.aborted && useWorkTabsStore.getState().sessionScope === sessionScope;
       void apiRequest<components['schemas']['PermissionsResponseDto']>('/api/v1/system/my-permissions', { signal: controller.signal, cache: 'no-store' }, { handleForbiddenLocally: true }).then(result => {
         if (!isCurrent()) return;
@@ -68,20 +67,19 @@ export function InternalAccessProvider({ sessionScope, children }: { sessionScop
       }).catch(() => { if (isCurrent()) setSnapshot(unavailable); }).finally(() => { if (request === controller) request = undefined; });
     }
     const stopSession = subscribeSessionSignals(signal => {
-      if (signal === 'revalidate') { read(true); return; }
+      if (signal === 'revalidate') { read(); return; }
       invalidated = true;
       request?.abort();
       setSnapshot(unavailable);
     });
-    const stopResume = subscribeWindowResume(() => read(false));
     const stopIdentity = useWorkTabsStore.subscribe((next, previous) => {
       if (next.sessionScope === previous.sessionScope) return;
       request?.abort();
-      if (next.sessionScope === sessionScope) read(true);
+      if (next.sessionScope === sessionScope) read();
       else setSnapshot(unavailable);
     });
-    read(true);
-    return () => { request?.abort(); stopSession(); stopResume(); stopIdentity(); };
+    read();
+    return () => { request?.abort(); stopSession(); stopIdentity(); };
   }, [sessionScope, revision]);
   return <InternalAccessContext.Provider value={{ snapshot: sessionScope?.startsWith('INTERNAL:') ? snapshot : unavailable, retry: () => setRevision(value => value + 1) }}>{children}</InternalAccessContext.Provider>;
 }
