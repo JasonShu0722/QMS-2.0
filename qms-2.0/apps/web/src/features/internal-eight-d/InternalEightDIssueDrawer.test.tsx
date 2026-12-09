@@ -46,10 +46,10 @@ it('requires an explicit customer numbering source for mixed classifications and
   ] : read(path, init));
   const { onIssued } = mount('customer-quality', vi.fn(), [source, second]);
   await fill();
-  expect(screen.getByRole('button', { name: '确认发起8D' })).toBeDisabled();
+  expect(screen.getByText(/确认发起\s*8D/i).closest('button')).toBeDisabled();
   fireEvent.click(screen.getByRole('radio', { name: /售后新品来源.*DQ1/ }));
   expect(screen.getByText('ZX8D-DQ1', { exact: false })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '确认发起8D' }));
+  fireEvent.click(screen.getByRole('button', { name: /确认发起\s*8D/i }));
   await waitFor(() => expect(onIssued).toHaveBeenCalled());
   expect(JSON.parse(String(writes()[0][1]?.body))).toMatchObject({ primarySourceId: second.id, sources: [{ sourceId: source.id, expectedVersion: 3 }, { sourceId: second.id, expectedVersion: 3 }] });
 });
@@ -62,19 +62,23 @@ it.each(['customer-quality', 'new-product-quality'] as const)('posts %s selectio
   expect(String(call?.[1]?.body)).not.toMatch(/defectId|professionalUserId|workflowBinding/);
   expect(call?.[2]).toEqual({ replayAfterReauthentication: false });
 });
-it.each(['customer-quality', 'new-product-quality'] as const)('issues an unlinked %s source without inventing a required recurrence decision', async domain => {
+it.each(['customer-quality', 'new-product-quality'] as const)('uses the domain recurrence rule for an unlinked %s source', async domain => {
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => path.endsWith('/sources/preview') ? [{ ...preview[0], relatedProblems: [], hasHiddenRelations: false }] : read(path, init));
   const { onIssued } = mount(domain);
   await waitFor(() => expect(screen.queryByLabelText('加载来源预览')).not.toBeInTheDocument());
   expect(screen.queryByRole('region', { name: '发单来源预览' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  if (domain === 'customer-quality') {
+    expect(screen.getByRole('radiogroup', { name: '整单复发判定' })).toBeVisible();
+    expect(screen.getByText(/确认发起\s*8D/i).closest('button')).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: '非复发' }));
+  } else expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   await select('风险等级', '高'); await select('责任科室', '制造科'); await select('负责人', '负责人 / 制造科（owner）');
   fireEvent.click(screen.getByText('确认发起8D'));
   await waitFor(() => expect(onIssued).toHaveBeenCalled());
   const call = vi.mocked(apiRequest).mock.calls.find(([path, init]) => path === `/api/v1/${domain}/eight-d` && init?.method === 'POST');
-  expect(JSON.parse(String(call?.[1]?.body)).sourceConfirmations).toEqual([]);
-  expect(String(call?.[1]?.body)).not.toMatch(/NOT_RECURRENCE|RECURRENCE/);
+  expect(JSON.parse(String(call?.[1]?.body)).sourceConfirmations).toEqual(domain === 'customer-quality'
+    ? [{ sourceId: source.id, relatedSetToken: 'opaque-token', relatedProblemIds: [], recurrence: 'NOT_RECURRENCE' }] : []);
 });
 it('invalidates recurrence confirmation if relationships change before dispatch', async () => {
   const { onIssued } = mount(); await fill();
@@ -141,7 +145,7 @@ it('recovers a preview 409 only after explicit source-version comparison and ado
   fireEvent.click(screen.getByText('重新读取来源版本'));
   expect(await screen.findByText('版本：v3 → v5')).toBeVisible();
   expect(screen.getByText('原描述：已选来源')).toBeVisible();
-  expect(screen.getByText('最新描述：CQ-1 · 更新后的描述')).toBeVisible();
+  expect(screen.getByText('最新描述：更新后的描述')).toBeVisible();
   expect(previews()).toHaveLength(count); expect(writes()).toHaveLength(0);
   fireEvent.click(screen.getByText('取消恢复'));
   expectDraft();

@@ -41,6 +41,8 @@ export function resolveTokens(dark: boolean, accent: Accent) {
     muted: dark ? '#a7b8cb' : '#64758a',
     success: dark ? '#74d1ad' : '#208569',
     'success-soft': dark ? '#1c4038' : '#e5f4ed',
+    'success-border': dark ? '#38675b' : '#a7d6c1',
+    'success-text': dark ? '#a9e5ca' : '#165a46',
     warning: dark ? '#f0ba72' : '#ac7126',
     'warning-soft': dark ? '#493b28' : '#fff2df',
     danger: dark ? '#ff9b9b' : '#c43c45',
@@ -50,4 +52,9 @@ export function resolveTokens(dark: boolean, accent: Accent) {
     'chart-orange': dark ? '#e9b365' : '#db9c47',
     shadow: dark ? '0 4px 20px #00000018' : '0 4px 20px #16334e0b',
   };
+}
+
+export function successTheme(tokens: ReturnType<typeof resolveTokens>) {
+  return { colorSuccess: tokens.success, colorSuccessBg: tokens['success-soft'],
+    colorSuccessBorder: tokens['success-border'], colorSuccessText: tokens['success-text'] };
 }

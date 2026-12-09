@@ -84,7 +84,7 @@ describe('incoming formal issue', () => {
     await db.$executeRaw`INSERT INTO problem_workflow_configuration_revisions (organization_id, scope, version, stages, updated_by_id)
       VALUES (${fixture.f.org.id}::uuid, 'INCOMING_EIGHT_D', 1, '{"ISSUE":[]}'::jsonb, ${sqe.actor.id}::uuid)`;
     const expectedVersion = submitted.version;
-    await http(sqe.cookie, 'post', `supplier-incoming/defects/${draft.id}/issue`, { expectedVersion }).expect(403);
+    await http(sqe.cookie, 'post', `supplier-incoming/defects/${draft.id}/issue`, { expectedVersion, recurrence: 'RECURRENCE' }).expect(403);
     const handler = app.get(IncomingDefectIssueService);
     const processed = await app.get(OutboxWorkerService).processAtomicDue(25, handler);
     const attempts = await db.outboxEvent.findMany({ where: { eventType: { in: handler.eventTypes as string[] }, lastError: { not: null } }, select: { lastError: true } });
@@ -92,14 +92,15 @@ describe('incoming formal issue', () => {
     expect(processed).toMatchObject({ failed: 0, retried: 0 });
     const fact = (await http(sqe.cookie, 'get', `supplier-incoming/defects/${draft.id}`).expect(200)).body;
     expect(fact.problemId).toBeTruthy();
-    await http(outsider.cookie, 'post', `supplier-incoming/defects/${draft.id}/issue`, { expectedVersion }).expect(403);
+    await http(outsider.cookie, 'post', `supplier-incoming/defects/${draft.id}/issue`, { expectedVersion, recurrence: 'RECURRENCE' }).expect(403);
     await db.$executeRaw`INSERT INTO problem_workflow_configuration_revisions (organization_id, scope, version, stages, updated_by_id)
       VALUES (${fixture.f.org.id}::uuid, 'INCOMING_EIGHT_D', 2, ${JSON.stringify({ ISSUE: [fixture.f.professional.assignment.positionId] })}::jsonb, ${sqe.actor.id}::uuid)`;
-    const receipt = (await http(outsider.cookie, 'post', `supplier-incoming/defects/${draft.id}/issue`, { expectedVersion }).expect(201)).body;
+    const receipt = (await http(outsider.cookie, 'post', `supplier-incoming/defects/${draft.id}/issue`, { expectedVersion, recurrence: 'RECURRENCE' }).expect(201)).body;
     expect(receipt).toMatchObject({ id: fact.problemId, reportNumber: expect.stringMatching(/^ZX8D-IQ0-\d{4}-\d{3}$/) });
     const problem = await db.problemIndex.findUniqueOrThrow({ where: { id: receipt.problemIndexId } });
     expect(problem).toMatchObject({ ownerId: sqe.actor.id, createdById: null });
     const report = (await http(sqe.cookie, 'get', `supplier-quality/eight-d/${receipt.id}`).expect(200)).body;
+    expect(report.incomingSources[0].sourceSnapshot.recurrence).toBeNull();
     expect(report.analysisDueAt).toBe('2027-01-30T15:59:59.999Z');
     const assigned = (await http(sqe.cookie, 'get', 'my-inbox/tasks?kind=SUPPLIER_EIGHT_D').expect(200)).body;
     expect(assigned.items).toEqual(expect.arrayContaining([expect.objectContaining({ title: receipt.reportNumber })]));
@@ -168,7 +169,7 @@ describe('incoming formal issue', () => {
       const path = `supplier-incoming/defects/${defect.id}`;
       const submitted = (await http(sqe.cookie, 'put', `${path}/submit`, { expectedVersion: defect.version }).expect(200)).body;
       return {
-        issue: () => http(sqe.cookie, 'post', `${path}/issue`, { expectedVersion: submitted.version }),
+        issue: (recurrence: string | null = 'NOT_RECURRENCE') => http(sqe.cookie, 'post', `${path}/issue`, { expectedVersion: submitted.version, ...(recurrence ? { recurrence } : {}) }),
         status: () => http(sqe.cookie, 'get', `${path}/issue-status`), submitted,
       };
     };
@@ -222,7 +223,10 @@ describe('incoming formal issue', () => {
     await deleteFact(first.submitted).expect(201);
     const second = await submitDefect('IQC');
     expect(second.submitted.id).not.toBe(first.submitted.id);
-    await second.issue().expect(201);
+    await second.issue(null).expect(400);
+    const issued = (await second.issue().expect(201)).body;
+    const report = (await http(sqe.cookie, 'get', `supplier-quality/eight-d/${issued.id}`).expect(200)).body;
+    expect(report.incomingSources[0].sourceSnapshot).toMatchObject({ recurrence: 'NOT_RECURRENCE', recurrenceReason: null });
     await deleteFact(second.submitted).expect(201);
     const rejected = await http(sqe.cookie, 'post', 'supplier-incoming/defects', {
       source: { type: 'IQC', id: inspection.id, version: inspection.version },

@@ -16,9 +16,8 @@ import type { SupplierEightDIncomingIssueInput } from '../supplier-quality/suppl
 import { OutboxService } from '../task-notification/outbox.service.js';
 import type { AtomicOutboxHandler, OutboxEvent } from '../task-notification/outbox-worker.service.js';
 import { featurePredicate } from '../workflow/workflow-access-policy.js';
-import type { IncomingFollowupQueryDto, IncomingIssueConfigurationDto, IncomingIssueStatusDto, IncomingProfessionalOptionsQueryDto, IncomingReferenceQueryDto, UpdateIncomingIssueConfigurationDto } from './incoming-defect-issue.dto.js';
+import type { ManualIncomingIssueDto, IncomingFollowupQueryDto, IncomingIssueConfigurationDto, IncomingIssueStatusDto, IncomingProfessionalOptionsQueryDto, IncomingReferenceQueryDto, UpdateIncomingIssueConfigurationDto } from './incoming-defect-issue.dto.js';
 import { IncomingDefectService, type IncomingDefectIssueFact } from './incoming-defect.service.js';
-import type { IncomingVersionDto } from './incoming-defect.dto.js';
 import { DEFECT_READ, KEY_READ, scope } from './incoming-facts.store.js';
 import { INCOMING_AUTO_ISSUE, INCOMING_ISSUE_PERMISSION, incomingAnalysisDueAt, incomingAutoIssueKey, qualifiesForAutomaticIssue } from './incoming-issue-policy.js';
 import { fail, READ_PERMISSION } from './supplier-incoming.rules.js';
@@ -41,14 +40,14 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
     private readonly materialMaster: MaterialMasterService,
   ) {}
 
-  issue(actor: AdminActor, id: string, body: IncomingVersionDto, traceId: string, key?: string) {
+  issue(actor: AdminActor, id: string, body: ManualIncomingIssueDto, traceId: string, key?: string) {
     const organizationId = scope(actor);
     return this.mutations.run({ actor, organizationId, traceId, key, action: 'SUPPLIER_INCOMING_MANUAL_ISSUE',
       permission: [DEFECT_READ, INCOMING_ISSUE_PERMISSION], payload: { id, ...body }, isolationLevel: 'ReadCommitted' }, async tx => {
       const fact = await this.defects.lockForIssue(tx, organizationId, id);
       if (fact.problemId) return this.eightD.readIncomingIssue(tx, organizationId, id, fact.problemId);
       if (fact.version !== body.expectedVersion) fail('CONCURRENCY_CONFLICT', 409);
-      return this.issueLocked(tx, fact, traceId, actor.id);
+      return this.issueLocked(tx, fact, traceId, { issuerId: actor.id, recurrence: body.recurrence, reason: body.reason?.trim() || undefined });
     }, tx => assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_EIGHT_D', 'ISSUE'));
   }
 
@@ -211,16 +210,16 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
     });
   }
 
-  private async issueLocked(tx: AdminTransaction, fact: IncomingDefectIssueFact, traceId: string, issuerId?: string) {
+  private async issueLocked(tx: AdminTransaction, fact: IncomingDefectIssueFact, traceId: string, manual?: Pick<SupplierEightDIncomingIssueInput, 'issuerId' | 'recurrence' | 'reason'>) {
     const configuration = await this.readConfiguration(tx, fact.organizationId, true);
-    if (!issuerId && !configuration.enabled) fail('SUPPLIER_INCOMING_AUTO_ISSUE_DISABLED', 409);
+    if (!manual && !configuration.enabled) fail('SUPPLIER_INCOMING_AUTO_ISSUE_DISABLED', 409);
     await this.defects.assertIssueSource(tx, fact);
-    const result = await this.eightD.issueFromIncoming(tx, this.issueInput(fact, configuration, traceId, issuerId));
+    const result = await this.eightD.issueFromIncoming(tx, { ...this.issueInput(fact, configuration, traceId), ...manual });
     await this.defects.linkIssuedProblem(tx, fact.organizationId, fact.id, fact.version, result.id);
     return result;
   }
 
-  private issueInput(fact: IncomingDefectIssueFact, configuration: IncomingIssueConfigurationDto, traceId: string, issuerId?: string): SupplierEightDIncomingIssueInput {
+  private issueInput(fact: IncomingDefectIssueFact, configuration: IncomingIssueConfigurationDto, traceId: string): SupplierEightDIncomingIssueInput {
     if (fact.status !== 'SUBMITTED' || fact.legacyProblemId || fact.disposition === 'CLOSED') fail('SUPPLIER_INCOMING_ISSUE_NOT_ELIGIBLE', 409);
     const { profileId, materialCode, materialCategory, defectDescription, defectQuantity, severity, responsibleSqeId, reportReplyDueOn } = fact;
     if (!profileId || !materialCode || !materialCategory || !defectDescription || !defectQuantity || !severity || !responsibleSqeId || !reportReplyDueOn) {
@@ -229,7 +228,7 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
     if (!configuration.professionalUserId) fail('SUPPLIER_INCOMING_PROFESSIONAL_REVIEWER_REQUIRED', 409);
     return { organizationId: fact.organizationId, defectId: fact.id, sourceVersion: fact.version, profileId, materialCode, materialCategory,
       defectDescription, defectQuantity, severity, responsibleSqeId, professionalUserId: configuration.professionalUserId,
-      analysisDueAt: incomingAnalysisDueAt(reportReplyDueOn), issuerId, traceId };
+      analysisDueAt: incomingAnalysisDueAt(reportReplyDueOn), traceId };
   }
 
   private async readConfiguration(tx: AdminTransaction, organizationId: string, lock = false): Promise<IncomingIssueConfigurationDto> {

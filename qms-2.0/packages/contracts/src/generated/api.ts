@@ -15115,6 +15115,7 @@ export interface components {
             sqeUserId: string;
             /** Format: uuid */
             sqeAssignmentId: string;
+            incomingSources?: components["schemas"]["ProcessEightDReportSourceDto"][];
             collaboratorUserIds?: string[];
             /** Format: uuid */
             professionalUserId?: string;
@@ -17453,6 +17454,12 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        ManualIncomingIssueDto: {
+            expectedVersion: number;
+            /** @enum {string} */
+            recurrence: "RECURRENCE" | "NOT_RECURRENCE";
+            reason?: string;
         };
         IncomingIssueResultDto: {
             /** Format: uuid */
@@ -38060,7 +38067,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IncomingVersionDto"];
+                "application/json": components["schemas"]["ManualIncomingIssueDto"];
             };
         };
         responses: {

@@ -78,10 +78,11 @@ it('uses the target organization on cross-organization reads and clears the work
   await waitFor(() => expect(screen.getByText('暂无审批轮次')).toBeVisible());
   fireEvent.click(screen.getByRole('button', { name: '关闭' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '流程日志' })).not.toBeInTheDocument());
-  fireEvent.click(screen.getByRole('button', { name: '期限与延期' }));
+  fireEvent.click(screen.getByRole('button', { name: '更多' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '期限与延期' }));
   await waitFor(() => expect(requests.some(({ path }) => path === `${detail}/deadline-extensions?${query}`)).toBe(true));
   fireEvent.click(screen.getByRole('button', { name: '取消操作' }));
-  fireEvent.click(screen.getByRole('tab', { name: '报告预览' }));
+  fireEvent.click(screen.getByRole('tab', { name: '报告' }));
   expect(await screen.findByText('当前会话失效或无权访问，敏感内容已清除。')).toBeVisible();
   expect(requests.map(({ path }) => path)).toEqual(expect.arrayContaining([`${detail}/revisions?pageSize=20&${query}`, `${detail}/report?view=CURRENT&${query}`]));
   expect(screen.queryByText('受控整改机密标题')).not.toBeInTheDocument();

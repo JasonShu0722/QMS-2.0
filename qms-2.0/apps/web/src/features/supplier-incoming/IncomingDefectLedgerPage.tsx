@@ -1,5 +1,6 @@
 import type { components, operations } from '@qms/contracts';
-import { Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Popconfirm, Select, Space, Spin, Tag } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Space, Spin, Tag } from 'antd';
+import { EightDRecurrenceFields, type EightDRecurrence } from '../internal-eight-d/EightDRecurrenceFields';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../../api/client';
@@ -153,6 +154,9 @@ function DefectEditor({ organizationId, record, source, canEdit, canIssue, canRe
   const [dirty, setDirty] = useState(false);
   const [files, setFiles] = useState(record?.evidenceFileIds ?? []);
   const [uploadPending, setUploadPending] = useState(false);
+  const [issueOpen, setIssueOpen] = useState(false);
+  const [recurrence, setRecurrence] = useState<EightDRecurrence>();
+  const [reason, setReason] = useState('');
   const [receipt, setReceipt] = useState<Schemas['IncomingIssueResultDto']>();
   const [compareSource, setCompareSource] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -298,7 +302,19 @@ function DefectEditor({ organizationId, record, source, canEdit, canIssue, canRe
           <Space wrap>
             {canEdit ? <Button type="primary" htmlType="submit" loading={mutation.busy} disabled={uploadPending || resolvingReel}>{record?.status === 'SUBMITTED' ? '保存修订' : '保存草稿'}</Button> : null}
             {canEdit && record?.status === 'DRAFT' ? <Button disabled={dirty || lock || resolvingReel} onClick={() => void mutation.run<Defect>(incomingUrl(`${path}/submit`, organizationId), 'PUT', { expectedVersion: record.version } satisfies Schemas['IncomingVersionDto'], complete)}>提交不良记录</Button> : null}
-            {canIssue && record?.status === 'SUBMITTED' && !record.problemId && !receipt ? <Popconfirm title="确认向责任 SQE 发出正式 8D？" onConfirm={() => void mutation.run<Schemas['IncomingIssueResultDto']>(incomingUrl(`${path}/issue`, organizationId), 'POST', { expectedVersion: record.version } satisfies Schemas['IncomingVersionDto'], setReceipt)}><Button disabled={dirty || lock || resolvingReel}>手动发单</Button></Popconfirm> : null}
+            {canIssue && record?.status === 'SUBMITTED' && !record.problemId && !receipt ? <><Button disabled={dirty || lock || resolvingReel} onClick={() => { setRecurrence(undefined); setReason(''); setIssueOpen(true); }}>手动发单</Button>
+              <Modal open={issueOpen} title="发起来料 8D" okText="确认发起8D" cancelText="取消" confirmLoading={mutation.busy}
+                okButtonProps={{ disabled: !recurrence || lock }} cancelButtonProps={{ disabled: lock }} keyboard={!lock} closable={!lock} mask={{ closable: !lock }}
+                onCancel={() => { if (!lock) setIssueOpen(false); }} onOk={() => {
+                  if (!recurrence || lock) return;
+                  void mutation.run<Schemas['IncomingIssueResultDto']>(incomingUrl(`${path}/issue`, organizationId), 'POST',
+                    { expectedVersion: record.version, recurrence, ...(reason.trim() ? { reason: reason.trim() } : {}) } satisfies Schemas['ManualIncomingIssueDto'],
+                    result => { setReceipt(result); setIssueOpen(false); });
+                }}>
+                <p>已选择 1 条来源 · {record.materialCode}</p>
+                <IncomingError error={mutation.error} />
+                <EightDRecurrenceFields value={recurrence} reason={reason} disabled={lock} onChange={setRecurrence} onReasonChange={setReason} />
+              </Modal></> : null}
           </Space>
         </Form>
         {scanning && canEdit && <ProcessTraceScanner purpose="material-batch" onScan={raw => void resolveReel(raw)} onClose={() => setScanning(false)} />}

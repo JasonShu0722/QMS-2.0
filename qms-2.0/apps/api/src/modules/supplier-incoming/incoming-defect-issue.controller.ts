@@ -7,9 +7,8 @@ import { RequireAccess, RequireAuthenticated } from '../authorization/access.dec
 import { MaterialMasterListQueryDto, MaterialMasterPageDto } from '../material-master/material-master.dto.js';
 import { SupplierReferenceOptionsDto } from '../supplier-quality/supplier-quality.dto.js';
 import { incomingActor, queryScope } from './incoming-defect.controller.js';
-import { IncomingFollowupPageDto, IncomingFollowupQueryDto, IncomingIssueConfigurationDto, IncomingIssueResultDto, IncomingIssueStatusDto, IncomingProfessionalOptionsDto, IncomingProfessionalOptionsQueryDto, IncomingReferenceQueryDto, UpdateIncomingIssueConfigurationDto } from './incoming-defect-issue.dto.js';
+import { IncomingFollowupPageDto, IncomingFollowupQueryDto, ManualIncomingIssueDto, IncomingIssueConfigurationDto, IncomingIssueResultDto, IncomingIssueStatusDto, IncomingProfessionalOptionsDto, IncomingProfessionalOptionsQueryDto, IncomingReferenceQueryDto, UpdateIncomingIssueConfigurationDto } from './incoming-defect-issue.dto.js';
 import { IncomingDefectIssueService, INCOMING_ISSUE_PERMISSION } from './incoming-defect-issue.service.js';
-import { IncomingVersionDto } from './incoming-defect.dto.js';
 import { IncomingScopeDto } from './supplier-incoming.dto.js';
 import { DEFECT_READ } from './incoming-facts.store.js';
 
@@ -37,7 +36,7 @@ export class IncomingDefectIssueController {
   @Post('defects/:id/issue') @ApiCreatedResponse({ type: IncomingIssueResultDto })
   @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
   @RequireAccess({ featurePermission: INCOMING_ISSUE_PERMISSION, organizationScope: queryScope })
-  issue(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Query() _query: IncomingScopeDto, @Body() input: IncomingVersionDto) {
+  issue(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Query() _query: IncomingScopeDto, @Body() input: ManualIncomingIssueDto) {
     return this.issueService.issue(incomingActor(request), id, input, requestTraceId(request), request.get('Idempotency-Key'));
   }
 

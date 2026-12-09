@@ -1,7 +1,7 @@
 import { ConfigProvider, theme } from 'antd';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { QmsLoadingMark } from '../components/QmsLoading';
-import { defaultPreferences, parsePreferences, preferenceKey, resolveTokens, type Preferences } from './tokens';
+import { defaultPreferences, parsePreferences, preferenceKey, resolveTokens, successTheme, type Preferences } from './tokens';
 import './theme.css';
 
 const AppearanceContext = createContext({ preferences: defaultPreferences, setPreferences: (_value: Preferences) => {}, dark: false });
@@ -33,7 +33,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     <ConfigProvider spin={{ indicator: <QmsLoadingMark announce /> }} theme={{
       algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
       token: {
-        colorPrimary: tokens['accent-action'], colorInfo: tokens['accent-action'], colorSuccess: tokens.success,
+        colorPrimary: tokens['accent-action'], colorInfo: tokens['accent-action'], ...successTheme(tokens),
         colorWarning: tokens.warning, colorError: tokens.danger, colorText: tokens.text,
         colorTextSecondary: tokens.muted, colorBgBase: tokens.surface, colorBgContainer: tokens.surface,
         colorBgElevated: tokens.surface, colorBgLayout: tokens.background, colorBorder: tokens.border,

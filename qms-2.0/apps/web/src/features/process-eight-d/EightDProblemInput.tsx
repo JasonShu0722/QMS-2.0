@@ -69,10 +69,10 @@ export function EightDSourceSummary({ sources, domain = 'process', organizationI
   </>;
 }
 
-export function EightDProblemInput({ severity, observation, riskDetails, ...props }: SourceProps & { severity?: string; observation?: string; riskDetails?: ReactNode }) {
+export function EightDProblemInput({ severity, observation, riskDetails, sourceDetails, ...props }: SourceProps & { severity?: string; observation?: string; riskDetails?: ReactNode; sourceDetails?: ReactNode }) {
   const text = useEightDText();
   return <div className={styles.problemInput}>
-    <section className={styles.inputGroup} aria-label={text('问题输入', 'Problem input')}><h4>{text('问题输入', 'Problem input')}</h4>{observation ? <p>{observation}</p> : <EightDSourceSummary {...props} />}</section>
+    <section className={styles.inputGroup} aria-label={text('问题输入', 'Problem input')}><h4>{text('问题输入', 'Problem input')}</h4>{sourceDetails ?? (observation ? <p>{observation}</p> : <EightDSourceSummary {...props} />)}</section>
     <section className={styles.inputGroup} aria-label={text('风险评估', 'Risk assessment')}><h4>{text('风险评估', 'Risk assessment')}</h4>
       <EightDRiskBadge severity={severity} />
       {riskDetails}

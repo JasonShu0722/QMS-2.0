@@ -9,6 +9,7 @@ import { EightDDocumentEditor, EightDField } from '../process-eight-d/EightDDocu
 import { EightDEvidenceScopeContext } from '../process-eight-d/EightDEvidenceScope';
 import { EightDProblemInput } from '../process-eight-d/EightDProblemInput';
 import { EightDTeamPicker } from '../process-eight-d/EightDTeamPicker';
+import { EightDWorkflowActions } from '../internal-eight-d/EightDWorkflowActions';
 import { EightDWorkspaceHeader } from '../internal-eight-d/EightDWorkspaceHeader';
 import { EightDWorkspaceLoading } from '../internal-eight-d/EightDWorkspaceLoading';
 import { EightDOperationReceipt } from '../internal-eight-d/EightDOperationReceipt';
@@ -19,7 +20,7 @@ import { useCustomerLedgerWrite } from '../customer-quality/customer-ledger-writ
 import { isSupplierRecordAccessDenied, supplierEightDPath, type SupplierCommand, type SupplierReport, type SupplierWriteBody } from './supplier-eight-d';
 import { SupplierDisclosure } from './SupplierDisclosure';
 import { SupplierDeadlines } from './SupplierDeadlines';
-import { SupplierControlledReport } from './SupplierControlledReport';
+import { IncomingSourceFacts, SupplierControlledReport } from './SupplierControlledReport';
 import { SupplierDisclosedAttachments } from './SupplierDisclosedAttachments';
 import { SupplierWorkflowLog } from './SupplierWorkflowLog';
 import styles from './supplier-eight-d.module.css';
@@ -296,6 +297,36 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
     target?.focus({ preventScroll: true });
     target?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [fieldTarget, supplierProblemId, tab]);
+  const blockedAction = !!(locked || dirty || action || evidencePending > 0);
+  const toolbarAction = (key: string, label: string) => ({ key, label, disabled: blockedAction, onClick: () => open(key) });
+  const stageActions = !report?.closedAt && !inReview ? [
+    toolbarAction('analysis-complete', text('确认分析完成', 'Confirm analysis complete')),
+    toolbarAction('submit', text('完整提交', 'Submit complete report')),
+  ].filter(item => can(item.key)) : [];
+  const primary = stageActions.find(item => item.key === (report?.analysisCompletedAt ? 'submit' : 'analysis-complete')) ?? stageActions[0];
+  const secondary = stageActions.filter(item => item !== primary);
+  const moreActions = [
+    ...secondary,
+    ...(can('collaborators') ? [toolbarAction('collaborators', text('维护协作者', 'Manage collaborators'))] : []),
+    ...(can('deadlines') && !report?.closedAt && !inReview ? [toolbarAction('deadlines', text('设置期限', 'Set deadlines'))] : []),
+    ...(can('disclosure-preview') ? [toolbarAction('disclosure', text('披露预览与释放', 'Preview and release disclosure'))] : []),
+    ...(can('deadline-extensions') || can('request-extension') ? [toolbarAction('extensions', text('期限与延期', 'Deadlines and extensions'))] : []),
+  ];
+  const cancelAction = () => { if (!locked && !evidencePending) leave(() => { setAction(undefined); setFormDirty(false); }, true); };
+  const actionFormContent = report && versions && action && (action !== 'extensions' || !assigned || can('deadline-extensions')) ? <section ref={actionForm} className={styles.section} role="region" aria-label={text('操作表单', 'Action form')}>
+        {action === 'collaborators' ? <SupplierCollaborators report={report} base={base} blocked={locked || !can('collaborators')} read={read} command={run} onDirty={setFormDirty} />
+        : action === 'disclosure' ? <SupplierDisclosure report={report} base={base} blocked={locked} command={run} onDirty={setFormDirty} /> : action === 'extensions' ? <SupplierDeadlines report={report} base={base} portal={portal} read={read} blocked={locked} readOnly={scopedReadOnly} canRequest={!assignedRequest && can('request-extension')} command={run} onDirty={setFormDirty} /> : <>
+        {action !== 'submit' && <EightDField label={action === 'analysis-complete' ? text('正式提交期限', 'Final submission deadline') : text('分析计划', 'Analysis plan')}><input type="datetime-local" disabled={locked} value={date} onChange={event => { setDate(event.target.value); setFormDirty(true); }} /></EightDField>}
+        {action === 'analysis-complete' && <p>{text('这是整份 8D 报告的提交期限。正式提交前须完成对策实施及验证。', 'This deadline applies to the full 8D report. Implement and verify corrective actions before final submission.')}</p>}
+        {action === 'deadlines' && <EightDField label={text('计划关闭日期', 'Closure plan')}><input type="datetime-local" disabled={locked} value={closureDate} onChange={event => { setClosureDate(event.target.value); setFormDirty(true); }} /></EightDField>}
+        {action === 'submit' && <p>{text('确认完整提交服务端已保存版本。提交后锁版，退回后重新提交将启动整轮审核。', 'Confirm submission of the server-saved version. It locks for review; resubmission after a return starts a whole new round.')}</p>}
+        <Space wrap><Button type="primary" disabled={locked || action === 'analysis-complete' && !date || action === 'deadlines' && !date && !closureDate} onClick={() => {
+          if (action === 'analysis-complete') void run(`${base}/${action}`, 'POST', { ...versions, submissionDueAt: new Date(date).toISOString() });
+          else if (action === 'deadlines') void run(`${base}/deadlines`, 'PUT', { ...versions, ...(date ? { analysisDueAt: new Date(date).toISOString() } : {}), ...(closureDate ? { closureDueAt: new Date(closureDate).toISOString() } : {}) });
+          else void run(`${base}/submit`, 'POST', versions);
+        }}>{text('确认提交', 'Confirm submission')}</Button></Space></>}
+        <Button disabled={busy || pending || evidencePending > 0} onClick={cancelAction}>{text('取消操作', 'Cancel action')}</Button>
+      </section> : null;
   if (loading && !report) return <EightDWorkspaceLoading />;
   return <EightDEvidenceScopeContext.Provider value={evidenceScope}><section data-eight-d-workspace className={styles.workspace} style={css} aria-label={text('供应商8D工作区', 'Supplier 8D workspace')}>
     <EightDWorkspaceHeader
@@ -313,13 +344,16 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
         ],
       }}
       actions={<>
-        {tab === 'workspace' && report && draft && versions && <>
+        {tab === 'workspace' && report && draft && versions && (portal ? <>
           {editable && <Button type="primary" loading={busy} disabled={locked || !!action || evidencePending > 0} onClick={() => void run(base, 'PUT', { ...versions, document: draft })}>{report.closedAt ? text('保存内部补充', 'Save internal supplement') : text('保存草稿', 'Save draft')}</Button>}
           {['analysis-complete', 'submit', 'deadlines'].filter(name => can(name) && !report.closedAt && !inReview && (!portal || name !== 'deadlines')).map(name => <Button key={name} disabled={locked || dirty || !!action || evidencePending > 0} onClick={() => open(name)}>{name === 'analysis-complete' ? text('确认分析完成', 'Confirm analysis complete') : name === 'submit' ? text('完整提交', 'Submit complete report') : text('设置期限', 'Set deadlines')}</Button>)}
           {!portal && can('collaborators') && <Button disabled={locked || dirty || !!action || evidencePending > 0} onClick={() => open('collaborators')}>{text('维护协作者', 'Manage collaborators')}</Button>}
           {!portal && can('disclosure-preview') && <Button disabled={locked || dirty || !!action || evidencePending > 0} onClick={() => open('disclosure')}>{text('披露预览与释放', 'Preview and release disclosure')}</Button>}
           {(can('deadline-extensions') || can('request-extension')) && <Button disabled={locked || dirty || !!action || evidencePending > 0} onClick={() => open('extensions')}>{text('期限与延期', 'Deadlines and extensions')}</Button>}
-        </>}
+        </> : <EightDWorkflowActions primary={primary} more={moreActions} save={editable &&
+          <Button type={primary ? 'default' : 'primary'} loading={busy} disabled={locked || !!action || evidencePending > 0} onClick={() => void run(base, 'PUT', { ...versions, document: draft })}>
+            {report.closedAt ? text('保存内部补充', 'Save internal supplement') : text('保存草稿', 'Save draft')}
+          </Button>} />)}
         <Button disabled={busy || pending || refreshing || evidencePending > 0} onClick={() => leave(() => {
           if (assignedTask) assignedTask.revalidate();
           else { setAction(undefined); setFormDirty(false); void load(); }
@@ -337,26 +371,15 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
       {dirty && <p role="status">{text('有未保存草稿，请先保存，再执行其他操作。', 'Unsaved draft. Save before other actions.')}</p>}
       {report.status === 'IN_REVIEW' && <Alert type="info" title={portal ? text('在审锁版：SQE先审，管理侧随后处理；任一退回均须整轮重审。', 'Review locked: SQE first, then management. Any return restarts the whole round.') : text('在审锁版', 'Review locked')} />}
       {report.closedAt && <Alert type="info" title={portal ? text('已关闭，仅显示获准版本。', 'Closed. Only authorized versions are shown.') : text('已关闭：内部补充不改变原批准依据、审批结果或实际关闭时间，不向供应商公开。', 'Closed: internal supplements do not change the approved basis, decisions or actual closure date and are not shared with the supplier.')} />}
-      {action && (action !== 'extensions' || !assigned || can('deadline-extensions')) && <section ref={actionForm} className={styles.section} role="region" aria-label={text('操作表单', 'Action form')}>
-        {action === 'collaborators' ? <SupplierCollaborators report={report} base={base} blocked={locked || !can('collaborators')} read={read} command={run} onDirty={setFormDirty} />
-        : action === 'disclosure' ? <SupplierDisclosure report={report} base={base} blocked={locked} command={run} onDirty={setFormDirty} /> : action === 'extensions' ? <SupplierDeadlines report={report} base={base} portal={portal} read={read} blocked={locked} readOnly={scopedReadOnly} canRequest={!assignedRequest && can('request-extension')} command={run} onDirty={setFormDirty} /> : <>
-        {action !== 'submit' && <EightDField label={action === 'analysis-complete' ? text('正式提交期限', 'Final submission deadline') : text('分析计划', 'Analysis plan')}><input type="datetime-local" disabled={locked} value={date} onChange={event => { setDate(event.target.value); setFormDirty(true); }} /></EightDField>}
-        {action === 'analysis-complete' && <p>{text('这是整份 8D 报告的提交期限。正式提交前须完成对策实施及验证。', 'This deadline applies to the full 8D report. Implement and verify corrective actions before final submission.')}</p>}
-        {action === 'deadlines' && <EightDField label={text('计划关闭日期', 'Closure plan')}><input type="datetime-local" disabled={locked} value={closureDate} onChange={event => { setClosureDate(event.target.value); setFormDirty(true); }} /></EightDField>}
-        {action === 'submit' && <p>{text('确认完整提交服务端已保存版本。提交后锁版，退回后重新提交将启动整轮审核。', 'Confirm submission of the server-saved version. It locks for review; resubmission after a return starts a whole new round.')}</p>}
-        <Space wrap><Button type="primary" disabled={locked || action === 'analysis-complete' && !date || action === 'deadlines' && !date && !closureDate} onClick={() => {
-          if (action === 'analysis-complete') void run(`${base}/${action}`, 'POST', { ...versions, submissionDueAt: new Date(date).toISOString() });
-          else if (action === 'deadlines') void run(`${base}/deadlines`, 'PUT', { ...versions, ...(date ? { analysisDueAt: new Date(date).toISOString() } : {}), ...(closureDate ? { closureDueAt: new Date(closureDate).toISOString() } : {}) });
-          else void run(`${base}/submit`, 'POST', versions);
-        }}>{text('确认提交', 'Confirm submission')}</Button></Space></>}
-        <Button disabled={busy || pending || evidencePending > 0} onClick={() => leave(() => { setAction(undefined); setFormDirty(false); }, true)}>{text('取消操作', 'Cancel action')}</Button>
-      </section>}
+      {actionFormContent && (portal ? actionFormContent : <Modal open title={text('操作表单', 'Action form')} footer={null} onCancel={cancelAction}
+        closable={!locked && !evidencePending} keyboard={!locked && !evidencePending} mask={{ closable: !locked && !evidencePending }}>{actionFormContent}</Modal>)}
       {portal && report.releasedToSupplierAt !== null && <SupplierDisclosedAttachments report={report} base={base} read={read} />}
       </>}
       <Tabs className={styles.viewTabs} activeKey={tab} onChange={switchTab} destroyOnHidden items={[
         { key: 'workspace', label: text('工作区', 'Workspace'), disabled: tab !== 'workspace' && (locked || evidencePending > 0), children: tab === 'workspace' ? (
           <EightDChapterViewport><EightDDocumentEditor problemId={supplierProblemId} portal={portal} document={draft} mode="workspace" chapterTarget={fieldTarget}
-            overview={riskDetails => <EightDProblemInput sources={[]} severity={report.severity} observation={report.title} riskDetails={riskDetails} />}
+            overview={riskDetails => <EightDProblemInput sources={[]} severity={report.severity} observation={report.title} riskDetails={riskDetails}
+              sourceDetails={!portal && report.incomingSources?.length ? report.incomingSources.map(source => <IncomingSourceFacts key={`${source.sourceType}:${source.sourceId}`} source={source} />) : undefined} />}
             problemFacts={report.title.trim() ? [[text('初始现象', 'Initial observation'), report.title]] : []}
             teamOptionsPath={`${base}/team-options`} submissionChecks={activeChecks ? activeChecks.issues : dirty ? undefined : report.submissionIssues}
             checking={!!activeChecks && !activeChecks.issues && !activeChecks.failed} checkFailed={activeChecks?.failed}
@@ -370,7 +393,7 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
             disabled={!editable || locked || !!action} removalBlocked={evidencePending > 0} read={read}
             onChange={change => { if (editable && !locked && !action) { checkRequest.current?.abort(); setDraft(value => value && change(value)); setDirty(true); setReceipt(false); } }} /></EightDChapterViewport>
         ) : null },
-        ...(can('report') ? [{ key: 'report', label: text('报告预览', 'Report preview'), disabled: tab !== 'report' && (locked || !!action || evidencePending > 0), children: tab === 'report' ? <div className={styles.reportPanel} tabIndex={0} role="region" aria-label={text('报告正文与版本', 'Report content and versions')}><SupplierControlledReport report={report} base={base} portal={portal} read={read} /></div> : null }] : []),
+        ...(can('report') ? [{ key: 'report', label: portal ? text('报告预览', 'Report preview') : text('报告', 'Report'), disabled: tab !== 'report' && (locked || !!action || evidencePending > 0), children: tab === 'report' ? <div className={styles.reportPanel} tabIndex={0} role="region" aria-label={text('报告正文与版本', 'Report content and versions')}><SupplierControlledReport report={report} base={base} portal={portal} read={read} /></div> : null }] : []),
       ]} />
       {flowLogOpen && <Modal open title={text('流程日志', 'Workflow log')} width={860} footer={null} onCancel={() => leave(() => { setFlowLogOpen(false); setInbox(false); }, inbox)}>
       <SupplierWorkflowLog key={`${report.rowVersion}:${report.instanceVersion}`} report={report} base={base} portal={portal} scoped={!!organizationId} read={read} />

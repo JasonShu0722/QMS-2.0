@@ -2,7 +2,12 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
 import { PROCESS_FOLLOWUP_STAGES, type ProcessFollowupStage } from '../problem-index/problem-index.dto.js';
 import { PROBLEM_STATUSES, type ProblemStatus } from '../problem-index/problem.types.js';
-import { IncomingPageQueryDto } from './incoming-defect.dto.js';
+import { IncomingPageQueryDto, IncomingVersionDto } from './incoming-defect.dto.js';
+
+export class ManualIncomingIssueDto extends IncomingVersionDto {
+  @ApiProperty({ enum: ['RECURRENCE', 'NOT_RECURRENCE'] }) @IsIn(['RECURRENCE', 'NOT_RECURRENCE']) recurrence!: 'RECURRENCE' | 'NOT_RECURRENCE';
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) reason?: string;
+}
 
 export class IncomingIssueResultDto {
   @ApiProperty({ format: 'uuid' }) id!: string;

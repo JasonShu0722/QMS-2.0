@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, Button, Dropdown, Modal, Space, Spin, Tabs } from 'antd';
+import { Alert, Button, Modal, Space, Spin, Tabs } from 'antd';
 import { useLocation } from 'react-router-dom';
 import { ApiError, apiRequest, csrfToken } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
@@ -13,6 +13,7 @@ import { EightDClosureInbox, EightDHistory, EightDRounds, ProcessEightDFlowRecor
 import { useEightDReceipt } from './useEightDReceipt';
 import { aborted, eightDFieldLocation, eightDPath, extensionPath, isFeaturePermissionDenied, roundPath, useEightDStyle, useEightDText, type EightDDocument, type EightDFields, type EightDRead, type EightDReport, type EightDWriteBody } from './eight-d';
 import styles from './eight-d.module.css';
+import { EightDWorkflowActions } from '../internal-eight-d/EightDWorkflowActions';
 import { EightDWorkspaceHeader } from '../internal-eight-d/EightDWorkspaceHeader';
 import { EightDWorkspaceLoading } from '../internal-eight-d/EightDWorkspaceLoading';
 import { EightDOperationReceipt } from '../internal-eight-d/EightDOperationReceipt';
@@ -230,6 +231,7 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
   if (denied) return <Alert role="alert" type="error" title={text('当前会话失效或无权访问，敏感内容已清除，请重新登录或联系授权人员。', 'Session expired or access denied. Sensitive content cleared. Sign in again or contact an authorized person.')} />;
   if (loading && !report) return <EightDWorkspaceLoading />;
   const isProcess = domain === 'process';
+  const standardWorkspace = isProcess || domain === 'customer';
   const allowedActions = ([
     ['analysis-complete', text('确认分析完成', 'Confirm analysis complete')],
     ['submit', text('完整提交', 'Submit complete report')],
@@ -240,8 +242,10 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
     ['deadlines', text('设置期限', 'Set deadlines')],
     ['extension', text('申请延期', 'Request extension')],
   ] satisfies [EightDAction, string][]).filter(([name]) => can(name === 'extension' ? 'request-extension' : name));
-  const primaryAction = allowedActions.find(([name]) => name === 'analysis-complete' || name === 'submit');
+  const primaryAction = allowedActions.find(([name]) => name === (report?.analysisCompletedAt ? 'submit' : 'analysis-complete'))
+    ?? allowedActions.find(([name]) => name === 'analysis-complete' || name === 'submit');
   const moreActions = allowedActions.filter(item => item !== primaryAction);
+  const workflowAction = ([key, label]: [EightDAction, string]) => ({ key, label, disabled: actionDisabled(key), onClick: () => open(key) });
   const saveDraft = (primary: boolean) => report && draft && can('save') && <Button
     type={primary ? 'primary' : 'default'} disabled={locked || !!action && actionVisible} loading={busy}
     onClick={() => void write(eightDPath(problemId, domain), 'PUT', { organizationId: report.organizationId, expectedVersion: report.version, document: draft })}
@@ -284,17 +288,12 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
         ],
       }}
       actions={<>
-        {report && draft && (can('save') || allowedActions.length > 0) && <Space wrap role="group" aria-label={text('办理操作', 'Workflow actions')}>
-          {isProcess ? <>
-            {primaryAction && <Button type="primary" disabled={actionDisabled(primaryAction[0])} onClick={() => open(primaryAction[0])}>{primaryAction[1]}</Button>}
-            {saveDraft(!primaryAction)}
-            {moreActions.length > 0 && <Dropdown trigger={['click']} placement="bottomRight" autoFocus menu={{ items: moreActions.map(([name, label]) => ({
-              key: name, label, disabled: actionDisabled(name), onClick: () => open(name),
-            })) }}><Button aria-haspopup="menu" autoInsertSpace={false}>{text('更多', 'More')}</Button></Dropdown>}
-          </> : <>{saveDraft(true)}
+        {report && draft && (standardWorkspace
+          ? <EightDWorkflowActions primary={primaryAction && workflowAction(primaryAction)} save={saveDraft(!primaryAction)} more={moreActions.map(workflowAction)} />
+          : (can('save') || allowedActions.length > 0) && <Space wrap role="group" aria-label={text('办理操作', 'Workflow actions')}>
+            {saveDraft(true)}
             {allowedActions.map(([name, label]) => <Button key={name} disabled={actionDisabled(name)} onClick={() => open(name)}>{label}</Button>)}
-          </>}
-        </Space>}
+          </Space>)}
         <Button disabled={loading || busy || !!pending || !!action || evidencePending > 0} onClick={() => requestLeave(() => { onRefresh?.(); void load(); })}>{text('刷新工作区', 'Refresh workspace')}</Button>
         {report && <Button onClick={() => setFlowLogOpen(true)}>{text('流程日志', 'Workflow log')}</Button>}
       </>} />
@@ -321,7 +320,7 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
           onChange={change => { if (!writing.current && !attempt.current && can('save')) { checkRequest.current?.abort(); setDraft(current => current ? change(current) : current); setDirty(true); setReceipt(false); } }}
         /></EightDChapterViewport> : null },
         { key: 'report', label: text('报告', 'Report'), children: tab === 'report' ? <EightDControlledReport domain={domain} report={report} read={read} download={download} /> : null },
-        ...(domain === 'process' ? [] : [{ key: 'history', label: text('轨迹', 'History'), children: tab === 'history' ? <EightDHistory report={report} read={read} /> : null }]),
+        ...(standardWorkspace ? [] : [{ key: 'history', label: text('轨迹', 'History'), children: tab === 'history' ? <EightDHistory report={report} read={read} /> : null }]),
       ]} />
       {flowLogOpen && <Modal open title={text('流程日志', 'Workflow log')} width={860} footer={null} onCancel={() => setFlowLogOpen(false)}>
         {isProcess ? <ProcessEightDFlowRecords report={report} read={read} /> : <EightDHistory report={report} read={read} />}

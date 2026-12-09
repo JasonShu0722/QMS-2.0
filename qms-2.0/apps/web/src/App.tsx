@@ -1,6 +1,6 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import { Result } from 'antd';
-import { createBrowserRouter, Navigate, Route, RouterProvider, Routes } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation } from 'react-router-dom';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { QmsLoading } from './components/QmsLoading';
 import { lazyRoute as lazy } from './components/RouteContent';
@@ -46,6 +46,18 @@ function AppLoading() {
 
 function AppRoutes() {
   const { locale } = useLanguage();
+  const { pathname } = useLocation();
+  useLayoutEffect(() => {
+    const consolePage = /^\/console(?:\/|$)/.test(pathname);
+    const businessPage = /^\/app(?:\/|$)/.test(pathname) && !/^\/app\/admin(?:\/|$)/.test(pathname);
+    document.title = consolePage ? 'QMS 2.0-管理后台' : businessPage ? '智新控制-QMS 2.0' : 'QMS 2.0';
+    document.querySelector('link[data-qms-business-icon]')?.remove();
+    if (businessPage) {
+      const icon = document.createElement('link');
+      icon.rel = 'icon'; icon.type = 'image/svg+xml'; icon.href = '/qms-icon.svg'; icon.dataset.qmsBusinessIcon = '';
+      document.head.append(icon);
+    }
+  }, [pathname]);
   return (
     <>
       <AuthToolbar />

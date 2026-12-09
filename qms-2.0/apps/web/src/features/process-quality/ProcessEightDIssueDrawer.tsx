@@ -9,6 +9,8 @@ import { denied, ProcessError, useProcessWrite, type Defect } from './process-le
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 
 type Body = components['schemas']['IssueProcessEightDDto'];
+import { EightDRecurrenceFields } from '../internal-eight-d/EightDRecurrenceFields';
+
 type Preview = components['schemas']['ProcessEightDSourcePreviewDto'];
 type Options = components['schemas']['ProcessEightDAssignmentOptionsDto'];
 type Query = Pick<NonNullable<operations['ProcessEightDController_assignmentOptions']['parameters']['query']>, 'action' | 'sectionDepartmentId' | 'search'>;
@@ -149,8 +151,10 @@ export function ProcessEightDIssueDrawer({ sources, onClose, onIssued, onDenied 
       {item.hasHiddenRelations ? <Alert type="warning" title="部分关联问题无权查看。" /> : null}
     </section>)}</section> : null}
     {previews ? <Space direction="vertical" className="process-quality-card">
-      <Radio.Group aria-label="整单复发判定" disabled={invalidated || writer.busy || writer.uncertain || previewLoading} value={recurrence} onChange={event => { setDirty(true); setRecurrence(event.target.value); }}><Radio value="RECURRENCE">复发</Radio><Radio value="NOT_RECURRENCE">非复发</Radio></Radio.Group>
-      <Input aria-label="判定说明" placeholder="判定说明（可空）" maxLength={2000} disabled={invalidated || writer.busy || writer.uncertain || previewLoading} value={reason} onChange={event => { setDirty(true); setReason(event.target.value); }} />
+      <EightDRecurrenceFields value={recurrence} reason={reason}
+        disabled={invalidated || writer.busy || writer.uncertain || previewLoading}
+        onChange={value => { setDirty(true); setRecurrence(value); }}
+        onReasonChange={value => { setDirty(true); setReason(value); }} />
       {inferredBoard ? <Typography.Text>8D 板块：{inferredBoard}</Typography.Text> : <>
         <Typography.Text>所选来源板块不一致或未确认，请选择本次 8D 的板块。</Typography.Text>
         <Radio.Group aria-label="8D 板块" disabled={invalidated || writer.busy || writer.uncertain || previewLoading} value={board} onChange={event => { setDirty(true); setBoard(event.target.value); }}><Radio value="0">PCBA</Radio><Radio value="1">装配</Radio></Radio.Group>
