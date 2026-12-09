@@ -232,11 +232,14 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
     } catch (cause) { if (isCurrent()) { setError(cause); if (cause instanceof ApiError && cause.status === 409) { setSourceConflict(true); setPreviews(undefined); } if (denied(cause)) onDenied(cause); } }
     finally { submitting.current = false; if (isCurrent()) setPreviewLoading(false); }
   }
-  return <Drawer open title="发起正式内部8D" size="min(760px, 100vw)" onClose={() => { if (!busy) requestLeave(onClose, true); }} closable={!busy} keyboard={!busy} mask={{ closable: !busy }}>
-    <Typography.Paragraph>已选择 {sources.length}/100 条来源</Typography.Paragraph>
+  const reviewSources = previews?.filter(item => item.relatedProblems.length || item.hasHiddenRelations || (customer && !numberingClassification(item))) ?? [];
+  return <Drawer open title={customer ? '发起客诉 8D' : '发起正式内部8D'} size="min(760px, 100vw)" onClose={() => { if (!busy) requestLeave(onClose, true); }} closable={!busy} keyboard={!busy} mask={{ closable: !busy }}
+    classNames={{ header: 'process-quality-drawer-header' }}
+    extra={<Button size="small" disabled={invalidated || busy || writer.uncertain} loading={sourceLoading} onClick={() => void refreshSources()}>重新读取来源版本</Button>}
+    footer={<Space><Button onClick={() => requestLeave(onClose, true)} disabled={busy}>取消</Button><Button type="primary" htmlType="submit" form="internal-eight-d-issue" loading={writer.busy || previewLoading} disabled={invalidated || !previews || busy || !!proposal || sourceConflict || classificationBlocked || !!optionsError || optionsLoading}>{writer.uncertain ? '同请求重试发起8D' : '确认发起8D'}</Button></Space>}>
+    <Typography.Paragraph>已选择 {sources.length} 条来源</Typography.Paragraph>
     <ProcessError cause={error} fallback={error instanceof Error ? error.message : '发单失败，请重试。'} />
     {writer.uncertain ? <Alert type="warning" title="发单结果未知；请勿更改请求，重试将使用原请求及同一幂等键。" /> : null}
-    <Button disabled={invalidated || busy || writer.uncertain} loading={sourceLoading} onClick={() => void refreshSources()}>重新读取来源版本</Button>
     {proposal ? <section aria-label="来源版本变化" className="process-quality-source-preview">
       <Typography.Paragraph>仅重新读取了来源，尚未采用；确认采用后重新预览，风险、责任人和期限草稿保留。</Typography.Paragraph>
       {proposal.sources.map(record => <section key={record.id} className="process-quality-card"><Typography.Text strong>{record.id}</Typography.Text><Typography.Paragraph>版本：v{baseline.find(item => item.id === record.id)?.version} → v{record.version}</Typography.Paragraph><Typography.Paragraph>原描述：{baseline.find(item => item.id === record.id)?.description}</Typography.Paragraph><Typography.Paragraph>最新描述：{record.description}</Typography.Paragraph></section>)}
@@ -251,16 +254,16 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
       </Radio.Group>
     </fieldset> : null}
     {previews && selectedClass && !incompleteClassification ? <Typography.Paragraph>编号分类 · ZX8D-{selectedClass}</Typography.Paragraph> : null}
-    {previewLoading ? <Spin aria-label="加载来源预览" /> : !previews ? <Button disabled={invalidated} onClick={() => void loadPreviews()}>重试来源预览</Button> : <section aria-label="发单来源预览" className="process-quality-source-preview">{previews.map(item => <section key={item.sourceId} className="process-quality-card">
+    {previewLoading ? <Spin aria-label="加载来源预览" /> : !previews ? <Button disabled={invalidated} onClick={() => void loadPreviews()}>重试来源预览</Button> : reviewSources.length ? <section aria-label="发单来源预览" className="process-quality-source-preview">{reviewSources.map(item => <section key={item.sourceId} className="process-quality-card">
       <Typography.Text strong>{baseline.find(record => record.id === item.sourceId)?.description}</Typography.Text>
       {item.relatedProblems.map(problem => <div key={problem.problemId}><Link to={`/app/problem-workspace/${problem.problemId}`}>{problem.reportNumber}</Link> · <span>{problem.title}</span> <span>{problem.status}</span></div>)}
       {item.hasHiddenRelations ? <Alert type="warning" title="另有无权查看的关联，请核对复发结论。" /> : null}
-      {!item.relatedProblems.length && !item.hasHiddenRelations ? <Typography.Paragraph type="secondary">未发现其他关联，不需要复发判定。</Typography.Paragraph> : <>
+      {item.relatedProblems.length || item.hasHiddenRelations ? <>
       <Radio.Group aria-label={`来源复发判定 ${item.sourceId}`} disabled={busy || writer.uncertain || !!proposal} value={confirmations[item.sourceId]} onChange={event => { setDirty(true); setConfirmations(current => ({ ...current, [item.sourceId]: event.target.value })); }}><Radio value="RECURRENCE">复发</Radio><Radio value="NOT_RECURRENCE">非复发</Radio></Radio.Group><Input aria-label={`判定说明 ${item.sourceId}`} placeholder="判定说明（非复发必填）" maxLength={2000} disabled={busy || writer.uncertain || !!proposal} value={reasons[item.sourceId] ?? ''} onChange={event => { setDirty(true); setReasons(current => ({ ...current, [item.sourceId]: event.target.value })); }} />
-      </>}
-    </section>)}</section>}
+      </> : <Typography.Text type="secondary">登记阶段或客诉类型待补正</Typography.Text>}
+    </section>)}</section> : null}
     <ProcessError cause={optionsError} fallback="责任候选加载失败，请重试。" />
-    <Form form={form} layout="vertical" disabled={invalidated || busy || writer.uncertain} onValuesChange={() => setDirty(true)} onFinish={values => void submit(values)}>
+    <Form id="internal-eight-d-issue" form={form} layout="vertical" disabled={invalidated || busy || writer.uncertain} onValuesChange={() => setDirty(true)} onFinish={values => void submit(values)}>
       <Form.Item name="severity" label="风险等级" rules={[{ required: true, message: '请选择风险等级' }]}><Select options={[{ value: 'LOW', label: '低' }, { value: 'MEDIUM', label: '中' }, { value: 'HIGH', label: '高' }, { value: 'CRITICAL', label: '重大' }]} /></Form.Item>
       <Form.Item name="responsibleSectionDepartmentId" label="责任科室" rules={[{ required: true, message: '请选择责任科室' }]}><Select loading={optionsLoading} showSearch filterOption={false} onSearch={value => { setDepartmentSearch(value); setDepartmentPage(1); }} options={optionsLoading ? [] : departments.map(department => ({ value: department.id, label: department.name }))} onChange={value => { setSection(value); setUsers([]); setSelectedOwner(undefined); setUserSearch(''); setUserPage(1); form.setFieldValue('ownerUserId', undefined); }} notFoundContent={optionsLoading ? <Spin size="small" /> : <Empty description="无有效责任科室" />} /></Form.Item>
       {departmentTotal > 100 ? <Pagination aria-label="责任科室候选分页" disabled={busy || writer.uncertain} current={departmentPage} pageSize={100} total={departmentTotal} showSizeChanger={false} onChange={setDepartmentPage} /> : null}
@@ -269,7 +272,6 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
       {optionsError ? <Button onClick={() => setOptionRevision(value => value + 1)}>重试责任候选</Button> : null}
       <div className="process-quality-form-grid"><Form.Item name="analysisDueAt" label="分析/对策期限"><Input type="date" /></Form.Item><Form.Item name="closureDueAt" label="关闭计划"><Input type="date" /></Form.Item></div>
 
-      <Space><Button type="primary" htmlType="submit" loading={writer.busy || previewLoading} disabled={!previews || busy || !!proposal || sourceConflict || classificationBlocked || !!optionsError || optionsLoading}>{writer.uncertain ? '同请求重试发起8D' : '确认发起8D'}</Button></Space>
     </Form>
   </Drawer>;
 }

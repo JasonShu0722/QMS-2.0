@@ -6,7 +6,8 @@ import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guards/authenticated.guard.js';
 import { RequireAccess } from '../authorization/access.decorator.js';
 import { IncomingDefectService } from './incoming-defect.service.js';
-import { CreateIncomingDefectDto, IncomingDefectDto, IncomingDefectPageDto, IncomingDefectQueryDto, IncomingSourceRefreshDto, IncomingVersionDto, UpdateIncomingDefectDto } from './incoming-defect.dto.js';
+import { CreateIncomingDefectDto, IncomingBulkDispositionDto, IncomingDefectDto, IncomingDefectPageDto, IncomingDefectQueryDto, IncomingSourceRefreshDto, IncomingVersionDto, UpdateIncomingDefectDto } from './incoming-defect.dto.js';
+import { IncomingBulkDeleteDto, IncomingBulkDeleteResultDto } from './supplier-incoming.dto.js';
 import { DEFECT_READ, DEFECT_WRITE } from './incoming-facts.store.js';
 
 export function incomingActor(request: Request) { const authorized = request as AuthorizedRequest; const session = authorized[AUTHENTICATED_SESSION]!; return { ...session.user, sessionId: session.id, scopeOrganizationId: authorized.authorizedOrganizationId }; }
@@ -16,6 +17,8 @@ export const bodyScope = { source: 'body', field: 'organizationId', optional: tr
 export class IncomingDefectCapabilitiesDto {
   @ApiProperty() canRegister!: boolean;
   @ApiProperty() canIssue!: boolean;
+  @ApiProperty() canDelete!: boolean;
+  @ApiProperty() canBulkDisposition!: boolean;
 }
 
 @Controller('api/v1/supplier-incoming/defects')
@@ -31,6 +34,10 @@ export class IncomingDefectController {
   detail(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string) { return this.service.detail(incomingActor(request), id); }
   @Post() @ApiCreatedResponse({ type: IncomingDefectDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: DEFECT_WRITE, organizationScope: bodyScope })
   create(@Req() request: Request, @Body() input: CreateIncomingDefectDto) { return this.service.create(incomingActor(request), input, requestTraceId(request), request.get('Idempotency-Key')); }
+  @Post('bulk-delete') @ApiCreatedResponse({ type: IncomingBulkDeleteResultDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: DEFECT_WRITE, organizationScope: bodyScope })
+  bulkDelete(@Req() request: Request, @Body() input: IncomingBulkDeleteDto) { return this.service.bulkDelete(incomingActor(request), input, requestTraceId(request), request.get('Idempotency-Key')); }
+  @Post('bulk-disposition') @ApiCreatedResponse({ type: [IncomingDefectDto] }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: DEFECT_WRITE, organizationScope: bodyScope })
+  bulkDisposition(@Req() request: Request, @Body() input: IncomingBulkDispositionDto) { return this.service.bulkDisposition(incomingActor(request), input, requestTraceId(request), request.get('Idempotency-Key')); }
   @Put(':id') @ApiOkResponse({ type: IncomingDefectDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: DEFECT_WRITE, organizationScope: queryScope })
   update(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Body() input: UpdateIncomingDefectDto) { return this.service.update(incomingActor(request), id, input, requestTraceId(request), request.get('Idempotency-Key')); }
   @Put(':id/submit') @ApiOkResponse({ type: IncomingDefectDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: DEFECT_WRITE, organizationScope: queryScope })

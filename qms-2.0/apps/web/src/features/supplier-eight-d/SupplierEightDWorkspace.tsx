@@ -141,7 +141,8 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
       if (init.body && panels.current.size && (path === base || path === `${base}/submit` || path === `${base}/analysis-complete` || path === `${base}/release`)) throw new ApiError({ code: 'EVIDENCE_PENDING', message: 'Evidence pending' }, 400);
       const method = init.method?.toUpperCase() ?? 'GET';
       const endpoint = path.split('?', 1)[0];
-      const readPath = method === 'GET' && organizationId && endpoint.startsWith(base) && scopedReadSuffixes.has(endpoint.slice(base.length))
+      const readPath = organizationId && endpoint.startsWith(base) && (
+        method === 'GET' && scopedReadSuffixes.has(endpoint.slice(base.length)) || endpoint === `${base}/report/source-files` || endpoint.startsWith(`${base}/report/source-files/`))
         ? `${path}${path.includes('?') ? '&' : '?'}organizationId=${encodeURIComponent(organizationId)}` : path;
       if (headers.get('Accept') === 'application/pdf') {
         const response = await fetch(readPath, { ...init, credentials: 'include', headers, signal, cache: 'no-store' });

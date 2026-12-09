@@ -56,7 +56,7 @@ export class CustomerComplaintProcessingService {
     const organizationId = this.scope(actor); id = validUuid(id);
     return this.prisma.$transaction(async (tx) => {
       await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read');
-      const complaint = await tx.$queryRaw<Row[]>`SELECT id, ledger_status FROM customer_quality_complaints WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid`;
+      const complaint = await tx.$queryRaw<Row[]>`SELECT id, ledger_status FROM customer_quality_complaints WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid AND deleted_at IS NULL`;
       assertLegacyCustomerComplaint(complaint[0]);
       return tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaint_events WHERE organization_id = ${organizationId}::uuid AND complaint_id = ${id}::uuid ORDER BY seq ASC`;
     });

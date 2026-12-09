@@ -102,7 +102,7 @@ export function ConsoleWorkflowPage() {
     key: 'incoming-ledger', label: text('来料不良台账', 'Incoming defect ledger'),
     children: <WorkflowPositionConfiguration session={session} editor={incomingLedgerEditor} />,
   }, {
-    key: 'incoming-eight-d', label: text('来料问题跟进', 'Incoming issue follow-up'),
+    key: 'incoming-eight-d', label: text('来料 8D 发单', 'Issue incoming 8D'),
     children: <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <WorkflowPositionConfiguration session={session} editor={incomingEightDEditor} />
       <IncomingIssueConfiguration key={context.targetOrganization.id} organizationId={context.targetOrganization.id}
@@ -251,9 +251,6 @@ function WorkflowPositionConfiguration<Key extends string>({ session, editor }: 
       {editor.positionPolicy && <Typography.Paragraph>
         {configuration.version === 0 && text('首次保存前沿用现有业务权限。', 'Existing business permissions apply until the first save. ')}
         {text('保存后，缺少有效岗位的环节普通账号无法操作，平台管理员除外。', 'After saving, only platform administrators can act at stages without an active position.')}
-      </Typography.Paragraph>}
-      {editor.positionPolicy === 'manual-issue' && <Typography.Paragraph>
-        {text('自动发单按下方配置独立运行。', 'Automatic issuance follows its own settings below.')}
       </Typography.Paragraph>}
       {missingProblemStages.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
         title={text(`${missingProblemStages.join('、')}缺少有效岗位`, `No active positions for ${missingProblemStages.join(', ')}`)} />}

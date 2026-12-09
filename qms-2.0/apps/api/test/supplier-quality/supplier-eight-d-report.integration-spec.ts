@@ -39,8 +39,8 @@ describe('supplier controlled report / actual PostgreSQL, HTTP, storage, scanner
     const preview = (await f.http(f.sqe.cookie, 'post', `${f.prefix}/disclosure-preview`, { expectedRowVersion: current.rowVersion, selectedFileIds: [] }).expect(200)).body;
     await f.http(f.sqe.cookie, 'post', `${f.prefix}/release`, { expectedRowVersion: preview.rowVersion, previewToken: preview.previewToken, selectedFileIds: [], confirmed: true }).expect(200);
   }
-  async function upload(f: Fixture, cookie: string, resourceType = 'supplier-quality') {
-    const uploaded = (await f.http(cookie, 'post', 'files/uploads', { resourceType, resourceId: f.draft.id, originalName: '实际检验图.png', contentType: 'image/png',
+  async function upload(f: Fixture, cookie: string, resourceType = 'supplier-quality', resourceId = f.draft.id) {
+    const uploaded = (await f.http(cookie, 'post', 'files/uploads', { resourceType, resourceId, originalName: '实际检验图.png', contentType: 'image/png',
       sizeBytes: png.length, sha256: createHash('sha256').update(png).digest('hex') }).expect(201)).body;
     expect((await fetch(uploaded.uploadUrl, { method: 'PUT', headers: uploaded.headers, body: png })).status).toBe(200);
     await f.http(cookie, 'post', `files/${uploaded.file.id}/complete`, { expectedVersion: uploaded.file.version }).expect(202);
@@ -59,6 +59,56 @@ describe('supplier controlled report / actual PostgreSQL, HTTP, storage, scanner
     await f.http(f.vendor.cookie, 'put', f.portal, { ...f.version(current), document }).expect(200);
     return { document, ok, ng };
   }
+
+  it('keeps the issued incoming source revision visible after the defect is deleted', async () => {
+    const f = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
+    await grantReport(f);
+    const defectId = randomUUID(), organizationId = f.f.org.id, userId = f.sqe.actor.id;
+    const inspectionId = randomUUID();
+    const inspectionPermissions = ['supplier-incoming:inspections:read', 'supplier-incoming:inspections:write'];
+    const permissions = await f.db.permission.findMany({ where: { code: { in: inspectionPermissions } } });
+    await f.db.rolePermission.createMany({ data: permissions.map(permission => ({ roleId: f.f.role.id, permissionId: permission.id })) });
+    await f.db.$executeRaw`INSERT INTO supplier_incoming_inspections (id, owner_organization_id, profile_id, supplier_organization_id,
+      supplier_business_code, supplier_name, material_code, incoming_batch, received_quantity, sampled_quantity, conclusion, status,
+      inspector_id, source_system, source_snapshot, inspected_at, created_by_id)
+      VALUES (${inspectionId}::uuid, ${organizationId}::uuid, ${f.profile.id}::uuid, ${f.vendor.org.id}::uuid, ${f.profile.businessCode},
+        ${f.profile.displayName}, 'CAP-SNAPSHOT', 'BATCH-AT-ISSUE', 10, 2, 'NG', 'COMPLETED', ${userId}::uuid, 'MANUAL', '{}'::jsonb, CURRENT_TIMESTAMP, ${userId}::uuid)`;
+    const file = await upload(f, f.sqe.cookie, 'supplier-incoming', inspectionId);
+    const unrelated = await upload(f, f.sqe.cookie, 'supplier-incoming', inspectionId);
+    const facts = { incomingBatch: 'BATCH-AT-ISSUE', materialName: 'Capacitor', supplierName: 'Supplier actual profile', source: {
+      type: 'IQC', id: inspectionId, version: 1, organizationId, evidenceFileIds: [file.id],
+      snapshot: { incoming_batch: 'BATCH-AT-ISSUE', conclusion: 'NG', items: [{ item_name: 'visual', measured_value: 'crack', result: 'NG' }] },
+    } };
+    await f.db.$executeRaw`INSERT INTO supplier_incoming_defects (id, owner_organization_id, facts, status, created_by_id)
+      VALUES (${defectId}::uuid, ${organizationId}::uuid, ${JSON.stringify(facts)}::jsonb, 'SUBMITTED', ${userId}::uuid)`;
+    await f.db.$executeRaw`INSERT INTO supplier_incoming_fact_revisions (resource_type, resource_id, owner_organization_id, version, snapshot, actor_id)
+      VALUES ('supplier-incoming-defect', ${defectId}::uuid, ${organizationId}::uuid, 1, ${JSON.stringify(facts)}::jsonb, ${userId}::uuid)`;
+    const report = await f.db.$transaction(tx => app.get(SupplierEightDService).issueFromIncoming(tx, {
+      organizationId, defectId, sourceVersion: 1, profileId: f.profile.id, materialCode: 'CAP-SNAPSHOT', materialCategory: 'STRUCTURE',
+      defectDescription: 'Incoming crack', defectQuantity: 2, severity: 'LOW', responsibleSqeId: userId,
+      professionalUserId: f.outsider.actor.id, analysisDueAt: new Date('2099-12-09T15:59:59.999Z'), traceId: randomUUID(),
+    }));
+    await f.db.$executeRaw`UPDATE supplier_incoming_defects SET deleted_at = CURRENT_TIMESTAMP, version = 2,
+      facts = '{"incomingBatch":"LATER-BATCH"}'::jsonb WHERE id = ${defectId}::uuid`;
+    await f.db.$executeRaw`UPDATE supplier_incoming_inspections SET deleted_at = CURRENT_TIMESTAMP WHERE id = ${inspectionId}::uuid`;
+    await f.db.rolePermission.deleteMany({ where: { roleId: f.f.role.id, permissionId: { in: permissions.map(permission => permission.id) } } });
+    const path = `supplier-quality/eight-d/${report.id}/report`;
+    const current = (await f.http(f.sqe.cookie, 'get', path).expect(200)).body;
+    expect(current.snapshot.sources).toEqual([expect.objectContaining({ sourceId: defectId, sourceVersion: 1,
+      sourceSnapshot: expect.objectContaining({ batchCode: 'BATCH-AT-ISSUE', materialName: 'Capacitor' }) }),
+      expect.objectContaining({ sourceId: inspectionId, sourceSnapshot: expect.objectContaining({ conclusion: 'NG',
+        inspectionItems: [{ name: 'visual', measuredValue: 'crack', result: 'NG' }] }) })]);
+    expect(current.attachments).toEqual([expect.objectContaining({ id: file.id, uses: ['来料来源附件'] })]);
+    const query = `?previewFingerprint=${current.previewFingerprint}`;
+    const metadata = (await f.http(f.sqe.cookie, 'get', `${path}/source-files${query}`).expect(200)).body;
+    expect(metadata.map(({ id }: { id: string }) => id)).toEqual([file.id]);
+    expect(metadata[0]).not.toHaveProperty('objectKey');
+    const download = (await f.http(f.sqe.cookie, 'post', `${path}/source-files/${file.id}/download${query}`, {}).expect(200)).body;
+    expect(Buffer.from(await (await fetch(download.url)).arrayBuffer())).toEqual(png);
+    await f.http(f.sqe.cookie, 'post', `${path}/source-files/${unrelated.id}/download${query}`, {}).expect(403);
+    await f.http(f.vendor.cookie, 'get', `${path}/source-files${query}`).expect(403);
+    await f.http(f.vendor.cookie, 'get', `supplier-portal/eight-d/${report.id}/report`).expect(404);
+  });
 
   it('requires internal read+report but uses only supplier responses read plus real same-enterprise release', async () => {
     const f = await supplierEightDFixture(app);

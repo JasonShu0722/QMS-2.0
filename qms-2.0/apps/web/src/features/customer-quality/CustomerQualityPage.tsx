@@ -11,7 +11,9 @@ import { LedgerFilterCondition, LedgerFilterHeader, LedgerFilterPanel, LedgerFil
 import { CustomerLedgerDetail } from './customer-ledger-detail';
 import { CustomerLedgerEditor } from './customer-ledger-editor';
 import { CustomerLedgerImportPanel } from './customer-ledger-import-panel';
-import { responsibilityLabel, type LedgerCapabilities } from './customer-ledger-maintenance';
+import { customerResponsibilityOptions, maintenanceTitles, responsibilityLabel, type LedgerCapabilities } from './customer-ledger-maintenance';
+import { CustomerLedgerBatchDialog, type CustomerBatchStage } from './CustomerLedgerBatchDialog';
+import { CustomerExistingEightDDialog } from './CustomerExistingEightDDialog';
 import { ledgerDenied } from './customer-ledger-write';
 import { InternalEightDIssueDrawer } from '../internal-eight-d/InternalEightDIssueDrawer';
 import { candidateLabel, LedgerError, LedgerWarnings, ledgerBarcodes, ledgerBase, ledgerProjectLabel, scopedLedger, stageLabel, typeLabel, uuid, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
@@ -21,7 +23,7 @@ import '../process-quality/process-quality.css';
 type LedgerPage = components['schemas']['CustomerLedgerPageDto'];
 type Permissions = components['schemas']['PermissionsResponseDto'];
 const defaultColumns = ['occurredOn', 'customerName', 'productType', 'projectCode', 'defectDescription', 'complaintType', 'stage', 'trace', 'quantity', 'responsibilityCategory'];
-const filterLabels = { customerId: '客户', componentCode: '组件号', projectCode: '项目号', stage: '项目状态', occurredFrom: '发生日期从', occurredTo: '发生日期至', qualityEngineerId: '工程师', status: '台账状态', mine: '我负责的' };
+const filterLabels = { customerId: '客户', componentCode: '组件号', projectCode: '项目号', stage: '项目状态', occurredFrom: '发生日期从', occurredTo: '发生日期至', qualityEngineerId: '工程师', status: '台账状态', responsibilityCategory: '责任类型', mine: '我负责的' };
 type FilterKey = keyof typeof filterLabels;
 type Filters = Partial<Record<FilterKey, string>>;
 const filterKeys = Object.keys(filterLabels) as FilterKey[];
@@ -64,6 +66,9 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
   const [detailOpen, setDetailOpen] = useState(false);
   const [selectedSources, setSelectedSources] = useState<LedgerItem[]>([]);
   const [issueOpen, setIssueOpen] = useState(false);
+  const [batch, setBatch] = useState<{ stage: CustomerBatchStage; records: LedgerItem[]; single?: boolean }>();
+  const [existingSources, setExistingSources] = useState<LedgerItem[]>();
+  const [notice, setNotice] = useState<{ text: string; problemId?: string }>();
   const [filterSource, setFilterSource] = useState<FilterKey | 'toolbar'>();
   const filterOpen = filterSource !== undefined;
   const filterTrigger = useRef<HTMLButtonElement>(null);
@@ -87,7 +92,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
     life.current?.abort(); detailController.current?.abort(); detailSequence.current++;
     selectedId.current = undefined; setAccessLost(true); setAuthorized(false); setPermissions([]); setSession(undefined);
     setResult(undefined); setDetail(undefined); setDetailOpen(false); setCandidates(undefined); setCustomers(undefined); setCapabilities(undefined); setEditorOpen(false); setImportOpen(false);
-    setSelectedSources([]); setIssueOpen(false); setFilterSource(undefined); setIssued(undefined);
+    setSelectedSources([]); setIssueOpen(false); setBatch(undefined); setExistingSources(undefined); setNotice(undefined); setFilterSource(undefined); setIssued(undefined);
     setSearchDraft(''); setSearch(''); setError(cause); setDetailError(undefined); setPermissionError(undefined); setLoading(false); setDetailLoading(false);
   }, []);
   useEffect(() => {
@@ -114,7 +119,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
     void apiRequest<LedgerCapabilities>(scopedLedger(`${ledgerBase}/capabilities`, organizationId), { signal: controller.signal }).then(value => {
       if (controller.signal.aborted || life.current?.signal.aborted) return;
       setCapabilities(value);
-      if (!value.canIssue) { setSelectedSources([]); setIssueOpen(false); }
+      if (!value.canIssue) setIssueOpen(false);
     }).catch(cause => {
       if (controller.signal.aborted || life.current?.signal.aborted) return;
       if (ledgerDenied(cause)) revoke(cause); else setCapabilityError(cause);
@@ -192,7 +197,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
     detailController.current?.abort(); detailSequence.current++; selectedId.current = undefined;
     setDetail(undefined); setDetailOpen(false); setDetailError(undefined); setDetailLoading(false);
   }
-  function chooseView(next: typeof view) { requestLeave(() => { setView(next); setPage(1); clearDetail(); }); }
+  function chooseView(next: typeof view) { requestLeave(() => { if (next !== view) setSelectedSources([]); setView(next); setPage(1); clearDetail(); }); }
   function focusFilter() {
     const content = filterPanel.current;
     (content?.querySelector<HTMLElement>(`[data-filter-value="${filterSource}"]`) ?? content?.querySelector<HTMLElement>('select, input, button'))?.focus({ preventScroll: true });
@@ -216,7 +221,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
       const value = draftFilters[key]?.trim();
       if (value) next[key] = value;
     }
-    requestLeave(() => { setFilters(next); setPage(1); closeFilters(true); });
+    requestLeave(() => { if (JSON.stringify(next) !== JSON.stringify(filters)) setSelectedSources([]); setFilters(next); setPage(1); closeFilters(true); });
   }
   function filterHeader(label: string, triggerLabel: string, key: FilterKey, active = !!filters[key]) {
     return <LedgerFilterHeader aria-label={label} triggerLabel={triggerLabel} active={active} expanded={filterSource === key} onOpen={anchor => openFilters(anchor, key)}
@@ -234,6 +239,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
     stage: [['NEW_PRODUCT', '新品'], ['MASS_PRODUCTION', '量产'], ['DISCONTINUED', '停产']],
     status: [['FOLLOWING', '跟进中'], ['CLOSED', '已关闭']],
     mine: [['true', '是']],
+    responsibilityCategory: customerResponsibilityOptions.map(({ value, label }) => [value, label]),
   };
   const filterInputLabel = (key: FilterKey) => key === 'occurredFrom' || key === 'occurredTo' ? filterLabels[key] : `筛选${filterLabels[key]}`;
   const filterContents = <LedgerFilterPanel anchor={filterAnchor} trigger={filterTrigger} label="筛选面板" title="筛选条件" closeLabel="关闭筛选" onDismiss={closeFilters}>
@@ -259,30 +265,54 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
     </Space>
   </LedgerFilterPanel>;
   const canIssue = capabilities?.canIssue === true;
+  const canDelete = capabilities?.canDelete === true;
+  const canLink = !!targetOrganizationId && ['problem-index:read', 'customer-quality:issues:read', 'customer-quality:issues:sources'].every(permission => permissions.includes(permission));
+  const batchStages = (['ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION', 'CLOSURE'] as const).filter(stage => stages.includes(stage)
+    && permissions.includes('customer-quality:complaints:write') && (stage !== 'CLOSURE' || permissions.includes('customer-quality:complaints:close')));
+  const selectionLimit = 100;
+  const canSelect = canIssue || canDelete || canLink || batchStages.length > 0;
+  const busy = !!batch || !!existingSources || issueOpen;
+  function refreshAfterBatch(ids: string[], removed = false) {
+    const affected = new Set(ids);
+    setBatch(undefined); setExistingSources(undefined);
+    setSelectedSources(current => current.filter(row => !affected.has(row.id)));
+    if (selectedId.current && affected.has(selectedId.current)) {
+      if (removed) clearDetail();
+      else void openDetail(selectedId.current, true).catch(() => undefined);
+    }
+    setRevision(current => current + 1);
+    if (removed && result && page > 1 && result.total - ids.length <= (page - 1) * pageSize) setPage(page - 1);
+  }
+  function actionDenied(cause: unknown) {
+    if (cause instanceof ApiError && cause.status === 401) revoke(cause);
+    else setCapabilityRevision(current => current + 1);
+  }
   const canRegister = stages.includes('REGISTRATION') && permissions.includes('customer-quality:complaints:write');
   const staleSelected = (result?.items ?? []).filter(row => selectedSources.some(source => source.id === row.id && source.version !== row.version));
   const pageSources = result?.items ?? [];
   const selectedIds = new Set(selectedSources.map(source => source.id));
   const selectedOnPage = pageSources.filter(row => selectedIds.has(row.id)).length;
-  const selectionColumn = canIssue ? ledgerSelectionColumn<LedgerItem>({
+  const actionsDisabled = busy || filterOpen || loading || !!error || !!staleSelected.length;
+  const selectedArchived = selectedSources.some(row => row.archived || row.legacyStatus === 'ARCHIVED');
+  const selectionColumn = canSelect ? ledgerSelectionColumn<LedgerItem>({
     label: '选择',
     all: {
       label: '选择当前页客诉', checked: pageSources.length > 0 && selectedOnPage === pageSources.length,
       indeterminate: selectedOnPage > 0 && selectedOnPage < pageSources.length,
-      disabled: !pageSources.length || (selectedOnPage === 0 && selectedSources.length >= 100),
+      disabled: busy || loading || !pageSources.length || (selectedOnPage === 0 && selectedSources.length >= selectionLimit),
       onChange: checked => setSelectedSources(current => {
         if (!checked) {
           const pageIds = new Set(pageSources.map(row => row.id));
           return current.filter(source => !pageIds.has(source.id));
         }
         const currentIds = new Set(current.map(source => source.id));
-        return [...current, ...pageSources.filter(row => !currentIds.has(row.id)).slice(0, 100 - current.length)];
+        return [...current, ...pageSources.filter(row => !currentIds.has(row.id)).slice(0, selectionLimit - current.length)];
       }),
     },
     row: row => ({ label: `选择客诉 ${row.normalized.defectDescription ?? row.normalized.customerName ?? '待补正记录'}`, checked: selectedIds.has(row.id),
-      disabled: selectedSources.length >= 100 && !selectedIds.has(row.id),
+      disabled: busy || loading || selectedSources.length >= selectionLimit && !selectedIds.has(row.id),
       onChange: checked => setSelectedSources(current => checked
-        ? current.length >= 100 || current.some(source => source.id === row.id) ? current : [...current, row]
+        ? current.length >= selectionLimit || current.some(source => source.id === row.id) ? current : [...current, row]
         : current.filter(source => source.id !== row.id)),
     }),
   }) : undefined;
@@ -299,7 +329,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
     { title: filterHeader('项目状态', '按项目状态筛选', 'stage'), onHeaderCell: () => ({ 'aria-label': '项目状态' }), key: 'stage', width: 110, className: 'process-quality-compact-column', align: 'center', render: (_, row) => <Tag>{stageLabel(row.stage)}</Tag> },
     { title: '追溯信息', key: 'trace', width: 150, ellipsis: true, render: (_, row) => [row.normalized.complaintType === 'AFTER_SALES' ? row.normalized.vin : row.normalized.batch, ...ledgerBarcodes(row)].filter(Boolean).join(' / ') || '—' },
     { title: '不良数量', key: 'quantity', width: 90, render: (_, row) => row.normalized.quantity ?? '待补正' },
-    { title: '责任类型', key: 'responsibilityCategory', width: 110, render: (_, row) => responsibilityLabel(row.responsibilityCategory) },
+    { title: filterHeader('责任类型', '按责任类型筛选', 'responsibilityCategory'), onHeaderCell: () => ({ 'aria-label': '责任类型' }), key: 'responsibilityCategory', width: 110, render: (_, row) => responsibilityLabel(row.responsibilityCategory) },
     { title: filterHeader('组件号', '按组件号筛选', 'componentCode'), onHeaderCell: () => ({ 'aria-label': '组件号' }), key: 'componentCode', width: 120, render: (_, row) => row.normalized.componentCode ?? '—' },
     { title: '里程', key: 'mileage', width: 100, render: (_, row) => row.normalized.mileage ?? '—' },
     ...(view === 'ZERO_KM' ? [
@@ -320,25 +350,29 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
       <Link to={scopedLedger(`/app/problem-workspace/${encodeURIComponent(issued.problem.id)}`, organizationId)}>查看问题</Link>
       <Link to={scopedLedger(`/app/customer-quality/problems?${new URLSearchParams({ search: issued.problem.reportNumber })}`, organizationId)}>在客诉问题跟进中查看</Link>
     </Space>} /> : null}
+    {notice ? <Alert type="success" showIcon title={notice.text} action={notice.problemId ? <Link to={scopedLedger(`/app/problem-workspace/${notice.problemId}`, organizationId)}>查看 8D</Link> : undefined} /> : null}
     {authorized ? <>
       <section className="process-quality-card process-quality-compact-ledger">
-        {canIssue && selectedSources.length > 0 ? <div className="process-quality-selection-bar" role="toolbar" aria-label="台账批量操作">
-          <span aria-live="polite">已选择 {selectedSources.length}/100 条（跨页保留）</span>
-          <Button onClick={() => setSelectedSources([])}>清空发单选择</Button>
-          <Button disabled={filterOpen || loading || !!error || !!staleSelected.length} onClick={() => requestLeave(() => setIssueOpen(true))}>发起客户8D</Button>
+        {canSelect && selectedSources.length > 0 ? <div className="process-quality-selection-bar" role="toolbar" aria-label="台账批量操作">
+          <span aria-live="polite">已选择 {selectedSources.length}/{selectionLimit} 条（跨页保留）</span>
+          <Button disabled={busy} onClick={() => requestLeave(() => setSelectedSources([]))}>取消选择</Button>
+          {canLink ? <Button disabled={actionsDisabled || selectedArchived} onClick={() => requestLeave(() => setExistingSources(selectedSources))}>关联已有问题</Button> : null}
+          {batchStages.map(stage => <Button key={stage} aria-label={`批量${stage === 'CLOSURE' ? '关闭跟进' : maintenanceTitles[stage]}`} disabled={actionsDisabled || selectedArchived || selectedSources.some(row => stage === 'CLOSURE' ? row.status !== 'FOLLOWING' || row.qualityEngineerId !== session?.userId : row.status === 'CLOSED' && !permissions.includes('customer-quality:complaints:closed-edit'))} onClick={() => requestLeave(() => setBatch({ stage, records: selectedSources }))}>{stage === 'CLOSURE' ? '关闭跟进' : maintenanceTitles[stage]}</Button>)}
+          {canDelete ? <Button danger disabled={actionsDisabled} onClick={() => requestLeave(() => setBatch({ stage: 'DELETE', records: selectedSources }))}>删除所选</Button> : null}
         </div> : null}
         {staleSelected.length ? <Alert type="warning" title="所选来源版本已更新。" action={<Button onClick={() => setSelectedSources(current => current.map(row => staleSelected.find(latest => latest.id === row.id) ?? row))}>更新所选版本</Button>} /> : null}
         <LedgerTable<LedgerItem> compactHeaders compactLayout pinnedHorizontalScroll actionBar={<div className="process-quality-toolbar-main" role="group" aria-label="台账工具栏">
         <div className="customer-ledger-views" role="group" aria-label="台账视图">{([['ALL', '全部'], ['ZERO_KM', '零公里'], ['AFTER_SALES', '售后']] as const).map(([value, label]) => <Button key={value} aria-label={label} type={view === value ? 'primary' : 'default'} aria-pressed={view === value} onClick={() => chooseView(value)}>{label}</Button>)}</div>
-        <Input.Search aria-label="搜索客诉" placeholder="客户、描述或原填写" allowClear value={searchDraft} onChange={event => setSearchDraft(event.target.value)} onSearch={value => requestLeave(() => { setSearch(value.trim()); setPage(1); })} />
+        <Input.Search aria-label="搜索客诉" placeholder="客户、描述或原填写" allowClear value={searchDraft} onChange={event => setSearchDraft(event.target.value)} onSearch={value => requestLeave(() => { if (search !== value.trim()) setSelectedSources([]); setSearch(value.trim()); setPage(1); })} />
           {canRegister ? <><Button aria-label="人工登记客诉" type="primary" onClick={() => requestLeave(() => setEditorOpen(true))}>人工登记客诉</Button><Button aria-label="粘贴 / Excel 导入" onClick={() => requestLeave(() => setImportOpen(true))}>粘贴 / Excel 导入</Button></> : null}
         <LedgerFilterPopover open={filterSource === 'toolbar'} trigger={filterTrigger} label="筛选条件" count={Object.keys(filters).length} onOpen={openFilters} onDismiss={closeFilters} onFocus={focusFilter} placement="bottom">{filterContents}</LedgerFilterPopover>
+        {canIssue ? <Button disabled={!selectedSources.length || actionsDisabled || selectedArchived} onClick={() => requestLeave(() => setIssueOpen(true))}>发起客户8D</Button> : null}
         <Button aria-label="刷新" onClick={refresh} loading={loading}>刷新</Button>
         {capabilityError ? <Button onClick={() => setCapabilityRevision(value => value + 1)}>重试操作权限</Button> : null}
         {engineerColumnVisible ? lookupRetry('重试工程师选项', candidateError) : null}
         </div>} loading={loading && !!result} bodyFallback={loading && !result ? <div className="process-quality-loading"><Spin aria-label="加载客诉台账" /></div> : error ? <Button onClick={refresh}>重试台账读取</Button> : undefined} ledgerId="customer-quality-ledger" organizationId={targetOrganizationId} viewId={`${view}:registration`} requiredColumnKeys={['defectDescription']} defaultVisibleColumnKeys={defaultColumns} onResolvedVisibleColumnKeys={updateVisibleColumns} selectionColumn={selectionColumn} className="process-quality-ledger customer-ledger-table" tableLayout="fixed" rowKey="id" dataSource={result?.items ?? []} columns={columns.map(column => ({ ...column, align: column.key === 'defectDescription' ? 'left' : 'center' }))} locale={{ emptyText: <Empty description="权限范围内暂无符合条件的客诉" /> }} pagination={{ current: page, pageSize, total: result?.total ?? 0, showTotal: total => <Typography.Text>共 {total} 条</Typography.Text>, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => requestLeave(() => { setPage(size === pageSize ? next : 1); setPageSize(size); }) }} />
       </section>
-      <Drawer title="客诉详情" open={detailOpen} onClose={() => requestLeave(clearDetail, true)} size="min(760px, 100vw)" destroyOnHidden classNames={{ header: 'process-quality-drawer-header' }} extra={<div ref={setHeaderActions} />}>
+      <Drawer title="客诉详情" open={detailOpen} onClose={() => requestLeave(clearDetail, true)} size="min(760px, 100vw)" destroyOnHidden classNames={{ header: 'process-quality-drawer-header' }} extra={<Space wrap><div ref={setHeaderActions} />{canDelete && detail ? <Button danger disabled={busy || detailLoading || !!detailError} onClick={() => requestLeave(() => setBatch({ stage: 'DELETE', records: [detail], single: true }))}>删除台账</Button> : null}</Space>}>
         {detailLoading && !detail ? <div className="process-quality-loading"><Spin aria-label="正在加载客诉详情" /></div> : null}<LedgerError cause={detailError} />
         {detailError && selectedId.current ? <Button onClick={() => { void openDetail(selectedId.current!).catch(() => undefined); }}>重试详情读取</Button> : null}
         {lookupRetry('重试工程师选项', candidateError)}
@@ -347,6 +381,12 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
       </Drawer>
       {editorOpen && canRegister ? <CustomerLedgerEditor organizationId={organizationId} customers={customers} customerPickerFeedback={lookupRetry('重试客户选项', customerError) ?? (!hasCustomers ? <Spin size="small" aria-label="加载客户选项" /> : null)} onDenied={revoke} onClose={() => setEditorOpen(false)} onSaved={saved} refreshDetail={async () => undefined} /> : null}
       {importOpen && canRegister ? <CustomerLedgerImportPanel organizationId={organizationId} existing={result?.items ?? []} customers={customers} onDenied={revoke} onClose={() => setImportOpen(false)} onCommitted={() => setRevision(current => current + 1)} /> : null}
+      {batch ? <CustomerLedgerBatchDialog {...batch} organizationId={organizationId} allowed={batch.stage === 'DELETE' ? canDelete : batchStages.includes(batch.stage)} onDenied={actionDenied} onClose={() => setBatch(undefined)}
+        onRefresh={() => refreshAfterBatch(batch.records.map(row => row.id))}
+        onSaved={ids => { setNotice({ text: `已${batch.stage === 'DELETE' ? '删除' : '更新'} ${ids.length} 条客诉` }); refreshAfterBatch(ids, batch.stage === 'DELETE'); }} /> : null}
+      {existingSources && canLink && targetOrganizationId ? <CustomerExistingEightDDialog sources={existingSources} organizationId={targetOrganizationId} onDenied={actionDenied} onClose={() => setExistingSources(undefined)}
+        onRefresh={() => refreshAfterBatch(existingSources.map(row => row.id))}
+        onLinked={report => { setNotice({ text: `已关联到 8D ${report.reportNumber}`, problemId: report.problemId }); refreshAfterBatch(existingSources.map(row => row.id)); }} /> : null}
       {issueOpen && canIssue ? <InternalEightDIssueDrawer domain="customer-quality" organizationId={organizationId} sources={selectedSources.map(({ id, organizationId: sourceOrganizationId, version, normalized }) => ({ id, organizationId: sourceOrganizationId, version, description: normalized.defectDescription ?? '待补正' }))} onClose={() => setIssueOpen(false)} onDenied={revoke} onIssued={value => { setIssued(value); setIssueOpen(false); setSelectedSources([]); setRevision(current => current + 1); }} /> : null}
     </> : loading ? <Spin aria-label="正在读取客诉台账权限" /> : <Typography.Paragraph>权限读取未完成，台账未加载。请重新进入页面重试。</Typography.Paragraph>}
   </main>;

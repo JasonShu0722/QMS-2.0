@@ -1,29 +1,30 @@
-import type { components } from '@qms/contracts';
+import type { components, operations } from '@qms/contracts';
 import { Alert, Button, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Select, Space, Spin, Table, Tag, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useInRouterContext, useSearchParams } from 'react-router-dom';
-import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
 import { ApiError, apiRequest, csrfToken, safeAccountError } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import type { Attachment } from '../attachments/attachments';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
 import { MaterialMasterSelect } from './MaterialMasterSelect';
-import { referencePath } from './IncomingFilters';
+import { IncomingFilters, referencePath, type IncomingFilter } from './IncomingFilters';
 import { defectSourceUrl, incomingApi, incomingPath, incomingUrl } from './incomingRoutes';
-import { useIncomingRead } from './incomingUi';
+import { IncomingTable, useIncomingGrants, useIncomingLedger, useIncomingRead } from './incomingUi';
+import { useIncomingBatchActions } from './IncomingBatchActions';
 import './supplier-incoming.css';
 
 type CreateInput = components['schemas']['CreateIncomingInspectionDto'];
 type CompleteInput = components['schemas']['CompleteIncomingInspectionDto'];
 type CorrectInput = components['schemas']['CorrectIncomingInspectionDto'];
 type Inspection = components['schemas']['IncomingInspectionDto'];
-type InspectionPage = components['schemas']['IncomingInspectionPageDto'];
+type InspectionQuery = NonNullable<operations['SupplierIncomingController_list']['parameters']['query']>;
 type InspectionStatus = Inspection['status'];
 type MutationBody = CreateInput | CompleteInput | CorrectInput | { fileId: string; expectedVersion: number; organizationId?: string };
 
 const basePath = '/api/v1/supplier-incoming/inspections';
 const statusLabels: Record<InspectionStatus, string> = { DRAFT: '草稿', COMPLETED: '已完成', CORRECTED: '已更正' };
+const inspectionFilters: IncomingFilter<InspectionQuery>[] = [{ key: 'materialCode', label: '物料编码' }, { key: 'status', label: '状态', options: statusLabels }];
 
 function isDenied(cause: unknown) {
   return cause instanceof ApiError && (cause.status === 403 || cause.code === 'FEATURE_PERMISSION_DENIED' || cause.code === 'ORGANIZATION_SCOPE_DENIED');
@@ -60,51 +61,46 @@ function RoutedInspectionLedger() {
 }
 
 function InspectionLedger({ initialId, organizationId, clearInitial }: { initialId?: string; organizationId?: string; clearInitial?: () => void }) {
-  const [pageSize, setPageSize] = useLedgerPageSize('supplier-incoming', organizationId);
   const requestLeave = useNavigationGuard();
-  const [rows, setRows] = useState<Inspection[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<InspectionStatus>();
-  const [materialCode, setMaterialCode] = useState('');
-  const [queryMaterial, setQueryMaterial] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<unknown>();
-  const [revision, setRevision] = useState(0);
+  const [filters, setFilters] = useState(new URLSearchParams());
+  const read = useIncomingLedger<Inspection>('supplier-incoming', basePath, organizationId, filters);
   const [selectedId, setSelectedId] = useState<string | undefined>(initialId);
   const [createOpen, setCreateOpen] = useState(false);
+  const grants = useIncomingGrants(organizationId);
+  const canDelete = grants.has('supplier-incoming:inspections:write');
+  const closeDetail = () => { setSelectedId(undefined); if (initialId) clearInitial?.(); };
+  const [detailRevision, setDetailRevision] = useState(0);
+  const batch = useIncomingBatchActions({ path: basePath, organizationId,
+    scope: JSON.stringify([organizationId, filters.toString(), read.pagination.current, read.pagination.pageSize]),
+    rows: read.data?.items ?? [], canDelete, disabled: read.loading || !!read.error,
+    label: row => `${row.materialCode} ${row.incomingBatch}`, onDenied: grants.reload,
+    onChanged: (ids, deleted) => {
+      if (selectedId && deleted && ids.includes(selectedId)) closeDetail();
+      else if (selectedId) setDetailRevision(value => value + 1);
+      if (deleted) read.refreshAfterDelete(ids.length); else read.reload();
+    },
+  });
 
-  async function load() {
-    setLoading(true); setError(undefined);
-    const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-    if (status) query.set('status', status);
-    if (queryMaterial.trim()) query.set('materialCode', queryMaterial.trim());
-    try {
-      const result = await apiRequest<InspectionPage>(incomingUrl(basePath, organizationId, query));
-      setRows(result.items); setTotal(result.total);
-    } catch (cause) { setRows([]); setTotal(0); setError(cause); }
-    finally { setLoading(false); }
-  }
-  useEffect(() => { void load(); }, [page, pageSize, status, queryMaterial, revision]);
-
-  return <main className="supplier-incoming-page">
+  return <main className="supplier-incoming-page process-quality-compact-ledger">
     <h1 className="sr-only">来料检验台账</h1>
-    {error ? <Alert type={isDenied(error) ? 'warning' : 'error'} showIcon title={errorTitle(error, 'IQC 台账加载失败，请重试。')} description={error instanceof ApiError ? error.traceId : undefined} action={isDenied(error) ? undefined : <Button onClick={() => void load()}>重试</Button>} /> : null}
-    <section className="supplier-incoming-card">
-      <LedgerTable<Inspection> compactLayout compactHeaders fillWidth pinnedHorizontalScroll ledgerId="supplier-incoming" organizationId={organizationId} requiredColumnKeys={['supplierName']} rowKey="id" loading={loading} dataSource={loading || error ? [] : rows} actionBar={<Space wrap>
-        <Input.Search aria-label="按物料编码筛选" placeholder="物料编码" allowClear value={materialCode} onChange={(event) => setMaterialCode(event.target.value)} onSearch={(value) => { setPage(1); setQueryMaterial(value); }} />
-        <Select aria-label="按状态筛选" placeholder="全部状态" allowClear value={status} onChange={(value) => { setStatus(value); setPage(1); }} options={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))} />
-        <Button onClick={() => setRevision((value) => value + 1)} loading={loading}>刷新</Button><Button type="primary" onClick={() => setCreateOpen(true)}>新建检验草稿</Button>
-      </Space>} locale={{ emptyText: error ? '—' : <Empty description={queryMaterial || status ? '没有匹配的检验记录' : '暂无来料检验记录'} /> }} pagination={loading || error ? false : { current: page, pageSize, total, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => requestLeave(() => { setPage(size === pageSize ? next : 1); setPageSize(size); }) }} columns={[
-        { key: 'supplierName', title: '供应商', dataIndex: 'supplierName', render: (value: string, row) => <Button className="supplier-incoming-supplier-link" type="link" onClick={() => setSelectedId(row.id)}>{value || row.supplierBusinessCode}</Button> },
-        { key: 'materialCode', title: '物料编码', dataIndex: 'materialCode', ellipsis: true }, { key: 'materialName', title: '物料名称', dataIndex: 'materialName', ellipsis: true, render: name => name || '—' }, { key: 'incomingBatch', title: '来料批次', dataIndex: 'incomingBatch', ellipsis: true },
+      <IncomingFilters fields={inspectionFilters} organizationId={organizationId} applied={filters} disabled={batch.locked} onApply={next => requestLeave(() => { setFilters(next); read.resetPage(); })}>
+      {({ control, header }) => <IncomingTable read={read} ledgerId="supplier-incoming" organizationId={organizationId} requiredColumnKeys={['supplierName']}
+        loadError="IQC 台账加载失败，请重试。"
+        selectionColumn={batch.selectionColumn} pagination={{ ...read.pagination, disabled: batch.locked }}
+        empty={filters.size ? '没有匹配的检验记录' : '暂无来料检验记录'} actionBar={<Space wrap>{control}
+          <Button disabled={batch.locked} onClick={() => { batch.clear(); read.reload(); }} loading={read.loading}>刷新</Button><Button type="primary" disabled={batch.locked} onClick={() => setCreateOpen(true)}>新建检验草稿</Button>
+        </Space>} columns={[
+        { key: 'supplierName', title: '供应商', width: 180, dataIndex: 'supplierName', render: (value: string, row) => <button className="process-quality-detail-link" type="button" onClick={() => requestLeave(() => setSelectedId(row.id))}>{value || row.supplierBusinessCode}</button> },
+        { key: 'materialCode', title: header('materialCode'), width: 150, dataIndex: 'materialCode', ellipsis: true }, { key: 'materialName', title: '物料名称', width: 160, dataIndex: 'materialName', ellipsis: true, render: name => name || '—' }, { key: 'incomingBatch', title: '来料批次', width: 140, dataIndex: 'incomingBatch', ellipsis: true },
         { title: '收货 / 抽检', key: 'quantity', render: (_: unknown, row) => `${row.receivedQuantity} / ${row.sampledQuantity}` },
-        { key: 'conclusion', title: '结论', dataIndex: 'conclusion', render: (value: Inspection['conclusion']) => value === 'PENDING' ? '未完成' : value }, { key: 'status', title: '状态', dataIndex: 'status', render: statusTag },
-        { key: 'updatedAt', title: '更新时间', dataIndex: 'updatedAt', render: (value: string) => new Date(value).toLocaleString('zh-CN') },
-      ]} />
-    </section>
-    {createOpen ? <CreateInspectionModal organizationId={organizationId} close={() => setCreateOpen(false)} saved={() => { setCreateOpen(false); setPage(1); setRevision((value) => value + 1); }} /> : null}
-    {selectedId ? <InspectionDrawer id={selectedId} organizationId={organizationId} close={() => { setSelectedId(undefined); if (initialId) clearInitial?.(); }} refreshed={() => setRevision((value) => value + 1)} /> : null}
+        { key: 'conclusion', title: '结论', width: 96, dataIndex: 'conclusion', render: (value: Inspection['conclusion']) => value === 'PENDING' ? '未完成' : value }, { key: 'status', title: header('status'), width: 100, dataIndex: 'status', render: statusTag },
+        { key: 'updatedAt', title: '更新时间', width: 165, dataIndex: 'updatedAt', render: (value: string) => new Date(value).toLocaleString('zh-CN') },
+      ]} />}
+      </IncomingFilters>
+    {createOpen ? <CreateInspectionModal organizationId={organizationId} close={() => setCreateOpen(false)} saved={() => { setCreateOpen(false); read.resetPage(); read.reload(); }} /> : null}
+    {selectedId ? <InspectionDrawer key={`${selectedId}:${detailRevision}`} id={selectedId} organizationId={organizationId} close={closeDetail} refreshed={read.reload} onDelete={canDelete ? batch.deleteRow : undefined} /> : null}
+    {batch.actions}
+    {batch.dialog}
   </main>;
 }
 
@@ -135,7 +131,7 @@ function CreateInspectionModal({ organizationId, close, saved }: { organizationI
   </Modal>;
 }
 
-function InspectionDrawer({ id, organizationId, close, refreshed }: { id: string; organizationId?: string; close: () => void; refreshed: () => void }) {
+function InspectionDrawer({ id, organizationId, close, refreshed, onDelete }: { id: string; organizationId?: string; close: () => void; refreshed: () => void; onDelete?: (record: Inspection) => void }) {
   const inRouter = useInRouterContext();
   const [record, setRecord] = useState<Inspection>();
   const [loading, setLoading] = useState(true);
@@ -178,13 +174,19 @@ function InspectionDrawer({ id, organizationId, close, refreshed }: { id: string
     ? incomingUrl(`${incomingApi}/defects/capabilities`, organizationId) : undefined);
   const defectTarget = canOfferDefect && !locked && defectCapabilities.data?.canRegister
     ? defectSourceUrl('IQC', record.id, record.version, organizationId) : undefined;
-  return <Drawer open title="来料检验详情" size={Math.min(720, window.innerWidth - 16)} onClose={closeDrawer} closable={!locked} keyboard={!locked} mask={{ closable: !locked }}>
+  return <Drawer open title="来料检验详情" size="min(760px, 100vw)" onClose={closeDrawer} closable={!locked} keyboard={!locked} mask={{ closable: !locked }}
+    classNames={{ header: 'process-quality-drawer-header' }} extra={!loading && record ? <Space wrap>
+      {onDelete && <Button danger disabled={locked} onClick={() => onDelete(record)}>删除台账</Button>}
+      {record.status === 'DRAFT' ? <>
+      <Button type="primary" disabled={locked} loading={busy} onClick={() => void complete('PASS')}>完成并判定合格</Button>
+      <Button danger disabled={locked} loading={busy} onClick={() => void complete('NG')}>完成并判定不合格</Button>
+      </> : <Button disabled={locked} onClick={() => setCorrectionOpen(true)}>发起更正</Button>}
+    </Space> : null}>
     {loading ? <div className="supplier-incoming-loading"><Spin /></div> : error ? <Alert type={isDenied(error) ? 'warning' : 'error'} showIcon title={errorTitle(error, '详情加载失败，请重试。')} action={!isDenied(error) ? <Button onClick={() => void load()}>重试</Button> : undefined} /> : record ? <div className="supplier-incoming-detail">
       <Space align="center">{statusTag(record.status)}<Typography.Text type="secondary">版本 {record.version}</Typography.Text></Space>
       {record.materialName && <Descriptions column={1} items={[{ key: 'materialName', label: '物料名称', children: record.materialName }]} />}
       <Descriptions column={{ xs: 1, sm: 2 }} items={[{ key: 'id', label: '检验记录 ID', children: <Typography.Text copyable={{ text: record.id }}>{record.id}</Typography.Text>, span: 2 }, { key: 'supplier', label: '供应商', children: record.supplierName || record.supplierBusinessCode }, { key: 'material', label: '物料编码', children: record.materialCode }, { key: 'batch', label: '来料批次', children: record.incomingBatch }, { key: 'quantity', label: '收货 / 抽检', children: `${record.receivedQuantity} / ${record.sampledQuantity}` }, { key: 'conclusion', label: '结论', children: record.conclusion === 'PENDING' ? '未完成' : record.conclusion }, { key: 'source', label: '来源', children: record.sourceSystem === 'MANUAL' ? '人工登记' : 'MES' }, { key: 'reason', label: '更正原因', children: record.correctionReason ?? '—' }]} />
       {actionError ? <Alert type={isDenied(actionError) ? 'warning' : 'error'} showIcon title={errorTitle(actionError, '操作失败，请刷新后重试。')} description={actionError instanceof ApiError ? actionError.traceId : undefined} /> : null}
-      {record.status === 'DRAFT' ? <Space wrap><Button type="primary" disabled={locked} loading={busy} onClick={() => void complete('PASS')}>完成并判定合格</Button><Button danger disabled={locked} loading={busy} onClick={() => void complete('NG')}>完成并判定不合格</Button></Space> : <Button disabled={locked} onClick={() => setCorrectionOpen(true)}>发起更正</Button>}
       <Space wrap>
         {linkedProblemId ? <a href={incomingUrl(`/app/supplier-quality/problems/${linkedProblemId}`, organizationId)}>查看供应商问题</a> : null}
         {defectTarget ? inRouter ? <Link to={defectTarget}>登记来料不良</Link> : <a href={defectTarget}>登记来料不良</a> : null}

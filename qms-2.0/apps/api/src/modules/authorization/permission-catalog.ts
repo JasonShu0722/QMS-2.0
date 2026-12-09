@@ -110,6 +110,7 @@ export const PERMISSION_CATALOG: Group[] = [
     { key: 'customer-complaints', name: '客户客诉台账', status: 'active', operations: [
       operation('customer-quality:complaints:read', '查看客户客诉台账'),
       operation('customer-quality:complaints:write', '维护客户客诉台账'),
+      operation('customer-quality:complaints:delete', '删除客诉台账'),
       operation('customer-quality:complaints:close', '关闭及恢复本人跟进的客诉台账'),
       operation('customer-quality:complaints:closed-edit', '补充已关闭客诉资料'),
         operation('customer-quality:complaints:reassign', '人工交接任职已失效的客诉跟进人'),

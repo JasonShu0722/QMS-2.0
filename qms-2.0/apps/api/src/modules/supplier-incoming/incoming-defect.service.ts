@@ -9,8 +9,9 @@ import { FileLifecycleService } from '../file-management/file-lifecycle.service.
 import { MaterialMasterService } from '../material-master/material-master.service.js';
 import { SupplierQualityService } from '../supplier-quality/supplier-quality.service.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
-import { DEFECT_READ, DEFECT_WRITE, KEY_READ, assertVersion, factIdentity, factPage, findFact, hasIssuedInspectionProblem, requireMaterialName, scope, snapshotFact, type FactRow } from './incoming-facts.store.js';
-import type { CreateIncomingDefectDto, IncomingDefectFieldsDto, IncomingDefectQueryDto, IncomingDefectSourceDto, IncomingSourceRefreshDto, IncomingSourceRefDto, IncomingVersionDto, UpdateIncomingDefectDto } from './incoming-defect.dto.js';
+import { DEFECT_READ, DEFECT_WRITE, KEY_READ, assertVersion, deleteIncomingBatch, factIdentity, factPage, findFact, hasIssuedInspectionProblem, lockIncomingBatch, requireMaterialName, scope, snapshotFact, type FactRow } from './incoming-facts.store.js';
+import type { CreateIncomingDefectDto, IncomingBulkDispositionDto, IncomingDefectFieldsDto, IncomingDefectQueryDto, IncomingDefectSourceDto, IncomingSourceRefreshDto, IncomingSourceRefDto, IncomingVersionDto, UpdateIncomingDefectDto } from './incoming-defect.dto.js';
+import type { IncomingBulkDeleteDto } from './supplier-incoming.dto.js';
 import { assertDefectQuantities, fail, incomingCalendarDate, READ_PERMISSION } from './supplier-incoming.rules.js';
 import { INCOMING_AUTO_ISSUE, INCOMING_ISSUE_PERMISSION, incomingAutoIssueKey, qualifiesForAutomaticIssue } from './incoming-issue-policy.js';
 
@@ -32,6 +33,12 @@ export class IncomingDefectService {
 
   async lockForIssue(tx: AdminTransaction, organizationId: string, id: string): Promise<IncomingDefectIssueFact> {
     return serialize(await findFact<DefectFacts>(tx, resource, organizationId, id, true));
+  }
+
+  async lockForAutomaticIssue(tx: AdminTransaction, organizationId: string, id: string) {
+    const [row] = await tx.$queryRaw<FactRow<DefectFacts>[]>`SELECT * FROM supplier_incoming_defects
+      WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid AND deleted_at IS NULL FOR UPDATE`;
+    return row ? serialize(row) : null;
   }
 
   async assertIssueSource(tx: AdminTransaction, fact: IncomingDefectIssueFact, mode: 'issue' | 'status' = 'issue'): Promise<void> {
@@ -98,8 +105,35 @@ export class IncomingDefectService {
       const permissions = await assertAdminAccess(tx, actor, organizationId, DEFECT_READ);
       const registration = permissions.includes(DEFECT_WRITE) && await allowedProblemWorkflowStages(tx, actor, organizationId, 'INCOMING_LEDGER', ['REGISTRATION']);
       const issue = permissions.includes(INCOMING_ISSUE_PERMISSION) && await allowedProblemWorkflowStages(tx, actor, organizationId, 'INCOMING_EIGHT_D', ['ISSUE']);
-      return { canRegister: !!registration && registration.length > 0, canIssue: !!issue && issue.length > 0 };
+      const canRegister = !!registration && registration.length > 0;
+      return { canRegister, canIssue: !!issue && issue.length > 0, canDelete: canRegister, canBulkDisposition: canRegister };
     });
+  }
+
+  async bulkDelete(actor: AdminActor, input: IncomingBulkDeleteDto, traceId: string, key?: string) {
+    const organizationId = scope(actor, input.organizationId);
+    return this.mutations.run({ actor, organizationId, key, traceId, action: 'SUPPLIER_INCOMING_DEFECTS_DELETED', payload: input,
+      permission: DEFECT_WRITE, isolationLevel: 'ReadCommitted' },
+    tx => deleteIncomingBatch(tx, this.audit, actor, resource, organizationId, input.items, traceId),
+    tx => assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_LEDGER', 'REGISTRATION'));
+  }
+
+  async bulkDisposition(actor: AdminActor, input: IncomingBulkDispositionDto, traceId: string, key?: string) {
+    const organizationId = scope(actor, input.organizationId);
+    const action = 'SUPPLIER_INCOMING_DEFECT_DISPOSITION_UPDATED';
+    return this.mutations.run({ actor, organizationId, key, traceId, action, payload: input,
+      permission: DEFECT_WRITE, isolationLevel: 'ReadCommitted' }, async tx => {
+      const rows = await lockIncomingBatch<FactRow<DefectFacts>>(tx, resource, organizationId, input.items);
+      const results = new Map<string, IncomingDefectIssueFact>();
+      for (const current of rows) {
+        const facts = { ...current.facts, disposition: input.disposition };
+        const [row] = await tx.$queryRaw<FactRow<DefectFacts>[]>`UPDATE supplier_incoming_defects SET facts = ${JSON.stringify(facts)}::jsonb,
+          version = version + 1, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ${current.id}::uuid AND owner_organization_id = ${organizationId}::uuid RETURNING *`;
+        results.set(row.id, await this.record(tx, actor, row, action, traceId));
+      }
+      return input.items.map(item => results.get(item.id.toLowerCase())!);
+    }, tx => assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_LEDGER', 'REGISTRATION'));
   }
 
   async create(actor: AdminActor, input: CreateIncomingDefectDto, traceId: string, key?: string) {
@@ -108,9 +142,12 @@ export class IncomingDefectService {
       additionalAccess: input.source ? [{ organizationId, permission: input.source.type === 'IQC' ? READ_PERMISSION : KEY_READ }] : [] }, async tx => {
       if (input.source) {
         const table = this.sourceTable(input.source.type);
-        const [source] = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM ${table} WHERE owner_organization_id = ${organizationId}::uuid AND id = ${input.source.id}::uuid FOR UPDATE`);
+        const [source] = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM ${table} WHERE owner_organization_id = ${organizationId}::uuid AND id = ${input.source.id}::uuid AND deleted_at IS NULL FOR UPDATE`);
         if (!source) fail('SUPPLIER_INCOMING_NOT_FOUND', 404);
-        const [existing] = await tx.$queryRaw<FactRow<DefectFacts>[]>`SELECT * FROM supplier_incoming_defects WHERE owner_organization_id = ${organizationId}::uuid AND source_type = ${input.source.type} AND source_id = ${input.source.id}::uuid`;
+        const [existing] = await tx.$queryRaw<(FactRow<DefectFacts> & { deleted_at: Date | null })[]>`SELECT * FROM supplier_incoming_defects
+          WHERE owner_organization_id = ${organizationId}::uuid AND source_type = ${input.source.type} AND source_id = ${input.source.id}::uuid
+            AND (deleted_at IS NULL OR problem_id IS NOT NULL OR legacy_problem_id IS NOT NULL)`;
+        if (existing?.deleted_at) fail('SUPPLIER_INCOMING_ISSUE_SOURCE_LINKED', 409);
         if (existing) return serialize(existing);
       }
       const origin = input.source ? await this.readSource(tx, organizationId, input.source) : null;
@@ -229,11 +266,11 @@ export class IncomingDefectService {
   private async readSource(tx: AdminTransaction, organizationId: string, input: IncomingSourceRefDto, refresh = false) {
     if (refresh) {
       const [current] = await tx.$queryRaw<{ version: number }[]>(Prisma.sql`SELECT version FROM ${this.sourceTable(input.type)}
-        WHERE id = ${input.id}::uuid AND owner_organization_id = ${organizationId}::uuid FOR SHARE`);
+        WHERE id = ${input.id}::uuid AND owner_organization_id = ${organizationId}::uuid AND deleted_at IS NULL FOR SHARE`);
       if (!current || current.version !== input.version) fail('SUPPLIER_INCOMING_ISSUE_SOURCE_CHANGED', 409);
     }
     if (input.type === 'IQC') {
-      const [row] = await tx.$queryRaw<{ id: string; version: number; conclusion: string; status: string; profile_id: string; supplier_name: string; supplier_business_code: string; material_code: string; source_snapshot: { materialName?: unknown }; incoming_batch: string; received_quantity: number; sampled_quantity: number }[]>`SELECT * FROM supplier_incoming_inspections WHERE owner_organization_id = ${organizationId}::uuid AND id = ${input.id}::uuid`;
+      const [row] = await tx.$queryRaw<{ id: string; version: number; conclusion: string; status: string; profile_id: string; supplier_name: string; supplier_business_code: string; material_code: string; source_snapshot: { materialName?: unknown }; incoming_batch: string; received_quantity: number; sampled_quantity: number }[]>`SELECT id, version, conclusion, status, profile_id, supplier_name, supplier_business_code, material_code, source_snapshot, incoming_batch, received_quantity, sampled_quantity, inspector_id, inspected_at, source_system, external_record_key, external_batch_key, observed_at, correction_reason, owner_organization_id, supplier_organization_id, created_at, updated_at, created_by_id FROM supplier_incoming_inspections WHERE owner_organization_id = ${organizationId}::uuid AND id = ${input.id}::uuid AND deleted_at IS NULL`;
       if (!row) fail('SUPPLIER_INCOMING_NOT_FOUND', 404);
       if (row.version !== input.version) fail('CONCURRENCY_CONFLICT', 409);
       if (row.conclusion !== 'NG' || !eligibleSourceStatuses.IQC.includes(row.status)) fail('SUPPLIER_INCOMING_PROBLEM_REQUIRES_NG', 409);

@@ -1,15 +1,20 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { PROBLEM_WORKFLOW_SCOPES, type ProblemWorkflowStage } from '../../common/problem-workflow/problem-workflow-access.js';
-import { PROCESS_RESPONSIBILITY_CATEGORIES, type ProcessResponsibilityCategory } from '../process-quality/process-defect-ledger.service.js';
+import { PROCESS_RESPONSIBILITY_CATEGORIES } from '../process-quality/process-defect-ledger.service.js';
 
 export const customerMaintenanceStages = ['ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION'] as const;
+const bulkStages = [...customerMaintenanceStages, 'CLOSURE'] as const;
+export const customerResponsibilityCategories = [...PROCESS_RESPONSIBILITY_CATEGORIES.filter(category => category !== 'FALSE_POSITIVE'), 'NTF'] as const;
+export type CustomerResponsibilityCategory = (typeof customerResponsibilityCategories)[number];
+export const customerLedgerBatchMax = 1000;
 export const failureAnalysisResource = 'CustomerComplaintFailureAnalysis';
 
 export class CustomerLedgerCapabilitiesDto {
   @ApiProperty({ enum: PROBLEM_WORKFLOW_SCOPES.CUSTOMER_LEDGER, isArray: true }) stages!: ProblemWorkflowStage[];
   @ApiProperty() canIssue!: boolean;
+  @ApiProperty() canDelete!: boolean;
 }
 
 export class CustomerLedgerMaintenanceOptionsQueryDto {
@@ -22,6 +27,7 @@ export class CustomerLedgerMaintenanceOptionsQueryDto {
 }
 
 export class CustomerLedgerMaintenanceDto {
+  @ApiPropertyOptional({ type: String, enum: customerResponsibilityCategories, nullable: true }) responsibilityCategory?: CustomerResponsibilityCategory | null;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) analysisUserId!: string | null;
   @ApiProperty({ type: String, nullable: true }) analysisUserName!: string | null;
   @ApiProperty({ type: String, nullable: true }) analysisNotes!: string | null;
@@ -33,17 +39,38 @@ export class CustomerLedgerMaintenanceDto {
   @ApiProperty({ type: String, nullable: true }) dispositionNote!: string | null;
 }
 
-export class CustomerLedgerMaintenanceUpdateDto {
-  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
-  @ApiProperty({ minimum: 1, maximum: 2147483646 }) @IsInt() @Min(1) @Max(2147483646) expectedVersion!: number;
-  @ApiProperty({ enum: customerMaintenanceStages }) @IsIn(customerMaintenanceStages) stage!: (typeof customerMaintenanceStages)[number];
+class CustomerLedgerMaintenanceFieldsDto {
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() analysisUserId?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(10000) analysisNotes?: string | null;
   @ApiPropertyOptional({ type: String, format: 'date', nullable: true }) @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) analysisCompletedOn?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(100) materialCode?: string | null;
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() supplierProfileId?: string | null;
-  @ApiPropertyOptional({ type: String, enum: PROCESS_RESPONSIBILITY_CATEGORIES, nullable: true }) @IsOptional() @IsIn(PROCESS_RESPONSIBILITY_CATEGORIES) responsibilityCategory?: ProcessResponsibilityCategory | null;
+  @ApiPropertyOptional({ type: String, enum: customerResponsibilityCategories, nullable: true }) @IsOptional() @IsIn([...customerResponsibilityCategories, 'FALSE_POSITIVE']) responsibilityCategory?: CustomerResponsibilityCategory | 'FALSE_POSITIVE' | null;
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(10000) dispositionNote?: string | null;
+}
+
+export class CustomerLedgerMaintenanceUpdateDto extends CustomerLedgerMaintenanceFieldsDto {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
+  @ApiProperty({ minimum: 1, maximum: 2147483646 }) @IsInt() @Min(1) @Max(2147483646) expectedVersion!: number;
+  @ApiProperty({ enum: customerMaintenanceStages }) @IsIn(customerMaintenanceStages) stage!: (typeof customerMaintenanceStages)[number];
+}
+
+export class CustomerLedgerVersionedItemDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() id!: string;
+  @ApiProperty({ minimum: 1, maximum: 2147483646 }) @IsInt() @Min(1) @Max(2147483646) expectedVersion!: number;
+}
+
+export class CustomerLedgerBulkMaintenanceDto extends CustomerLedgerMaintenanceFieldsDto {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
+  @ApiProperty({ type: [CustomerLedgerVersionedItemDto], minItems: 1, maxItems: customerLedgerBatchMax })
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(customerLedgerBatchMax) @ArrayUnique(item => item?.id?.toLowerCase?.())
+  @ValidateNested({ each: true }) @Type(() => CustomerLedgerVersionedItemDto) items!: CustomerLedgerVersionedItemDto[];
+  @ApiProperty({ enum: bulkStages }) @IsIn(bulkStages) stage!: (typeof bulkStages)[number];
+  @ApiPropertyOptional({ maxLength: 10000 }) @IsOptional() @IsString() @MaxLength(10000) note?: string;
+}
+
+export class CustomerLedgerBulkMaintenanceResultDto {
+  @ApiProperty({ type: 'array', items: { type: 'string', format: 'uuid' } }) updatedIds!: string[];
 }
 
 export const emptyCustomerLedgerMaintenance: CustomerLedgerMaintenanceDto = {

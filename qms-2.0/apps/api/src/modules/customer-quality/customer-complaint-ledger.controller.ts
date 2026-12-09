@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiCookieAuth, ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiResponse } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { ErrorResponse } from '../../common/contracts/error-response.js';
@@ -6,13 +6,13 @@ import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guards/authenticated.guard.js';
 import { RequireAccess } from '../authorization/access.decorator.js';
 import { CustomerComplaintLedgerService } from './customer-complaint-ledger.service.js';
-import { CustomerLedgerCandidatesDto, CustomerLedgerCandidatesQueryDto, CustomerLedgerCreateDto, CustomerLedgerDetailDto, CustomerLedgerImportDto,
+import { CustomerLedgerBulkDeleteDto, CustomerLedgerDeleteDto, CustomerLedgerDeleteResultDto, CustomerLedgerCandidatesDto, CustomerLedgerCandidatesQueryDto, CustomerLedgerCreateDto, CustomerLedgerDetailDto, CustomerLedgerImportDto,
   CustomerLedgerImportResultDto, CustomerLedgerItemDto, CustomerLedgerListDto, CustomerLedgerNoteDto,
   CustomerLedgerMasterOptionsDto, CustomerLedgerMasterOptionsQueryDto, CustomerLedgerPageDto, CustomerLedgerReceivingDto, CustomerLedgerReassignDto, CustomerLedgerScopeDto, CustomerLedgerUpdateDto } from './customer-complaint-ledger.dto.js';
 import { LEDGER_PERMISSIONS } from './customer-complaint-ledger.types.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
 import { FileDto } from '../file-management/file.dto.js';
-import { CustomerLedgerCapabilitiesDto, CustomerLedgerMaintenanceOptionsQueryDto, CustomerLedgerMaintenanceUpdateDto, failureAnalysisResource } from './customer-ledger-maintenance.dto.js';
+import { CustomerLedgerBulkMaintenanceDto, CustomerLedgerBulkMaintenanceResultDto, CustomerLedgerCapabilitiesDto, CustomerLedgerMaintenanceOptionsQueryDto, CustomerLedgerMaintenanceUpdateDto, failureAnalysisResource } from './customer-ledger-maintenance.dto.js';
 import { SupplierReferenceOptionsDto } from '../supplier-quality/supplier-quality.dto.js';
 
 function actor(request: Request) {
@@ -83,6 +83,24 @@ export class CustomerComplaintLedgerController {
   @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.write, organizationScope: bodyScope })
   maintain(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CustomerLedgerMaintenanceUpdateDto) {
     return this.service.maintain(actor(request), id, dto, requestTraceId(request), request.get('Idempotency-Key'));
+  }
+
+  @Patch('bulk-maintenance') @ApiOkResponse({ type: CustomerLedgerBulkMaintenanceResultDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
+  @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.write, organizationScope: bodyScope })
+  bulkMaintain(@Req() request: Request, @Body() dto: CustomerLedgerBulkMaintenanceDto) {
+    return this.service.bulkMaintain(actor(request), dto, requestTraceId(request), request.get('Idempotency-Key'));
+  }
+
+  @Post('bulk-delete') @ApiCreatedResponse({ type: CustomerLedgerDeleteResultDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
+  @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.delete, organizationScope: bodyScope })
+  bulkDelete(@Req() request: Request, @Body() dto: CustomerLedgerBulkDeleteDto) {
+    return this.service.bulkDelete(actor(request), dto, requestTraceId(request), request.get('Idempotency-Key'));
+  }
+
+  @Delete(':id') @ApiOkResponse({ type: CustomerLedgerDeleteResultDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
+  @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.delete, organizationScope: bodyScope })
+  delete(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CustomerLedgerDeleteDto) {
+    return this.service.delete(actor(request), id, dto, requestTraceId(request), request.get('Idempotency-Key'));
   }
 
   @Post('') @ApiCreatedResponse({ type: CustomerLedgerItemDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })

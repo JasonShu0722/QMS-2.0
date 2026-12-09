@@ -169,6 +169,60 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     await expect(prisma.$transaction(tx => ledger.lockCase(tx, other, row.id, row.version, 'update'), { isolationLevel: 'ReadCommitted' })).rejects.toMatchObject({ status: 403 });
     await expect(prisma.$transaction(tx => ledger.readCase(tx, other, row.id, 'analysis'), { isolationLevel: 'Serializable' })).rejects.toMatchObject({ status: 409 });
   });
+
+  it('applies each bulk section atomically and filters persisted and historical NTF', async () => {
+    const first = await make({ componentCode });
+    const second = await make({ componentCode });
+    const ids = [first.id, second.id];
+    const items = (expectedVersion: number) => ids.map(id => ({ id, expectedVersion }));
+    const maintain = (input: Parameters<typeof ledger.bulkMaintain>[1], actor = engineer, key = randomUUID()) => ledger.bulkMaintain(actor, input, randomUUID(), key);
+    const analysis = { items: items(1), stage: 'ANALYSIS' as const, analysisUserId: engineer.id, analysisNotes: 'Checked' };
+    const key = randomUUID();
+    await expect(maintain(analysis, engineer, key)).resolves.toEqual({ updatedIds: ids });
+    await expect(maintain(analysis, engineer, key)).resolves.toEqual({ updatedIds: ids });
+    await expect(maintain({ items: [{ id: first.id, expectedVersion: 2 }, { id: second.id, expectedVersion: 1 }], stage: 'RESPONSIBILITY', responsibilityCategory: 'NTF' }))
+      .rejects.toMatchObject({ status: 409 });
+    expect((await ledger.detail(engineer, first.id)).responsibilityCategory).toBeNull();
+    await maintain({ items: items(2), stage: 'RESPONSIBILITY', responsibilityCategory: 'NTF' });
+    await prisma.$executeRaw`UPDATE customer_quality_complaints SET ledger_maintenance = jsonb_build_object('responsibilityCategory', 'FALSE_POSITIVE') WHERE id = ${second.id}::uuid`;
+    const filtered = await ledger.list(engineer, Object.assign(new CustomerLedgerListDto(), { responsibilityCategory: 'NTF' }));
+    expect(filtered.items.map(row => row.id)).toEqual(expect.arrayContaining(ids));
+    await expect(ledger.detail(engineer, second.id)).resolves.toMatchObject({ responsibilityCategory: 'NTF', maintenance: { responsibilityCategory: 'NTF' } });
+    await maintain({ items: items(3), stage: 'DISPOSITION', dispositionNote: 'Disposition' });
+    await expect(maintain({ items: items(4), stage: 'CLOSURE', note: 'Closed' }, other)).rejects.toMatchObject({ status: 403 });
+    await maintain({ items: items(4), stage: 'CLOSURE', note: 'Closed' });
+    const detail = await ledger.detail(engineer, first.id);
+    expect(detail).toMatchObject({ status: 'CLOSED', version: 5, maintenance: { analysisUserId: engineer.id, responsibilityCategory: 'NTF', dispositionNote: 'Disposition' } });
+    expect(detail.history.map(event => event.eventType)).toEqual(['PROGRESS_RECORDED', 'PROGRESS_RECORDED', 'PROGRESS_RECORDED', 'CLOSED']);
+    expect(JSON.parse(detail.history[1]!.note)).toMatchObject({ responsibilityCategory: 'NTF' });
+  });
+
+  it('deletes every ledger state with CAS and preserves linked snapshots', async () => {
+    const following = await make({ componentCode, defectDescription: 'Linked snapshot', barcode: randomUUID() });
+    const closed = await make({ componentCode });
+    const archived = await make({ componentCode });
+    await prisma.customerQualityComplaint.update({ where: { id: closed.id }, data: { ledgerStatus: 'CLOSED' } });
+    await prisma.customerQualityComplaint.update({ where: { id: archived.id }, data: { archivedAt: new Date() } });
+    const source = await ledger.sourceReference(engineer, following.id);
+    const problem = await prisma.problemIndex.create({ data: { organizationId, reportNumber: randomUUID(), domainCode: 'customer-quality', problemType: 'EIGHT_D', sourceType: 'customer-complaint', sourceId: following.id,
+      ownerId: engineer.id, createdById: engineer.id, status: 'OPEN', severity: 'LOW' } });
+    const link = await prisma.domainSourceIssueLink.create({ data: { organizationId, problemIndexId: problem.id, sourceDomain: source.sourceDomain,
+      sourceType: source.sourceType, sourceId: source.sourceId, sourceVersion: source.sourceVersion, sourceSnapshot: source.sourceSnapshot, createdBy: engineer.id } });
+    const items = [following, closed, archived].map(({ id, version }) => ({ id, expectedVersion: version }));
+    await expect(ledger.capabilities(registrar)).resolves.toMatchObject({ canDelete: false });
+    await expect(ledger.capabilities(engineer)).resolves.toMatchObject({ canDelete: true });
+    await expect(ledger.bulkDelete(registrar, { items }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    await expect(ledger.bulkDelete(engineer, { items: [{ ...items[0]!, expectedVersion: 9 }, ...items.slice(1)] }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
+    await expect(ledger.detail(engineer, closed.id)).resolves.toMatchObject({ status: 'CLOSED' });
+    const key = randomUUID();
+    await expect(ledger.delete(engineer, following.id, { expectedVersion: following.version }, randomUUID(), key)).resolves.toEqual({ deletedIds: [following.id] });
+    await expect(ledger.delete(engineer, following.id, { expectedVersion: following.version }, randomUUID(), key)).resolves.toEqual({ deletedIds: [following.id] });
+    await expect(ledger.bulkDelete(engineer, { items: items.slice(1) }, randomUUID(), randomUUID())).resolves.toEqual({ deletedIds: [closed.id, archived.id] });
+    for (const item of items) await expect(ledger.detail(engineer, item.id)).rejects.toMatchObject({ status: 404 });
+    await expect(ledger.sourceReference(engineer, following.id)).rejects.toMatchObject({ status: 404 });
+    expect(await prisma.domainSourceIssueLink.findUnique({ where: { id: link.id } })).toMatchObject({ sourceVersion: source.sourceVersion, sourceSnapshot: source.sourceSnapshot, removedAt: null });
+    expect((await ledger.list(engineer, Object.assign(new CustomerLedgerListDto(), { search: 'Linked snapshot' }))).total).toBe(0);
+  });
   it('defaults registrations by project stage and revalidates eligible manual candidates', async () => {
     const projectPosition = await prisma.userPosition.findUniqueOrThrow({ where: { id: assignmentId } });
     const customerEngineerActor = await person([LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);

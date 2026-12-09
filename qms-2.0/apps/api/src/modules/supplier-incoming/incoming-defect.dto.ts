@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsDefined, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
-import { IncomingScopeDto } from './supplier-incoming.dto.js';
+import { IncomingBulkDeleteDto, IncomingScopeDto } from './supplier-incoming.dto.js';
 
 export const incomingSourceTypes = ['IQC', 'KEY_MATERIAL_CHECK'] as const;
 export const arrivalCategories = ['MASS_PRODUCTION', 'NEW_PRODUCT'] as const;
@@ -9,6 +9,10 @@ export const materialCategories = ['STRUCTURE', 'ELECTRONIC'] as const;
 export const defectSeverities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 export const defectDispositions = ['OPEN', 'CONCESSION', 'RETURN', 'SORT', 'SCRAP', 'CLOSED'] as const;
 export const defectStatuses = ['DRAFT', 'SUBMITTED'] as const;
+
+export class IncomingBulkDispositionDto extends IncomingBulkDeleteDto {
+  @ApiProperty({ enum: defectDispositions }) @IsIn(defectDispositions) disposition!: typeof defectDispositions[number];
+}
 
 export class IncomingEvidenceDto {
   @ApiPropertyOptional({ type: [String], maxItems: 50 })

@@ -236,7 +236,7 @@ export class CustomerComplaintAnalysisService {
   private async lockComplaintFacts(tx: AdminTransaction, organizationId: string, complaintId: string) {
     const [source] = await tx.$queryRaw<{ complaintNumber: string; defectDescription: string | null; status: string; ledgerStatus: string | null; archivedAt: Date | null }[]>`
       SELECT complaint_number AS "complaintNumber", defect_description AS "defectDescription", status, ledger_status AS "ledgerStatus", archived_at AS "archivedAt"
-      FROM customer_quality_complaints WHERE organization_id = ${organizationId}::uuid AND id = ${complaintId}::uuid FOR SHARE`;
+      FROM customer_quality_complaints WHERE organization_id = ${organizationId}::uuid AND id = ${complaintId}::uuid AND deleted_at IS NULL FOR SHARE`;
     return source;
   }
 

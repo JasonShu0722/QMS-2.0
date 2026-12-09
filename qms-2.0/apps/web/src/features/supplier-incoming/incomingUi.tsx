@@ -40,8 +40,8 @@ export function useIncomingRead<Result>(path?: string) {
 }
 
 export function useIncomingGrants(organizationId?: string) {
-  const { organization } = useIncomingScope();
   const sessionOrganization = useWorkTabsStore(state => state.sessionScope)?.split(':')[1];
+  const organization = organizationId ?? sessionOrganization;
   const scoped = !!sessionOrganization && !!organizationId && organizationId !== sessionOrganization;
   const response = useIncomingRead<components['schemas']['PermissionsResponseDto']>(scoped ? incomingUrl('/api/v1/system/permissions', organizationId) : '/api/v1/system/my-permissions');
   return { ...response, has: (permission: string) => !!response.data && (!response.data.organizationId || !organization || response.data.organizationId === organization) && response.data.permissions.includes(permission) };
@@ -51,7 +51,7 @@ export function isIncomingDenied(error: unknown) {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
 
-export function IncomingError({ error, retry }: { error: unknown; retry?: () => void }) {
+export function IncomingError({ error, retry, fallback }: { error: unknown; retry?: () => void; fallback?: string }) {
   if (!error) return null;
   const denied = isIncomingDenied(error);
   const code = error instanceof ApiError ? error.code : '';
@@ -67,7 +67,7 @@ export function IncomingError({ error, retry }: { error: unknown; retry?: () => 
     SUPPLIER_INCOMING_SQE_INVALID: '请选择具备有效任职及办理资格的责任 SQE',
     SUPPLIER_INCOMING_REVIEWER_INVALID: '请选择具备核对权限的责任 SQE',
   };
-  return <Alert type={denied ? 'warning' : 'error'} showIcon title={denied ? '当前账号无权执行此操作' : (messages[code] ?? supplierError(error))}
+  return <Alert type={denied ? 'warning' : 'error'} showIcon title={denied ? '当前账号无权执行此操作' : (messages[code] ?? (error instanceof ApiError ? undefined : fallback) ?? supplierError(error))}
     description={error instanceof ApiError ? error.traceId : undefined} action={retry && !denied ? <Button onClick={retry}>重试</Button> : undefined} />;
 }
 
@@ -119,15 +119,21 @@ export function useIncomingLedger<RecordType>(id: string, path: string, organiza
   const read = useIncomingRead<{ items: RecordType[]; total: number }>(incomingUrl(path, organizationId, parameters));
   const pagination = { current: page, pageSize, total: read.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100],
     onChange: (next: number, size: number) => requestLeave(() => { setPage(size === pageSize ? next : 1); setPageSize(size); }) };
-  return { ...read, pagination, resetPage: () => setPage(1) };
+  const refreshAfterDelete = (count: number) => {
+    if (page > 1 && read.data && (page - 1) * pageSize >= read.data.total - count) setPage(1);
+    read.reload();
+  };
+  return { ...read, pagination, resetPage: () => setPage(1), refreshAfterDelete };
 }
 
-export function IncomingTable<RecordType extends { id: string }>({ read, empty, ...props }: Omit<LedgerTableProps<RecordType>, 'rowKey'> & {
+export function IncomingTable<RecordType extends { id: string }>({ read, empty, columns, loadError, ...props }: Omit<LedgerTableProps<RecordType>, 'rowKey'> & {
   read: Pick<ReturnType<typeof useIncomingLedger<RecordType>>, 'data' | 'loading' | 'error' | 'pagination' | 'reload'>;
   empty: string;
+  loadError?: string;
 }) {
-  const fallback: ReactNode = read.loading ? <div className="supplier-incoming-loading"><Spin /></div> : read.error ? <IncomingError error={read.error} retry={read.reload} /> : undefined;
-  return <LedgerTable<RecordType> compactLayout compactHeaders fillWidth pinnedHorizontalScroll rowKey="id" dataSource={read.data?.items ?? []} bodyFallback={fallback}
+  const fallback: ReactNode = read.loading ? <div className="supplier-incoming-loading"><Spin /></div> : read.error ? <IncomingError error={read.error} retry={read.reload} fallback={loadError} /> : undefined;
+  return <LedgerTable<RecordType> compactLayout compactHeaders fillWidth pinnedHorizontalScroll className="process-quality-ledger" rowKey="id" dataSource={read.data?.items ?? []} bodyFallback={fallback}
+    columns={columns?.map(column => ({ align: 'center', ...column }))}
     pagination={read.pagination} locale={{ emptyText: <Empty description={empty} /> }} {...props} />;
 }
 

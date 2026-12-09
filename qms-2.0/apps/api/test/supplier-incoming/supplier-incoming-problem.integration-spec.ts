@@ -202,6 +202,25 @@ describe('IQC NG to supplier problem draft', () => {
     expect(await prisma.outboxEvent.count({ where: { aggregateId: fact.id } })).toBe(0);
   });
 
+  it('keeps snapshotted inspection evidence readable after the inspection is deleted', async () => {
+    const draft = (await write('post', 'inspections', { profileId, materialCode: 'MANUAL-B247', incomingBatch: 'DELETED-EVIDENCE', receivedQuantity: 10, sampledQuantity: 2,
+      items: [{ order: 1, name: '外观', result: 'NG' }],
+    }).expect(201)).body;
+    const recorded = await uploadEvidence('supplier-incoming', draft.id);
+    const unused = await uploadEvidence('supplier-incoming', draft.id);
+    await write('post', `inspections/${draft.id}/photos`, { fileId: recorded, expectedVersion: draft.version }).expect(201);
+    const inspection = (await write('put', `inspections/${draft.id}/complete`, { expectedVersion: draft.version + 1, conclusion: 'NG' }).expect(200)).body;
+    const defect = (await write('post', 'defects', { source: { type: 'IQC', id: inspection.id, version: inspection.version } }).expect(201)).body;
+    expect(defect.source.evidenceFileIds).toEqual([recorded]);
+    await write('post', 'inspections/bulk-delete', { items: [{ id: inspection.id, expectedVersion: inspection.version }] }).expect(201);
+    await request(app.getHttpServer()).get(`${api}/inspections/${inspection.id}`).set('Cookie', cookie).expect(404);
+    expect((await request(app.getHttpServer()).get(`${api}/defects/${defect.id}`).set('Cookie', cookie).expect(200)).body.source).toEqual(defect.source);
+    const download = await request(app.getHttpServer()).post(`/api/v1/files/${recorded}/download`).set('Cookie', cookie).set('x-csrf-token', csrf).send({}).expect(201);
+    expect((await fetch(download.body.url)).status).toBe(200);
+    await request(app.getHttpServer()).get(`/api/v1/files/${unused}`).set('Cookie', cookie).expect(403);
+    await request(app.getHttpServer()).get(`/api/v1/files/${recorded}`).set('Cookie', otherCookie).expect(403);
+  }, 30_000);
+
   it('queues the submitted version once and queues the next valid revision under a different key', async () => {
     const fact = (await write('post', 'defects', { materialCode: 'MANUAL-B247', defectDescription: '尺寸不符', arrivalCategory: 'MASS_PRODUCTION', severity: 'MEDIUM' }).expect(201)).body;
     const key = randomUUID();
@@ -388,6 +407,15 @@ describe('IQC NG to supplier problem draft', () => {
     const submitted = (await write('put', `${path}/submit`, { expectedVersion: refreshed.version }).expect(200)).body;
     expect(submitted).toMatchObject({ status: 'AWAITING_ASSIGNMENT', requirementVersion: latest.version, missingEvidence });
     await write('put', path, { expectedVersion: submitted.version, confirmRequirementVersion: latest.version }).expect(409);
+
+    const bulk = (await write('post', 'key-material-requirements/bulk-configure', {
+      materials: [{ materialCode, expectedId: requirement.id, expectedVersion: latest.version }], requirements: latestRequirements.map(({ kind, parameters }) => ({ kind, parameters })),
+    }).expect(201)).body;
+    expect(bulk).toMatchObject([{ id: requirement.id, version: latest.version + 1, requirements: latestRequirements }]);
+    await write('post', 'key-material-requirements/bulk-delete', { items: [{ id: requirement.id, expectedVersion: bulk[0].version }] }).expect(201);
+    await request(app.getHttpServer()).get(`${api}/${requirementPath}`).set('Cookie', cookie).expect(404);
+    expect((await request(app.getHttpServer()).get(`${api}/${path}`).set('Cookie', cookie).expect(200)).body).toMatchObject({ requirementVersion: latest.version, requirements: latestRequirements });
+    await request(app.getHttpServer()).get(`/api/v1/files/${guidanceFileId}`).set('Cookie', cookie).expect(200);
   }, 25_000);
 
   it('records solderability independently of configured key material checks', async () => {

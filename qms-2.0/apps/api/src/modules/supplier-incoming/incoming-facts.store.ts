@@ -2,6 +2,8 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { effectivePositionAssignmentWhere } from '../../common/security/effective-role-grants.js';
 import type { MaterialMasterService } from '../material-master/material-master.service.js';
+import type { AuditLogService } from '../audit-log/audit-log.service.js';
+import type { IncomingBatchTargetDto } from './supplier-incoming.dto.js';
 import { fail } from './supplier-incoming.rules.js';
 
 export const DEFECT_READ = 'supplier-incoming:defects:read';
@@ -48,8 +50,33 @@ export function scope(actor: AdminActor, organizationId?: string) {
 
 export function factTable(resource: FactResource) { return Prisma.raw(factTables[resource]); }
 
+type BatchResource = FactResource | 'supplier-incoming';
+const batchTable = (resource: BatchResource) => resource === 'supplier-incoming' ? Prisma.sql`supplier_incoming_inspections` : factTable(resource);
+
+export async function lockIncomingBatch<Row extends { id: string; version: number }>(tx: AdminTransaction, resource: BatchResource, organizationId: string, items: IncomingBatchTargetDto[]) {
+  const versions = new Map(items.map(item => [item.id.toLowerCase(), item.expectedVersion]));
+  if (!items.length || items.length > 100 || versions.size !== items.length) fail('VALIDATION_FAILED');
+  const rows = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM ${batchTable(resource)}
+    WHERE owner_organization_id = ${organizationId}::uuid AND id IN (${Prisma.join([...versions.keys()].map(id => Prisma.sql`${id}::uuid`))})
+      AND deleted_at IS NULL ORDER BY id FOR UPDATE`);
+  if (rows.length !== items.length) fail(resource === 'supplier-incoming' ? 'SUPPLIER_INCOMING_NOT_FOUND' : 'SUPPLIER_INCOMING_FACT_NOT_FOUND', 404);
+  if (rows.some(row => versions.get(row.id) !== row.version)) fail('CONCURRENCY_CONFLICT', 409);
+  return rows;
+}
+
+export async function deleteIncomingBatch(tx: AdminTransaction, audit: AuditLogService, actor: AdminActor, resource: BatchResource, organizationId: string, items: IncomingBatchTargetDto[], traceId: string) {
+  const rows = await lockIncomingBatch(tx, resource, organizationId, items);
+  const deletedIds = rows.map(row => row.id);
+  await tx.$executeRaw(Prisma.sql`UPDATE ${batchTable(resource)} SET deleted_at = CURRENT_TIMESTAMP
+    WHERE owner_organization_id = ${organizationId}::uuid AND id IN (${Prisma.join(deletedIds.map(id => Prisma.sql`${id}::uuid`))})`);
+  for (const row of rows) await audit.record({ organizationId, actorUserId: actor.id, action: 'SUPPLIER_INCOMING_RECORD_DELETED',
+    resourceType: resource === 'supplier-incoming' ? 'SupplierIncomingInspection' : resource, resourceId: row.id, outcome: 'SUCCESS', traceId,
+    metadata: { resourceVersion: row.version } }, tx);
+  return { deletedIds };
+}
+
 export async function findFact<F extends object>(tx: AdminTransaction, resource: FactResource, organizationId: string, id: string, lock = false) {
-  const rows = await tx.$queryRaw<FactRow<F>[]>(Prisma.sql`SELECT * FROM ${factTable(resource)} WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`);
+  const rows = await tx.$queryRaw<FactRow<F>[]>(Prisma.sql`SELECT * FROM ${factTable(resource)} WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid AND deleted_at IS NULL ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`);
   if (!rows[0]) fail('SUPPLIER_INCOMING_FACT_NOT_FOUND', 404);
   return rows[0];
 }
@@ -59,7 +86,7 @@ export function assertVersion(row: FactRow<object>, version: number) {
 }
 
 export async function factPage<F extends object>(tx: AdminTransaction, resource: FactResource, organizationId: string, query: { page: number; pageSize: number }, filters: Prisma.Sql[]) {
-  const where = Prisma.join([Prisma.sql`owner_organization_id = ${organizationId}::uuid`, ...filters], ' AND ');
+  const where = Prisma.join([Prisma.sql`owner_organization_id = ${organizationId}::uuid AND deleted_at IS NULL`, ...filters], ' AND ');
   const rows = await tx.$queryRaw<FactRow<F>[]>(Prisma.sql`SELECT * FROM ${factTable(resource)} WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`);
   const [{ count }] = await tx.$queryRaw<{ count: bigint }[]>(Prisma.sql`SELECT count(*)::bigint AS count FROM ${factTable(resource)} WHERE ${where}`);
   return { rows, page: query.page, pageSize: query.pageSize, total: Number(count) };

@@ -87,6 +87,8 @@ describe('incoming formal issue', () => {
     await http(sqe.cookie, 'post', `supplier-incoming/defects/${draft.id}/issue`, { expectedVersion }).expect(403);
     const handler = app.get(IncomingDefectIssueService);
     const processed = await app.get(OutboxWorkerService).processAtomicDue(25, handler);
+    const attempts = await db.outboxEvent.findMany({ where: { eventType: { in: handler.eventTypes as string[] }, lastError: { not: null } }, select: { lastError: true } });
+    expect(attempts).toEqual([]);
     expect(processed).toMatchObject({ failed: 0, retried: 0 });
     const fact = (await http(sqe.cookie, 'get', `supplier-incoming/defects/${draft.id}`).expect(200)).body;
     expect(fact.problemId).toBeTruthy();
@@ -106,6 +108,11 @@ describe('incoming formal issue', () => {
     const followup = (await http(sqe.cookie, 'get', 'supplier-incoming/problems?search=IQ-TEST').expect(200)).body;
     expect(followup.items).toMatchObject([{ id: receipt.id, ownerId: sqe.actor.id, reportNumber: receipt.reportNumber, version: problem.version }]);
 
+    const removeSource = { items: [{ id: draft.id, expectedVersion: fact.version }] };
+    await http(sqe.cookie, 'post', 'supplier-incoming/defects/bulk-delete', removeSource).expect(201, { deletedIds: [draft.id] });
+    await http(sqe.cookie, 'get', `supplier-incoming/defects/${draft.id}`).expect(404);
+    await http(sqe.cookie, 'get', `supplier-quality/eight-d/${receipt.id}`).expect(200);
+
     const deletion = { organizationId: fixture.f.org.id, items: [{ id: problem.id, expectedVersion: problem.version }] };
     await http(sqe.cookie, 'post', 'problem-index/followup-deletions/preview', deletion).expect(403);
     const permission = await db.permission.findUniqueOrThrow({ where: { code: 'problem-index:followup:delete' } });
@@ -115,7 +122,7 @@ describe('incoming formal issue', () => {
     await http(sqe.cookie, 'post', 'problem-index/followup-deletions', { ...deletion, reason: '重复来料问题' }).expect(201, { deletedIds: [problem.id] });
     const incomingList = await http(sqe.cookie, 'get', 'supplier-incoming/problems?search=IQ-TEST').expect(200);
     expect(incomingList.body.items).toEqual([]);
-    expect((await http(sqe.cookie, 'get', `supplier-incoming/defects/${draft.id}`).expect(200)).body.problemId).toBe(receipt.id);
+    await http(sqe.cookie, 'get', `supplier-incoming/defects/${draft.id}`).expect(404);
     const inbox = await http(sqe.cookie, 'get', 'my-inbox/tasks?kind=SUPPLIER_EIGHT_D').expect(200);
     expect(inbox.body.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ title: receipt.reportNumber })]));
   }, 90_000);
@@ -162,11 +169,66 @@ describe('incoming formal issue', () => {
       const submitted = (await http(sqe.cookie, 'put', `${path}/submit`, { expectedVersion: defect.version }).expect(200)).body;
       return {
         issue: () => http(sqe.cookie, 'post', `${path}/issue`, { expectedVersion: submitted.version }),
-        status: () => http(sqe.cookie, 'get', `${path}/issue-status`),
+        status: () => http(sqe.cookie, 'get', `${path}/issue-status`), submitted,
       };
     };
-    return { legacyLink, submitDefect, vendor };
+    return { legacyLink, submitDefect, vendor, http, sqe, inspection, completed };
   }
+
+  it('keeps the inspection snapshot after source removal and ignores a queued issue for a removed defect', async () => {
+    const { http, sqe, inspection, submitDefect } = await linkedInspectionFixture();
+    const { submitted } = await submitDefect('IQC');
+    await http(sqe.cookie, 'post', 'supplier-incoming/inspections/bulk-delete', {
+      items: [{ id: inspection.id, expectedVersion: inspection.version }],
+    }).expect(201);
+    await http(sqe.cookie, 'get', `supplier-incoming/inspections/${inspection.id}`).expect(404);
+    const path = `supplier-incoming/defects/${submitted.id}`;
+    expect((await http(sqe.cookie, 'get', path).expect(200)).body.source).toEqual(submitted.source);
+    const items = [{ id: submitted.id, expectedVersion: submitted.version }];
+    const disposition = (await http(sqe.cookie, 'post', 'supplier-incoming/defects/bulk-disposition', { items, disposition: 'SORT' }).expect(201)).body;
+    expect(disposition).toMatchObject([{ id: submitted.id, disposition: 'SORT', version: submitted.version + 1 }]);
+    await http(sqe.cookie, 'post', 'supplier-incoming/defects/bulk-delete', { items }).expect(409);
+    await http(sqe.cookie, 'post', 'supplier-incoming/defects/bulk-delete', {
+      items: [{ id: submitted.id, expectedVersion: disposition[0].version }],
+    }).expect(201);
+    await http(sqe.cookie, 'get', path).expect(404);
+    const processed = await app.get(OutboxWorkerService).processAtomicDue(25, app.get(IncomingDefectIssueService));
+    expect(processed).toMatchObject({ failed: 0, retried: 0 });
+  }, 90_000);
+
+  it('keeps a corrected inspection ineligible for issuance after deletion', async () => {
+    const { http, sqe, inspection, submitDefect } = await linkedInspectionFixture();
+    const defect = await submitDefect('IQC');
+    const path = `supplier-incoming/inspections/${inspection.id}`;
+    const corrected = (await http(sqe.cookie, 'put', `${path}/correct`, {
+      expectedVersion: inspection.version, conclusion: 'PASS', reason: 'Rechecked the original result',
+    }).expect(200)).body;
+    await defect.issue().expect(409);
+    await http(sqe.cookie, 'post', 'supplier-incoming/inspections/bulk-delete', {
+      items: [{ id: inspection.id, expectedVersion: corrected.version }],
+    }).expect(201);
+    await defect.issue().expect(409);
+    await http(sqe.cookie, 'put', `${path}/correct`, {
+      expectedVersion: corrected.version, conclusion: 'NG', reason: 'Second inspection',
+    }).expect(404);
+  }, 90_000);
+
+  it('releases an unissued deleted registration and keeps a deleted issued registration reserved', async () => {
+    const { http, sqe, inspection, submitDefect } = await linkedInspectionFixture();
+    const first = await submitDefect('IQC');
+    const deleteFact = (fact: { id: string; version: number }) => http(sqe.cookie, 'post', 'supplier-incoming/defects/bulk-delete', {
+      items: [{ id: fact.id, expectedVersion: fact.version }],
+    });
+    await deleteFact(first.submitted).expect(201);
+    const second = await submitDefect('IQC');
+    expect(second.submitted.id).not.toBe(first.submitted.id);
+    await second.issue().expect(201);
+    await deleteFact(second.submitted).expect(201);
+    const rejected = await http(sqe.cookie, 'post', 'supplier-incoming/defects', {
+      source: { type: 'IQC', id: inspection.id, version: inspection.version },
+    }).expect(409);
+    expect(rejected.body.code).toBe('HTTP_409');
+  }, 90_000);
 
   it('rejects a legacy link after a linked key-material defect issues 8D', async () => {
     const { legacyLink, submitDefect } = await linkedInspectionFixture();

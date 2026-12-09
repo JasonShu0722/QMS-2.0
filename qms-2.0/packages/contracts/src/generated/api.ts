@@ -2705,7 +2705,7 @@ export interface paths {
         get: operations["CustomerComplaintLedgerController_detail"];
         put: operations["CustomerComplaintLedgerController_update"];
         post?: never;
-        delete?: never;
+        delete: operations["CustomerComplaintLedgerController_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2753,6 +2753,38 @@ export interface paths {
         get?: never;
         put: operations["CustomerComplaintLedgerController_maintain"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-quality/ledger/bulk-maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CustomerComplaintLedgerController_bulkMaintain"];
+        trace?: never;
+    };
+    "/api/v1/customer-quality/ledger/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerComplaintLedgerController_bulkDelete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4647,6 +4679,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplier-quality/eight-d/{id}/report/source-files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDReportController_sourceFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-quality/eight-d/{id}/report/source-files/{fileId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierEightDReportController_downloadSourceFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supplier-quality/eight-d/{id}/report/pdf": {
         parameters: {
             query?: never;
@@ -6503,6 +6567,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplier-incoming/inspections/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierIncomingController_bulkDelete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supplier-incoming/inspections/{id}/complete": {
         parameters: {
             query?: never;
@@ -6609,6 +6689,38 @@ export interface paths {
         get: operations["IncomingDefectController_detail"];
         put: operations["IncomingDefectController_update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/defects/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IncomingDefectController_bulkDelete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/defects/bulk-disposition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IncomingDefectController_bulkDisposition"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6791,6 +6903,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplier-incoming/key-material-requirements/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["KeyMaterialController_bulkDeleteRequirements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/key-material-requirements/bulk-configure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["KeyMaterialController_bulkConfigureRequirements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supplier-incoming/key-material-checks": {
         parameters: {
             query?: never;
@@ -6817,6 +6961,22 @@ export interface paths {
         get: operations["KeyMaterialController_check"];
         put: operations["KeyMaterialController_updateCheck"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/key-material-checks/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["KeyMaterialController_bulkDeleteChecks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6897,6 +7057,22 @@ export interface paths {
         get: operations["KeyMaterialController_solderability"];
         put: operations["KeyMaterialController_updateSolderability"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-incoming/solderability-records/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["KeyMaterialController_bulkDeleteSolderability"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12709,7 +12885,7 @@ export interface components {
         };
         CustomerLedgerItemDto: {
             /** @enum {string|null} */
-            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "FALSE_POSITIVE" | null;
+            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -12759,6 +12935,7 @@ export interface components {
         CustomerLedgerCapabilitiesDto: {
             stages: ("REGISTRATION" | "ANALYSIS" | "RESPONSIBILITY" | "DISPOSITION" | "CLOSURE")[];
             canIssue: boolean;
+            canDelete: boolean;
         };
         SupplierReferenceOptionDto: {
             id: string;
@@ -12847,6 +13024,8 @@ export interface components {
             pendingCorrection: number;
         };
         CustomerLedgerMaintenanceDto: {
+            /** @enum {string|null} */
+            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | null;
             /** Format: uuid */
             analysisUserId: string | null;
             analysisUserName: string | null;
@@ -12875,7 +13054,7 @@ export interface components {
         };
         CustomerLedgerDetailDto: {
             /** @enum {string|null} */
-            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "FALSE_POSITIVE" | null;
+            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -12920,10 +13099,28 @@ export interface components {
         };
         CustomerLedgerMaintenanceUpdateDto: {
             /** Format: uuid */
+            analysisUserId?: string | null;
+            analysisNotes?: string | null;
+            /** Format: date */
+            analysisCompletedOn?: string | null;
+            materialCode?: string | null;
+            /** Format: uuid */
+            supplierProfileId?: string | null;
+            /** @enum {string|null} */
+            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | null;
+            dispositionNote?: string | null;
+            /** Format: uuid */
             organizationId?: string;
             expectedVersion: number;
             /** @enum {string} */
             stage: "ANALYSIS" | "RESPONSIBILITY" | "DISPOSITION";
+        };
+        CustomerLedgerVersionedItemDto: {
+            /** Format: uuid */
+            id: string;
+            expectedVersion: number;
+        };
+        CustomerLedgerBulkMaintenanceDto: {
             /** Format: uuid */
             analysisUserId?: string | null;
             analysisNotes?: string | null;
@@ -12933,8 +13130,30 @@ export interface components {
             /** Format: uuid */
             supplierProfileId?: string | null;
             /** @enum {string|null} */
-            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "FALSE_POSITIVE" | null;
+            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | null;
             dispositionNote?: string | null;
+            /** Format: uuid */
+            organizationId?: string;
+            items: components["schemas"]["CustomerLedgerVersionedItemDto"][];
+            /** @enum {string} */
+            stage: "ANALYSIS" | "RESPONSIBILITY" | "DISPOSITION" | "CLOSURE";
+            note?: string;
+        };
+        CustomerLedgerBulkMaintenanceResultDto: {
+            updatedIds: string[];
+        };
+        CustomerLedgerBulkDeleteDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            items: components["schemas"]["CustomerLedgerVersionedItemDto"][];
+        };
+        CustomerLedgerDeleteResultDto: {
+            deletedIds: string[];
+        };
+        CustomerLedgerDeleteDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
         };
         CustomerLedgerCreateDto: {
             /** Format: uuid */
@@ -17012,6 +17231,19 @@ export interface components {
             observedAt?: string;
             items?: components["schemas"]["IncomingItemDto"][];
         };
+        IncomingBatchTargetDto: {
+            /** Format: uuid */
+            id: string;
+            expectedVersion: number;
+        };
+        IncomingBulkDeleteDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            items: components["schemas"]["IncomingBatchTargetDto"][];
+        };
+        IncomingBulkDeleteResultDto: {
+            deletedIds: string[];
+        };
         CompleteIncomingInspectionDto: {
             expectedVersion: number;
             /** @enum {string} */
@@ -17112,6 +17344,8 @@ export interface components {
         IncomingDefectCapabilitiesDto: {
             canRegister: boolean;
             canIssue: boolean;
+            canDelete: boolean;
+            canBulkDisposition: boolean;
         };
         IncomingSourceRefDto: {
             /** @enum {string} */
@@ -17147,6 +17381,13 @@ export interface components {
             /** Format: uuid */
             organizationId?: string;
             source?: components["schemas"]["IncomingSourceRefDto"];
+        };
+        IncomingBulkDispositionDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            items: components["schemas"]["IncomingBatchTargetDto"][];
+            /** @enum {string} */
+            disposition: "OPEN" | "CONCESSION" | "RETURN" | "SORT" | "SCRAP" | "CLOSED";
         };
         UpdateIncomingDefectDto: {
             evidenceFileIds?: string[];
@@ -17292,6 +17533,20 @@ export interface components {
             /** Format: uuid */
             responsibleSqeId?: string | null;
             expectedVersion: number;
+        };
+        BulkKeyMaterialTargetDto: {
+            materialCode: string;
+            expectedVersion?: number;
+            /** Format: uuid */
+            expectedId?: string;
+        };
+        BulkConfigureKeyMaterialRequirementsDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            requirements: components["schemas"]["KeyMaterialRequirementItemDto"][];
+            /** Format: uuid */
+            responsibleSqeId?: string | null;
+            materials: components["schemas"]["BulkKeyMaterialTargetDto"][];
         };
         KeyMaterialEvidenceDto: {
             /** @enum {string} */
@@ -27360,6 +27615,7 @@ export interface operations {
                 pageSize?: components["schemas"]["Object"];
                 complaintType?: "ZERO_KM" | "AFTER_SALES";
                 status?: "FOLLOWING" | "CLOSED";
+                responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF";
                 stage?: "NEW_PRODUCT" | "MASS_PRODUCTION" | "DISCONTINUED";
                 search?: string;
                 customerId?: string;
@@ -27500,6 +27756,7 @@ export interface operations {
                 pageSize?: components["schemas"]["Object"];
                 complaintType?: "ZERO_KM" | "AFTER_SALES";
                 status?: "FOLLOWING" | "CLOSED";
+                responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF";
                 stage?: "NEW_PRODUCT" | "MASS_PRODUCTION" | "DISCONTINUED";
                 search?: string;
                 customerId?: string;
@@ -27731,6 +27988,42 @@ export interface operations {
             };
         };
     };
+    CustomerComplaintLedgerController_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerLedgerDeleteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerLedgerDeleteResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     CustomerComplaintLedgerController_attachments: {
         parameters: {
             query?: {
@@ -27817,6 +28110,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerLedgerItemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    CustomerComplaintLedgerController_bulkMaintain: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerLedgerBulkMaintenanceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerLedgerBulkMaintenanceResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    CustomerComplaintLedgerController_bulkDelete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerLedgerBulkDeleteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerLedgerDeleteResultDto"];
                 };
             };
             default: {
@@ -32377,6 +32738,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupplierEightDControlledReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDReportController_sourceFile: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
+                revisionId?: string;
+                view?: "CURRENT" | "APPROVED";
+                /** @description 所选预览快照指纹；版本变化时返回 409 */
+                previewFingerprint?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierEightDReportController_downloadSourceFile: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                /** @description 指定不可变修订；指定时不允许同时选择 CURRENT */
+                revisionId?: string;
+                view?: "CURRENT" | "APPROVED";
+                /** @description 所选预览快照指纹；版本变化时返回 409 */
+                previewFingerprint?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDownloadDto"];
                 };
             };
             default: {
@@ -37021,6 +37456,40 @@ export interface operations {
             };
         };
     };
+    SupplierIncomingController_bulkDelete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomingBulkDeleteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingBulkDeleteResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     SupplierIncomingController_complete: {
         parameters: {
             query?: never;
@@ -37319,6 +37788,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IncomingDefectDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectController_bulkDelete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomingBulkDeleteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingBulkDeleteResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    IncomingDefectController_bulkDisposition: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomingBulkDispositionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingDefectDto"][];
                 };
             };
             default: {
@@ -37806,6 +38343,74 @@ export interface operations {
             };
         };
     };
+    KeyMaterialController_bulkDeleteRequirements: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomingBulkDeleteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingBulkDeleteResultDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_bulkConfigureRequirements: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkConfigureKeyMaterialRequirementsDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyMaterialRequirementDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     KeyMaterialController_listChecks: {
         parameters: {
             query?: {
@@ -37926,6 +38531,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KeyMaterialCheckDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_bulkDeleteChecks: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomingBulkDeleteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingBulkDeleteResultDto"];
                 };
             };
             default: {
@@ -38166,6 +38805,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SolderabilityRecordDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    KeyMaterialController_bulkDeleteSolderability: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomingBulkDeleteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingBulkDeleteResultDto"];
                 };
             };
             default: {

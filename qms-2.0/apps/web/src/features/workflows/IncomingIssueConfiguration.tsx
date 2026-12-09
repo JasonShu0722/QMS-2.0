@@ -1,4 +1,4 @@
-import { Alert, Button, Checkbox, Collapse, Select, Space, Typography } from 'antd';
+import { Alert, Button, Checkbox, Select, Space, Typography } from 'antd';
 import type { components } from '@qms/contracts';
 import { useEffect, useState } from 'react';
 import { apiRequest, createAdminMutation, safeAccountError } from '../../api/client';
@@ -11,14 +11,13 @@ type Options = components['schemas']['IncomingProfessionalOptionsDto'];
 
 export function IncomingIssueConfiguration({ organizationId, organizationName }: { organizationId: string; organizationName?: string }) {
   const { locale } = useLanguage();
-  return <Collapse items={[{
-    key: 'incoming-issue',
-    label: locale === 'en-US' ? 'Incoming 8D issue settings' : '来料8D发单配置',
-    children: <Space orientation="vertical" style={{ width: '100%' }}>
+  return <section aria-label={locale === 'en-US' ? 'Automatic issue and review' : '自动发单与审核'}>
+    <Typography.Title level={5}>{locale === 'en-US' ? 'Automatic issue and review' : '自动发单与审核'}</Typography.Title>
+    <Space orientation="vertical" style={{ width: '100%' }}>
       {organizationName && <Typography.Text>{locale === 'en-US' ? 'Target organization' : '管理目标组织'} · {organizationName}</Typography.Text>}
       <IncomingIssueSettings organizationId={organizationId} />
-    </Space>,
-  }]} />;
+    </Space>
+  </section>;
 }
 
 function IncomingIssueSettings({ organizationId }: { organizationId: string }) {

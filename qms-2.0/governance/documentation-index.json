@@ -414,7 +414,7 @@
           },
           {
             "path": "../docs/superpowers/specs/2026-09-21-qms-frontend-design-standard.md",
-            "sha256": "055e22fcc112afbec118439d972531ff9b1cf9a8fa009f3dff2478dc672e1fee"
+            "sha256": "78e523574036a487b0360bdfacfafffc9a4b8da2100da9ad4f3dd8046698a788"
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
@@ -630,7 +630,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "6de845815737e3cb1a15a4ffaec85f53068db949f9eb06d4bb4d23c1d3a0432a"
+            "sha256": "938a8eb9f543be857a5f33fe5edc61518e7913f8b00264ae9d33a9c049d21ba1"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
@@ -646,7 +646,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-write.ts",
-            "sha256": "2d6476abc950089d0e1589eb963492ea9f3b7f706fe54f7534c5e3c4935ae96e"
+            "sha256": "f9bbacb91226906e13ec039932b00882469a348f5ddf5c42af8651f2a4bffded"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-editor.tsx",
