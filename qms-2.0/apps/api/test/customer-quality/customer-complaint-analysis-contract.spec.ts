@@ -15,7 +15,7 @@ describe('analysis contract and isolation', () => {
     const source = readFileSync('src/modules/customer-quality/customer-complaint-analysis.service.ts', 'utf8');
     expect(source).toContain('this.ledger.readCase(');
     expect(source.match(/FROM\s+customer_quality_complaints[^`]+/gi)).toEqual([
-      'FROM customer_quality_complaints WHERE organization_id = ${organizationId}::uuid AND id = ${complaintId}::uuid FOR SHARE',
+      'FROM customer_quality_complaints WHERE organization_id = ${organizationId}::uuid AND id = ${complaintId}::uuid AND deleted_at IS NULL FOR SHARE',
     ]);
     expect(source).not.toMatch(/customerQualityComplaint\.|(?:UPDATE|INTO|DELETE FROM)\s+customer_quality_complaints|workflowTask\.(?:create|upsert)|INSERT INTO workflow_tasks/i);
     expect(source).toContain('assertAttachable(');

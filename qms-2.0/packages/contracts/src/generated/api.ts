@@ -4679,14 +4679,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/supplier-quality/eight-d/{id}/report/source-files/{fileId}": {
+    "/api/v1/supplier-quality/eight-d/{id}/report/source-files": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["SupplierEightDReportController_sourceFile"];
+        get: operations["SupplierEightDReportController_sourceFiles"];
         put?: never;
         post?: never;
         delete?: never;
@@ -32750,7 +32750,7 @@ export interface operations {
             };
         };
     };
-    SupplierEightDReportController_sourceFile: {
+    SupplierEightDReportController_sourceFiles: {
         parameters: {
             query?: {
                 organizationId?: string;
@@ -32763,7 +32763,6 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
-                fileId: string;
             };
             cookie?: never;
         };
@@ -32774,7 +32773,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FileDto"];
+                    "application/json": components["schemas"]["FileDto"][];
                 };
             };
             default: {
