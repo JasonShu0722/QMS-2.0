@@ -100,6 +100,7 @@ describe('incoming formal issue', () => {
     const problem = await db.problemIndex.findUniqueOrThrow({ where: { id: receipt.problemIndexId } });
     expect(problem).toMatchObject({ ownerId: sqe.actor.id, createdById: null });
     const report = (await http(sqe.cookie, 'get', `supplier-quality/eight-d/${receipt.id}`).expect(200)).body;
+    expect(report.title).toBe(draft.defectDescription);
     expect(report.incomingSources[0].sourceSnapshot.recurrence).toBeNull();
     expect(report.analysisDueAt).toBe('2027-01-30T15:59:59.999Z');
     const assigned = (await http(sqe.cookie, 'get', 'my-inbox/tasks?kind=SUPPLIER_EIGHT_D').expect(200)).body;
@@ -107,7 +108,7 @@ describe('incoming formal issue', () => {
     const otherTasks = (await http(outsider.cookie, 'get', 'my-inbox/tasks?kind=SUPPLIER_EIGHT_D').expect(200)).body;
     expect(otherTasks.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ title: receipt.reportNumber })]));
     const followup = (await http(sqe.cookie, 'get', 'supplier-incoming/problems?search=IQ-TEST').expect(200)).body;
-    expect(followup.items).toMatchObject([{ id: receipt.id, ownerId: sqe.actor.id, reportNumber: receipt.reportNumber, version: problem.version }]);
+    expect(followup.items).toMatchObject([{ id: receipt.id, ownerId: sqe.actor.id, reportNumber: receipt.reportNumber, title: draft.defectDescription, version: problem.version }]);
 
     const removeSource = { items: [{ id: draft.id, expectedVersion: fact.version }] };
     await http(sqe.cookie, 'post', 'supplier-incoming/defects/bulk-delete', removeSource).expect(201, { deletedIds: [draft.id] });
@@ -131,7 +132,7 @@ describe('incoming formal issue', () => {
   async function linkedInspectionFixture() {
     const { http, sqe, outsider, vendor, db, profile, f } = await supplierEightDFixture(app, 'HIGH', false, 'INTERNAL');
     const permissions = await db.permission.findMany({ where: { code: { in: [
-      'supplier-incoming:inspections:read', 'supplier-incoming:inspections:write',
+      'supplier-quality:issues:report', 'supplier-incoming:inspections:read', 'supplier-incoming:inspections:write',
       'supplier-incoming:defects:read', 'supplier-incoming:defects:write', 'supplier-incoming:defects:issue',
       'supplier-incoming:key-materials:read', 'supplier-incoming:key-materials:configure', 'supplier-incoming:key-materials:inspect',
     ] } }, select: { id: true } });
@@ -169,7 +170,7 @@ describe('incoming formal issue', () => {
       const path = `supplier-incoming/defects/${defect.id}`;
       const submitted = (await http(sqe.cookie, 'put', `${path}/submit`, { expectedVersion: defect.version }).expect(200)).body;
       return {
-        issue: (recurrence: string | null = 'NOT_RECURRENCE') => http(sqe.cookie, 'post', `${path}/issue`, { expectedVersion: submitted.version, ...(recurrence ? { recurrence } : {}) }),
+        issue: (recurrence: string | null = 'NOT_RECURRENCE', issueTitle?: string) => http(sqe.cookie, 'post', `${path}/issue`, { expectedVersion: submitted.version, ...(recurrence ? { recurrence } : {}), issueTitle }),
         status: () => http(sqe.cookie, 'get', `${path}/issue-status`), submitted,
       };
     };
@@ -224,8 +225,13 @@ describe('incoming formal issue', () => {
     const second = await submitDefect('IQC');
     expect(second.submitted.id).not.toBe(first.submitted.id);
     await second.issue(null).expect(400);
-    const issued = (await second.issue().expect(201)).body;
+    await second.issue('NOT_RECURRENCE', '  ').expect(400);
+    const issued = (await second.issue('NOT_RECURRENCE', '外观损伤复核').expect(201)).body;
     const report = (await http(sqe.cookie, 'get', `supplier-quality/eight-d/${issued.id}`).expect(200)).body;
+    expect(report.title).toBe('外观损伤复核');
+    const preview = (await http(sqe.cookie, 'get', `supplier-quality/eight-d/${issued.id}/report`).expect(200)).body;
+    expect(preview.snapshot.issueTitle).toBe('外观损伤复核');
+    await second.issue('NOT_RECURRENCE', '并发提交的标题').expect(409);
     expect(report.incomingSources[0].sourceSnapshot).toMatchObject({ recurrence: 'NOT_RECURRENCE', recurrenceReason: null });
     await deleteFact(second.submitted).expect(201);
     const rejected = await http(sqe.cookie, 'post', 'supplier-incoming/defects', {

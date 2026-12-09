@@ -414,7 +414,7 @@
           },
           {
             "path": "../docs/superpowers/specs/2026-09-21-qms-frontend-design-standard.md",
-            "sha256": "9a58801e8eb16283348a0ed8661ee7bf14cb941144956e601e367124ecfe1c13"
+            "sha256": "3e6a75a42f93d955f0aaf5e8048ce0b9234884a8790e782c2ea4844f38a904a0"
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
@@ -630,7 +630,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "938a8eb9f543be857a5f33fe5edc61518e7913f8b00264ae9d33a9c049d21ba1"
+            "sha256": "8b953ca35199d622ce1160682b93bf2338644dcda47e446472ee6e6283e70f19"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
@@ -722,7 +722,7 @@
           },
           {
             "path": "apps/web/src/layouts/InternalLayout.tsx",
-            "sha256": "aebf842eed16dde55f8b1bcf58a9992c34ef48a80d8dd1ca33679a88d611d6ae"
+            "sha256": "aa9f260d564f7e441dc6a8d281bcd1757e3a655d5d8ff8a2ab5fd6dd37cb3232"
           },
           {
             "path": "apps/web/src/layouts/sidebarState.ts",

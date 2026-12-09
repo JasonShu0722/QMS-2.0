@@ -13509,6 +13509,7 @@ export interface components {
             };
         };
         ProcessEightDReportSnapshotDto: {
+            issueTitle?: string;
             document: components["schemas"]["ProcessEightDDocumentDto"];
             sources: components["schemas"]["ProcessEightDReportSourceDto"][];
             problem: {
@@ -17457,6 +17458,7 @@ export interface components {
         };
         ManualIncomingIssueDto: {
             expectedVersion: number;
+            issueTitle?: string;
             /** @enum {string} */
             recurrence: "RECURRENCE" | "NOT_RECURRENCE";
             reason?: string;

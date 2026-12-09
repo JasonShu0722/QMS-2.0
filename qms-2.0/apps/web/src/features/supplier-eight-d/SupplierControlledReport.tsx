@@ -142,7 +142,7 @@ export function SupplierControlledReport({ report, base, portal, read }: { repor
     </div>
     {failure && <Alert type="error" title={failure.conflict ? text('报告版本已变化，请刷新预览后下载。', 'The report changed. Refresh the preview before downloading.') : text('报告读取或下载失败，请检查版本与权限后刷新。', 'Report read or download failed. Check the version and permissions.')} />}
     {!loaded ? <Spin aria-label={text('正在加载报告预览', 'Loading report preview')} /> : !controlled ? <Alert type="error" title={text('报告读取或下载失败，请检查版本与权限后刷新。', 'Report read or download failed. Check the version and permissions.')} /> : <article className={styles.article} aria-label={controlled.reportNumber}>
-      <ReportCover report={controlled} title={controlled.snapshot.document.title || (typeof problem.title === 'string' && problem.title) || controlled.reportNumber} severity={problem.severity ?? snapshot?.severity} />
+      <ReportCover report={controlled} title={controlled.snapshot.issueTitle || controlled.snapshot.document.title || (typeof problem.title === 'string' && problem.title) || controlled.reportNumber} severity={problem.severity ?? snapshot?.severity} />
       <section aria-label={text('所选版本基础事实', 'Selected version facts')}>
         <h3>{text('基础事实', 'Basic facts')}</h3>
         <ReportFacts entries={[

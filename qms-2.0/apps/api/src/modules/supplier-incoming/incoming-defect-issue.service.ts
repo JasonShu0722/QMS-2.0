@@ -45,9 +45,12 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
     return this.mutations.run({ actor, organizationId, traceId, key, action: 'SUPPLIER_INCOMING_MANUAL_ISSUE',
       permission: [DEFECT_READ, INCOMING_ISSUE_PERMISSION], payload: { id, ...body }, isolationLevel: 'ReadCommitted' }, async tx => {
       const fact = await this.defects.lockForIssue(tx, organizationId, id);
-      if (fact.problemId) return this.eightD.readIncomingIssue(tx, organizationId, id, fact.problemId);
+      if (fact.problemId) {
+        if (body.issueTitle !== undefined) fail('CONCURRENCY_CONFLICT', 409);
+        return this.eightD.readIncomingIssue(tx, organizationId, id, fact.problemId);
+      }
       if (fact.version !== body.expectedVersion) fail('CONCURRENCY_CONFLICT', 409);
-      return this.issueLocked(tx, fact, traceId, { issuerId: actor.id, recurrence: body.recurrence, reason: body.reason?.trim() || undefined });
+      return this.issueLocked(tx, fact, traceId, { issuerId: actor.id, recurrence: body.recurrence, reason: body.reason?.trim() || undefined, issueTitle: body.issueTitle });
     }, tx => assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_EIGHT_D', 'ISSUE'));
   }
 
@@ -210,7 +213,7 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
     });
   }
 
-  private async issueLocked(tx: AdminTransaction, fact: IncomingDefectIssueFact, traceId: string, manual?: Pick<SupplierEightDIncomingIssueInput, 'issuerId' | 'recurrence' | 'reason'>) {
+  private async issueLocked(tx: AdminTransaction, fact: IncomingDefectIssueFact, traceId: string, manual?: Pick<SupplierEightDIncomingIssueInput, 'issuerId' | 'recurrence' | 'reason' | 'issueTitle'>) {
     const configuration = await this.readConfiguration(tx, fact.organizationId, true);
     if (!manual && !configuration.enabled) fail('SUPPLIER_INCOMING_AUTO_ISSUE_DISABLED', 409);
     await this.defects.assertIssueSource(tx, fact);

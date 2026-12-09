@@ -120,9 +120,10 @@ export class InternalEightDReadAdapter implements ProblemDomainReadAdapter, OnMo
 
   async readWorkspace(tx: Prisma.TransactionClient, context: ProblemDomainReadContext, instance: WorkflowInstance | null) {
     if (!await this.eightD(tx, context.problem)) return this.legacy.readWorkspace(tx, context, instance);
-    const { record } = await this.service.readReport(tx, this.readActor(context.actor, context.problem), context.problem.id);
+    const { record, snapshot } = await this.service.readReport(tx, this.readActor(context.actor, context.problem), context.problem.id);
+    const title = jsonObject(snapshot).issueTitle;
     return { domainVersion: record.report.version, revisionId: record.report.closedRevisionId,
-      summary: this.summary(record.problem.reportNumber, record.report.document.description), sections: internalEightDSections(record.report.document) };
+      summary: this.summary(typeof title === 'string' ? title : record.problem.reportNumber, record.report.document.description), sections: internalEightDSections(record.report.document) };
   }
 
   async readReport(tx: Prisma.TransactionClient, context: ProblemDomainReadContext, instance: WorkflowInstance) {
@@ -135,7 +136,7 @@ export class InternalEightDReadAdapter implements ProblemDomainReadAdapter, OnMo
     const body = jsonObject(snapshot), problem = jsonObject(body.problem), workflow = jsonObject(body.instance);
     const document = normalizeProcessEightDDocument(body.document);
     return { revisionId: revision.id, instanceId: String(workflow.id), instanceVersion: Number(workflow.version),
-      recordedAt: revision.recordedAt.toISOString(), summary: this.summary(String(problem.reportNumber), document.description),
+      recordedAt: revision.recordedAt.toISOString(), summary: this.summary(typeof body.issueTitle === 'string' ? body.issueTitle : String(problem.reportNumber), document.description),
       snapshot: { problemType: String(problem.problemType), severity: String(problem.severity), status: String(problem.status),
         responsibleParty: problem.responsibleParty as string | null, ownerId: problem.ownerId as string | null, dueAt: problem.dueAt as string | null },
       sections: internalEightDSections(document) };
@@ -166,5 +167,5 @@ export class InternalEightDReadAdapter implements ProblemDomainReadAdapter, OnMo
 
   private readActor(actor: WorkflowActor, problem: ProblemIndex) { return actor.organizationId === problem.organizationId ? actor : { ...actor, scopeOrganizationId: problem.organizationId }; }
   private eightD(tx: Prisma.TransactionClient, problem: ProblemIndex) { return this.service.hasReport(tx, problem.organizationId, problem.id); }
-  private summary(reportNumber: string, description: string): ProblemDomainSummary { return { title: reportNumber, description, domainUiKey: this.domain.resourceType }; }
+  private summary(title: string, description: string): ProblemDomainSummary { return { title, description, domainUiKey: this.domain.resourceType }; }
 }

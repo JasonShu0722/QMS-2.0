@@ -59,6 +59,7 @@ function FollowupLedger({ organizationId }: { organizationId?: string }) {
     setQuery(next, { replace: true });
     read.resetPage();
   }
+  const reportPath = (id: string) => incomingUrl(`/app/supplier-quality/eight-d/${id}`, organizationId);
   return <main className="supplier-incoming-page process-quality-compact-ledger">
     <h1 className="sr-only">来料问题跟进</h1>
     {deletion.feedback}
@@ -70,8 +71,9 @@ function FollowupLedger({ organizationId }: { organizationId?: string }) {
             onSearch={value => { if (value.trim()) applied.set('search', value.trim()); else applied.delete('search'); apply(applied); }} />
           {control}<Button disabled={deletion.locked} onClick={() => { deletion.prepareRefresh(); read.reload(); }}>刷新</Button>
         </Space>} columns={[
-          { key: 'reportNumber', title: '报告编号', width: 185, render: (_, row) => <Link to={incomingUrl(`/app/supplier-quality/eight-d/${row.id}`, organizationId)}>{row.reportNumber}</Link> },
-          { key: 'title', title: '问题标题', dataIndex: 'title', align: 'left', width: 240, ellipsis: true },
+          { key: 'reportNumber', title: '报告编号', width: 185, render: (_, row) => <Link to={reportPath(row.id)}>{row.reportNumber}</Link> },
+          { key: 'title', title: '问题标题', dataIndex: 'title', align: 'left', width: 240, ellipsis: true,
+            render: (value: string, row) => <Link to={reportPath(row.id)} title={value}>{value || '查看报告'}</Link> },
           { key: 'supplierName', title: '供应商', dataIndex: 'supplierName', width: 170 },
           { key: 'materialCode', title: '物料编码', dataIndex: 'materialCode', width: 150 },
           { key: 'stage', title: header('stage'), width: 175, render: (_, row) => <Tag>{row.phase || stageLabels[row.stage]}</Tag> },

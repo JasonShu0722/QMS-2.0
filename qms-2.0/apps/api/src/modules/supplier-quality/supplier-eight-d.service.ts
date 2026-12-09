@@ -198,6 +198,8 @@ export class SupplierEightDService {
       WHERE control.organization_id = ${organizationId}::uuid AND control.incoming_source_id = ${defectId}::uuid`;
     if (existing) return existing;
     const { profile, sqe } = await this.incomingIssueFacts(tx, input, true);
+    const issueTitle = input.issueTitle === undefined ? input.defectDescription.trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/, '') : typeof input.issueTitle === 'string' ? input.issueTitle.trim() : '';
+    if (!issueTitle || issueTitle.length > 200) fail('SUPPLIER_INPUT_INVALID', 400);
     if (issuerId) {
       const issuer = await tx.user.findUnique({ where: { id: issuerId }, select: { organizationId: true, accountType: true, status: true } });
       if (issuer?.accountType !== 'INTERNAL' || issuer.status !== 'ACTIVE') fail('WORKFLOW_NODE_FORBIDDEN', 403);
@@ -205,7 +207,7 @@ export class SupplierEightDService {
     const binding = await this.templates.ensureBuiltInEightD(tx, organizationId, 'supplier-quality', traceId);
     const { id: supplierProblemId } = await tx.supplierQualityProblem.create({ data: {
       ownerOrganizationId: organizationId, supplierOrganizationId: profile.supplierOrganizationId, profileId,
-      title: `${materialCode.trim()} 来料不良`, materialCode: materialCode.trim(), materialCategory, defectDescription: defectDescription.trim(), defectQuantity,
+      title: issueTitle, materialCode: materialCode.trim(), materialCategory, defectDescription: defectDescription.trim(), defectQuantity,
       severity, responseForm: 'EIGHT_D', replyMode: 'INTERNAL', internalResponderId: responsibleSqeId, createdById: issuerId ?? null,
     }, select: { id: true } });
     const problem = await this.problems.createFromDomain(tx as never, {
@@ -363,6 +365,7 @@ export class SupplierEightDService {
 
   private async reportFacts(tx: Prisma.TransactionClient, record: SupplierEightDRecord) {
     return { document: this.document(record), contentVersion: record.supplier.version, rowVersion: record.control.rowVersion,
+      ...(record.control.incomingSourceId ? { issueTitle: record.supplier.title } : {}),
       problem: { id: record.problem.id, reportNumber: record.problem.reportNumber, severity: record.problem.severity, createdAt: record.problem.createdAt.toISOString(),
         closedAt: iso(record.problem.closedAt), title: record.supplier.title, materialCode: record.supplier.materialCode, materialCategory: record.supplier.materialCategory,
         defectDescription: record.supplier.defectDescription, defectQuantity: record.supplier.defectQuantity },

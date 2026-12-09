@@ -21,7 +21,12 @@ export type InternalEightDDomain = 'customer-quality' | 'new-product-quality';
 
 export function customerIssueSource(record: CustomerLedgerItem): EightDIssueSource {
   return { id: record.id, organizationId: record.organizationId, version: record.version,
-    description: record.normalized.defectDescription?.trim() || '待补正' };
+    description: record.normalized.defectDescription?.trim() ?? '' };
+}
+
+function defaultIssueTitle(sources: readonly EightDIssueSource[]) {
+  const description = sources[0]?.description.trim();
+  return description && sources.every(source => source.description.trim() === description) ? Array.from(description).slice(0, 200).join('') : '';
 }
 
 function numberingClassification(source?: Preview) {
@@ -180,6 +185,7 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
     try { guard(writer.signal(), proposal.context); }
     catch (cause) { setProposal(undefined); setError(cause); if (denied(cause)) onDenied(cause); return; }
     // Only explicit adoption can discard a known failed attempt; unknown writes stay exact-retry only.
+    if (customer && !form.isFieldTouched('issueTitle')) form.setFieldValue('issueTitle', defaultIssueTitle(proposal.sources));
     writer.discard(); setBaseline(proposal.sources); setPrimarySourceId(undefined); setProposal(undefined); setPreviews(undefined); setConfirmations({}); setRecurrence(undefined); setRecurrenceReason(''); setReasons({}); setDirty(true);
     setChangedRelations(false); sourcePending.current = true;
     try { await loadPreviews(proposal.sources); }
@@ -232,7 +238,7 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
           relatedSetToken: item.relatedSetToken, recurrence: recurrence ?? confirmations[item.sourceId], ...(reason ? { reason } : {}) };
       });
       const customerNumbering: Pick<components['schemas']['IssueCustomerEightDDto'], 'primarySourceId'> = mixedClassification ? { primarySourceId } : {};
-      const body: Body = { organizationId, sources: sourceRefs, ...customerNumbering, severity: values.severity, responsibleSectionDepartmentId: values.responsibleSectionDepartmentId, ownerUserId: values.ownerUserId,
+      const body: Body = { organizationId, sources: sourceRefs, ...customerNumbering, ...(customer ? { issueTitle: values.issueTitle?.trim() } : {}), severity: values.severity, responsibleSectionDepartmentId: values.responsibleSectionDepartmentId, ownerUserId: values.ownerUserId,
         ...(values.analysisDueAt ? { analysisDueAt: new Date(`${values.analysisDueAt}T23:59:59`).toISOString() } : {}),
         ...(values.closureDueAt ? { closureDueAt: new Date(`${values.closureDueAt}T23:59:59`).toISOString() } : {}), sourceConfirmations };
       const result = await writer.write<Result>(base, body, 'POST', () => { guard(writer.signal(), context); return !sourcePending.current; });
@@ -258,12 +264,12 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
     {previews && mixedClassification ? <fieldset disabled={busy || writer.uncertain || !!proposal}>
       <legend>编号主来源</legend>
       <Radio.Group value={primarySourceId} onChange={event => { setPrimarySourceId(event.target.value); setDirty(true); }}>
-        <Space orientation="vertical">{baseline.map((record, index) => <Radio key={record.id} value={record.id}>{record.description} · {classes[index]}</Radio>)}</Space>
+        <Space orientation="vertical">{baseline.map((record, index) => <Radio key={record.id} value={record.id}>{record.description || '待补正'} · {classes[index]}</Radio>)}</Space>
       </Radio.Group>
     </fieldset> : null}
     {previews && selectedClass && !incompleteClassification ? <Typography.Paragraph>编号分类 · ZX8D-{selectedClass}</Typography.Paragraph> : null}
     {previewLoading ? <Spin aria-label="加载来源预览" /> : !previews ? <Button disabled={invalidated} onClick={() => void loadPreviews()}>重试来源预览</Button> : reviewSources.length ? <section aria-label="发单来源预览" className="process-quality-source-preview">{reviewSources.map(item => <section key={item.sourceId} className="process-quality-card">
-      <Typography.Text strong>{baseline.find(record => record.id === item.sourceId)?.description}</Typography.Text>
+      <Typography.Text strong>{baseline.find(record => record.id === item.sourceId)?.description || '待补正'}</Typography.Text>
       {item.relatedProblems.map(problem => <div key={problem.problemId}><Link to={`/app/problem-workspace/${problem.problemId}`}>{problem.reportNumber}</Link> · <span>{problem.title}</span> <span>{problem.status}</span></div>)}
       {item.hasHiddenRelations ? <Alert type="warning" title="另有无权查看的关联，请核对复发结论。" /> : null}
       {!customer && (item.relatedProblems.length || item.hasHiddenRelations) ? <>
@@ -275,7 +281,9 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
       onChange={value => { setDirty(true); setRecurrence(value); }}
       onReasonChange={value => { setDirty(true); setRecurrenceReason(value); }} /></div>}
     <ProcessError cause={optionsError} fallback="责任候选加载失败，请重试。" />
-    <Form id="internal-eight-d-issue" form={form} layout="vertical" disabled={invalidated || busy || writer.uncertain} onValuesChange={() => setDirty(true)} onFinish={values => void submit(values)}>
+    <Form id="internal-eight-d-issue" form={form} layout="vertical" initialValues={customer ? { issueTitle: defaultIssueTitle(sources) } : undefined}
+      disabled={invalidated || busy || writer.uncertain} onValuesChange={() => setDirty(true)} onFinish={values => void submit(values)}>
+      {customer && <Form.Item name="issueTitle" label="问题标题" rules={[{ required: true, whitespace: true, message: '请输入问题标题' }]}><Input maxLength={200} /></Form.Item>}
       <Form.Item name="severity" label="风险等级" rules={[{ required: true, message: '请选择风险等级' }]}><Select options={[{ value: 'LOW', label: '低' }, { value: 'MEDIUM', label: '中' }, { value: 'HIGH', label: '高' }, { value: 'CRITICAL', label: '重大' }]} /></Form.Item>
       <Form.Item name="responsibleSectionDepartmentId" label="责任科室" rules={[{ required: true, message: '请选择责任科室' }]}><Select loading={optionsLoading} showSearch filterOption={false} onSearch={value => { setDepartmentSearch(value); setDepartmentPage(1); }} options={optionsLoading ? [] : departments.map(department => ({ value: department.id, label: department.name }))} onChange={value => { setSection(value); setUsers([]); setSelectedOwner(undefined); setUserSearch(''); setUserPage(1); form.setFieldValue('ownerUserId', undefined); }} notFoundContent={optionsLoading ? <Spin size="small" /> : <Empty description="无有效责任科室" />} /></Form.Item>
       {departmentTotal > 100 ? <Pagination aria-label="责任科室候选分页" disabled={busy || writer.uncertain} current={departmentPage} pageSize={100} total={departmentTotal} showSizeChanger={false} onChange={setDepartmentPage} /> : null}

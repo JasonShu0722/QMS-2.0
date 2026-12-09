@@ -14,12 +14,36 @@ type NameRow = { kind: 'owner' | 'section'; id: string; name: string };
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 
 export function processEightDDisplayTitle(record: ProcessEightDRecord, document: Pick<FollowupFacts, 'title' | 'description'>): string {
-  return (record.report.issueTitle?.trim() || document.title?.trim() || document.description?.trim() || record.problem.reportNumber).slice(0, 200);
+  return Array.from(record.report.issueTitle?.trim() || document.title?.trim() || record.report.sourceTitle?.trim()
+    || document.description?.trim() || record.problem.reportNumber).slice(0, 200).join('');
+}
+
+export function customerEightDSourceTitleSql(organizationId: Prisma.Sql, problemId: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`(SELECT NULLIF(BTRIM(history.source_snapshot #>> '{normalized,defectDescription}'), '')
+    FROM domain_source_issue_link_history history
+    WHERE history.organization_id = ${organizationId} AND history.problem_index_id = ${problemId}
+      AND history.source_domain = 'customer-quality' AND history.source_type = 'customer-complaint'
+      AND history.action IN ('PRIMARY_SELECTED', 'LINKED')
+      AND NULLIF(BTRIM(history.source_snapshot #>> '{normalized,defectDescription}'), '') IS NOT NULL
+    ORDER BY history.changed_at, history.action = 'PRIMARY_SELECTED' DESC, history.source_id, history.id LIMIT 1)`;
+}
+
+export function customerEightDSnapshotTitleSql(snapshot: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`(SELECT NULLIF(BTRIM(source.value #>> '{sourceSnapshot,normalized,defectDescription}'), '')
+    FROM jsonb_array_elements(COALESCE(${snapshot} -> 'sources', '[]'::jsonb)) WITH ORDINALITY AS source(value, ordinal)
+    WHERE source.value ->> 'sourceDomain' = 'customer-quality'
+      AND source.value ->> 'sourceType' = 'customer-complaint'
+      AND NULLIF(BTRIM(source.value #>> '{sourceSnapshot,normalized,defectDescription}'), '') IS NOT NULL
+    ORDER BY (source.value ->> 'sourceId' = ${snapshot} ->> 'primarySourceId') DESC NULLS LAST, source.ordinal LIMIT 1)`;
 }
 
 export function processEightDFollowupSql(domain: InternalEightDDomainDescriptor = INTERNAL_EIGHT_D_DOMAINS.PROCESS): Omit<ProblemFollowupSql, 'authorize'> {
   const tables = internalEightDSql(domain);
-  const issueTitle = domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS ? Prisma.sql`NULLIF(BTRIM(report.issue_title), ''),` : Prisma.empty;
+  const customer = domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER;
+  const issueTitle = domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS || customer ? Prisma.sql`NULLIF(BTRIM(report.issue_title), ''),` : Prisma.empty;
+  const sourceTitle = customer ? Prisma.sql`CASE WHEN revision.id IS NOT NULL THEN
+    ${customerEightDSnapshotTitleSql(Prisma.sql`revision.snapshot`)}
+    ELSE ${customerEightDSourceTitleSql(Prisma.sql`p.organization_id`, Prisma.sql`p.id`)} END,` : Prisma.empty;
   const sectionId = Prisma.sql`facts.section_id`;
   const stage = Prisma.sql`current_stage.code`;
   const sectionName = Prisma.sql`section.name`;
@@ -37,7 +61,7 @@ export function processEightDFollowupSql(domain: InternalEightDDomainDescriptor 
       ) facts
       CROSS JOIN LATERAL (SELECT
         COALESCE(facts.document ->> 'description', '') AS description,
-        COALESCE(${issueTitle} NULLIF(BTRIM(facts.document ->> 'title'), ''),
+        COALESCE(${customer ? Prisma.sql`NULLIF(BTRIM(revision.snapshot ->> 'issueTitle'), ''),` : Prisma.empty} ${issueTitle} NULLIF(BTRIM(facts.document ->> 'title'), ''), ${sourceTitle}
           NULLIF(BTRIM(facts.document ->> 'description'), ''), p.report_number) AS title
       ) display
       CROSS JOIN LATERAL (SELECT CASE
@@ -92,7 +116,9 @@ export async function readProcessEightDFollowupSummaries(tx: Prisma.TransactionC
     if (report.closedRevisionId) {
       // Extract only list fields from the pinned revision, never sources, evidence or approval-round history.
       const [snapshot] = await tx.$queryRaw<FollowupFacts[]>(Prisma.sql`SELECT
-        snapshot #>> '{document,title}' AS title, COALESCE(snapshot #>> '{document,description}', '') AS description, snapshot ->> 'ownerUserId' AS "ownerId",
+        ${domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER ? Prisma.sql`
+          COALESCE(snapshot ->> 'issueTitle', NULLIF(BTRIM(snapshot #>> '{document,title}'), ''), ${customerEightDSnapshotTitleSql(Prisma.sql`snapshot`)},
+            NULLIF(BTRIM(snapshot #>> '{document,description}'), ''), ${problem.reportNumber}) AS title,` : Prisma.sql`snapshot #>> '{document,title}' AS title,`} COALESCE(snapshot #>> '{document,description}', '') AS description, snapshot ->> 'ownerUserId' AS "ownerId",
         snapshot ->> 'responsibleSectionDepartmentId' AS "sectionId",
         snapshot #>> '{deadlines,analysisDueAt}' AS "analysisDueAt", snapshot #>> '{deadlines,submissionDueAt}' AS "submissionDueAt",
         snapshot #>> '{deadlines,closureDueAt}' AS "closureDueAt", snapshot ->> 'analysisCompletedAt' AS "analysisCompletedAt",
@@ -124,7 +150,9 @@ export async function readProcessEightDFollowupSummaries(tx: Prisma.TransactionC
     const sections = new Map(names.filter(n => n.kind === 'section').map(n => [n.id, n.name]));
     for (const record of group) {
       const selected = facts.get(record.problem.id)!;
-      const title = domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS ? processEightDDisplayTitle(record, selected) : record.problem.reportNumber;
+      const title = domain === INTERNAL_EIGHT_D_DOMAINS.NEW_PRODUCT ? record.problem.reportNumber
+        : domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER && record.report.closedRevisionId ? Array.from(selected.title!).slice(0, 200).join('')
+        : processEightDDisplayTitle(record, selected);
       summaries.set(record.problem.id, { title, description: selected.description, domainUiKey: domain.resourceType, fields: [
         { key: 'responsibleSectionName', label: '责任科室', value: sections.get(selected.sectionId) ?? null },
         { key: 'ownerName', label: '负责人', value: selected.ownerId ? owners.get(selected.ownerId) ?? null : null },

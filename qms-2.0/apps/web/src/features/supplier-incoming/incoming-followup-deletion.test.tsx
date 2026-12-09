@@ -46,6 +46,14 @@ function renderPage() {
   </ConfigProvider></LanguageProvider></MemoryRouter>);
 }
 
+it('opens the same incoming report from the number and the title in order', async () => {
+  renderPage();
+  const number = await screen.findByRole('link', { name: row.reportNumber });
+  const title = within(number.closest('tr')!).getByRole('link', { name: row.title });
+  expect(title).toHaveAttribute('href', number.getAttribute('href'));
+  expect(number.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 async function selectRow() {
   const report = await screen.findByRole('link', { name: row.reportNumber });
   const checkbox = await within(report.closest('tr')!).findByRole('checkbox');

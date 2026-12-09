@@ -27,6 +27,7 @@ export class ProcessEightDReportSourceDto {
 
 export class ProcessEightDReportSnapshotDto {
   [key: string]: unknown;
+  @ApiPropertyOptional({ maxLength: 200 }) issueTitle?: string;
   @ApiProperty({ type: ProcessEightDDocumentDto }) document!: ProcessEightDDocumentDto;
   @ApiProperty({ type: [ProcessEightDReportSourceDto] }) sources!: ProcessEightDReportSourceDto[];
   @ApiProperty({ type: Object, additionalProperties: true }) problem!: Record<string, unknown>;

@@ -21,6 +21,7 @@ export interface ProcessEightDReport {
   responsibleSectionDepartmentId: string;
   professionalUserId: string;
   issueTitle?: string | null;
+  sourceTitle?: string | null;
   document: ProcessEightDDocument;
   version: number;
   contentVersion: number;

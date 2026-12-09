@@ -193,7 +193,7 @@ async function render(): Promise<Buffer> {
         }
       };
       const snapshot = report.snapshot; const document = snapshot.document;
-      const title = document.title || (hasValue(snapshot.problem.title) ? snapshot.problem.title : report.reportNumber);
+      const title = snapshot.issueTitle || document.title || (hasValue(snapshot.problem.title) ? snapshot.problem.title : report.reportNumber);
       pdf.fontSize(17).fillColor('#123b52').text(display(title), 38, pdf.y, { width });
       pdf.y += 6;
       const severity = snapshot.problem.severity ?? snapshot.severity;
