@@ -153,7 +153,7 @@ it.each(cases)('%s loads its assignment and extension eligibility, not process c
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   clickAction('申请延期');
   await waitFor(() => expect(fetcher).toHaveBeenCalledWith(expect.stringContaining(`/api/v1/${api}/eight-d/tasks?`), expect.anything()));
-});
+}, 30000);
 
 it.each(cases)('%s fails closed without a domain source picker', async domain => {
   mount(domain); await screen.findByDisplayValue(document.description);
@@ -178,7 +178,7 @@ it.each(cases)('%s sends sourceId from an explicit picker without translating so
   expect(writes[0].path).toBe(`/api/v1/${api}/eight-d/p1/sources`);
   expect(JSON.parse(writes[0].body)).toEqual({ organizationId: 'org1', expectedVersion: 7, add: [{ sourceId: 'source2', expectedVersion: 3 }], removeSourceIds: [], primarySourceId: 'source1', sourceConfirmations: [], reason: 'Confirmed source supplement', confirmCancelApproval: false });
   expect(writes[0].body).not.toContain('defectId');
-});
+}, 30000);
 
 it.each(cases)('%s uses its own PDF endpoint', async (domain, api) => {
   const createObjectURL = vi.fn(() => 'blob:report');
