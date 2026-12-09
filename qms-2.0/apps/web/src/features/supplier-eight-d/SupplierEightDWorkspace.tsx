@@ -327,6 +327,12 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
         }}>{text('确认提交', 'Confirm submission')}</Button></Space></>}
         <Button disabled={busy || pending || evidencePending > 0} onClick={cancelAction}>{text('取消操作', 'Cancel action')}</Button>
       </section> : null;
+  const showActionModal = !portal && tab === 'workspace' && !!actionFormContent;
+  const recovery = <>
+    {(error || pending) && <Alert role="alert" type="error" title={pending ? text('写入结果未知：原内容与幂等键已冻结，仅可重试原请求。', 'Write outcome unknown. Retry only the frozen original request.') : error} description={<ul>{Object.entries(fields).map(([path, messages]) => <li key={path}>{eightDFieldLocation(path) ? <button type="button" disabled={locked} onClick={() => setFieldTarget(eightDFieldLocation(path))}>{path}</button> : <code>{path}</code>} · {messages.join(' / ')}</li>)}</ul>} />}
+    {conflict && <Button disabled={busy || refreshing} onClick={() => void load(true)}>{text('刷新基线并保留草稿', 'Refresh baseline and keep draft')}</Button>}
+    {pending && <Button loading={busy} disabled={busy || evidencePending > 0} onClick={() => void run()}>{text('重试原请求', 'Retry original request')}</Button>}
+  </>;
   if (loading && !report) return <EightDWorkspaceLoading />;
   return <EightDEvidenceScopeContext.Provider value={evidenceScope}><section data-eight-d-workspace className={styles.workspace} style={css} aria-label={text('供应商8D工作区', 'Supplier 8D workspace')}>
     <EightDWorkspaceHeader
@@ -360,9 +366,7 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
         })}>{text('刷新工作区', 'Refresh workspace')}</Button>
         {report && !assigned && <Button onClick={() => setFlowLogOpen(true)}>{text('流程日志', 'Workflow log')}</Button>}
       </>} />
-    {(error || pending) && <Alert role="alert" type="error" title={pending ? text('写入结果未知：原内容与幂等键已冻结，仅可重试原请求。', 'Write outcome unknown. Retry only the frozen original request.') : error} description={<ul>{Object.entries(fields).map(([path, messages]) => <li key={path}>{eightDFieldLocation(path) ? <button type="button" disabled={locked} onClick={() => setFieldTarget(eightDFieldLocation(path))}>{path}</button> : <code>{path}</code>} · {messages.join(' / ')}</li>)}</ul>} />}
-    {conflict && <Button disabled={busy || refreshing} onClick={() => void load(true)}>{text('刷新基线并保留草稿', 'Refresh baseline and keep draft')}</Button>}
-    {pending && <Button loading={busy} disabled={busy || evidencePending > 0} onClick={() => void run()}>{text('重试原请求', 'Retry original request')}</Button>}
+    {!showActionModal && recovery}
     {receipt && <EightDOperationReceipt text={text('服务端已确认保存 / 操作成功。', 'Server confirmed the save / operation.')} />}
     {loading && <Spin aria-label={text('正在加载工作区', 'Loading workspace')} />}
     {report && draft && versions && <>
@@ -372,7 +376,7 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
       {report.status === 'IN_REVIEW' && <Alert type="info" title={portal ? text('在审锁版：SQE先审，管理侧随后处理；任一退回均须整轮重审。', 'Review locked: SQE first, then management. Any return restarts the whole round.') : text('在审锁版', 'Review locked')} />}
       {report.closedAt && <Alert type="info" title={portal ? text('已关闭，仅显示获准版本。', 'Closed. Only authorized versions are shown.') : text('已关闭：内部补充不改变原批准依据、审批结果或实际关闭时间，不向供应商公开。', 'Closed: internal supplements do not change the approved basis, decisions or actual closure date and are not shared with the supplier.')} />}
       {actionFormContent && (portal ? actionFormContent : <Modal open title={text('操作表单', 'Action form')} footer={null} onCancel={cancelAction}
-        closable={!locked && !evidencePending} keyboard={!locked && !evidencePending} mask={{ closable: !locked && !evidencePending }}>{actionFormContent}</Modal>)}
+        closable={!locked && !evidencePending} keyboard={!locked && !evidencePending} mask={{ closable: !locked && !evidencePending }}>{recovery}{actionFormContent}</Modal>)}
       {portal && report.releasedToSupplierAt !== null && <SupplierDisclosedAttachments report={report} base={base} read={read} />}
       </>}
       <Tabs className={styles.viewTabs} activeKey={tab} onChange={switchTab} destroyOnHidden items={[

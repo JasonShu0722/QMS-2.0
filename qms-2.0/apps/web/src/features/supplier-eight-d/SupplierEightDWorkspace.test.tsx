@@ -263,6 +263,25 @@ it('requires explicit submission plan on analysis-complete and never invents a d
   expect(writes[0].body).toEqual({ expectedRowVersion: 4, expectedInstanceVersion: 2, submissionDueAt: new Date('2026-11-10T12:00').toISOString() });
 });
 
+it.each([409, 'network'] as const)('keeps recovery reachable inside the internal action dialog on %s', async outcome => {
+  mount(); await screen.findByDisplayValue('供应商实际问题');
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '确认分析完成' }));
+  const dialog = await visibleDialog('操作表单');
+  fireEvent.change(dialog.getByLabelText('正式提交期限'), { target: { value: '2026-11-10T12:00' } });
+  failure = outcome;
+  fireEvent.click(dialog.getByRole('button', { name: '确认提交' }));
+  const recovery = await dialog.findByRole('button', { name: outcome === 409 ? '刷新基线并保留草稿' : '重试原请求' });
+  failure = undefined;
+  fireEvent.click(recovery);
+  if (outcome === 'network') {
+    await waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes[1].init.body).toBe(writes[0].init.body);
+    expect(writes[1].init.headers).toEqual(writes[0].init.headers);
+  } else {
+    await waitFor(() => expect(dialog.getByRole('button', { name: '确认提交' })).toBeEnabled());
+    expect(dialog.getByLabelText('正式提交期限')).toHaveValue('2026-11-10T12:00');
+  }
+});
 it('locks in-review documents and never displays write actions absent from the GET', async () => {
   current.allowedActions = ['read']; current.status = 'IN_REVIEW';
   mount(); expect(await screen.findByLabelText('D2 问题描述')).toBeDisabled();
