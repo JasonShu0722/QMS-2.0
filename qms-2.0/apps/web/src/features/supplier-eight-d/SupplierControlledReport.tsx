@@ -39,7 +39,7 @@ function IncomingReportSources({ report, path, read }: { report: Controlled; pat
   </section>;
 }
 
-function IncomingSourceFacts({ source }: { source: Source }) {
+export function IncomingSourceFacts({ source }: { source: Source }) {
   const text = useEightDText();
   const facts = source.sourceSnapshot;
   const items = Array.isArray(facts.inspectionItems) ? facts.inspectionItems as { name?: string; parameters?: string; measuredValue?: string; result?: string }[] : [];
@@ -51,6 +51,8 @@ function IncomingSourceFacts({ source }: { source: Source }) {
       [text('供应商', 'Supplier'), facts.supplierName], [text('来料批次', 'Incoming batch'), facts.batchCode],
       [text('追溯信息', 'Traceability'), facts.traceCode], [text('不良描述', 'Defect description'), facts.description],
       [text('不良数量', 'Defect quantity'), facts.defectQuantity], [text('检验时间', 'Inspection time'), facts.occurredAt],
+      [text('复发判定', 'Recurrence'), facts.recurrence === 'RECURRENCE' ? text('复发', 'Recurrence') : facts.recurrence === 'NOT_RECURRENCE' ? text('非复发', 'Not recurrence') : undefined],
+      [text('判定说明', 'Decision note'), facts.recurrenceReason],
       [text('检验结论', 'Inspection result'), facts.conclusion],
       [text('检查要求版本', 'Requirement version'), facts.requirementVersion],
     ]} />

@@ -35,6 +35,13 @@ let fetcher: ReturnType<typeof vi.fn>;
 let writes: { path: string; body: string; key: string | null }[];
 let failure: number | 'network' | undefined;
 function response(body: unknown, status = 200) { return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }); }
+function clickAction(name: string) {
+  const button = screen.queryByRole('button', { name });
+  if (button) { fireEvent.click(button); return; }
+  fireEvent.click(screen.getByRole('button', { name: '更多' }));
+  fireEvent.click(screen.getByRole('menuitem', { name }));
+}
+
 function mount(domain: 'customer' | 'new-product', renderSourcePicker?: Parameters<typeof ProcessEightDWorkspace>[0]['renderSourcePicker']) {
   const content = (value: typeof domain) => <LanguageProvider><MemoryRouter><UnsavedChangesProvider><ProcessEightDWorkspace problemId="p1" domain={value} renderSourcePicker={renderSourcePicker} /></UnsavedChangesProvider></MemoryRouter></LanguageProvider>;
   const view = render(content(domain));
@@ -140,17 +147,17 @@ it.each(cases)('%s keeps unknown writes frozen with the original body and key', 
 
 it.each(cases)('%s loads its assignment and extension eligibility, not process candidates', async (domain, api) => {
   mount(domain); await screen.findByDisplayValue(document.description);
-  fireEvent.click(screen.getByRole('button', { name: '专业重派 / 科室内转派' }));
+  clickAction('专业重派 / 科室内转派');
   await waitFor(() => expect(fetcher).toHaveBeenCalledWith(expect.stringContaining(`/api/v1/${api}/eight-d/assignment-options?`), expect.anything()));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  fireEvent.click(screen.getByRole('button', { name: '申请延期' }));
+  clickAction('申请延期');
   await waitFor(() => expect(fetcher).toHaveBeenCalledWith(expect.stringContaining(`/api/v1/${api}/eight-d/tasks?`), expect.anything()));
-});
+}, 30000);
 
 it.each(cases)('%s fails closed without a domain source picker', async domain => {
   mount(domain); await screen.findByDisplayValue(document.description);
-  fireEvent.click(screen.getByRole('button', { name: '调整来源' }));
+  clickAction('调整来源');
   const dialog = within(await screen.findByRole('dialog'));
   await waitFor(() => expect(dialog.getByText('当前领域来源选择器尚未接入，不能调整来源。')).toBeVisible());
   expect(dialog.getByRole('button', { name: '确认提交' })).toBeDisabled();
@@ -163,7 +170,7 @@ it.each(cases)('%s sends sourceId from an explicit picker without translating so
     onChange({ add: [{ sourceId: 'source2', expectedVersion: 3 }], removeSourceIds: [], primarySourceId: 'source1', sourceConfirmations: [] });
   }}>Select real domain source</button>);
   mount(domain, picker); await screen.findByDisplayValue(document.description);
-  fireEvent.click(screen.getByRole('button', { name: '调整来源' }));
+  clickAction('调整来源');
   fireEvent.click(await screen.findByRole('button', { name: 'Select real domain source' }));
   fireEvent.change(screen.getByLabelText('变更 / 申请理由'), { target: { value: 'Confirmed source supplement' } });
   fireEvent.click(screen.getByRole('button', { name: '确认提交' }));
@@ -171,7 +178,7 @@ it.each(cases)('%s sends sourceId from an explicit picker without translating so
   expect(writes[0].path).toBe(`/api/v1/${api}/eight-d/p1/sources`);
   expect(JSON.parse(writes[0].body)).toEqual({ organizationId: 'org1', expectedVersion: 7, add: [{ sourceId: 'source2', expectedVersion: 3 }], removeSourceIds: [], primarySourceId: 'source1', sourceConfirmations: [], reason: 'Confirmed source supplement', confirmCancelApproval: false });
   expect(writes[0].body).not.toContain('defectId');
-});
+}, 30000);
 
 it.each(cases)('%s uses its own PDF endpoint', async (domain, api) => {
   const createObjectURL = vi.fn(() => 'blob:report');

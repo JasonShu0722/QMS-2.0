@@ -188,7 +188,7 @@ export class SupplierEightDService {
 
   async issueFromIncoming(tx: Prisma.TransactionClient, input: SupplierEightDIncomingIssueInput): Promise<IncomingIssueReceipt> {
     const { organizationId, defectId, sourceVersion, profileId, materialCode, materialCategory, defectDescription, defectQuantity, severity,
-      responsibleSqeId, professionalUserId, analysisDueAt, issuerId, traceId } = input;
+      responsibleSqeId, professionalUserId, analysisDueAt, issuerId, recurrence, reason, traceId } = input;
     this.uuid(organizationId); this.uuid(defectId);
     if (issuerId !== undefined) this.uuid(issuerId);
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`supplier-eight-d-incoming:${organizationId}:${defectId}`}, 0))::text`;
@@ -224,12 +224,12 @@ export class SupplierEightDService {
     } });
     await tx.$executeRaw`INSERT INTO supplier_eight_d_controls
       (supplier_problem_id, organization_id, problem_index_id, sqe_user_id, sqe_assignment_id, responsible_section_department_id,
-       analysis_due_at, updated_by, incoming_source_id, incoming_source_version, professional_user_id)
+       analysis_due_at, updated_by, incoming_source_id, incoming_source_version, professional_user_id, incoming_recurrence, incoming_recurrence_reason)
       VALUES (${supplierProblemId}::uuid, ${organizationId}::uuid, ${problemIndexId}::uuid, ${responsibleSqeId}::uuid, ${sqe.assignmentId}::uuid,
-        ${sqe.departmentId}::uuid, ${analysisDueAt}, ${issuerId ?? null}::uuid, ${defectId}::uuid, ${sourceVersion}, ${professionalUserId}::uuid)`;
+        ${sqe.departmentId}::uuid, ${analysisDueAt}, ${issuerId ?? null}::uuid, ${defectId}::uuid, ${sourceVersion}, ${professionalUserId}::uuid, ${recurrence ?? null}, ${reason ?? null})`;
     await tx.supplierResponseDraft.create({ data: { problemId: supplierProblemId, content: json(emptyProcessEightDDocument()), updatedById: issuerId ?? null } });
     await this.audit.record({ organizationId, actorUserId: issuerId ?? null, action: issuerId ? 'SUPPLIER_EIGHT_D_INCOMING_MANUAL_ISSUE' : 'SUPPLIER_EIGHT_D_INCOMING_AUTO_ISSUE', resourceType: 'SupplierEightD',
-      resourceId: supplierProblemId, outcome: 'SUCCESS', traceId, metadata: { sourceId: defectId, sourceVersion, targetUserId: responsibleSqeId } }, tx);
+      resourceId: supplierProblemId, outcome: 'SUCCESS', traceId, metadata: { sourceId: defectId, sourceVersion, targetUserId: responsibleSqeId, ...(recurrence ? { recurrence } : {}) } }, tx);
     const eventDigest = createHash('sha256').update(`${organizationId}:${defectId}:${sourceVersion}`).digest('hex');
     await this.outbox.enqueue({ eventKey: `supplier-eight-d:${supplierProblemId}:ISSUE:${eventDigest}`, eventType: 'SUPPLIER_EIGHT_D_CHANGED',
       aggregateType: 'SupplierEightD', aggregateId: supplierProblemId,
@@ -1332,7 +1332,8 @@ export class SupplierEightDService {
       workflowVersionId: record.instance.workflowVersionId, reportNumber: record.problem.reportNumber, title: record.supplier.title, severity: record.problem.severity,
       status: record.problem.status, rowVersion: c.rowVersion, contentVersion: record.supplier.version, instanceVersion: record.instance.version,
       sqeUserId: c.sqeUserId, sqeAssignmentId: c.sqeAssignmentId, responsibleSectionDepartmentId: c.responsibleSectionDepartmentId, document,
-      ...(c.incomingSourceId && actor.accountType === 'INTERNAL' ? { collaboratorUserIds: c.collaboratorUserIds, professionalUserId: c.professionalUserId! } : {}),
+      ...(c.incomingSourceId && actor.accountType === 'INTERNAL' ? { collaboratorUserIds: c.collaboratorUserIds, professionalUserId: c.professionalUserId!,
+        incomingSources: await readIncomingReportSources(tx, c.organizationId, record.supplier.id) } : {}),
       submittedRevisionId: c.submittedRevisionId, approvedRevisionId: c.approvedRevisionId, analysisDueAt: iso(c.analysisDueAt), analysisCompletedAt: iso(c.analysisCompletedAt),
       submissionDueAt: iso(c.submissionDueAt), submittedAt: submitted?.createdAt.toISOString() ?? null, closureDueAt: iso(c.closureDueAt), closedAt: iso(c.closedAt), releasedToSupplierAt: iso(record.supplier.releasedToSupplierAt), allowedActions: actions,
       ...(issues ? { submissionIssues: issues } : {}),

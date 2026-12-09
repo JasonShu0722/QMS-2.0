@@ -38,6 +38,8 @@ export interface SupplierEightDIncomingIssueInput {
   professionalUserId: string;
   analysisDueAt: Date;
   issuerId?: string;
+  recurrence?: 'RECURRENCE' | 'NOT_RECURRENCE';
+  reason?: string;
   traceId: string;
 }
 export interface SupplierEightDControl {

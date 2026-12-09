@@ -38,7 +38,7 @@ function workspaceHeader() {
   return within(document.querySelector<HTMLElement>('[data-eight-d-workspace] > header')!);
 }
 function actionForm() {
-  return within(document.querySelector<HTMLElement>('[data-eight-d-workspace] [aria-label="操作表单"]')!);
+  return within(screen.getByRole('region', { name: '操作表单' }));
 }
 function workspaceTabs() {
   return within(document.querySelector<HTMLElement>('[data-eight-d-workspace] [role="tablist"]')!);
@@ -70,8 +70,14 @@ function openFlowLog() {
   fireEvent.click(workspaceHeader().getByRole('button', { name: '流程日志' }));
   return visibleDialog('流程日志');
 }
+function clickWorkspaceAction(name: string) {
+  const button = workspaceHeader().queryByRole('button', { name });
+  if (button) { fireEvent.click(button); return; }
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '更多' }));
+  fireEvent.click(screen.getByRole('menuitem', { name }));
+}
 function openReportPreview() {
-  const preview = workspaceTabs().getByRole('tab', { name: '报告预览' });
+  const preview = workspaceTabs().getByRole('tab', { name: /^(报告|报告预览)$/ });
   fireEvent.click(preview);
   expect(preview).toHaveAttribute('aria-selected', 'true');
 }
@@ -107,9 +113,10 @@ it('manages incoming report collaborators with the shared personnel picker', asy
     ? Promise.resolve(json({ items: [{ userId: 'helper-1', username: 'helper', name: '李工', assignmentId: 'appointment-1', department: '质量科' }], page: 1, pageSize: 10, total: 1 }))
     : previous(path, init));
   mount();
-  const workspace = within(await screen.findByRole('region', { name: '供应商8D工作区' }));
-  fireEvent.click(workspaceHeader().getByRole('button', { name: '维护协作者' }));
-  const form = within(workspace.getByRole('region', { name: '操作表单' }));
+  await screen.findByDisplayValue('供应商实际问题');
+  clickWorkspaceAction('维护协作者');
+  await visibleDialog('操作表单');
+  const form = actionForm();
   fireEvent.click(form.getByRole('button', { name: '添加协作者' }));
   const picker = await visibleDialog('选择团队成员');
   fireEvent.click(await picker.findByRole('button', { name: /选择 · helper/ }));
@@ -189,7 +196,7 @@ it('clears supplier portal content when its live approval history reports lost d
 it.each([false, true])('C SPEC idle extension copy excludes internal process introductions (portal=%s)', async portal => {
   current.allowedActions = ['read', 'deadline-extensions'];
   mount(portal); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
+  clickWorkspaceAction('期限与延期');
   await screen.findByText('暂无延期申请');
   expect(screen.queryByText(/低 \/ 中风险由SQE审核/) !== null).toBe(portal);
   expect(screen.queryByText('批准前原期限继续有效。')).not.toBeInTheDocument();
@@ -206,7 +213,7 @@ it.each(['request', 'review'] as const)('C SPEC extension deadline advice accomp
       : original(path, init));
   }
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
+  clickWorkspaceAction('期限与延期');
   const button = await actionForm().findByRole('button', { name: kind === 'request' ? '提交延期申请' : 'SQE · 同意延期' });
   const context = button.closest(kind === 'request' ? 'fieldset' : 'article')!;
   expect(within(context).getByText('批准前原期限继续有效。')).toBeVisible();
@@ -256,6 +263,25 @@ it('requires explicit submission plan on analysis-complete and never invents a d
   expect(writes[0].body).toEqual({ expectedRowVersion: 4, expectedInstanceVersion: 2, submissionDueAt: new Date('2026-11-10T12:00').toISOString() });
 });
 
+it.each([409, 'network'] as const)('keeps recovery reachable inside the internal action dialog on %s', async outcome => {
+  mount(); await screen.findByDisplayValue('供应商实际问题');
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '确认分析完成' }));
+  const dialog = await visibleDialog('操作表单');
+  fireEvent.change(dialog.getByLabelText('正式提交期限'), { target: { value: '2026-11-10T12:00' } });
+  failure = outcome;
+  fireEvent.click(dialog.getByRole('button', { name: '确认提交' }));
+  const recovery = await dialog.findByRole('button', { name: outcome === 409 ? '刷新基线并保留草稿' : '重试原请求' });
+  failure = undefined;
+  fireEvent.click(recovery);
+  if (outcome === 'network') {
+    await waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes[1].init.body).toBe(writes[0].init.body);
+    expect(writes[1].init.headers).toEqual(writes[0].init.headers);
+  } else {
+    await waitFor(() => expect(dialog.getByRole('button', { name: '确认提交' })).toBeEnabled());
+    expect(dialog.getByLabelText('正式提交期限')).toHaveValue('2026-11-10T12:00');
+  }
+});
 it('locks in-review documents and never displays write actions absent from the GET', async () => {
   current.allowedActions = ['read']; current.status = 'IN_REVIEW';
   mount(); expect(await screen.findByLabelText('D2 问题描述')).toBeDisabled();
@@ -349,7 +375,7 @@ it('guards unsaved edits when switching to report preview and restores the saved
   fetcher.mockImplementation(async (path: string, init: RequestInit = {}) => path.endsWith('/report?view=CURRENT') ? json(savedReport()) : original(path, init));
   mount(); await screen.findByDisplayValue('供应商实际问题');
   const workspace = workspaceTabs().getByRole('tab', { name: '工作区' });
-  const preview = workspaceTabs().getByRole('tab', { name: '报告预览' });
+  const preview = workspaceTabs().getByRole('tab', { name: /^(报告|报告预览)$/ });
   expect(workspace).toHaveAttribute('aria-selected', 'true');
   fireEvent.change(chapterBody('D2').getByRole('textbox', { name: 'D2 问题描述' }), { target: { value: '切换前未保存正文' } });
   fireEvent.click(preview);
@@ -380,7 +406,7 @@ it('aborts old identity reads on session replacement', async () => {
 it('resubmits the entire saved version after a returned closure round', async () => {
   current.closure = { id: 'round-old', problemId: 'problem-1', instanceId: 'instance-1', workflowVersionId: 'flow-1', contentVersion: 5, roundNumber: 1, status: 'RETURNED', version: 3, duties: [], createdAt: '', updatedAt: '' };
   mount(); expect(await screen.findByLabelText('D2 问题描述')).toBeEnabled();
-  fireEvent.click(workspaceHeader().getByRole('button', { name: '完整提交' }));
+  clickWorkspaceAction('完整提交');
   fireEvent.click(actionForm().getByRole('button', { name: '确认提交' }));
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].path).toMatch(/\/submit$/);
@@ -420,7 +446,7 @@ it('requires disclosure preview then explicit confirmation, releasing the origin
     return original(path, init);
   });
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(workspaceHeader().getByRole('button', { name: '披露预览与释放' }));
+  clickWorkspaceAction('披露预览与释放');
   expect(actionForm().queryByRole('button', { name: '确认释放给供应商' })).not.toBeInTheDocument();
   fireEvent.click(actionForm().getByRole('button', { name: '生成披露预览' }));
   expect(await screen.findByText('待外发事实')).toBeVisible();
@@ -436,7 +462,7 @@ it('requires disclosure preview then explicit confirmation, releasing the origin
 it('requests a supplier-specific extension with all real optimistic versions', async () => {
   current.allowedActions.push('request-extension', 'deadline-extensions');
   mount(true); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
+  clickWorkspaceAction('期限与延期');
   fireEvent.change(screen.getByLabelText('延期阶段'), { target: { value: 'SUBMISSION' } });
   fireEvent.change(screen.getByLabelText('申请到期时间'), { target: { value: '2026-11-12T15:00' } });
   fireEvent.change(screen.getByLabelText('延期理由'), { target: { value: '等待验证批次' } });
@@ -494,7 +520,7 @@ it.each([
   fireEvent.change(await panel.findByLabelText('选择附件'), { target: { files: [selected] } });
   await panel.findByText('等待安全扫描');
   expect(workspaceHeader().getByRole('button', { name: closed ? '保存内部补充' : '保存草稿' })).toBeDisabled();
-  if (!closed) expect(workspaceHeader().getByRole('button', { name: '完整提交' })).toBeDisabled();
+  if (!closed) expect(workspaceHeader().getByRole('button', { name: '确认分析完成' })).toBeDisabled();
   expect(writes).toHaveLength(0);
   await waitFor(() => expect(panel.getByRole('button', { name: '刷新附件' })).toBeEnabled());
   file = { ...file, version: 3, status: 'AVAILABLE', scanStatus: 'CLEAN' };
@@ -521,7 +547,7 @@ it('stages disclosure files separately and never releases PENDING files', async 
     return original(path, init);
   });
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(workspaceHeader().getByRole('button', { name: '披露预览与释放' }));
+  clickWorkspaceAction('披露预览与释放');
   const selected = new File(['sample'], 'public.txt', { type: 'text/plain' });
   Object.defineProperty(selected, 'arrayBuffer', { value: async () => new TextEncoder().encode('sample').buffer });
   fireEvent.change(screen.getByLabelText('选择附件'), { target: { files: [selected] } });
@@ -543,7 +569,7 @@ it.each([
     return original(path, init);
   });
   mount(); await screen.findByDisplayValue('供应商实际问题');
-  fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
+  clickWorkspaceAction('期限与延期');
   const approve = await actionForm().findByRole('button', { name: button }); expect(approve).toBeDisabled();
   const otherDuty = duty === 'SQE' ? '经理 · 同意延期' : 'SQE · 同意延期';
   expect(actionForm().queryByRole('button', { name: otherDuty })).not.toBeInTheDocument();
@@ -557,7 +583,7 @@ it('does not infer extension approval eligibility from HIGH risk and pending sta
   current.allowedActions = ['read', 'deadline-extensions'];
   const original = fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (path: string, init: RequestInit = {}) => path.endsWith('/deadline-extensions') && !init.method ? json([{ id: 'extension-1', severity: 'HIGH', stage: 'CLOSURE', status: 'QUALITY_PENDING', originalDueAt: '', requestedDueAt: '', reason: '真实延期', version: 3 }]) : original(path, init));
-  mount(); await screen.findByDisplayValue('供应商实际问题'); fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
+  mount(); await screen.findByDisplayValue('供应商实际问题'); clickWorkspaceAction('期限与延期');
   await screen.findByText('真实延期');
   expect(actionForm().queryByRole('button', { name: /同意延期|退回延期|取消延期申请/ })).not.toBeInTheDocument();
 });
@@ -573,7 +599,7 @@ it.each([
     if (path.endsWith('/deadline-extensions') && !init.method) return json([{ id: 'extension-1', supplierProblemId: 'supplier-1', severity: 'HIGH', stage: 'CLOSURE', status: duty === 'MANAGER' ? 'MANAGER_PENDING' : 'QUALITY_PENDING', originalDueAt: '', requestedDueAt: '', originallyOverdue: false, reason: '真实延期', version: 3, createdAt: '', allowedActions: portal ? [action, 'approve-sqe'] : [action] }]);
     return original(path, init);
   });
-  mount(portal); await screen.findByDisplayValue('供应商实际问题'); fireEvent.click(workspaceHeader().getByRole('button', { name: '期限与延期' }));
+  mount(portal); await screen.findByDisplayValue('供应商实际问题'); clickWorkspaceAction('期限与延期');
   const button = await actionForm().findByRole('button', { name: label }); expect(button).toBeDisabled();
   if (portal) expect(actionForm().queryByRole('button', { name: /同意延期|退回延期/ })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('延期处理意见'), { target: { value: '核对后退回或撤销' } });

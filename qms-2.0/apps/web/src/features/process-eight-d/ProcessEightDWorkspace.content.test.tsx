@@ -87,7 +87,7 @@ it('shows each confirmed save briefly', async () => {
       await act(async () => { fireEvent.click(save); });
       expect(fetcher.mock.calls.filter(([url, init]) => url === eightDPath(report.problemId) && init?.method === 'PUT')).toHaveLength(iteration);
       expect(screen.getByText(confirmation)).toBeVisible();
-      expect(screen.getByText(confirmation).closest('[role="status"]')).toHaveStyle({ background: 'color-mix(in srgb, var(--qms-success) 9%, var(--qms-surface))' });
+      expect(screen.getByText(confirmation).closest('[role="status"]')).toHaveClass('ant-alert-success');
       act(() => vi.advanceTimersByTime(iteration === 1 ? 2999 : 3000));
       if (iteration === 1) {
         expect(screen.getByText(confirmation)).toBeVisible();

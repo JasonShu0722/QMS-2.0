@@ -1,6 +1,6 @@
 import { App, ConfigProvider, theme } from 'antd';
 import { createContext, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { resolveTokens, type AppearanceMode } from '../theme/tokens';
+import { resolveTokens, successTheme, type AppearanceMode } from '../theme/tokens';
 import './console.css';
 
 export const consolePreferenceKey = 'qms:console:appearance:v1';
@@ -37,7 +37,7 @@ export function ConsoleTheme({ children }: { children: ReactNode }) {
         algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token: { colorPrimary: tokens['accent-action'], colorInfo: tokens['accent-action'], colorText: tokens.text, colorTextSecondary: tokens.muted,
           colorBgBase: tokens.surface, colorBgContainer: tokens.surface, colorBgElevated: tokens.surface, colorBgLayout: tokens.background,
-          colorBorder: tokens.border, colorBorderSecondary: tokens.border, colorSuccess: tokens.success, colorWarning: tokens.warning, colorError: tokens.danger,
+          colorBorder: tokens.border, colorBorderSecondary: tokens.border, ...successTheme(tokens), colorWarning: tokens.warning, colorError: tokens.danger,
           fontFamily: '"Segoe UI", "Microsoft YaHei", sans-serif', fontSize: 14, borderRadius: 6, controlHeight: 36 },
         components: { Button: { primaryColor: tokens['on-accent'], defaultShadow: 'none', primaryShadow: 'none', dangerShadow: 'none' },
           Layout: { bodyBg: tokens.background, siderBg: tokens.surface, headerBg: tokens.surface },

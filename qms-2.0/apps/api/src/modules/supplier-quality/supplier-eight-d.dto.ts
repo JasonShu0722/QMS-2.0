@@ -4,6 +4,8 @@ import { ArrayMaxSize, ArrayUnique, IsArray, IsDate, IsInt, IsOptional, IsUUID, 
 import { ProcessEightDDocumentDto, ProcessEightDSubmissionIssueDto } from '../process-quality/process-eight-d-document.dto.js';
 import { WorkflowClosureDutyRecordDto, WorkflowClosureRoundDto } from '../workflow/workflow-closure-round.dto.js';
 
+import { ProcessEightDReportSourceDto } from '../process-quality/process-eight-d-report.dto.js';
+
 export class SupplierPortalEightDApprovalDutyDto extends PickType(WorkflowClosureDutyRecordDto, ['id', 'duty', 'status', 'decidedAt']) {}
 
 export class SupplierPortalEightDApprovalRoundDto extends PickType(WorkflowClosureRoundDto, ['id', 'contentVersion', 'roundNumber', 'status', 'createdAt', 'updatedAt']) {
@@ -55,6 +57,7 @@ export class SupplierEightDReportDto {
   @ApiProperty() instanceVersion!: number;
   @ApiProperty({ format: 'uuid' }) sqeUserId!: string;
   @ApiProperty({ format: 'uuid' }) sqeAssignmentId!: string;
+  @ApiPropertyOptional({ type: [ProcessEightDReportSourceDto] }) incomingSources?: ProcessEightDReportSourceDto[];
   @ApiPropertyOptional({ type: [String] }) collaboratorUserIds?: string[];
   @ApiPropertyOptional({ format: 'uuid' }) professionalUserId?: string;
   @ApiProperty({ format: 'uuid' }) responsibleSectionDepartmentId!: string;

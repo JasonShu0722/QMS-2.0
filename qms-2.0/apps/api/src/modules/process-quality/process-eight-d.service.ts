@@ -553,7 +553,7 @@ export class ProcessEightDService {
     if (input.closureDueAt) this.date(input.closureDueAt);
     const digest = createHash('sha256').update(key).digest('hex');
     const previous = await this.prisma.outboxEvent.findUnique({ where: { eventKey: `domain-source-issue:${actor.organizationId}:${digest}` } });
-    if (processIssue && !previous) assertProcessIssueRecurrence(input.sources.length, input.sourceConfirmations ?? []);
+    if ((processIssue || customerIssue) && !previous) assertProcessIssueRecurrence(input.sources.length, input.sourceConfirmations ?? []);
     const payload = jsonObject(previous?.payload);
     const references = previous ? payload.sourceReferences as unknown as DomainSourceReference[] : await Promise.all(requestedSources.map(async source => ({
       ...await this.ledger.sourceReference(actor, source.defectId), sourceVersion: source.expectedVersion,

@@ -85,7 +85,7 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
   }
   if (workspace && eightDDomain === 'customer' && current) {
     return <main className="problem-workspace"><ProcessEightDWorkspace key={selected?.id} problemId={problemId} domain="customer" title={problemTitle}
-      back={<>{customerReturnLink}{workspace.instances.some(instance => !instance.current) ? instanceSelector : undefined}</>}
+      back={workspace.instances.some(instance => !instance.current) ? instanceSelector : undefined}
       renderSourcePicker={props => <InternalEightDSourcePicker {...props} />} onRefresh={state.refresh} onAccessDenied={revoke} /></main>;
   }
   return <main data-eight-d-loading-shell className={`problem-workspace${focused ? ' is-focused' : ''}`}><h1 className="sr-only">{t('问题处理工作空间')}</h1><div className="problem-workspace__heading"><Button disabled={denied} aria-pressed={focused} onClick={() => setFocused((value) => !value)}>{t(focused ? '退出专注' : '专注处理')}</Button></div><ProblemError cause={state.error} />

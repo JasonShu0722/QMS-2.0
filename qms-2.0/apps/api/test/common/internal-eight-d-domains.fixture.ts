@@ -91,6 +91,7 @@ export async function domainFixture(app: INestApplication, domain: DomainName) {
     return { sourceId: String(selection.id), expectedVersion: row.version, factId: row.id };
   }
   const input = (sources: Source[]) => ({ sources: sources.map(({ sourceId, expectedVersion }) => ({ sourceId, expectedVersion })),
+    ...(domain === 'customer-quality' ? { sourceConfirmations: sources.map(({ sourceId }) => ({ sourceId, relatedProblemIds: [], recurrence: 'NOT_RECURRENCE' as const })) } : {}),
     severity: 'LOW' as const, ownerUserId: f.owner.user.id, responsibleSectionDepartmentId: f.section.id,
     analysisDueAt: new Date('2026-11-01T00:00:00Z'), closureDueAt: new Date('2026-12-01T00:00:00Z') });
   const issue = async (sources: Source[]) => String((await service.issue(f.professional.actor, input(sources), randomUUID(), randomUUID())).problem.id);

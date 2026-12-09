@@ -26,7 +26,8 @@ function object(value: unknown): Record<string, unknown> {
 }
 
 export async function readIncomingReportSources(tx: Prisma.TransactionClient, organizationId: string, supplierProblemId: string): Promise<ProcessEightDReportSourceDto[]> {
-  const [defect] = await tx.$queryRaw<{ id: string; version: number; snapshot: Prisma.JsonValue }[]>`SELECT revision.resource_id AS id, revision.version, revision.snapshot
+  const [defect] = await tx.$queryRaw<{ id: string; version: number; snapshot: Prisma.JsonValue; recurrence: string | null; reason: string | null }[]>`SELECT revision.resource_id AS id, revision.version, revision.snapshot,
+      control.incoming_recurrence AS recurrence, control.incoming_recurrence_reason AS reason
     FROM supplier_eight_d_controls control JOIN supplier_incoming_fact_revisions revision
       ON revision.owner_organization_id = control.organization_id AND revision.resource_type = 'supplier-incoming-defect'
       AND revision.resource_id = control.incoming_source_id AND revision.version = control.incoming_source_version
@@ -36,7 +37,7 @@ export async function readIncomingReportSources(tx: Prisma.TransactionClient, or
     const defectSource: ProcessEightDReportSourceDto = { sourceId: defect.id, sourceVersion: defect.version, sourceDomain: 'supplier-incoming',
       sourceType: 'supplier-incoming-defect', sourceSnapshot: { batchCode: facts.incomingBatch, traceCode: facts.reelCode ?? facts.oaNumber,
         materialCode: facts.materialCode, materialName: facts.materialName, supplierName: facts.supplierName, description: facts.defectDescription,
-        defectQuantity: facts.defectQuantity, evidenceFileIds: fileIds(facts.evidenceFileIds) } };
+        defectQuantity: facts.defectQuantity, recurrence: defect.recurrence, recurrenceReason: defect.reason, evidenceFileIds: fileIds(facts.evidenceFileIds) } };
     if (typeof origin.id !== 'string' || !isUUID(origin.id) || typeof origin.version !== 'number' || !['IQC', 'KEY_MATERIAL_CHECK'].includes(String(origin.type))) return [defectSource];
     const evidence = fileIds(origin.evidenceFileIds);
     return [defectSource, { sourceId: origin.id, sourceVersion: origin.version, sourceDomain: 'supplier-incoming',
