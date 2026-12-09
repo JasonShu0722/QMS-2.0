@@ -223,6 +223,16 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     expect(await prisma.domainSourceIssueLink.findUnique({ where: { id: link.id } })).toMatchObject({ sourceVersion: source.sourceVersion, sourceSnapshot: source.sourceSnapshot, removedAt: null });
     expect((await ledger.list(engineer, Object.assign(new CustomerLedgerListDto(), { search: 'Linked snapshot' }))).total).toBe(0);
   });
+
+  it('persists the mapped engineer when closing a legacy complaint in a batch', async () => {
+    const record = await make({ componentCode });
+    await prisma.$executeRaw`UPDATE customer_quality_complaints SET ledger_status = NULL, status = 'OPEN',
+      product_code = ${componentCode}, quality_engineer_id = NULL, quality_engineer_assignment_id = NULL,
+      quality_engineer_source = NULL WHERE id = ${record.id}::uuid`;
+    await expect(ledger.detail(engineer, record.id)).resolves.toMatchObject({ status: 'FOLLOWING', qualityEngineerId: engineer.id });
+    await ledger.bulkMaintain(engineer, { stage: 'CLOSURE', note: 'Checked', items: [{ id: record.id, expectedVersion: record.version }] }, randomUUID(), randomUUID());
+    await expect(ledger.detail(engineer, record.id)).resolves.toMatchObject({ status: 'CLOSED', qualityEngineerId: engineer.id, qualityEngineerAssignmentId: assignmentId });
+  });
   it('defaults registrations by project stage and revalidates eligible manual candidates', async () => {
     const projectPosition = await prisma.userPosition.findUniqueOrThrow({ where: { id: assignmentId } });
     const customerEngineerActor = await person([LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);

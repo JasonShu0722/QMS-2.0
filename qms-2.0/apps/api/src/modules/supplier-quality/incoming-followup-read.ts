@@ -38,8 +38,10 @@ export async function readIncomingReportSources(tx: Prisma.TransactionClient, or
         materialCode: facts.materialCode, materialName: facts.materialName, supplierName: facts.supplierName, description: facts.defectDescription,
         defectQuantity: facts.defectQuantity, evidenceFileIds: fileIds(facts.evidenceFileIds) } };
     if (typeof origin.id !== 'string' || !isUUID(origin.id) || typeof origin.version !== 'number' || !['IQC', 'KEY_MATERIAL_CHECK'].includes(String(origin.type))) return [defectSource];
+    const evidence = fileIds(origin.evidenceFileIds);
     return [defectSource, { sourceId: origin.id, sourceVersion: origin.version, sourceDomain: 'supplier-incoming',
-      sourceType: origin.type === 'IQC' ? 'supplier-incoming' : 'supplier-key-material-check', sourceSnapshot: inspectionFacts(originFacts, fileIds(origin.evidenceFileIds)) }];
+      sourceType: origin.type === 'IQC' ? 'supplier-incoming' : 'supplier-key-material-check',
+      sourceSnapshot: origin.type === 'IQC' ? inspectionFacts(originFacts, evidence) : keyMaterialFacts(originFacts, evidence) }];
   }
   const [legacy] = await tx.$queryRaw<{ id: string; snapshot: Prisma.JsonValue; fileIds: string[] }[]>`SELECT link.inspection_id AS id, link.source_snapshot AS snapshot,
     ARRAY(SELECT photo.file_id::text FROM supplier_incoming_photos photo WHERE photo.inspection_id = link.inspection_id
@@ -50,6 +52,15 @@ export async function readIncomingReportSources(tx: Prisma.TransactionClient, or
   if (typeof inspection.version !== 'number') return [];
   return [{ sourceId: legacy.id, sourceVersion: inspection.version, sourceDomain: 'supplier-incoming', sourceType: 'supplier-incoming',
     sourceSnapshot: inspectionFacts({ ...inspection, items: snapshot.items }, fileIds(snapshot.evidenceFileIds ?? legacy.fileIds)) }];
+}
+
+function keyMaterialFacts(facts: Record<string, unknown>, evidenceFileIds: string[]) {
+  const requirements = Array.isArray(facts.requirements) ? facts.requirements.map(object) : [];
+  const evidence = Array.isArray(facts.evidence) ? facts.evidence.map(object) : [];
+  const kinds = [...new Set([...requirements, ...evidence].map(item => item.kind).filter(kind => typeof kind === 'string'))];
+  return { ...inspectionFacts(facts, evidenceFileIds), occurredAt: facts.inspectedOn, requirementVersion: facts.requirementVersion,
+    inspectionItems: kinds.map(kind => ({ name: kind, parameters: requirements.find(item => item.kind === kind)?.parameters,
+      measuredValue: evidence.filter(item => item.kind === kind && typeof item.observation === 'string').map(item => item.observation).join('；') || undefined })) };
 }
 
 function inspectionFacts(facts: Record<string, unknown>, evidenceFileIds: string[]) {

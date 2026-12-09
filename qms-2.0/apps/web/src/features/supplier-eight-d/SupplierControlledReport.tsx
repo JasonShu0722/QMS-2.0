@@ -42,7 +42,7 @@ function IncomingReportSources({ report, path, read }: { report: Controlled; pat
 function IncomingSourceFacts({ source }: { source: Source }) {
   const text = useEightDText();
   const facts = source.sourceSnapshot;
-  const items = Array.isArray(facts.inspectionItems) ? facts.inspectionItems as { name?: string; measuredValue?: string; result?: string }[] : [];
+  const items = Array.isArray(facts.inspectionItems) ? facts.inspectionItems as { name?: string; parameters?: string; measuredValue?: string; result?: string }[] : [];
   return <section className={styles.source}>
     <h4>{source.sourceType === 'supplier-incoming-defect' ? text('来料不良', 'Incoming defect')
       : source.sourceType === 'supplier-key-material-check' ? text('重点物料检查', 'Key material check') : text('来料检验', 'Incoming inspection')}</h4>
@@ -52,8 +52,9 @@ function IncomingSourceFacts({ source }: { source: Source }) {
       [text('追溯信息', 'Traceability'), facts.traceCode], [text('不良描述', 'Defect description'), facts.description],
       [text('不良数量', 'Defect quantity'), facts.defectQuantity], [text('检验时间', 'Inspection time'), facts.occurredAt],
       [text('检验结论', 'Inspection result'), facts.conclusion],
+      [text('检查要求版本', 'Requirement version'), facts.requirementVersion],
     ]} />
-    {items.map((item, index) => <ReportFacts key={index} entries={[[text('检验项目', 'Inspection item'), item.name],
+    {items.map((item, index) => <ReportFacts key={index} entries={[[text('检验项目', 'Inspection item'), item.name], [text('检查参数', 'Inspection parameters'), item.parameters],
       [text('实测值', 'Measured value'), item.measuredValue], [text('判定结果', 'Result'), item.result]]} />)}
   </section>;
 }

@@ -452,17 +452,21 @@ export class CustomerComplaintLedgerService {
 
   private async assertBulkClosure(tx: AdminTransaction, actor: AdminActor, organizationId: string, rows: Row[]) {
     const checked = new Map<string, boolean>();
+    const assignments: { id: string; engineer_id: string; assignment_id: string; assignment_source: string | null }[] = [];
     for (const row of rows) {
       if (ledgerDisplayStatus(row.ledger_status, row.status) !== 'FOLLOWING') ledgerFail('CUSTOMER_LEDGER_TRANSITION_INVALID', 409);
-      if (row.quality_engineer_id !== actor.id || !row.quality_engineer_assignment_id) ledgerFail('CUSTOMER_LEDGER_RESPONSIBILITY_DENIED', 403);
-      const stage = row.registered_stage ?? (await this.project(tx, row)).stage;
-      const key = `${row.quality_engineer_assignment_id}:${stage}`;
+      const item = await this.project(tx, row);
+      if (item.qualityEngineerId !== actor.id || !item.qualityEngineerAssignmentId) ledgerFail('CUSTOMER_LEDGER_RESPONSIBILITY_DENIED', 403);
+      const stage = row.registered_stage ?? item.stage;
+      const key = `${item.qualityEngineerAssignmentId}:${stage}`;
       if (!checked.has(key)) {
-        const candidate = await this.eligible(tx, organizationId, row.quality_engineer_assignment_id, stage);
+        const candidate = await this.eligible(tx, organizationId, item.qualityEngineerAssignmentId, stage);
         checked.set(key, candidate?.userId === actor.id);
       }
       if (!checked.get(key)) ledgerFail('CUSTOMER_LEDGER_RESPONSIBILITY_DENIED', 403);
+      assignments.push({ id: row.id, engineer_id: item.qualityEngineerId, assignment_id: item.qualityEngineerAssignmentId, assignment_source: item.qualityEngineerSource });
     }
+    return assignments;
   }
 
   private auditBatch(tx: AdminTransaction, actor: AdminActor, rows: Row[], action: string, traceId: string) {
@@ -483,8 +487,12 @@ export class CustomerComplaintLedgerService {
     return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_LEDGER_BULK_MAINTAINED', payload: dto, permission, isolationLevel: 'ReadCommitted' }, async tx => {
       const { ids, rows } = await this.batchRows(tx, organizationId, items);
       if (rows.some(row => row.archived_at)) ledgerFail('CUSTOMER_LEDGER_ARCHIVED', 409);
-      if (closing) await this.assertBulkClosure(tx, actor, organizationId, rows);
-      else if (rows.some(row => ledgerDisplayStatus(row.ledger_status, row.status) === 'CLOSED')) await assertAdminAccess(tx, actor, organizationId, LEDGER_PERMISSIONS.closedEdit);
+      const assignments = closing ? await this.assertBulkClosure(tx, actor, organizationId, rows) : [];
+      if (!closing && rows.some(row => ledgerDisplayStatus(row.ledger_status, row.status) === 'CLOSED')) await assertAdminAccess(tx, actor, organizationId, LEDGER_PERMISSIONS.closedEdit);
+      if (closing) await tx.$executeRaw`UPDATE customer_quality_complaints AS complaint SET
+        quality_engineer_id = assignment.engineer_id, quality_engineer_assignment_id = assignment.assignment_id, quality_engineer_source = assignment.assignment_source
+        FROM jsonb_to_recordset(${json(assignments)}::jsonb) AS assignment(id uuid, engineer_id uuid, assignment_id uuid, assignment_source text)
+        WHERE complaint.organization_id = ${organizationId}::uuid AND complaint.id = assignment.id`;
       const changes = closing ? {} : await this.maintenanceChanges(tx, organizationId, stage, fields);
       const description = closing ? note(closureNote ?? '') : json({ operation: stage, ...changes });
       await tx.$executeRaw`UPDATE customer_quality_complaints SET
