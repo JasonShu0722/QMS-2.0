@@ -1,12 +1,15 @@
 import type { components } from '@qms/contracts';
-import { Alert, Button, Input, Modal, Select } from 'antd';
-import { useState } from 'react';
+import { Alert, Button, DatePicker, Input, Modal, Select, Spin } from 'antd';
+import dayjs from 'dayjs';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, apiRequest } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
+import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
+import { useAttachmentStaging } from '../attachments/useAttachmentStaging';
 import { ledgerFields, ledgerRegions, rawText, type LedgerFields } from './customer-ledger-import';
 import { CustomerLedgerMasterSelect } from './customer-ledger-master-select';
-import { LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, ledgerMappedProject, scopedLedger, stageLabel, type LedgerConflict, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
+import { LedgerConflicts, LedgerError, candidateLabel, ledgerBase, ledgerChanges, ledgerConflicts, ledgerMappedProject, scopedLedger, stageLabel, type LedgerConflict, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 import { ledgerDenied, useCustomerLedgerWrite } from './customer-ledger-write';
 
 const choices: Partial<Record<keyof LedgerFields, readonly (readonly [string, string])[]>> = {
@@ -17,7 +20,21 @@ const choices: Partial<Record<keyof LedgerFields, readonly (readonly [string, st
 };
 const supplemental = new Set<keyof LedgerFields>(['purchaseOn', 'vehicleDeliveryOn', 'vehicleOfflineOn']);
 const zeroOnly = new Set<keyof LedgerFields>(['onlineOn', 'barcode', 'batch']);
+const retiredRegistrationFields = new Set<keyof LedgerFields>(['onlineOn', 'batch']);
 const afterSalesOnly = new Set<keyof LedgerFields>(['vin', 'mileage', ...supplemental]);
+const registrationRequirements = {
+  customerName: '请选择有效客户', componentCode: '请选择或登记待配置组件', defectDescription: '请填写详细故障描述',
+  quantity: '请输入正整数件数', occurredOn: '请选择发生日期',
+} satisfies Partial<Record<keyof LedgerFields, string>>;
+type RequiredField = keyof typeof registrationRequirements;
+type EngineerCandidates = components['schemas']['CustomerLedgerCandidatesDto'];
+const dateFormat = 'YYYY-MM-DD';
+
+function ledgerDate(value: string) {
+  if (!value) return null;
+  const date = dayjs(value);
+  return date.isValid() && date.format(dateFormat) === value ? date : null;
+}
 
 function complaintType(value: unknown) {
   const text = rawText(value).trim();
@@ -28,14 +45,21 @@ export function isRegistrationFieldVisible(key: keyof LedgerFields, type: string
   return (type !== 'ZERO_KM' || !afterSalesOnly.has(key)) && (type !== 'AFTER_SALES' || !zeroOnly.has(key));
 }
 
-export function CustomerLedgerEditor({ record, organizationId, customers = [], canInvestigate = false, sourcePending = false, canDispatch, onDenied, onSaved, onClose, refreshDetail }: {
+function editorFields(record: LedgerDetail | undefined): LedgerFields {
+  if (!record) return { complaintType: 'ZERO_KM' };
+  const { barcodes, ...fields } = record.raw;
+  return barcodes === undefined ? fields : { ...fields, barcode: barcodes };
+}
+
+export function CustomerLedgerEditor({ record, organizationId, customers = [], customerPickerFeedback, canInvestigate = false, sourcePending = false, canDispatch, onDenied, onSaved, onClose, refreshDetail }: {
   record?: LedgerDetail; organizationId?: string; canInvestigate?: boolean;
   sourcePending?: boolean; canDispatch?: () => boolean;
   customers?: components['schemas']['CustomerMasterDto'][];
+  customerPickerFeedback?: ReactNode;
   onDenied: (cause: unknown) => void; onSaved: (record: LedgerItem) => void; onClose: () => void;
   refreshDetail: () => Promise<LedgerDetail | undefined>;
 }) {
-  const [fields, setFields] = useState<LedgerFields>(record ? { ...record.raw } : { complaintType: 'ZERO_KM' });
+  const [fields, setFields] = useState<LedgerFields>(() => editorFields(record));
   const [baseline, setBaseline] = useState(record);
   const [component, setComponent] = useState<components['schemas']['CustomerLedgerMasterOptionDto'] | null>();
   const [registerPendingComponent, setRegisterPendingComponent] = useState(false);
@@ -47,15 +71,19 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
   const [conflicts, setConflicts] = useState<LedgerConflict[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [continueToAttachments, setContinueToAttachments] = useState(false);
   const [created, setCreated] = useState<LedgerItem>();
-  const [attachmentPending, setAttachmentPending] = useState(false);
+  const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const uploadActive = useRef(false);
+  const attachments = useAttachmentStaging('CustomerComplaint');
+  const [submitted, setSubmitted] = useState(false);
   const writer = useCustomerLedgerWrite(onDenied);
   const requestLeave = useNavigationGuard();
-  useNavigationBusy(writer.busy || refreshing);
-  useUnsavedChanges(dirty || writer.uncertain || attachmentPending);
+  useNavigationBusy(writer.busy || refreshing || uploading);
+  useUnsavedChanges(dirty || writer.uncertain || attachments.hasFiles);
   const conflictPending = !!conflicts.length && !confirmed;
-  const locked = writer.busy || writer.uncertain || refreshing;
+  const saving = writer.busy || uploading;
+  const locked = saving || writer.uncertain || refreshing || !!created;
   const type = complaintType(fields.complaintType);
   const selectedCustomer = customerId === undefined ? baseline?.customerId ?? undefined : customerId ?? undefined;
   const originalProject = ledgerMappedProject(baseline?.mapping ?? null);
@@ -70,20 +98,62 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     const label = baseline?.normalized.customerName ?? '原客户档案';
     customerOptions.push({ value: selectedCustomer, label, search: label });
   }
-  const visible = (key: keyof LedgerFields) => isRegistrationFieldVisible(key, type);
-  function values(detail?: LedgerDetail) { return { ...detail?.raw, customerId: detail?.customerId ?? null }; }
+  const visible = (key: keyof LedgerFields) => !retiredRegistrationFields.has(key) && (key === 'barcode' || isRegistrationFieldVisible(key, type));
+  const requirementErrors = new Set<RequiredField>();
+  if (!record) {
+    if (!availableCustomers.some(customer => customer.id === selectedCustomer)) requirementErrors.add('customerName');
+    if (!component?.code) requirementErrors.add('componentCode');
+    if (!rawText(fields.defectDescription).trim()) requirementErrors.add('defectDescription');
+    const quantity = rawText(fields.quantity).trim();
+    if (!/^\d+$/.test(quantity) || Number(quantity) <= 0 || Number(quantity) > 2147483647) requirementErrors.add('quantity');
+    if (!ledgerDate(rawText(fields.occurredOn))) requirementErrors.add('occurredOn');
+  }
+
+  const [engineerOpen, setEngineerOpen] = useState(false);
+  const [engineerOverride, setEngineerOverride] = useState<string>();
+  const [engineerAttempt, setEngineerAttempt] = useState(0);
+  const [engineerResponse, setEngineerResponse] = useState<{ path: string; scope?: string; data?: EngineerCandidates }>();
+  const scope = useWorkTabsStore(state => state.sessionScope);
+  const denied = useRef(onDenied);
+  denied.current = onDenied;
+  const engineerQuery = new URLSearchParams();
+  if (component?.code && !registerPendingComponent) engineerQuery.set('componentCode', component.code);
+  if (projectStage) engineerQuery.set('stage', projectStage);
+  const engineerPath = scopedLedger(`${ledgerBase}/candidates${engineerQuery.size ? `?${engineerQuery}` : ''}`, organizationId);
+  const engineerResult = engineerResponse?.path === engineerPath && engineerResponse.scope === scope ? engineerResponse : undefined;
+  const readEngineers = !record && (engineerOpen || engineerQuery.has('componentCode'));
+  useEffect(() => {
+    if (!readEngineers) return;
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted && useWorkTabsStore.getState().sessionScope === scope;
+    void apiRequest<EngineerCandidates>(engineerPath, { signal: controller.signal }).then(data => {
+      if (current()) setEngineerResponse({ path: engineerPath, scope, data });
+    }).catch(cause => {
+      if (!current()) return;
+      setEngineerResponse({ path: engineerPath, scope });
+      if (ledgerDenied(cause)) denied.current(cause);
+    });
+    return () => controller.abort();
+  }, [engineerPath, readEngineers, scope, engineerAttempt]);
+  const engineerChoices = engineerResult?.data?.items ?? [];
+  const engineerMapping = engineerResult?.data?.mapping;
+  const mappedAssignment = engineerMapping?.outcome === 'matched'
+    ? (engineerMapping.project?.stage === 'NEW_PRODUCT' ? engineerMapping.projectEngineer : engineerMapping.customerEngineer).assignmentId
+    : undefined;
+  const defaultEngineer = engineerChoices.find(candidate => candidate.assignmentId === mappedAssignment)?.assignmentId;
+  function values(detail?: LedgerDetail) { return { ...(detail ? editorFields(detail) : {}), customerId: detail?.customerId ?? null }; }
   function draftValues() { return { ...fields, customerId: customerId === undefined ? baseline?.customerId ?? null : customerId }; }
   const changed = record ? ledgerChanges(values(baseline), draftValues()) : draftValues();
   const hiddenDrafts = record ? ledgerFields.filter(([key]) => key in changed && !visible(key)) : [];
   const incompatibleProject = !!mappedCode && changed.projectCode !== undefined && rawText(changed.projectCode).trim() !== mappedCode;
-  const saveDisabled = refreshing || conflictPending || sourcePending || incompatibleProject || !!hiddenDrafts.length || !!record && version === undefined;
+  const saveDisabled = attachments.preparing || !created && (refreshing || conflictPending || sourcePending || incompatibleProject || !!hiddenDrafts.length || !!record && version === undefined);
   function markDirty() { setConfirmed(false); setDirty(true); }
   function changeField(key: keyof LedgerFields, value: LedgerFields[keyof LedgerFields]) {
     setFields(current => ({ ...current, [key]: value }));
     markDirty();
   }
   function close() {
-    if (!writer.busy && !refreshing) requestLeave(created ? () => onSaved(created) : onClose, true);
+    if (!saving && !refreshing) requestLeave(created ? () => onSaved(created) : onClose, true);
   }
   async function refreshVersion() {
     setRefreshing(true);
@@ -96,7 +166,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
         const changes = ledgerChanges(before, local);
         const fieldConflicts = ledgerConflicts(before, local, fresh);
         if (!('complaintType' in changes) && (type === 'ZERO_KM' || type === 'AFTER_SALES') && type !== complaintType(fresh.complaintType)
-          && ledgerFields.some(([key]) => key in changes && visible(key) && !isRegistrationFieldVisible(key, complaintType(fresh.complaintType)))) {
+          && complaintType(fresh.complaintType) === 'ZERO_KM' && ledgerFields.some(([key]) => key in changes && visible(key) && afterSalesOnly.has(key))) {
           changes.complaintType = local.complaintType;
           fieldConflicts.push({ field: 'complaintType', before: before.complaintType, latest: fresh.complaintType, local: local.complaintType });
         }
@@ -122,23 +192,59 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
       if (!writer.signal().aborted) setRefreshing(false);
     }
   }
-  async function save(withAttachments = false) {
-    if (created || writer.busy || saveDisabled) return;
-    const openAttachments = writer.uncertain ? continueToAttachments : withAttachments;
-    setContinueToAttachments(openAttachments);
+  async function uploadSelected(value: LedgerItem) {
+    if (uploadActive.current) return;
+    uploadActive.current = true;
+    setUploading(true);
+    const signal = writer.signal();
+    try {
+      await attachments.upload({ resourceType: 'CustomerComplaint', resourceId: value.id }, signal);
+      if (!signal.aborted) onSaved(value);
+    } catch (cause) {
+      if (signal.aborted) return;
+      setAttachmentOpen(true);
+      setError(cause);
+      if (cause instanceof ApiError && cause.status === 401) onDenied(cause);
+      if (cause instanceof ApiError && cause.status === 403) {
+        try {
+          await apiRequest(scopedLedger(`${ledgerBase}/${value.id}/attachments`, organizationId), { signal }, { replayAfterReauthentication: false });
+        } catch (readCause) {
+          if (!signal.aborted && ledgerDenied(readCause)) onDenied(readCause);
+        }
+      }
+    } finally {
+      uploadActive.current = false;
+      if (!signal.aborted) setUploading(false);
+    }
+  }
+  async function save() {
+    if (saving || saveDisabled) return;
+    setSubmitted(true);
+    if (!writer.uncertain && requirementErrors.size) return;
     setError(undefined);
+    if (created) {
+      await uploadSelected(created);
+      return;
+    }
     const editable: LedgerFields = Object.fromEntries(ledgerFields.filter(([key]) => key in changed && visible(key)).map(([key]) => [key, changed[key]]));
+    if (Array.isArray(editable.barcode)) {
+      editable.barcodes = editable.barcode.filter((code): code is string => typeof code === 'string');
+      delete editable.barcode;
+    }
     if (record && canInvestigate && 'investigation' in changed) editable.investigation = changed.investigation;
     const nextCustomer = record ? ('customerId' in changed ? changed.customerId : undefined) : customerId;
     const body: components['schemas']['CustomerLedgerCreateDto'] = { organizationId, fields: editable,
-      ...(registerPendingComponent ? { registerPendingComponent: true } : {}), ...(nextCustomer !== undefined ? { customerId: nextCustomer } : {}) };
+      ...(registerPendingComponent ? { registerPendingComponent: true } : {}), ...(nextCustomer !== undefined ? { customerId: nextCustomer } : {}),
+      ...(engineerOverride ? { qualityEngineerAssignmentId: engineerOverride } : {}) };
     try {
       const value = record
         ? await writer.write<LedgerItem>(`${ledgerBase}/${record.id}`, { ...body, expectedVersion: version! }, 'PUT', canDispatch)
         : await writer.write<LedgerItem>(ledgerBase, body, 'POST', canDispatch);
       setDirty(false);
-      if (openAttachments) setCreated(value);
-      else onSaved(value);
+      if (!record && attachments.hasFiles) {
+        setCreated(value);
+        await uploadSelected(value);
+      } else onSaved(value);
     } catch (cause) {
       if (!writer.signal().aborted) {
         setError(cause);
@@ -149,39 +255,41 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
       }
     }
   }
-  async function recheckAttachmentRead() {
-    if (!created) return;
-    const signal = writer.signal();
-    try {
-      await apiRequest(scopedLedger(`${ledgerBase}/${created.id}/attachments`, organizationId), { signal }, { replayAfterReauthentication: false });
-    } catch (cause) {
-      if (!signal.aborted && ledgerDenied(cause)) onDenied(cause);
-    }
+  function field(key: keyof LedgerFields | 'engineer', label: string, control: ReactNode, options?: { wide?: boolean; hint?: ReactNode }) {
+    const required = !record && Object.hasOwn(registrationRequirements, key);
+    const message = submitted && requirementErrors.has(key as RequiredField) ? registrationRequirements[key as RequiredField] : undefined;
+    return <div key={key} className={`customer-ledger-editor-field${options?.wide ? ' customer-ledger-form-wide' : ''}`}>
+      <span>{label}{required ? <span aria-hidden="true"> *</span> : null}</span>
+      {control}{message ? <span role="alert" className="customer-ledger-editor-error">{message}</span> : null}{options?.hint}
+    </div>;
   }
   function renderField([key, label]: typeof ledgerFields[number]) {
     const options = choices[key];
     const value = key === 'complaintType' ? type : rawText(fields[key]);
-    return <label key={key} className={key === 'defectDescription' ? 'customer-ledger-form-wide' : undefined}><span>{label}</span>
-      {options ? <select aria-label={label} value={value} onChange={event => changeField(key, event.target.value)}>
+    const required = !record && Object.hasOwn(registrationRequirements, key);
+    const invalid = submitted && requirementErrors.has(key as RequiredField);
+    const attributes = { 'aria-label': label, 'aria-required': required || undefined, 'aria-invalid': invalid || undefined };
+    const dateField = key.endsWith('On');
+    const date = dateField ? ledgerDate(value) : null;
+    const control = options ? <select {...attributes} value={value} onChange={event => changeField(key, event.target.value)}>
         {key !== 'complaintType' || !value ? <option value="">请选择 / 留空</option> : null}
         {value && !options.some(([option]) => option === value) ? <option value={value}>{value}（原填写）</option> : null}
         {options.map(([option, text]) => <option key={option} value={option}>{text}</option>)}
-      </select> : key === 'defectDescription' ? <Input.TextArea aria-label={label} rows={4} value={value} onChange={event => changeField(key, event.target.value)} />
-        : <Input aria-label={label} value={value} inputMode={key === 'mileage' || key === 'quantity' ? 'numeric' : undefined} placeholder={key.endsWith('On') ? 'YYYY-MM-DD' : undefined} onChange={event => changeField(key, event.target.value)} />}
-    </label>;
+      </select> : key === 'defectDescription' ? <Input.TextArea {...attributes} rows={2} value={value} onChange={event => changeField(key, event.target.value)} />
+      : dateField ? <DatePicker {...attributes} disabled={locked} format={dateFormat} value={date} onChange={next => changeField(key, next?.format(dateFormat) ?? null)} />
+      : key === 'barcode' ? <Select {...attributes} mode="tags" allowClear maxCount={100} disabled={locked} value={Array.isArray(fields.barcode) ? fields.barcode.filter((code): code is string => typeof code === 'string') : value ? [value] : []}
+        placeholder="输入后按 Enter 添加" onChange={(codes: string[]) => changeField('barcode', [...new Set(codes.map(code => code.trim()).filter(Boolean))])} />
+      : <Input {...attributes} value={value} inputMode={key === 'mileage' || key === 'quantity' ? 'numeric' : undefined} onChange={event => changeField(key, event.target.value)} />;
+    return field(key, label, control, { wide: key === 'defectDescription' || key === 'barcode', hint: dateField && !date && value ? <span>原填写：{value}</span> : undefined });
   }
   const mainFields = ledgerFields.filter(([key]) => !['complaintType', 'customerName', 'componentCode', 'projectCode', 'productModel'].includes(key) && !supplemental.has(key) && visible(key));
-  if (created) return <Modal open title="人工登记客诉" width={820} onCancel={close} footer={<Button aria-label="完成" type="primary" onClick={close}>完成</Button>}>
-    <AttachmentPanel heading="客诉来源附件" resource={{ resourceType: 'CustomerComplaint', resourceId: created.id }} fileIds={[]}
-      beforeUpload={<Alert type="success" showIcon title="客诉已登记" />}
-      onLocalPendingChange={setAttachmentPending} onAccessDenied={onDenied} onWriteAccessDenied={() => void recheckAttachmentRead()} />
-  </Modal>;
-  return <Modal open title={record ? '编辑台账' : '人工登记客诉'} width={820} onCancel={close} keyboard={!writer.busy} mask={{ closable: !writer.busy }} closable={!writer.busy} footer={<div className="qms-dialog-actions">
-    <Button onClick={close} disabled={writer.busy || refreshing}>取消</Button>
-    {!record && !writer.uncertain ? <Button onClick={() => void save(true)} disabled={writer.busy || saveDisabled}>登记并添加附件</Button> : null}
-    <Button aria-label={record ? '保存台账' : '登记'} type="primary" loading={writer.busy} disabled={saveDisabled} onClick={() => void save()}>{writer.uncertain ? '核对并重试原请求' : record ? '保存台账' : '登记'}</Button>
+  const saveLabel = created ? attachments.hasFiles ? '重试附件上传' : '完成' : record ? '保存台账' : '登记';
+  return <Modal open title={record ? '编辑台账' : '人工登记客诉'} width={820} onCancel={close} keyboard={!saving} mask={{ closable: !saving }} closable={!saving} footer={<div className="qms-dialog-actions">
+    <Button onClick={close} disabled={saving || refreshing}>{created ? '关闭' : '取消'}</Button>
+    <Button aria-label={saveLabel} type="primary" loading={saving} disabled={saveDisabled} onClick={() => void save()}>{writer.uncertain ? '核对并重试原请求' : saveLabel}</Button>
   </div>}>
     <LedgerError cause={error} />
+    {created && !uploading ? <Alert showIcon type="info" title="客诉已登记" /> : null}
     {conflict ? <Alert type="warning" showIcon title="已刷新服务器版本，草稿保留；请核对变更后再次保存。" /> : null}
     <LedgerConflicts conflicts={conflicts} confirmed={confirmed} onConfirm={setConfirmed} disabled={locked} />
     {incompatibleProject ? <Alert type="warning" title={`本地项目号 ${rawText(changed.projectCode) || '（留空）'} 与组件映射 ${mappedCode} 不一致`}
@@ -196,32 +304,48 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
       }}>放弃隐藏字段的修改</Button>} /> : null}
     {record && version === undefined ? <Button onClick={() => void refreshVersion()} loading={refreshing}>重试读取最新版本</Button> : null}
     {writer.uncertain ? <Alert type="warning" showIcon title="上次保存结果未知，原请求已锁定；重试会使用同一幂等键及原文，不会另建一条。" /> : null}
-    <fieldset disabled={locked} className="customer-ledger-form">
+    <fieldset disabled={locked} className="customer-ledger-form customer-ledger-editor-grid">
       {renderField(['complaintType', '客诉类型'])}
-      <label><span>客户</span><Select aria-label="客户" allowClear disabled={locked} placeholder="搜索客户名称或编码" value={selectedCustomer}
+      {field('customerName', '客户', <Select aria-label="客户" aria-required={!record || undefined} aria-invalid={submitted && requirementErrors.has('customerName') || undefined}
+        allowClear disabled={locked} placeholder="搜索客户名称或编码" value={selectedCustomer}
         options={customerOptions} showSearch={{ optionFilterProp: 'search' }} virtual={false}
         onChange={(id?: string) => {
           setCustomerId(id ?? null);
           if (record) markDirty();
           else changeField('customerName', availableCustomers.find(customer => customer.id === id)?.name ?? null);
-        }} /></label>
-      <label><span>组件号</span><CustomerLedgerMasterSelect kind="component" label="组件号" value={rawText(fields.componentCode)} disabled={locked} organizationId={organizationId} onDenied={onDenied}
+        }} />, { hint: customerPickerFeedback })}
+      {field('componentCode', '组件号', <CustomerLedgerMasterSelect kind="component" label="组件号" value={rawText(fields.componentCode)} disabled={locked} organizationId={organizationId} onDenied={onDenied}
         onChange={(item, register) => {
           setComponent(item ?? null); setRegisterPendingComponent(!!register);
+          setEngineerOverride(undefined);
           if (item?.projectCode && selectedProject) {
             setSelectedProject(undefined);
             setFields(current => ({ ...current, componentCode: item.code, projectCode: baseline?.raw.projectCode }));
             markDirty();
           } else changeField('componentCode', item?.code ?? null);
-        }} />{registerPendingComponent ? <span>待配置组件将在登记时保存</span> : null}</label>
-      <label><span>项目号</span>{mappedCode ? <Input aria-label="项目号" value={mappedCode} readOnly />
+        }} />, { hint: registerPendingComponent ? <span>待配置组件将在登记时保存</span> : undefined })}
+      {field('projectCode', '项目号', mappedCode ? <Input aria-label="项目号" value={mappedCode} readOnly />
         : <CustomerLedgerMasterSelect kind="project" label="项目号" value={rawText(fields.projectCode)} disabled={locked} organizationId={organizationId} onDenied={onDenied}
-          onChange={item => { setSelectedProject(item); changeField('projectCode', item?.code ?? null); }} />}
-        {projectStage ? <span>{stageLabel(projectStage)}</span> : null}</label>
-      {mainFields.map(renderField)}
+          onChange={item => { setSelectedProject(item); setEngineerOverride(undefined); changeField('projectCode', item?.code ?? null); }} />,
+        { hint: projectStage ? <span>{stageLabel(projectStage)}</span> : undefined })}
+      {!record ? field('engineer', '质量工程师', <Select aria-label="质量工程师" allowClear disabled={locked}
+        placeholder="搜索工程师姓名" value={engineerOverride ?? defaultEngineer} showSearch={{ optionFilterProp: 'label' }} virtual={false}
+        notFoundContent={!engineerResult ? <Spin size="small" /> : engineerResult.data ? '无匹配工程师' : '读取失败，请重新打开下拉框'}
+        options={engineerChoices.map(person => ({ value: person.assignmentId, label: candidateLabel(person) }))}
+        onOpenChange={open => {
+          setEngineerOpen(open);
+          if (open && engineerResult && !engineerResult.data) { setEngineerResponse(undefined); setEngineerAttempt(attempt => attempt + 1); }
+        }}
+        onChange={(assignment?: string) => { setEngineerOverride(assignment); markDirty(); }} />) : null}
+      {mainFields.filter(([key]) => key === 'quantity' || key === 'occurredOn').map(renderField)}
+      {mainFields.filter(([key]) => key !== 'quantity' && key !== 'occurredOn').map(renderField)}
       {type === 'AFTER_SALES' ? <details className="customer-ledger-form-wide"><summary>补充信息</summary>
-        <div className="customer-ledger-form">{ledgerFields.filter(([key]) => supplemental.has(key)).map(renderField)}</div></details> : null}
-      {record && canInvestigate ? <label className="customer-ledger-form-wide"><span>调查情况</span><Input.TextArea aria-label="调查情况" rows={4} value={rawText(fields.investigation)} onChange={event => changeField('investigation', event.target.value)} /></label> : null}
+        <div className="customer-ledger-form customer-ledger-editor-grid">{ledgerFields.filter(([key]) => supplemental.has(key)).map(renderField)}</div></details> : null}
+      {record && canInvestigate ? field('investigation', '调查情况', <Input.TextArea aria-label="调查情况" rows={3} value={rawText(fields.investigation)} onChange={event => changeField('investigation', event.target.value)} />, { wide: true }) : null}
     </fieldset>
+    {!record ? <details open={attachmentOpen} onToggle={event => setAttachmentOpen(event.currentTarget.open)}>
+      <summary>客诉来源附件</summary>
+      <AttachmentPanel heading={null} staging={attachments} readOnly={saving || writer.uncertain} />
+    </details> : null}
   </Modal>;
 }

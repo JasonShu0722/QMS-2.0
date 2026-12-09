@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { importLedgerComplaint } from './customer-ledger.fixture.js';
 import { randomUUID } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
@@ -25,7 +26,10 @@ describe('PR75 creation responsibility and displayed customer search on PostgreS
   const organizationId = randomUUID(), csrf = randomUUID(), componentCode = randomUUID();
   const path = '/api/v1/customer-quality/ledger';
   const denied = { status: 403, response: { code: 'CUSTOMER_LEDGER_RESPONSIBILITY_DENIED' } };
-  const create = (actor: AdminActor, fields: object, extra = {}) => ledger.create(actor, { fields, ...extra }, randomUUID(), randomUUID());
+  let registrationCustomerId: string;
+  const registration = (fields: object) => ({ customerId: registrationCustomerId, registerPendingComponent: true,
+    fields: { componentCode: 'PENDING-REGISTRATION', defectDescription: 'Confirmed defect', quantity: 1, occurredOn: '2026-12-08', ...fields } });
+  const create = (actor: AdminActor, fields: object) => ledger.create(actor, registration(fields), randomUUID(), randomUUID());
   const list = (search: string, extra = {}) => ledger.list(registrar, Object.assign(new CustomerLedgerListDto(), { search, ...extra }));
 
   async function person(permissions: string[]) {
@@ -66,6 +70,7 @@ describe('PR75 creation responsibility and displayed customer search on PostgreS
     const components = app.get(ComponentProjectService);
     const project = await components.createProject(engineer, organizationId, { code: componentCode, name: 'PR75', stage: 'NEW_PRODUCT', projectEngineerAssignmentId: assignmentId }, randomUUID(), randomUUID());
     await components.createMapping(engineer, organizationId, { componentCode, projectRecordId: project.id, productCategory: 'controller' }, randomUUID(), randomUUID());
+    registrationCustomerId = (await prisma.customerQualityCustomer.create({ data: { organizationId, code: randomUUID(), name: 'Registration customer', createdById: registrar.id, updatedById: registrar.id } })).id;
     cookie = `qms_session=${await app.get(SessionService).create(registrar.id, prisma, { reauthenticated: true })}; qms_csrf=${csrf}`;
   });
   afterAll(async () => app?.close());
@@ -80,7 +85,7 @@ describe('PR75 creation responsibility and displayed customer search on PostgreS
   it('returns an actual HTTP 403 rather than silently dropping the submitted investigation', async () => {
     const before = await facts();
     const result = await request(app.getHttpServer()).post(path).set('Cookie', cookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID())
-      .send({ fields: { componentCode, investigation: { original: 'Not just a string' } } }).expect(403);
+      .send(registration({ componentCode, investigation: { original: 'Not just a string' } })).expect(403);
     expect(result.body.code).toBe('HTTP_403');
     expect(await facts()).toEqual(before);
   });
@@ -107,12 +112,12 @@ describe('PR75 creation responsibility and displayed customer search on PostgreS
     expect(await facts()).toEqual(after);
   });
 
-  it('preserves optional self-QE conclusions and blank/null inputs without quantity or risk defaults', async () => {
+  it('preserves optional self-QE conclusions and blank/null inputs without risk defaults', async () => {
     for (const fields of [{ componentCode, investigation: 'Mapped self' }, { investigation: null }, { investigation: ' \t ' }, {}]) {
       const actor = typeof fields.investigation === 'string' && fields.investigation.trim() ? engineer : registrar;
       const row = await create(actor, fields);
-      expect(row.raw).toEqual(fields);
-      expect(row.normalized.quantity).toBeNull();
+      expect(row.raw).toEqual(registration(fields).fields);
+      expect(row.normalized.quantity).toBe(1);
       const stored = await prisma.customerQualityComplaint.findUniqueOrThrow({ where: { id: row.id } });
       expect(stored).toMatchObject({ severity: null, severityPolicyVersion: null, severitySnapshot: null });
     }
@@ -129,7 +134,7 @@ describe('PR75 creation responsibility and displayed customer search on PostgreS
     const name = `PR75-${mode}-${randomUUID()}`;
     const customer = await prisma.customerQualityCustomer.create({ data: { organizationId, code: randomUUID(), name, createdById: registrar.id, updatedById: registrar.id } });
     const fields = mode === 'blank' ? { customerName: ' \t ' } : {};
-    const formal = await create(registrar, fields, { customerId: customer.id });
+    const formal = await importLedgerComplaint(ledger, registrar, fields, customer.id);
     const legacy = await prisma.customerQualityComplaint.create({ data: { organizationId, complaintNumber: randomUUID(), customerId: customer.id, complaintType: 'ZERO_KM', defectDescription: 'Legacy original', createdById: registrar.id, updatedById: registrar.id } });
     const outside = await prisma.organization.create({ data: { code: randomUUID(), name: 'Decoy organization', type: 'INTERNAL' } });
     const decoy = await prisma.customerQualityCustomer.create({ data: { organizationId: outside.id, code: randomUUID(), name, createdById: registrar.id, updatedById: registrar.id } });
@@ -150,14 +155,14 @@ describe('PR75 creation responsibility and displayed customer search on PostgreS
 
   it('keeps raw matches, SQL metacharacters and literal percent, underscore and backslash search semantics', async () => {
     const raw = `Raw-${randomUUID()}`;
-    const row = await create(registrar, { customerName: raw });
+    const row = await importLedgerComplaint(ledger, registrar, { customerName: raw });
     expect((await list(raw)).items.map(item => item.id)).toEqual([row.id]);
     const marker = `Master-${randomUUID()}`;
     const name = `${marker}%_\\' OR 1=1 --`;
     const customer = await prisma.customerQualityCustomer.create({ data: { organizationId, code: randomUUID(), name, createdById: registrar.id, updatedById: registrar.id } });
-    const associated = await create(registrar, {}, { customerId: customer.id });
+    const associated = await importLedgerComplaint(ledger, registrar, {}, customer.id);
     const decoy = await prisma.customerQualityCustomer.create({ data: { organizationId, code: randomUUID(), name: `${marker}XY' OR 1=1 --`, createdById: registrar.id, updatedById: registrar.id } });
-    await create(registrar, {}, { customerId: decoy.id });
+    await importLedgerComplaint(ledger, registrar, {}, decoy.id);
     expect((await list(name)).items.map(item => item.id)).toEqual([associated.id]);
     expect((await list('%_\\')).items.map(item => item.id)).toEqual([associated.id]);
     expect((await list(`' OR 1=1 --${randomUUID()}`)).total).toBe(0);

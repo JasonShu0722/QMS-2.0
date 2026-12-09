@@ -12587,6 +12587,7 @@ export interface components {
             quantity: number | null;
             vin: string | null;
             barcode: string | null;
+            barcodes?: string[];
             batch: string | null;
             mileage: number | null;
             /** Format: date */
@@ -12648,6 +12649,7 @@ export interface components {
             barcode?: (string | number | boolean | unknown[] | {
                 [key: string]: unknown;
             }) | null;
+            barcodes?: string[];
             /** @description Original JSON cell; max string length 20000, max depth 4, max 500 nodes and 64000 UTF-8 bytes per row. */
             batch?: (string | number | boolean | unknown[] | {
                 [key: string]: unknown;
@@ -12942,6 +12944,11 @@ export interface components {
             /** Format: uuid */
             customerId?: string | null;
             registerPendingComponent?: boolean;
+            /**
+             * Format: uuid
+             * @description Eligible manual assignment. Omit for automatic assignment.
+             */
+            qualityEngineerAssignmentId?: string | null;
         };
         CustomerLedgerUpdateDto: {
             /** Format: uuid */

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { importLedgerComplaint } from './customer-ledger.fixture.js';
 import { randomUUID } from 'node:crypto';
 import { isDisposableLoopbackPostgres } from '../disposable-postgres.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
@@ -42,8 +43,7 @@ describe('customer ledger public 8D source ports on real PostgreSQL', () => {
     await prisma.userRole.create({ data: { userId: id, organizationId: org, roleId } });
     return { id, sessionId, organizationId: org, accountType } satisfies AdminActor;
   }
-  const make = (fields: object = {}, customerId?: string) => ledger.create(registrar,
-    { fields: { complaintType: 'AFTER_SALES', ...fields }, ...(customerId ? { customerId } : {}) }, randomUUID(), randomUUID());
+  const make = (fields: object = {}, customerId?: string) => importLedgerComplaint(ledger, registrar, { complaintType: 'AFTER_SALES', ...fields }, customerId);
   const resolve = (reference: DomainSourceReference, actor = issuer) => prisma.$transaction(
     tx => ledger.lockAndResolve(tx, reference, actor), { isolationLevel: 'ReadCommitted' });
 

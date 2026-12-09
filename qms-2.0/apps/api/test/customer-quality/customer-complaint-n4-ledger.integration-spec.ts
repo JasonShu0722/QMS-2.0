@@ -10,6 +10,7 @@ import { CustomerComplaintLedgerService } from '../../src/modules/customer-quali
 import { LEDGER_PERMISSIONS } from '../../src/modules/customer-quality/customer-complaint-ledger.types.js';
 import { CustomerLedgerListDto } from '../../src/modules/customer-quality/customer-complaint-ledger.dto.js';
 import { CustomerQualityService } from '../../src/modules/customer-quality/customer-quality.service.js';
+import { importLedgerComplaint } from './customer-ledger.fixture.js';
 
 if (!process.env.DATABASE_URL || process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || new URL(process.env.DATABASE_URL).port === '55440') throw new Error('An explicitly leased disposable PostgreSQL database is required');
 
@@ -23,9 +24,11 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
   const legacy = new CustomerQualityService(prisma, mutations, audit);
   const organizationId = randomUUID();
   let registrar: AdminActor; let engineer: AdminActor; let other: AdminActor; let assignmentId: string;
-  let projectId: string;
+  let projectId: string; let customerId: string;
   const componentCode = `N4-${randomUUID()}`;
-  const make = (fields: object = {}, options: { customerId?: string } = {}) => ledger.create(registrar, { ...options, fields: { complaintType: 'AFTER_SALES', ...fields } }, randomUUID(), randomUUID());
+  const make = (fields: object = {}) => importLedgerComplaint(ledger, registrar, { complaintType: 'AFTER_SALES', ...fields });
+  const registration = (fields: object = {}, selectedCustomer = customerId) => ({ customerId: selectedCustomer,
+    fields: { complaintType: 'ZERO_KM', componentCode, defectDescription: 'N4 manual registration', quantity: 1, occurredOn: '2026-12-08', ...fields } });
 
   async function person(permissions: string[]) {
     const id = randomUUID(); const sessionId = randomUUID(); const roleId = randomUUID();
@@ -45,6 +48,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     registrar = await person([LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);
     engineer = await person([...Object.values(LEDGER_PERMISSIONS), 'component-project:manage', 'customer-quality:issues:issue']);
     other = await person([LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);
+    customerId = (await prisma.customerQualityCustomer.create({ data: { organizationId, code: 'N4', name: 'N4 customer', createdById: registrar.id, updatedById: registrar.id } })).id;
     const department = await prisma.department.create({ data: { organizationId, code: 'N4', name: 'Quality' } });
     const position = await prisma.position.create({ data: { organizationId, departmentId: department.id, code: 'N4', name: 'Any display name' } });
     assignmentId = (await prisma.userPosition.create({ data: { organizationId, userId: engineer.id, positionId: position.id, startedAt: new Date('2026-01-01') } })).id;
@@ -148,22 +152,42 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     expect(preview.items[0]!.similarities.map(row => row.id)).toEqual(expect.arrayContaining([first.id, second.id]));
   });
   it('locks and checks sessions, tenant scope, expected versions and wrong-body receipt replay', async () => {
-    const key = randomUUID(); const input = { fields: { complaintType: 'ZERO_KM' } };
+    const key = randomUUID(); const input = registration();
     const first = await ledger.create(registrar, input, randomUUID(), key);
     expect((await ledger.create(registrar, input, randomUUID(), key)).id).toBe(first.id);
-    await expect(ledger.create(registrar, { fields: { complaintType: 'AFTER_SALES' } }, randomUUID(), key)).rejects.toMatchObject({ status: 409 });
+    await expect(ledger.create(registrar, registration({ complaintType: 'AFTER_SALES' }), randomUUID(), key)).rejects.toMatchObject({ status: 409 });
     await expect(ledger.detail({ ...registrar, sessionId: randomUUID() }, first.id)).rejects.toMatchObject({ status: 401 });
     const revoked = await prisma.session.create({ data: { userId: registrar.id, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 3600000), revokedAt: new Date(), reauthenticatedAt: new Date() } });
     await expect(ledger.detail({ ...registrar, sessionId: revoked.id }, first.id)).rejects.toMatchObject({ status: 401 });
     const outsider = await prisma.organization.create({ data: { code: `N4-${randomUUID()}`, name: 'Outside', type: 'INTERNAL' } });
     await expect(ledger.detail({ ...registrar, scopeOrganizationId: outsider.id }, first.id)).rejects.toMatchObject({ status: 403 });
-    await expect(ledger.update(registrar, first.id, { fields: { quantity: 1 }, expectedVersion: 999 }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
+    await expect(ledger.update(engineer, first.id, { fields: { quantity: 1 }, expectedVersion: 999 }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
   });
   it('provides a read-only analysis lock, without requiring quality-engineer identity', async () => {
     const row = await make({ componentCode });
     await expect(prisma.$transaction(tx => ledger.readCase(tx, other, row.id, 'analysis'), { isolationLevel: 'ReadCommitted' })).resolves.toMatchObject({ id: row.id, qualityEngineerId: engineer.id });
     await expect(prisma.$transaction(tx => ledger.lockCase(tx, other, row.id, row.version, 'update'), { isolationLevel: 'ReadCommitted' })).rejects.toMatchObject({ status: 403 });
     await expect(prisma.$transaction(tx => ledger.readCase(tx, other, row.id, 'analysis'), { isolationLevel: 'Serializable' })).rejects.toMatchObject({ status: 409 });
+  });
+  it('defaults registrations by project stage and revalidates eligible manual candidates', async () => {
+    const projectPosition = await prisma.userPosition.findUniqueOrThrow({ where: { id: assignmentId } });
+    const customerEngineerActor = await person([LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);
+    const customerEngineer = await prisma.userPosition.create({ data: { organizationId, userId: customerEngineerActor.id, positionId: projectPosition.positionId, startedAt: new Date('2026-01-01') } });
+    for (const stage of ['NEW_PRODUCT', 'MASS_PRODUCTION', 'DISCONTINUED'] as const) {
+      const code = randomUUID();
+      const project = await components.createProject(engineer, organizationId, { code, name: stage, stage,
+        projectEngineerAssignmentId: assignmentId, customerEngineerAssignmentId: customerEngineer.id }, randomUUID(), randomUUID());
+      await components.createMapping(engineer, organizationId, { componentCode: code, projectRecordId: project.id, productCategory: 'controller' }, randomUUID(), randomUUID());
+      const input = registration({ componentCode: code });
+      const automatic = await ledger.create(registrar, input, randomUUID(), randomUUID());
+      expect(automatic).toMatchObject({ stage, qualityEngineerSource: 'MAPPING', qualityEngineerAssignmentId: stage === 'NEW_PRODUCT' ? assignmentId : customerEngineer.id });
+      const manual = await ledger.create(registrar, { ...input, qualityEngineerAssignmentId: assignmentId }, randomUUID(), randomUUID());
+      expect(await prisma.customerQualityComplaint.findUniqueOrThrow({ where: { id: manual.id } })).toMatchObject({ registeredStage: stage, qualityEngineerSource: 'MANUAL', qualityEngineerAssignmentId: assignmentId });
+      if (stage === 'NEW_PRODUCT') {
+        await expect(ledger.create(registrar, { ...input, qualityEngineerAssignmentId: customerEngineer.id }, randomUUID(), randomUUID()))
+          .rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_ENGINEER_UNAVAILABLE' } });
+      }
+    }
   });
   it('preserves manual engineer, keeps automatic in-flight engineer and fills late empty mappings', async () => {
     const mapped = await make({ componentCode });
@@ -252,7 +276,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
   });
   it('rechecks revoked effective permissions before returning an idempotent receipt', async () => {
     const writer = await person([LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);
-    const key = randomUUID(); const input = { fields: { customerName: 'Pending' } };
+    const key = randomUUID(); const input = registration();
     await ledger.create(writer, input, randomUUID(), key);
     await prisma.userRole.deleteMany({ where: { userId: writer.id, organizationId } });
     await expect(ledger.create(writer, input, randomUUID(), key)).rejects.toMatchObject({ status: 403 });
@@ -272,7 +296,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     class FailingAudit extends AuditLogService { override async record(): Promise<never> { throw new Error('Injected audit outage'); } }
     const failing = new CustomerComplaintLedgerService(prisma, mutations, new FailingAudit(prisma), components, organizations);
     const barcode = randomUUID(); const key = randomUUID();
-    await expect(failing.create(registrar, { fields: { barcode } }, randomUUID(), key)).rejects.toThrow('Injected audit outage');
+    await expect(failing.create(registrar, registration({ barcode }), randomUUID(), key)).rejects.toThrow('Injected audit outage');
     expect(await prisma.adminMutation.count({ where: { actorUserId: registrar.id, organizationId, key } })).toBe(0);
     const [count] = await prisma.$queryRaw<{ count: number }[]>`SELECT count(*)::int AS count FROM customer_quality_complaints WHERE organization_id = ${organizationId}::uuid AND ledger_raw->>'barcode' = ${barcode}`;
     expect(count!.count).toBe(0);
@@ -281,7 +305,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
   it('uses bound search parameters and revalidates customer references rather than trusting IDs', async () => {
     const page = await ledger.list(registrar, Object.assign(new CustomerLedgerListDto(), { search: "' OR 1=1 --" }));
     expect(page.total).toBe(0);
-    await expect(make({}, { customerId: randomUUID() })).rejects.toMatchObject({ status: 409 });
+    await expect(ledger.create(registrar, registration({}, randomUUID()), randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
   });
   it('preserves full bounded originals in immutable correction history, not a truncated prefix', async () => {
     const original = '原文'.repeat(7000);
@@ -295,12 +319,12 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
   });
   it('reads the real linked customer name even after customer deactivation without inventing raw input', async () => {
     const customer = await prisma.customerQualityCustomer.create({ data: { organizationId, code: randomUUID(), name: 'Actual customer', createdById: registrar.id, updatedById: registrar.id } });
-    const row = await make({}, { customerId: customer.id });
+    const row = await ledger.create(registrar, registration({}, customer.id), randomUUID(), randomUUID());
     expect(row.normalized.customerName).toBe('Actual customer');
     expect(row.raw.customerName).toBeUndefined();
     await prisma.customerQualityCustomer.update({ where: { id: customer.id }, data: { active: false } });
     expect((await ledger.detail(registrar, row.id)).normalized.customerName).toBe('Actual customer');
-    await expect(make({}, { customerId: customer.id })).rejects.toMatchObject({ status: 409 });
+    await expect(ledger.create(registrar, registration({}, customer.id), randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
   });
   it('commits the full supported 100-row batch and stores one actual outcome per row', async () => {
     const rows = Array.from({ length: 100 }, (_, i) => ({ rowNumber: i+1, action: 'ADD' as const, fields: { complaintType: 'AFTER_SALES', defectDescription: `row-${i}`, quantity: 1 } }));

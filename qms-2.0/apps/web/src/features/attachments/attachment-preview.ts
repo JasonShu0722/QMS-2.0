@@ -11,8 +11,9 @@ export type Preview = { kind: 'image' | 'pdf'; blob: Blob } | { kind: 'text' | '
   | { kind: 'sheet'; rows: string[][]; truncated: boolean };
 
 export const canDownloadAttachment = (file: Attachment) => file.status === 'AVAILABLE' && file.scanStatus === 'CLEAN';
-export const canPreviewAttachment = (file: Attachment) => canDownloadAttachment(file) &&
-  ['image/png', 'image/jpeg', 'application/pdf', 'text/plain', wordType, excelType].includes(file.contentType);
+export const supportsAttachmentPreview = (contentType: string) =>
+  ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf', 'text/plain', wordType, excelType].includes(contentType);
+export const canPreviewAttachment = (file: Attachment) => canDownloadAttachment(file) && supportsAttachmentPreview(file.contentType);
 
 async function verifiedBytes(file: Attachment, signal: AbortSignal, downloadUrl: (id: string, signal: AbortSignal) => Promise<string>) {
   if (!canPreviewAttachment(file) || !Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 1 || file.sizeBytes > maxAttachmentSize || !/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error('PREVIEW_METADATA_INVALID');
@@ -119,13 +120,27 @@ function wordText(xml: string) {
 }
 
 export async function readAttachmentPreview(file: Attachment, signal: AbortSignal, downloadUrl: (id: string, signal: AbortSignal) => Promise<string>): Promise<Preview> {
-  const bytes = await verifiedBytes(file, signal, downloadUrl);
-  if (file.contentType === 'text/plain') return textPreview('text', new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  if (file.contentType === wordType) return textPreview('word', wordText(await wordXml(bytes, signal)));
-  if (file.contentType === excelType) {
+  return previewBytes(await verifiedBytes(file, signal, downloadUrl), file.contentType, signal);
+}
+
+export async function readStagedAttachmentPreview(file: File, signal: AbortSignal) {
+  if (!supportsAttachmentPreview(file.type) || file.size < 1 || file.size > maxAttachmentSize) throw new Error('PREVIEW_METADATA_INVALID');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  signal.throwIfAborted();
+  return previewBytes(bytes, file.type, signal);
+}
+
+async function previewBytes(bytes: Uint8Array<ArrayBuffer>, contentType: string, signal: AbortSignal): Promise<Preview> {
+  if (contentType === 'text/plain') return textPreview('text', new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  if (contentType === wordType) return textPreview('word', wordText(await wordXml(bytes, signal)));
+  if (contentType === excelType) {
     return { kind: 'sheet', ...await readXlsxPreview(bytes.buffer, signal) };
   }
   const signatures: Record<string, number[]> = { 'image/png': [137, 80, 78, 71, 13, 10, 26, 10], 'image/jpeg': [255, 216, 255], 'application/pdf': [37, 80, 68, 70, 45] };
-  if (!signatures[file.contentType]?.every((byte, index) => bytes[index] === byte)) throw new Error('PREVIEW_SIGNATURE_INVALID');
-  return { kind: file.contentType === 'application/pdf' ? 'pdf' : 'image', blob: new Blob([bytes], { type: file.contentType }) };
+  const header = String.fromCharCode(...bytes.subarray(0, 12));
+  const matches = contentType === 'image/gif' ? header.startsWith('GIF87a') || header.startsWith('GIF89a')
+    : contentType === 'image/webp' ? header.startsWith('RIFF') && header.slice(8) === 'WEBP'
+    : signatures[contentType]?.every((byte, index) => bytes[index] === byte);
+  if (!matches) throw new Error('PREVIEW_SIGNATURE_INVALID');
+  return { kind: contentType === 'application/pdf' ? 'pdf' : 'image', blob: new Blob([bytes], { type: contentType }) };
 }

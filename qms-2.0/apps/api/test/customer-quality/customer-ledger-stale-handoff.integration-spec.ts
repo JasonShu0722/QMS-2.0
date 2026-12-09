@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { importLedgerComplaint } from './customer-ledger.fixture.js';
 import { randomUUID } from 'node:crypto';
 import { jest } from '@jest/globals';
 import { Test } from '@nestjs/testing';
@@ -69,8 +70,8 @@ describe('PR75 explicitly authorized stale-engineer handoff on real PostgreSQL',
     const project = await components.createProject(configurer, organizationId,
       { code, name: 'Accepted NEW responsibility', stage: 'NEW_PRODUCT', projectEngineerAssignmentId: owner.assignmentId }, randomUUID(), randomUUID());
     await components.createMapping(configurer, organizationId, { componentCode: code, projectRecordId: project.id, productCategory: 'controller' }, randomUUID(), randomUUID());
-    let row = await ledger.create(owner, { fields: { componentCode: code, complaintType: 'AFTER_SALES', quantity: 2,
-      investigation: 'Original professional conclusion', defectDescription: 'Original defect', mileage: 'invalid original cell' } }, randomUUID(), randomUUID());
+    let row = await importLedgerComplaint(ledger, owner, { componentCode: code, complaintType: 'AFTER_SALES', quantity: 2,
+      investigation: 'Original professional conclusion', defectDescription: 'Original defect', mileage: 'invalid original cell' });
     if (options.facts) {
       await prisma.customerQualityComplaint.update({ where: { id: row.id }, data: {
         eightDContent: { professionalReviewer: owner.id, evidence: 'Historical report remains untouched' }, eightDVersion: 3,
@@ -170,7 +171,7 @@ describe('PR75 explicitly authorized stale-engineer handoff on real PostgreSQL',
     const { row } = await fixture({ stale: false });
     const before = await snapshot(row.id);
     await post(operator, row.id, input(row.version)).expect(409);
-    const empty = await ledger.create(registrar, { fields: {} }, randomUUID(), randomUUID());
+    const empty = await importLedgerComplaint(ledger, registrar, {});
     await post(operator, empty.id, input(empty.version)).expect(409);
     for (const permissions of [base, [reassignPermission, P.read], [reassignPermission, P.write]]) {
       await post(await person(permissions, organizationId, 'Manager ADMIN'), row.id, input(row.version)).expect(403);
@@ -209,14 +210,14 @@ describe('PR75 explicitly authorized stale-engineer handoff on real PostgreSQL',
       expect(candidates.items.map(p => p.assignmentId)).not.toContain(readless.assignmentId);
     }
     const missingCode = randomUUID();
-    const empty = await ledger.create(registrar, { fields: { componentCode: missingCode } }, randomUUID(), randomUUID());
+    const empty = await importLedgerComplaint(ledger, registrar, { componentCode: missingCode });
     await components.updateProject(configurer, organizationId, project.id,
       { expectedVersion: project.version + 1, customerEngineerAssignmentId: readless.assignmentId }, randomUUID(), randomUUID());
     await components.createMapping(configurer, organizationId, { componentCode: missingCode, projectRecordId: project.id, productCategory: 'controller' }, randomUUID(), randomUUID());
     const before = await snapshot(empty.id);
     expect(await ledger.detail(registrar, empty.id)).toMatchObject({ version: empty.version, qualityEngineerId: null, qualityEngineerAssignmentId: null });
     expect(await snapshot(empty.id)).toEqual(before);
-    expect(await ledger.create(registrar, { fields: { componentCode: missingCode } }, randomUUID(), randomUUID()))
+    expect(await importLedgerComplaint(ledger, registrar, { componentCode: missingCode }))
       .toMatchObject({ qualityEngineerId: null, qualityEngineerAssignmentId: null });
     await end(owner);
     const stale = await snapshot(row.id);

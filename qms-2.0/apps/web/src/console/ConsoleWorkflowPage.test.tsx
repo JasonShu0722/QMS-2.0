@@ -55,7 +55,7 @@ async function addReviewer() {
 }
 
 it.each([
-  ['客诉台账', 'customer-ledger', ['登记', '失效分析', '责任判定', '处置', '关闭'], boards],
+  ['客诉台账', 'customer-ledger', ['基本信息', '失效分析', '责任判断', '处置跟进', '关闭跟进'], boards],
   ['客诉 8D', 'customer-eight-d', ['发单'], ['ISSUE']],
   ['来料不良台账', 'incoming-ledger', ['登记'], ['REGISTRATION']],
   ['来料问题跟进', 'incoming-eight-d', ['手动发单'], ['ISSUE']],
@@ -116,22 +116,13 @@ it('keeps the incoming automatic and reviewer settings scoped to the console tar
   expect(screen.getByText(`管理目标组织 · ${target.name}`)).toBeVisible();
 });
 
-it('opens only the new-product binding editor without fetching the retired customer binding', async () => {
-  const versions = '/api/v1/workflows?pageSize=100&offset=0';
-  vi.mocked(apiRequest).mockImplementation(async path => {
-    if (path === '/api/v1/system/my-permissions') return { organizationId: home.id, permissions: ['workflow:manage', 'configuration:read'] };
-    if (path === `/api/v1/new-product-quality/eight-d/binding?organizationId=${home.id}`) return null;
-    if (path === versions) return { items: [], total: 0 };
-    throw new Error(`Unexpected endpoint ${path}`);
-  });
+it('shows only the six position configuration entries and loads them on demand', () => {
   view();
+  expect(screen.getAllByRole('button')).toHaveLength(6);
+  for (const name of ['制程不合格台账', '制程内部 8D', '客诉台账', '客诉 8D', '来料不良台账', '来料问题跟进']) {
+    expect(screen.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false');
+  }
   expect(apiRequest).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '新品 8D 流程绑定' }));
-  expect(await screen.findByRole('heading', { name: '新品8D流程绑定与启用' })).toBeVisible();
-  expect(await screen.findByText('当前组织尚未绑定8D流程，请选择真实已发布版本后保存。')).toBeVisible();
-  expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).toEqual([
-    '/api/v1/system/my-permissions', `/api/v1/new-product-quality/eight-d/binding?organizationId=${home.id}`, versions,
-  ]);
 });
 
 it('loads the home organization configuration on demand and saves all five boards with multiple positions', async () => {

@@ -22,14 +22,15 @@ export function LedgerFilterCondition({ index, field, fields, operator, operator
   </div>;
 }
 
-export function LedgerFilterPopover({ open, trigger, label, count, disabled, children, onOpen, onDismiss, onFocus }: {
+export function LedgerFilterPopover({ open, trigger, label, count, disabled, children, onOpen, onDismiss, onFocus, placement = 'bottomLeft' }: {
   open: boolean; trigger: RefObject<HTMLButtonElement | null>; label: string; count: number; disabled?: boolean;
+  placement?: 'bottom' | 'bottomLeft';
   children: ReactNode; onOpen: (element: HTMLElement) => void; onDismiss: (restoreFocus: boolean) => void; onFocus: () => void;
 }) {
   return <Popover open={open} onOpenChange={next => {
     if (next && trigger.current) onOpen(trigger.current);
     else if (!next && open) onDismiss(false);
-  }} afterOpenChange={next => { if (next) onFocus(); }} content={children} trigger="click" placement="bottomLeft" align={{ overflow: { shiftX: true } }} destroyOnHidden>
+  }} afterOpenChange={next => { if (next) onFocus(); }} content={children} trigger="click" placement={placement} align={placement === 'bottomLeft' ? { overflow: { shiftX: true } } : undefined} destroyOnHidden>
     <Button ref={trigger} aria-label={label} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} icon={<Filter size={14} />}>{label}{count ? ` ${count}` : ''}</Button>
   </Popover>;
 }
@@ -49,8 +50,10 @@ export function LedgerFilterPanel({ anchor, trigger, label, title, closeLabel, c
   </div>;
 }
 
-export function LedgerFilterHeader({ 'aria-label': label, triggerLabel, active, expanded, disabled, onOpen }: {
+export function LedgerFilterHeader({ 'aria-label': label, triggerLabel, active, expanded, disabled, onOpen, wrapTrigger }: {
   'aria-label': string; triggerLabel: string; active: boolean; expanded: boolean; disabled?: boolean; onOpen: (element: HTMLElement) => void;
+  wrapTrigger?: (button: ReactNode) => ReactNode;
 }) {
-  return <span aria-label={label} className="process-quality-filter-title"><span>{label}</span><button type="button" aria-label={triggerLabel} aria-haspopup="dialog" aria-expanded={expanded} aria-pressed={active} disabled={disabled} onClick={event => { event.stopPropagation(); onOpen(event.currentTarget); }}><Filter size={13} aria-hidden="true" /></button></span>;
+  const button = <button type="button" aria-label={triggerLabel} aria-haspopup="dialog" aria-expanded={expanded} aria-pressed={active} disabled={disabled} onClick={event => { event.stopPropagation(); onOpen(event.currentTarget); }}><Filter size={13} aria-hidden="true" /></button>;
+  return <span aria-label={label} className="process-quality-filter-title"><span>{label}</span>{wrapTrigger ? wrapTrigger(button) : button}</span>;
 }

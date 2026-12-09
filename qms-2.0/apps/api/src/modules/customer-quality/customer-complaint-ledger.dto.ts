@@ -29,6 +29,7 @@ export class CustomerLedgerFieldsDto {
   @ApiPropertyOptional(rawCell) @Allow() quantity?: unknown;
   @ApiPropertyOptional(rawCell) @Allow() vin?: unknown;
   @ApiPropertyOptional(rawCell) @Allow() barcode?: unknown;
+  @ApiPropertyOptional({ type: 'array', maxItems: 100, items: { type: 'string', minLength: 1, maxLength: 200 } }) @Allow() barcodes?: string[];
   @ApiPropertyOptional(rawCell) @Allow() batch?: unknown;
   @ApiPropertyOptional(rawCell) @Allow() mileage?: unknown;
   @ApiPropertyOptional(rawCell) @Allow() occurredOn?: unknown;
@@ -44,14 +45,17 @@ export class CustomerLedgerFieldsDto {
   @ApiPropertyOptional(rawCell) @Allow() investigation?: unknown;
 }
 
-export class CustomerLedgerCreateDto extends CustomerLedgerScopeDto {
+class CustomerLedgerWriteDto extends CustomerLedgerScopeDto {
   @ApiProperty({ type: CustomerLedgerFieldsDto, description: 'Bounded raw cells; invalid business values are preserved with null normalized values.' })
   @IsObject() @ValidateBy({ name: 'boundedComplaintRaw', validator: { validate: boundedComplaintRaw } })
   fields!: ComplaintFields;
   @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() customerId?: string | null;
   @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() registerPendingComponent?: boolean;
 }
-export class CustomerLedgerUpdateDto extends CustomerLedgerCreateDto {
+export class CustomerLedgerCreateDto extends CustomerLedgerWriteDto {
+  @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true, description: 'Eligible manual assignment. Omit for automatic assignment.' }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() qualityEngineerAssignmentId?: string | null;
+}
+export class CustomerLedgerUpdateDto extends CustomerLedgerWriteDto {
   @ApiProperty({ minimum: 1, maximum: 2147483647 }) @IsInt() @Min(1) @Max(2147483647) expectedVersion!: number;
   @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true, description: 'Explicit owner handoff only, with empty fields and no other edits.' }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() qualityEngineerAssignmentId?: string | null;
 }
@@ -61,7 +65,7 @@ export class CustomerLedgerReassignDto extends CustomerLedgerScopeDto {
   @ApiProperty({ minLength: 1, maxLength: 10000 }) @IsString() @MaxLength(10000)
   @ValidateBy({ name: 'nonblankReason', validator: { validate: (value: unknown) => typeof value === 'string' && value.trim().length > 0 && !value.includes('\u0000') } }) reason!: string;
 }
-export class CustomerLedgerImportRowDto extends CustomerLedgerCreateDto {
+export class CustomerLedgerImportRowDto extends CustomerLedgerWriteDto {
   @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true, deprecated: true, description: 'Legacy ADD input. Ignored for assignment. Omit for SUPPLEMENT.' }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() qualityEngineerAssignmentId?: string | null;
   @ApiProperty({ minimum: 1, maximum: 2147483647 }) @IsInt() @Min(1) @Max(2147483647) rowNumber!: number;
   @ApiProperty({ enum: ['ADD', 'SKIP', 'SUPPLEMENT'] }) @IsIn(['ADD', 'SKIP', 'SUPPLEMENT']) action!: 'ADD' | 'SKIP' | 'SUPPLEMENT';
@@ -114,6 +118,7 @@ export class CustomerLedgerNormalizedDto {
   @ApiProperty({ type: Number, nullable: true }) quantity!: number | null;
   @ApiProperty({ type: String, nullable: true }) vin!: string | null;
   @ApiProperty({ type: String, nullable: true }) barcode!: string | null;
+  @ApiPropertyOptional({ type: [String] }) barcodes?: string[];
   @ApiProperty({ type: String, nullable: true }) batch!: string | null;
   @ApiProperty({ type: Number, nullable: true }) mileage!: number | null;
   @ApiProperty({ type: String, nullable: true, format: 'date' }) occurredOn!: string | null;

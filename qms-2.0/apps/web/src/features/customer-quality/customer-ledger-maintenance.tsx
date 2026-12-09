@@ -13,7 +13,7 @@ type Maintenance = components['schemas']['CustomerLedgerMaintenanceUpdateDto'];
 export type MaintenanceStage = Maintenance['stage'];
 type Draft = Omit<Maintenance, 'stage' | 'organizationId' | 'expectedVersion'>;
 
-export const maintenanceTitles: Record<MaintenanceStage, string> = { ANALYSIS: '失效分析', RESPONSIBILITY: '责任', DISPOSITION: '处置' };
+export const maintenanceTitles: Record<MaintenanceStage, string> = { ANALYSIS: '失效分析', RESPONSIBILITY: '责任判断', DISPOSITION: '处置跟进' };
 export const responsibilityLabel = (value: LedgerItem['responsibilityCategory']) => value ? categoryLabels[value] ?? '—' : '—';
 
 function values(record: LedgerDetail, stage: MaintenanceStage): Draft {

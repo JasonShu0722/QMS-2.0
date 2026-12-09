@@ -15,7 +15,7 @@ export function fileUrl(value: string) {
 }
 
 async function write<Result>(path: string, body?: UploadBody | CompleteBody | MutationBody, key?: string, signal?: AbortSignal) {
-  const token = await csrfToken();
+  const token = await csrfToken(signal);
   signal?.throwIfAborted();
   return apiRequest<Result>(path, { method: 'POST', signal, headers: { 'x-csrf-token': token, ...(key ? { 'Idempotency-Key': key } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
 }
@@ -29,6 +29,10 @@ function readUploadedVersion(headers: Headers): string {
   return version;
 }
 
+export function validateAttachmentSize(file: File) {
+  if (file.size < 1 || file.size > 25 * 1024 * 1024) throw new Error('FILE_SIZE_INVALID');
+}
+
 export function createUploadAttempt(resource: FileResource, selected: File) {
   const initializeKey = crypto.randomUUID();
   const completeKey = crypto.randomUUID();
@@ -36,7 +40,7 @@ export function createUploadAttempt(resource: FileResource, selected: File) {
   let completion: { fileId: Attachment['id']; body: CompleteBody } | undefined;
   return {
     async run(observe?: (file: Attachment) => void, signal?: AbortSignal): Promise<Attachment> {
-      if (selected.size < 1 || selected.size > 25 * 1024 * 1024) throw new Error('FILE_SIZE_INVALID');
+      validateAttachmentSize(selected);
       if (!body) {
         const digest = await crypto.subtle.digest('SHA-256', await selected.arrayBuffer());
         body = { ...resource, originalName: selected.name, contentType: selected.type || 'application/octet-stream', sizeBytes: selected.size,
@@ -45,6 +49,7 @@ export function createUploadAttempt(resource: FileResource, selected: File) {
       signal?.throwIfAborted();
       if (!completion) {
         const reservation = await write<UploadReservation>('/api/v1/files/uploads', body, initializeKey, signal);
+        signal?.throwIfAborted();
         observe?.(reservation.file);
         const response = await fetch(fileUrl(reservation.uploadUrl), { method: 'PUT', headers: reservation.headers, body: selected, credentials: 'omit', referrerPolicy: 'no-referrer', signal });
         const requiresVersion = reservation.requiresObjectVersionId === true;
@@ -53,6 +58,7 @@ export function createUploadAttempt(resource: FileResource, selected: File) {
           ...(requiresVersion ? { objectVersionId: readUploadedVersion(response.headers) } : {}) } };
       }
       const result = await write<Attachment>(`/api/v1/files/${completion.fileId}/complete`, completion.body, completeKey, signal);
+      signal?.throwIfAborted();
       observe?.(result);
       return result;
     },

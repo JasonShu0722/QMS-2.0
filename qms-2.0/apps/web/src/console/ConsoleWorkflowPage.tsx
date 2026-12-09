@@ -3,14 +3,11 @@ import type { components } from '@qms/contracts';
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { ApiError, apiRequest, csrfToken, safeAccountError } from '../api/client';
-import { ProcessEightDBinding } from '../features/workflows/ProcessEightDBinding';
-import { SupplierEightDBinding } from '../features/workflows/SupplierEightDBinding';
 import { IncomingIssueConfiguration } from '../features/workflows/IncomingIssueConfiguration';
 import { useLanguage } from '../i18n/Language';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../work-tabs/workTabsStore';
 import { useConsoleContext } from './ConsoleLayout';
-import '../features/workflows/workflows.css';
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const uuidPattern = new RegExp(`^${uuid}$`, 'i');
@@ -74,16 +71,15 @@ function problemWorkflowEditor(slug: string, labels: WorkflowEditor<ProblemStage
   };
 }
 
-const registration = ['REGISTRATION', '登记', 'Registration'] as const;
 const customerLedgerEditor = problemWorkflowEditor('customer-ledger', [
-  registration,
+  ['REGISTRATION', '基本信息', 'Basic information'],
   ['ANALYSIS', '失效分析', 'Failure analysis'],
-  ['RESPONSIBILITY', '责任判定', 'Responsibility assessment'],
-  ['DISPOSITION', '处置', 'Disposition'],
-  ['CLOSURE', '关闭', 'Closure'],
+  ['RESPONSIBILITY', '责任判断', 'Responsibility assessment'],
+  ['DISPOSITION', '处置跟进', 'Disposition follow-up'],
+  ['CLOSURE', '关闭跟进', 'Closure follow-up'],
 ]);
 const customerEightDEditor = problemWorkflowEditor('customer-eight-d', [['ISSUE', '发单', 'Issue']]);
-const incomingLedgerEditor = problemWorkflowEditor('incoming-ledger', [registration]);
+const incomingLedgerEditor = problemWorkflowEditor('incoming-ledger', [['REGISTRATION', '登记', 'Registration']]);
 const incomingEightDEditor = problemWorkflowEditor('incoming-eight-d', [['ISSUE', '手动发单', 'Manual issue']]);
 
 export function ConsoleWorkflowPage() {
@@ -112,12 +108,6 @@ export function ConsoleWorkflowPage() {
       <IncomingIssueConfiguration key={context.targetOrganization.id} organizationId={context.targetOrganization.id}
         organizationName={context.targetOrganization.id === context.actor.homeOrganization.id ? undefined : context.targetOrganization.name} />
     </Space>,
-  }, {
-    key: 'new-product-bindings', label: text('新品 8D 流程绑定', 'New product 8D workflow binding'),
-    children: <div className="workflow-bindings"><ProcessEightDBinding domain="new-product-quality" /></div>,
-  }, {
-    key: 'supplier-bindings', label: text('供应商 8D 流程绑定', 'Supplier 8D workflow bindings'),
-    children: <div className="workflow-bindings"><SupplierEightDBinding /></div>,
   }]} />}</WorkflowScope>;
 }
 

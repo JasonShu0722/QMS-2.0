@@ -25,8 +25,8 @@ export const COMPLAINT_OPTIONS = {
   interceptionStatus: ['是，已发备件', '否，索赔件', '否，不索赔'],
 } as const;
 export type ComplaintField = keyof typeof COMPLAINT_TEXT_LIMITS | typeof COMPLAINT_DATE_FIELDS[number] | keyof typeof COMPLAINT_OPTIONS | 'quantity' | 'mileage';
-export type ComplaintFields = Partial<Record<ComplaintField, unknown>>;
-export type ComplaintNormalized = Record<ComplaintField, string | number | null>;
+export type ComplaintFields = Partial<Record<ComplaintField | 'barcodes', unknown>>;
+export type ComplaintNormalized = Record<ComplaintField, string | number | null> & { barcodes: string[] };
 export type ComplaintWarning = { field: string; code: string };
 export const COMPLAINT_FIELDS: readonly string[] = [...Object.keys(COMPLAINT_TEXT_LIMITS), ...COMPLAINT_DATE_FIELDS, ...Object.keys(COMPLAINT_OPTIONS), 'quantity', 'mileage'];
 export const RAW_ROW_MAX_BYTES = 64000;
@@ -36,7 +36,7 @@ export function ledgerFail(code: string, status = 400): never { throw new HttpEx
 // Raw spreadsheet cells are bounded JSON, not arbitrary objects or executable values.
 export function boundedComplaintRaw(value: unknown): value is ComplaintFields {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  if (Object.keys(value).some(key => !COMPLAINT_FIELDS.includes(key))) return false;
+  if (Object.keys(value).some(key => key !== 'barcodes' && !COMPLAINT_FIELDS.includes(key))) return false;
   let nodes = 0;
   const safe = (item: unknown, depth: number): boolean => {
     if (++nodes > 500 || depth > 4) return false;
@@ -77,6 +77,18 @@ export function normalizeComplaintFields(input: ComplaintFields) {
     }
     normalized[field] = result;
   }
+  normalized.barcodes = typeof normalized.barcode === 'string' ? [normalized.barcode] : [];
+  if (raw.barcodes !== undefined) {
+    if (Array.isArray(raw.barcodes)) {
+      const codes = raw.barcodes.map(value => typeof value === 'string' ? value.trim() : '');
+      const valid = codes.filter(code => code.length > 0 && code.length <= COMPLAINT_TEXT_LIMITS.barcode);
+      if (valid.length !== codes.length) warnings.push({ field: 'barcodes', code: 'INVALID_VALUE' });
+      normalized.barcodes = [...new Set(valid)];
+      normalized.barcode = normalized.barcodes[0] ?? null;
+    } else {
+      warnings.push({ field: 'barcodes', code: 'INVALID_VALUE' });
+    }
+  }
   if (normalized.productionOn && normalized.occurredOn && normalized.occurredOn < normalized.productionOn) warnings.push({ field: 'occurredOn', code: 'BEFORE_PRODUCTION' });
   if (!normalized.quantity) warnings.push({ field: 'quantity', code: 'QUANTITY_NOT_RECORDED' });
   if (!normalized.customerName) warnings.push({ field: 'customerName', code: 'CUSTOMER_NOT_RECORDED' });
@@ -88,7 +100,14 @@ export function normalizeComplaintFields(input: ComplaintFields) {
 export function mergeComplaintSupplement(base: ComplaintFields, patch: ComplaintFields): ComplaintFields {
   if (!boundedComplaintRaw(patch)) ledgerFail('CUSTOMER_LEDGER_RAW_INVALID');
   const entries = Object.entries(patch).filter(([, value]) => value != null && !(typeof value === 'string' && !value.trim()));
-  return { ...base, ...Object.fromEntries(entries) };
+  return mergeComplaintFields(base, Object.fromEntries(entries));
+}
+
+export function mergeComplaintFields(base: ComplaintFields, patch: ComplaintFields): ComplaintFields {
+  const merged = { ...base, ...patch };
+  if (patch.barcodes !== undefined) delete merged.barcode;
+  else if (patch.barcode !== undefined) delete merged.barcodes;
+  return merged;
 }
 
 export function ledgerDisplayStatus(current: unknown, legacy: string): LedgerStatus {

@@ -20,6 +20,7 @@
     "@xyflow/react": "12.11.6",
     "@zxing/browser": "0.2.1",
     "antd": "^6.6.4",
+    "dayjs": "1.11.23",
     "exceljs": "4.4.0",
     "lucide-react": "^0.468.0",
     "react": "^19.1.0",
