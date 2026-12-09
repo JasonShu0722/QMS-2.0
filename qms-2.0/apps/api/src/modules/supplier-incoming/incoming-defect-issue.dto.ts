@@ -5,6 +5,7 @@ import { PROBLEM_STATUSES, type ProblemStatus } from '../problem-index/problem.t
 import { IncomingPageQueryDto, IncomingVersionDto } from './incoming-defect.dto.js';
 
 export class ManualIncomingIssueDto extends IncomingVersionDto {
+  @ApiPropertyOptional({ maxLength: 200 }) @IsOptional() @IsString() @MaxLength(200) issueTitle?: string;
   @ApiProperty({ enum: ['RECURRENCE', 'NOT_RECURRENCE'] }) @IsIn(['RECURRENCE', 'NOT_RECURRENCE']) recurrence!: 'RECURRENCE' | 'NOT_RECURRENCE';
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) reason?: string;
 }

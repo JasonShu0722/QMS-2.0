@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { components } from '@qms/contracts';
 import { Alert, Button, Card, Checkbox, Empty, Input, Pagination, Popconfirm, Popover, Select, Space, Tag, Typography, type TableColumnsType } from 'antd';
 import { ArrowDownUp } from 'lucide-react';
@@ -546,8 +547,9 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   };
 
   const columns = (() => {
+    const reportLink = (item: ProblemItem, label: ReactNode) => <Link to={`/app/problem-workspace/${item.id}?organizationId=${encodeURIComponent(item.organizationId)}`} state={customerFollowup ? { customerFollowupReturnScope: explicitOrganization ? 'explicit' : 'primary' } : processOnly ? { processFollowupReturnScope: explicitOrganization ? 'explicit' : 'primary' } : undefined}>{label}</Link>;
     const definitions: Record<ColumnKey, TableColumnsType<ProblemItem>[number]> = {
-      reportNumber: { title: t('报告编号'), dataIndex: 'reportNumber', render: (value: string, item) => <Link to={`/app/problem-workspace/${item.id}?organizationId=${encodeURIComponent(item.organizationId)}`} state={customerFollowup ? { customerFollowupReturnScope: explicitOrganization ? 'explicit' : 'primary' } : processOnly ? { processFollowupReturnScope: explicitOrganization ? 'explicit' : 'primary' } : undefined}>{value}</Link> },
+      reportNumber: { title: t('报告编号'), dataIndex: 'reportNumber', render: (value: string, item) => reportLink(item, value) },
       title: { title: t('标题'), dataIndex: ['summary', 'title'], render: (value: string, item) => processQuality ? <ProcessProblemTitle summary={item.summary} /> : value },
       domainCode: { title: t('领域'), dataIndex: 'domainCode' },
       problemType: { title: t('问题类型'), dataIndex: 'problemType' },
@@ -568,7 +570,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
       definitions.title = { title: t('问题标题'), ellipsis: { showTitle: false }, render: (_, item: ProblemItem) => {
         const { summary, reportNumber } = item;
         const title = summary.title && summary.title !== reportNumber && summary.title !== summary.description.slice(0, 200) ? summary.title : summary.description || summary.title;
-        return <ProcessProblemTitle summary={{ ...summary, description: customerFollowup ? summary.title || summary.description : title }} />;
+        return reportLink(item, <ProcessProblemTitle summary={{ ...summary, description: customerFollowup ? summary.title || summary.description : title }} />);
       } };
       definitions.dueAt = { title: t('办理期限'), render: (_, item: ProblemItem) => {
         const value = item.dueAt;

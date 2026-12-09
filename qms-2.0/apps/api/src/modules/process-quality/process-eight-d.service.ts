@@ -41,6 +41,7 @@ import { analysisCompletionIssues, analysisPlan, completedD7EvidenceIssues, comp
 import type { InternalEightDTeamOptionsQueryDto } from './process-eight-d-document-team.dto.js';
 import { PROCESS_EIGHT_D_MAX_FILES } from './process-eight-d-document.dto.js';
 import { assertEightDSources, assertProcessIssueRecurrence, assertSourceConfirmation, eightDError as workflowError, eightDRequestDigest, resolveProcessIssueBoard, resolveProcessIssueTitle } from './process-eight-d-policy.js';
+import { customerEightDSourceTitleSql, processEightDDisplayTitle } from './process-eight-d-followup.read-model.js';
 import type { IssueProcessEightDInput, ProcessEightDActor, ProcessEightDPurpose, ProcessEightDRecord, ProcessEightDReport, ProcessEightDRevision, ProcessEightDSourceConfirmation, ProcessEightDStage, ProcessEightDVersionInput, SaveProcessEightDInput } from './process-eight-d.types.js';
 import { ProcessEightDAssignmentOptionsQueryDto, type ProcessEightDAssignmentOptionsDto, type ProcessEightDAnalysisCompleteDto, type ProcessEightDDeadlinesDto, type ProcessEightDRelatedProblemDto, type ProcessEightDRiskDto, type ProcessEightDSourceConfirmationDto, type ProcessEightDSourcePreviewDto, type ProcessEightDSourcePreviewInputDto, type ProcessEightDSourcesDto, type ReassignProcessEightDDto } from './process-eight-d.dto.js';
 
@@ -126,8 +127,11 @@ export class ProcessEightDService {
     if (!problem?.workflowInstanceId) workflowError('PROBLEM_NOT_FOUND', 404);
     await tx.$queryRaw`SELECT id FROM workflow_instances WHERE organization_id = ${organizationId}::uuid AND id = ${problem.workflowInstanceId}::uuid ${readOnly ? Prisma.sql`FOR SHARE` : Prisma.sql`FOR UPDATE`}`;
     const instance = await tx.workflowInstance.findFirst({ where: { id: problem.workflowInstanceId, organizationId, problemIndexId: problem.id }, include: { currentNode: true, workflowVersion: true } });
-    const issueTitle = this.domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS ? Prisma.sql`, issue_title AS "issueTitle"` : Prisma.empty;
-    const [report] = await tx.$queryRaw<ProcessEightDReport[]>(Prisma.sql`SELECT ${reportColumns}${issueTitle} FROM ${this.tables.reports}
+    const customer = this.domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER;
+    const issueTitle = this.domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS || customer ? Prisma.sql`, issue_title AS "issueTitle"` : Prisma.empty;
+    const sourceTitle = customer && readOnly ? Prisma.sql`, CASE WHEN NULLIF(BTRIM(issue_title), '') IS NULL THEN
+      ${customerEightDSourceTitleSql(Prisma.sql`${organizationId}::uuid`, Prisma.sql`${problemId}::uuid`)} END AS "sourceTitle"` : Prisma.empty;
+    const [report] = await tx.$queryRaw<ProcessEightDReport[]>(Prisma.sql`SELECT ${reportColumns}${issueTitle}${sourceTitle} FROM ${this.tables.reports}
       WHERE organization_id = ${organizationId}::uuid AND problem_id = ${problemId}::uuid ${readOnly ? Prisma.sql`FOR SHARE` : Prisma.sql`FOR UPDATE`}`);
     if (!report) workflowError('PROCESS_EIGHT_D_NOT_FOUND', 404);
     if (!instance?.currentNode || instance.workflowVersion.status !== 'PUBLISHED' || instance.workflowVersion.organizationId !== organizationId
@@ -416,16 +420,41 @@ export class ProcessEightDService {
   async readReport(tx: Prisma.TransactionClient, actor: ProcessEightDActor, problemId: string, revisionId?: string | null): Promise<{ record: ProcessEightDRecord; revision: ProcessEightDRevision | null; snapshot: Prisma.JsonValue }> {
     const record = await this.lockRecord(tx, actor, problemId, 'READ');
     await this.authorizeRead(tx, actor, record);
+    const readable = async (value: Prisma.JsonValue) => {
+      const snapshot = await this.readableSnapshot(tx, actor, value);
+      if (this.domain !== INTERNAL_EIGHT_D_DOMAINS.CUSTOMER) return snapshot;
+      const body = snapshot as Prisma.JsonObject;
+      const document = jsonObject(body.document);
+      if (typeof body.issueTitle === 'string') return snapshot;
+      const sources = (Array.isArray(body.sources) ? body.sources : []).map(jsonObject)
+        .filter(source => source.sourceDomain === 'customer-quality' && source.sourceType === 'customer-complaint');
+      const snapshotDescription = (source: Record<string, unknown>) => {
+        const value = jsonObject(jsonObject(source.sourceSnapshot).normalized).defectDescription;
+        return typeof value === 'string' ? value.trim() : '';
+      };
+      const sourceTitle = revisionId
+        ? snapshotDescription(sources.find(source => source.sourceId === body.primarySourceId) ?? {}) || sources.map(snapshotDescription).find(Boolean)
+        : record.report.sourceTitle;
+      return { ...body, issueTitle: processEightDDisplayTitle({ ...record, report: { ...record.report, sourceTitle } }, {
+        title: typeof document.title === 'string' ? document.title : null,
+        description: typeof document.description === 'string' ? document.description : '',
+      }) };
+    };
     if (revisionId) {
       const revisions = await this.revisions(tx, record);
       const revision = revisions.find(r => r.id === revisionId);
       if (!revision) workflowError('PROBLEM_REPORT_REVISION_NOT_FOUND', 404);
-      const snapshot = await this.readableSnapshot(tx, actor, revision.snapshot);
+      const snapshot = await readable(revision.snapshot);
       return { record, revision: { ...revision, snapshot }, snapshot };
     }
     const current = record.report.closedRevisionId;
     if (current && revisionId !== null) return this.readReport(tx, actor, problemId, current);
-    return { record, revision: null, snapshot: await this.readableSnapshot(tx, actor, json(await this.fullSnapshot(tx, record)) as Prisma.JsonValue) };
+    const snapshot = await readable(json(await this.fullSnapshot(tx, record)) as Prisma.JsonValue);
+    if (current && this.domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER && !record.report.issueTitle) {
+      const pinned = await this.readReport(tx, actor, problemId, current);
+      return { record, revision: null, snapshot: { ...jsonObject(snapshot), issueTitle: jsonObject(pinned.snapshot).issueTitle } as Prisma.JsonValue };
+    }
+    return { record, revision: null, snapshot };
   }
 
   async revisions(tx: Prisma.TransactionClient, record: ProcessEightDRecord): Promise<ProcessEightDRevision[]> {
@@ -538,7 +567,8 @@ export class ProcessEightDService {
     this.scope(actor); this.key(key); assertEightDSources(input.sources);
     const processIssue = this.domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS;
     const customerIssue = this.domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER;
-    if (!processIssue && (input.processBoardCode !== undefined || input.issueTitle !== undefined)) workflowError('PROCESS_EIGHT_D_SOURCES_INVALID', 400);
+    const supportsTitle = processIssue || customerIssue;
+    if ((!processIssue && input.processBoardCode !== undefined) || (!supportsTitle && input.issueTitle !== undefined)) workflowError('PROCESS_EIGHT_D_SOURCES_INVALID', 400);
     if (input.primarySourceId !== undefined && (!customerIssue || !input.sources.some(source => source.defectId === input.primarySourceId))) {
       workflowError('CUSTOMER_EIGHT_D_PRIMARY_SOURCE_INVALID', 400);
     }
@@ -629,14 +659,16 @@ export class ProcessEightDService {
         await this.lockUsers(tx, actor.organizationId, [input.ownerUserId]);
         await this.assertOwnerAssignment(tx, actor.organizationId, input.ownerUserId, input.responsibleSectionDepartmentId);
         if (!await this.eligibleWorker(tx, actor.organizationId, input.ownerUserId)) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
-        const issueTitle = processIssue ? resolveProcessIssueTitle(references.map(source => ({ description: source.sourceSnapshot?.description })), input.issueTitle) : null;
+        const issueTitle = supportsTitle ? resolveProcessIssueTitle(references.map(({ sourceSnapshot }) => ({
+          description: customerIssue ? jsonObject(sourceSnapshot?.normalized).defectDescription : sourceSnapshot?.description,
+        })), input.issueTitle) : null;
         const instance = await this.runtime.startInstance({ organizationId: binding.organizationId, actor,
           problemIndexId: binding.problemIndexId, expectedProblemVersion: binding.expectedProblemVersion, workflowDefinitionId, workflowVersionId,
           instanceKey, idempotencyKey: key, traceId }, tx, undefined, tx => this.authorize(tx, actor, `${this.domain.permissionPrefix}:issue`));
         await tx.$executeRaw`INSERT INTO ${this.tables.reports} (problem_id, organization_id, responsible_section_department_id, professional_user_id,
-          document, analysis_due_at, closure_due_at, created_by, updated_by ${processIssue ? Prisma.sql`, issue_title` : Prisma.empty}) VALUES (${binding.problemIndexId}::uuid, ${actor.organizationId}::uuid,
+          document, analysis_due_at, closure_due_at, created_by, updated_by ${supportsTitle ? Prisma.sql`, issue_title` : Prisma.empty}) VALUES (${binding.problemIndexId}::uuid, ${actor.organizationId}::uuid,
           ${input.responsibleSectionDepartmentId}::uuid, ${actor.id}::uuid, ${JSON.stringify(emptyProcessEightDDocument())}::jsonb,
-          ${input.analysisDueAt ?? null}, ${input.closureDueAt ?? null}, ${actor.id}::uuid, ${actor.id}::uuid ${processIssue ? Prisma.sql`, ${issueTitle}` : Prisma.empty})`;
+          ${input.analysisDueAt ?? null}, ${input.closureDueAt ?? null}, ${actor.id}::uuid, ${actor.id}::uuid ${supportsTitle ? Prisma.sql`, ${issueTitle}` : Prisma.empty})`;
         await this.confirmations(tx, actor, binding.problemIndexId, confirmedSources);
         await sourceLinksWritten?.();
         await this.audit.record({ organizationId: actor.organizationId, actorUserId: actor.id, action: this.auditEvent('ISSUED'), resourceType: this.auditType('Report'),
@@ -1099,6 +1131,7 @@ export class ProcessEightDService {
       actor_user_id AS "actorUserId", recorded_at AS "recordedAt" FROM ${this.tables.sourceConfirmations}
       WHERE organization_id = ${record.problem.organizationId}::uuid AND problem_id = ${record.problem.id}::uuid ORDER BY recorded_at, id`;
     return { ...await this.contentSnapshot(tx, record), problem: json(record.problem), instance: json(record.instance),
+      ...(this.domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER && record.report.issueTitle ? { issueTitle: record.report.issueTitle } : {}),
       ...(this.domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS ? await this.reportNames(tx, record) : {}),
       deadlines: { analysisDueAt: iso(record.report.analysisDueAt), submissionDueAt: iso(record.report.submissionDueAt), closureDueAt: iso(record.report.closureDueAt) },
       analysisCompletedAt: iso(record.report.analysisCompletedAt), submittedAt: iso(record.report.submittedAt),

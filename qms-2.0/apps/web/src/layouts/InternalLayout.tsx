@@ -132,6 +132,8 @@ function InternalShell({ sessionScope }: { sessionScope?: string }) {
     ? internalDomains.find((domain) => domain.children.some((entry) => entry.path === active?.path)) : undefined;
   const [expandedDomains, setExpandedDomains] = useState<string[]>(sidebar.value.expandedDomains);
   const problemId = /^\/app\/problem-workspace\/([0-9a-f-]{36})\/?$/i.exec(location.pathname)?.[1];
+  const supplierReportId = /^\/app\/supplier-quality\/eight-d\/([0-9a-f-]{36})$/i.exec(location.pathname)?.[1];
+  const problemTabId = problemId ? `problem:${problemId}` : supplierReportId ? `problem:incoming:${supplierReportId}` : undefined;
   useLayoutEffect(() => {
     const expanded = sidebar.value.expandedDomains;
     const next = activeDomain && !expanded.includes(activeDomain.path) ? [...expanded, activeDomain.path] : expanded;
@@ -139,8 +141,8 @@ function InternalShell({ sessionScope }: { sessionScope?: string }) {
     setExpandedDomains(next); setMenuCollapsed(sidebar.value.collapsed);
   }, [sidebar, location, activeDomain]);
   useLayoutEffect(() => {
-    if (navigationElement.current) navigationElement.current.scrollTop = sidebar.value.scrollTop;
-  }, [sidebar, expandedDomains, menuCollapsed]);
+    if (snapshot.status === 'ready' && navigationElement.current) navigationElement.current.scrollTop = sidebar.value.scrollTop;
+  }, [sidebar, snapshot.status, expandedDomains, menuCollapsed]);
   useEffect(() => { setMobileOpen(false); }, [location.pathname, location.search]);
   useLayoutEffect(() => {
     const store = useWorkTabsStore.getState();
@@ -158,10 +160,10 @@ function InternalShell({ sessionScope }: { sessionScope?: string }) {
     const store = useWorkTabsStore.getState();
     if (isWorkbench || !active) { store.deactivate(); return; }
     const path = `${location.pathname}${location.search}`;
-    const id = problemId ? `problem:${problemId}` : location.pathname;
-    const title = problemId ? '问题处理' : active.label;
+    const id = problemTabId ?? location.pathname;
+    const title = problemTabId ? '问题处理' : active.label;
     openTab({ id, path, title });
-  }, [location.pathname, location.search, isWorkbench, active, openTab, problemId]);
+  }, [location.pathname, location.search, isWorkbench, active, openTab, problemTabId]);
   const sidebarActivePath = active?.path ?? (snapshot.status === 'loading' && snapshot.previousSidebar ? routeEntry?.path : undefined);
   const navigation = (mobile = false) => <InternalNavigation activePath={sidebarActivePath} isWorkbench={isWorkbench} collapsed={!mobile && menuCollapsed} expandedDomains={expandedDomains} onToggleDomain={path => {
     setExpandedDomains(current => {
@@ -177,7 +179,13 @@ function InternalShell({ sessionScope }: { sessionScope?: string }) {
       <InternalNavigationHeading collapsed={menuCollapsed} onToggleCollapsed={() => {
         sidebar.update({ collapsed: !menuCollapsed }); setMenuCollapsed(!menuCollapsed);
       }} />
-      <div ref={navigationElement} className="qms-primary-navigation" onScroll={event => sidebar.update({ scrollTop: event.currentTarget.scrollTop })}>{navigation()}</div>
+      <div ref={navigationElement} className="qms-primary-navigation" onScroll={event => {
+        if (snapshot.status === 'ready') sidebar.update({ scrollTop: event.currentTarget.scrollTop });
+      }} onClickCapture={event => {
+        if (snapshot.status === 'ready' && event.target instanceof Element && event.target.closest('a[href]')) {
+          sidebar.update({ scrollTop: event.currentTarget.scrollTop });
+        }
+      }}>{navigation()}</div>
     </aside>
     <div className="qms-main">
       <ShellHeader onOpenNavigation={() => setMobileOpen(true)} />

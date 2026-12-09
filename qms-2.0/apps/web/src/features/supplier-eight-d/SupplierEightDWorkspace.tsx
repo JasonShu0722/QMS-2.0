@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEightDReceipt } from '../process-eight-d/useEightDReceipt';
 import { Alert, Button, Modal, Space, Spin, Tabs } from 'antd';
@@ -80,6 +81,11 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
   const css = useEightDStyle();
   const leave = useNavigationGuard();
   const base = supplierEightDPath(supplierProblemId, portal);
+  const { pathname, search } = useLocation();
+  const directTabPath = !portal && pathname === `/app/supplier-quality/eight-d/${supplierProblemId}` ? `${pathname}${search}` : undefined;
+  const updateTabTitle = useCallback((title: string, generation: number) => {
+    if (directTabPath) useWorkTabsStore.getState().renameTab({ id: `problem:incoming:${supplierProblemId}`, path: directTabPath, title }, generation);
+  }, [directTabPath, supplierProblemId]);
   const organizationId = !portal ? targetOrganizationId : undefined;
   const scopedReadOnly = !!organizationId && session?.split(':')[1]?.toLowerCase() !== organizationId.toLowerCase();
   const detailPath = organizationId ? `${base}?organizationId=${encodeURIComponent(organizationId)}` : base;
@@ -125,12 +131,13 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
   const revoke = useCallback((cause: unknown) => {
     if (!current() || !isSupplierRecordAccessDenied(cause)) return;
     revoked.current = true; lifetime.current.abort(); sequence.current++;
+    updateTabTitle('问题处理', useWorkTabsStore.getState().authorizationGeneration);
     clearWrite.current(); frozen.current = undefined; completion.current = undefined; identity.current = undefined;
     setReport(undefined); setDraft(undefined); setDirty(false); setFormDirty(false); setAction(undefined); setInbox(false);
     setTab('workspace'); setFlowLogOpen(false); setRefreshedChecks(undefined);
     setDate(''); setClosureDate(''); setFields({}); setError(''); setReceipt(false); setBusy(false); setLoading(false);
     panels.current.clear(); setEvidencePending(0); deniedCallback.current?.(cause);
-  }, [current]);
+  }, [current, updateTabTitle]);
   const read: EightDRead = useCallback(async <T,>(path: string, init: RequestInit = {}) => {
     if (!current()) throw new DOMException('Stale scope', 'AbortError');
     const signal = init.signal ? AbortSignal.any([lifetime.current.signal, init.signal]) : lifetime.current.signal;
@@ -192,16 +199,18 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
     return true;
   }, [supplierProblemId, organizationId, revoke]);
   const load = useCallback(async (preserve = false) => {
+    const generation = useWorkTabsStore.getState().authorizationGeneration;
     const n = ++sequence.current; setLoading(true); setError('');
     try {
       const value = await read<SupplierReport>(base);
       if (!current() || n !== sequence.current || !valid(value)) return;
+      updateTabTitle(value.title.trim() || value.reportNumber, generation);
       setReport(value); if (!preserve) { setDraft(value.document); setDirty(false); }
       if (!value.allowedActions.includes('report')) setTab('workspace');
       setConflict(false); setFields({});
     } catch (cause) { if (current() && n === sequence.current && !aborted(cause)) setError(text('工作区加载失败，请重试。', 'Workspace could not be loaded. Retry.')); }
     finally { if (current() && n === sequence.current) setLoading(false); }
-  }, [base, read, current, valid]);
+  }, [base, read, current, valid, updateTabTitle]);
   useEffect(() => {
     alive.current = true; lifetime.current = new AbortController();
     const unsubscribe = useWorkTabsStore.subscribe(() => { if (session !== useWorkTabsStore.getState().sessionScope) { lifetime.current.abort(); clearWrite.current(); frozen.current = undefined; } });

@@ -323,6 +323,7 @@ it('shows the description as title instead of repeating the report number, with 
   const title = await screen.findByText('正式8D划伤问题');
   const row = within(title.closest('tr')!);
   expect(row.getByRole('link', { name: '8D-001' })).toHaveAttribute('href', '/app/problem-workspace/problem-1?organizationId=org-1');
+  expect(row.getByRole('link', { name: '正式8D划伤问题' })).toHaveAttribute('href', '/app/problem-workspace/problem-1?organizationId=org-1');
   expect(row.getAllByText('8D-001')).toHaveLength(1);
   expect(row.getByText('焊接质量科')).toBeVisible();
   expect(row.getByText('负责人甲')).toBeVisible();
@@ -353,6 +354,7 @@ it('bounds a long problem-description excerpt and preserves the full description
   const excerpt = row.getByTitle(description);
   expect(excerpt.textContent!.length).toBeLessThanOrEqual(201);
   expect(excerpt).toHaveTextContent(/^涂层失效现象/);
+  expect(row.getByRole('link', { name: /^涂层失效现象/ })).toHaveAttribute('href', '/app/problem-workspace/problem-1?organizationId=org-1');
   expect(row.getAllByText('8D-001')).toHaveLength(1);
 });
 

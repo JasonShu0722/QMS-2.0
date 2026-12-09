@@ -9,8 +9,8 @@ import type { SupplierEightDControlledReportDto, SupplierEightDReportQueryDto } 
 // Server-only port. No HTTP DTO can supply a snapshot, actor, file group or fingerprint.
 export interface SupplierEightDReportRead {
   record: {
-    supplier: { id: string; supplierOrganizationId: string | null; releasedToSupplierAt: Date | null };
-    control: { organizationId: string; approvedRevisionId: string | null; closedAt: Date | null };
+    supplier: { id: string; title?: string; supplierOrganizationId: string | null; releasedToSupplierAt: Date | null };
+    control: { organizationId: string; incomingSourceId?: string | null; approvedRevisionId: string | null; closedAt: Date | null };
     problem: { id: string };
     node: { config: unknown };
   };
@@ -66,7 +66,11 @@ export function supplierEightDReportModel(result: SupplierEightDReportRead, quer
     || !Number.isSafeInteger(instance.version) || Number(instance.version) < 1 || !date(raw.analysisCompletedAt) || !date(raw.submittedAt)
     || ['analysisDueAt', 'submissionDueAt', 'closureDueAt'].some(key => !date(deadlines[key]))) supplierReportFail('SNAPSHOT_INVALID');
   // Allowlist the wire snapshot; never return server evidence/object keys or arbitrary core fields.
+  const incomingTitle = record.control.incomingSourceId && !supplier
+    ? typeof raw.issueTitle === 'string' ? raw.issueTitle : record.supplier.title
+    : undefined;
   const snapshot: ProcessEightDReportSnapshotDto = {
+    ...(incomingTitle ? { issueTitle: incomingTitle } : {}),
     document, sources: supplier ? [] : raw.sources as ProcessEightDReportSnapshotDto['sources'],
     problem: Object.fromEntries(['reportNumber', 'severity', 'createdAt', 'closedAt', 'title', 'materialCode', 'materialCategory', 'defectDescription', 'defectQuantity',
       ...(currentSupplement ? ['supplementUpdatedAt'] : [])]

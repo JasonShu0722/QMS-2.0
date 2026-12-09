@@ -35,7 +35,9 @@ it('allocates customer classifications in one series, selects the confirmed sour
     await expect(service.issue(actor, mixed, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CUSTOMER_EIGHT_D_PRIMARY_SOURCE_REQUIRED' } });
     expect(await service.previewSources(actor, { sources: mixed.sources })).toMatchObject([{ numberClassification: 'CQ0' }, { numberClassification: 'DQ1' }]);
     const key = randomUUID();
-    const confirmed = { ...mixed, primarySourceId: newAfter.sourceId };
+    await expect(service.issue(actor, { ...mixed, primarySourceId: newAfter.sourceId }, randomUUID(), randomUUID()))
+      .rejects.toMatchObject({ response: { code: 'PROCESS_EIGHT_D_TITLE_REQUIRED' } });
+    const confirmed = { ...mixed, primarySourceId: newAfter.sourceId, issueTitle: '  联合分析同类客诉  ' };
     const configureIssue = (version: number, positionId: string) => fixture.prisma.$executeRaw`
       INSERT INTO problem_workflow_configuration_revisions (organization_id, scope, version, stages, updated_by_id)
       VALUES (${fixture.org.id}::uuid, 'CUSTOMER_EIGHT_D', ${version}, ${JSON.stringify({ ISSUE: [positionId] })}::jsonb, ${actor.id}::uuid)`;
@@ -48,6 +50,7 @@ it('allocates customer classifications in one series, selects the confirmed sour
       expect.objectContaining({ sourceId: massZero.sourceId, primary: false }), expect.objectContaining({ sourceId: newAfter.sourceId, primary: true }),
     ]));
     await expect(service.issue(actor, confirmed, randomUUID(), key)).resolves.toMatchObject({ replayed: true, problem: issued.problem });
+    await expect(service.issue(actor, { ...confirmed, issueTitle: '同一请求改标题' }, randomUUID(), key)).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_REPLAY' } });
     await expect(service.issue(actor, { ...confirmed, primarySourceId: massZero.sourceId }, randomUUID(), key)).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_REPLAY' } });
     for (const [kind, stage, classification, sequence] of [
       ['ZERO_KM', 'MASS_PRODUCTION', 'CQ0', '002'], ['AFTER_SALES', 'MASS_PRODUCTION', 'CQ1', '003'], ['ZERO_KM', 'NEW_PRODUCT', 'DQ0', '004'],
@@ -56,6 +59,8 @@ it('allocates customer classifications in one series, selects the confirmed sour
       const row = await source(kind, stage);
       const result = await service.issue(actor, fixture.input([row]), randomUUID(), randomUUID());
       expect(result.problem.reportNumber).toMatch(new RegExp(`^ZX8D-${classification}-\\d{4}-${sequence}$`));
+      expect(await fixture.prisma.$queryRaw`SELECT issue_title FROM customer_eight_d_reports WHERE problem_id = ${result.problem.id}::uuid`)
+        .toEqual([{ issue_title: stage }]);
     }
     const retired = await source('AFTER_SALES', 'NEW_PRODUCT');
     await fixture.mappings.updateProject(actor, fixture.org.id, retired.projectId,

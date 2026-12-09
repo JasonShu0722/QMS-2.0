@@ -47,18 +47,28 @@ it('requires an explicit customer numbering source for mixed classifications and
   const { onIssued } = mount('customer-quality', vi.fn(), [source, second]);
   await fill();
   expect(screen.getByText(/确认发起\s*8D/i).closest('button')).toBeDisabled();
+  expect(screen.getByLabelText('问题标题')).toHaveValue('');
   fireEvent.click(screen.getByRole('radio', { name: /售后新品来源.*DQ1/ }));
+  fireEvent.click(screen.getByRole('button', { name: /确认发起\s*8D/i }));
+  await screen.findByText('请输入问题标题');
+  expect(writes()).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText('问题标题'), { target: { value: '两条来源联合分析' } });
   expect(screen.getByText('ZX8D-DQ1', { exact: false })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: /确认发起\s*8D/i }));
   await waitFor(() => expect(onIssued).toHaveBeenCalled());
-  expect(JSON.parse(String(writes()[0][1]?.body))).toMatchObject({ primarySourceId: second.id, sources: [{ sourceId: source.id, expectedVersion: 3 }, { sourceId: second.id, expectedVersion: 3 }] });
+  expect(JSON.parse(String(writes()[0][1]?.body))).toMatchObject({ issueTitle: '两条来源联合分析', primarySourceId: second.id, sources: [{ sourceId: source.id, expectedVersion: 3 }, { sourceId: second.id, expectedVersion: 3 }] });
 });
 it.each(['customer-quality', 'new-product-quality'] as const)('posts %s selection identities, exact recurrence token and actual-issuer semantics', async domain => {
   const { onIssued } = mount(domain); await fill();
+  if (domain === 'customer-quality') {
+    expect(screen.getByLabelText('问题标题')).toHaveValue(source.description);
+    fireEvent.change(screen.getByLabelText('问题标题'), { target: { value: '  编辑后的客诉标题  ' } });
+  } else expect(screen.queryByLabelText('问题标题')).not.toBeInTheDocument();
   fireEvent.click(screen.getByText('确认发起8D'));
   await waitFor(() => expect(onIssued).toHaveBeenCalled());
   const call = vi.mocked(apiRequest).mock.calls.find(([path, init]) => path === `/api/v1/${domain}/eight-d` && init?.method === 'POST');
   expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ sources: [{ sourceId: source.id, expectedVersion: 3 }], severity: 'HIGH', responsibleSectionDepartmentId: 'section', ownerUserId: 'owner', sourceConfirmations: [{ sourceId: source.id, relatedSetToken: 'opaque-token', recurrence: 'RECURRENCE', relatedProblemIds: ['old'] }] });
+  expect(JSON.parse(String(call?.[1]?.body)).issueTitle).toBe(domain === 'customer-quality' ? '编辑后的客诉标题' : undefined);
   expect(String(call?.[1]?.body)).not.toMatch(/defectId|professionalUserId|workflowBinding/);
   expect(call?.[2]).toEqual({ replayAfterReauthentication: false });
 });
@@ -156,6 +166,7 @@ it('recovers a preview 409 only after explicit source-version comparison and ado
   fireEvent.click(screen.getByText('确认采用并预览'));
   await waitFor(() => expect(previews()).toHaveLength(count + 1));
   await waitFor(() => expect(screen.getByLabelText('风险等级')).not.toBeDisabled());
+  expect(screen.getByLabelText('问题标题')).toHaveValue('更新后的描述');
   expect(JSON.parse(String(previews().at(-1)?.[1]?.body)).sources).toEqual([{ sourceId: source.id, expectedVersion: 5 }]);
   expectDraft(); expect(screen.getByRole('radio', { name: /^复发$/ })).not.toBeChecked();
   fireEvent.click(screen.getByRole('radio', { name: /^复发$/ }));
@@ -165,6 +176,7 @@ it('recovers a preview 409 only after explicit source-version comparison and ado
 });
 it('discards only a confirmed failed write attempt on explicit adoption and issues the new baseline with a new key', async () => {
   mount(); await fill(); draftDates();
+  fireEvent.change(screen.getByLabelText('问题标题'), { target: { value: '手工确认的标题' } });
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
     if (path === ledgerPath()) return latestLedger();
@@ -183,6 +195,7 @@ it('discards only a confirmed failed write attempt on explicit adoption and issu
   fireEvent.click(screen.getByText('确认发起8D'));
   await waitFor(() => expect(writes()).toHaveLength(2));
   expect(JSON.parse(String(writes()[1][1]?.body)).sources[0].expectedVersion).toBe(5);
+  expect(JSON.parse(String(writes()[1][1]?.body)).issueTitle).toBe('手工确认的标题');
   expect(writes()[1][1]?.headers).not.toEqual(writes()[0][1]?.headers);
 });
 it('rereads new-product selection identity in its explicit project and keeps the immutable selection source_version', async () => {

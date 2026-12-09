@@ -132,10 +132,12 @@ it('omits process source identities from the preview', async () => {
   expect(screen.queryByText(/TRACE-SAVED/)).not.toBeInTheDocument();
 });
 
-it('shows customer source facts from the selected saved report, never live workspace sources', async () => {
+it('shows the customer issue title and source facts from the selected saved report', async () => {
   const read: EightDRead = async <T,>(path: string) => {
     const approved = path.includes('view=APPROVED');
     const value = saved(approved ? 'APPROVED' : 'CURRENT', 'Saved content');
+    value.snapshot.issueTitle = '已确认的客诉问题标题';
+    value.snapshot.document.title = '先前正文标题';
     value.snapshot.sources = [{ sourceDomain: 'customer-quality', sourceType: 'customer-complaint', sourceId: 'complaint-1', sourceVersion: approved ? 2 : 3,
       sourceSnapshot: { complaintNumber: 'CQ-1', customerName: approved ? 'Approved customer' : 'Current customer',
         stage: approved ? 'DISCONTINUED' : 'MASS_PRODUCTION', complaintType: 'ZERO_KM', normalized: { defectDescription: 'Saved defect', componentCode: 'COMP-1', quantity: 2 } } },
@@ -145,11 +147,13 @@ it('shows customer source facts from the selected saved report, never live works
   };
   render(<LanguageProvider><EightDControlledReport domain="customer" report={report} read={read} download={vi.fn()} /></LanguageProvider>);
   let facts = await screen.findByRole('region', { name: '来源基础信息' });
+  expect(screen.getByRole('heading', { name: '已确认的客诉问题标题' })).toBeVisible();
   expect(within(facts).getByText('Current customer')).toBeVisible();
   expect(within(facts).getByText('量产')).toBeVisible();
   fireEvent.change(screen.getByLabelText('报告版本'), { target: { value: 'APPROVED' } });
   await waitFor(() => expect(screen.queryByText('Current customer')).not.toBeInTheDocument());
   facts = await screen.findByRole('region', { name: '来源基础信息' });
+  expect(screen.getByRole('heading', { name: '已确认的客诉问题标题' })).toBeVisible();
   expect(within(facts).getByText('Approved customer')).toBeVisible();
   for (const value of ['零公里', '停产', '售后', '新品']) expect(within(facts).getByText(value)).toBeVisible();
   expect(within(facts).queryByText('保存来源版本')).not.toBeInTheDocument();

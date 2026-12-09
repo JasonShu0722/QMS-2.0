@@ -207,7 +207,7 @@ describe('bounded shared internal 8D core (unit only)', () => {
     const { service, tx, queries } = fixture(domain);
     const defectId = randomUUID(), ownerUserId = randomUUID(), responsibleSectionDepartmentId = randomUUID();
     const source = { sourceDomain: domain.sourceDomain, sourceType: domain.sourceType, sourceId: defectId,
-      sourceVersion: 1, sourceSnapshot: { realSource: true, operationSector: 'PCBA', description: '真实来源描述' }, createdBy: randomUUID() };
+      sourceVersion: 1, sourceSnapshot: { realSource: true, operationSector: 'PCBA', description: '真实来源描述', normalized: { defectDescription: '真实客诉来源' } }, createdBy: randomUUID() };
     const binding = { workflowDefinitionId: randomUUID(), workflowVersionId: randomUUID(), enabled: true };
     const events: string[] = [], permissions: string[] = [], audit: Record<string, unknown>[] = [];
     const resolver = jest.fn(async () => { events.push('resolve'); return { ...source, organizationId: actor.organizationId }; });

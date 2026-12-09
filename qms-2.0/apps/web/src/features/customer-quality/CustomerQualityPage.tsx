@@ -15,7 +15,7 @@ import { customerResponsibilityOptions, maintenanceTitles, responsibilityLabel, 
 import { CustomerLedgerBatchDialog, type CustomerBatchStage } from './CustomerLedgerBatchDialog';
 import { CustomerExistingEightDDialog } from './CustomerExistingEightDDialog';
 import { ledgerDenied } from './customer-ledger-write';
-import { InternalEightDIssueDrawer } from '../internal-eight-d/InternalEightDIssueDrawer';
+import { customerIssueSource, InternalEightDIssueDrawer } from '../internal-eight-d/InternalEightDIssueDrawer';
 import { candidateLabel, LedgerError, LedgerWarnings, ledgerBarcodes, ledgerBase, ledgerProjectLabel, scopedLedger, stageLabel, typeLabel, uuid, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 import './customer-quality.css';
 import '../process-quality/process-quality.css';
@@ -387,7 +387,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
       {existingSources && canLink && targetOrganizationId ? <CustomerExistingEightDDialog sources={existingSources} organizationId={targetOrganizationId} onDenied={actionDenied} onClose={() => setExistingSources(undefined)}
         onRefresh={() => refreshAfterBatch(existingSources.map(row => row.id))}
         onLinked={report => { setNotice({ text: `已关联到 8D ${report.reportNumber}`, problemId: report.problemId }); refreshAfterBatch(existingSources.map(row => row.id)); }} /> : null}
-      {issueOpen && canIssue ? <InternalEightDIssueDrawer domain="customer-quality" organizationId={organizationId} sources={selectedSources.map(({ id, organizationId: sourceOrganizationId, version, normalized }) => ({ id, organizationId: sourceOrganizationId, version, description: normalized.defectDescription ?? '待补正' }))} onClose={() => setIssueOpen(false)} onDenied={revoke} onIssued={value => { setIssued(value); setIssueOpen(false); setSelectedSources([]); setRevision(current => current + 1); }} /> : null}
+      {issueOpen && canIssue ? <InternalEightDIssueDrawer domain="customer-quality" organizationId={organizationId} sources={selectedSources.map(customerIssueSource)} onClose={() => setIssueOpen(false)} onDenied={revoke} onIssued={value => { setIssued(value); setIssueOpen(false); setSelectedSources([]); setRevision(current => current + 1); }} /> : null}
     </> : loading ? <Spin aria-label="正在读取客诉台账权限" /> : <Typography.Paragraph>权限读取未完成，台账未加载。请重新进入页面重试。</Typography.Paragraph>}
   </main>;
 }

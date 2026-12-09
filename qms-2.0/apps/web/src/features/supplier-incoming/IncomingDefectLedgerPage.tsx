@@ -122,11 +122,11 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
           { key: 'profileId', title: header('profileId'), render: (_, row) => row.supplierName || row.supplierBusinessCode || '—', width: 180 },
           { key: 'materialCode', title: header('materialCode'), width: 150, render: (_, row) => row.materialCode || '未填写物料' },
           { key: 'materialName', title: '物料名称', dataIndex: 'materialName', width: 160, render: name => name || '—' },
+          { key: 'defectDescription', title: '不良描述', align: 'left', ellipsis: true, width: 210, render: (_, row) => <button type="button" className="process-quality-detail-link" onClick={() => requestLeave(() => select(row.id))}>{row.defectDescription || '查看来料不良'}</button> },
           { key: 'incomingBatch', dataIndex: 'incomingBatch', title: header('incomingBatch'), width: 130, ellipsis: true },
           { key: 'reelCode', dataIndex: 'reelCode', title: header('reelCode'), width: 140, ellipsis: true },
           { key: 'arrivalCategory', title: header('arrivalCategory'), render: (_, row) => row.arrivalCategory ? arrivalLabels[row.arrivalCategory] : '—', width: 105 },
           { key: 'materialCategory', title: header('materialCategory'), render: (_, row) => row.materialCategory ? materialLabels[row.materialCategory] : '—', width: 105 },
-          { key: 'defectDescription', title: '不良描述', align: 'left', ellipsis: true, width: 210, render: (_, row) => <button type="button" className="process-quality-detail-link" onClick={() => requestLeave(() => select(row.id))}>{row.defectDescription || '查看来料不良'}</button> },
           { key: 'defectQuantity', title: '不良数', dataIndex: 'defectQuantity', width: 80, render: value => value ?? '—' },
           { key: 'severity', title: header('severity'), render: (_, row) => row.severity ? severityLabels[row.severity] : '—', width: 90 },
           { key: 'reportReplyDueOn', title: header('reportReplyDueOn'), dataIndex: 'reportReplyDueOn', width: 170 },
@@ -155,6 +155,7 @@ function DefectEditor({ organizationId, record, source, canEdit, canIssue, canRe
   const [files, setFiles] = useState(record?.evidenceFileIds ?? []);
   const [uploadPending, setUploadPending] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
+  const [issueTitle, setIssueTitle] = useState('');
   const [recurrence, setRecurrence] = useState<EightDRecurrence>();
   const [reason, setReason] = useState('');
   const [receipt, setReceipt] = useState<Schemas['IncomingIssueResultDto']>();
@@ -302,17 +303,20 @@ function DefectEditor({ organizationId, record, source, canEdit, canIssue, canRe
           <Space wrap>
             {canEdit ? <Button type="primary" htmlType="submit" loading={mutation.busy} disabled={uploadPending || resolvingReel}>{record?.status === 'SUBMITTED' ? '保存修订' : '保存草稿'}</Button> : null}
             {canEdit && record?.status === 'DRAFT' ? <Button disabled={dirty || lock || resolvingReel} onClick={() => void mutation.run<Defect>(incomingUrl(`${path}/submit`, organizationId), 'PUT', { expectedVersion: record.version } satisfies Schemas['IncomingVersionDto'], complete)}>提交不良记录</Button> : null}
-            {canIssue && record?.status === 'SUBMITTED' && !record.problemId && !receipt ? <><Button disabled={dirty || lock || resolvingReel} onClick={() => { setRecurrence(undefined); setReason(''); setIssueOpen(true); }}>手动发单</Button>
+            {canIssue && record?.status === 'SUBMITTED' && !record.problemId && !receipt ? <><Button disabled={dirty || lock || resolvingReel} onClick={() => { setRecurrence(undefined); setReason(''); setIssueTitle((record.defectDescription?.trim() ?? '').slice(0, 200).replace(/[\uD800-\uDBFF]$/, '')); setIssueOpen(true); }}>手动发单</Button>
               <Modal open={issueOpen} title="发起来料 8D" okText="确认发起8D" cancelText="取消" confirmLoading={mutation.busy}
-                okButtonProps={{ disabled: !recurrence || lock }} cancelButtonProps={{ disabled: lock }} keyboard={!lock} closable={!lock} mask={{ closable: !lock }}
+                okButtonProps={{ disabled: !recurrence || !issueTitle.trim() || lock }} cancelButtonProps={{ disabled: lock }} keyboard={!lock} closable={!lock} mask={{ closable: !lock }}
                 onCancel={() => { if (!lock) setIssueOpen(false); }} onOk={() => {
-                  if (!recurrence || lock) return;
+                  if (!recurrence || !issueTitle.trim() || lock) return;
                   void mutation.run<Schemas['IncomingIssueResultDto']>(incomingUrl(`${path}/issue`, organizationId), 'POST',
-                    { expectedVersion: record.version, recurrence, ...(reason.trim() ? { reason: reason.trim() } : {}) } satisfies Schemas['ManualIncomingIssueDto'],
+                    { expectedVersion: record.version, recurrence, issueTitle: issueTitle.trim(), ...(reason.trim() ? { reason: reason.trim() } : {}) } satisfies Schemas['ManualIncomingIssueDto'],
                     result => { setReceipt(result); setIssueOpen(false); });
                 }}>
                 <p>已选择 1 条来源 · {record.materialCode}</p>
                 <IncomingError error={mutation.error} />
+                <Form.Item label="问题标题" required htmlFor="incoming-eight-d-title">
+                  <Input id="incoming-eight-d-title" maxLength={200} disabled={lock} value={issueTitle} onChange={event => setIssueTitle(event.target.value)} />
+                </Form.Item>
                 <EightDRecurrenceFields value={recurrence} reason={reason} disabled={lock} onChange={setRecurrence} onReasonChange={setReason} />
               </Modal></> : null}
           </Space>

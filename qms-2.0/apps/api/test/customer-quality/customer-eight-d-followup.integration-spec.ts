@@ -1,9 +1,11 @@
 import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
 import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module.js';
 import { SessionService } from '../../src/modules/identity/session.service.js';
+import { CustomerEightDService } from '../../src/modules/customer-quality/customer-eight-d.service.js';
 import { domainFixture } from '../common/internal-eight-d-domains.fixture.js';
 import { isDisposableLoopbackPostgres } from '../disposable-postgres.js';
 
@@ -17,28 +19,59 @@ it('filters and orders authorized customer 8D by effective stage deadlines befor
   try {
     await app.init();
     const fixture = await domainFixture(app, 'customer-quality');
-    const firstId = await fixture.issue([fixture.chainSource]);
+    const title = '客户跟进检索甲';
+    const service = app.get(CustomerEightDService);
+    const { problem } = await service.issue(fixture.professional.actor, { ...fixture.input(fixture.matrixSources), issueTitle: title }, randomUUID(), randomUUID());
+    const firstId = String(problem.id);
     const secondId = await fixture.issue([fixture.extra]);
     const { prisma } = fixture;
     const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'problem-index:read' } });
     await prisma.rolePermission.createMany({ data: [{ roleId: fixture.role.id, permissionId: permission.id }], skipDuplicates: true });
     const oldDeadline = new Date('2026-11-03T00:00:00.000Z');
     const nextDeadline = new Date('2026-11-08T00:00:00.000Z');
-    await prisma.$executeRaw`UPDATE customer_eight_d_reports SET document = document || ${JSON.stringify({ title: '客户跟进检索甲', description: '真实描述甲' })}::jsonb,
+    await prisma.$executeRaw`UPDATE customer_eight_d_reports SET document = document || ${JSON.stringify({ title: '原报告标题甲', description: '真实描述甲' })}::jsonb,
       analysis_due_at = ${oldDeadline} WHERE problem_id = ${firstId}::uuid`;
-    await prisma.$executeRaw`UPDATE customer_eight_d_reports SET document = document || ${JSON.stringify({ title: '客户跟进检索乙', description: '真实描述乙' })}::jsonb,
+    await prisma.$executeRaw`UPDATE customer_eight_d_reports SET issue_title = NULL, document = document || ${JSON.stringify({ description: '客户跟进检索乙' })}::jsonb,
       analysis_due_at = ${oldDeadline}, analysis_completed_at = ${oldDeadline}, submission_due_at = ${nextDeadline} WHERE problem_id = ${secondId}::uuid`;
     const sessions = app.get(SessionService);
     const session = async (userId: string) => `qms_session=${await sessions.create(userId, prisma, { reauthenticated: true, mfaVerified: true })}`;
     const cookie = await session(fixture.owner.user.id);
+    const defaultTitle = 'Original unanalysed customer fact';
+    for (const [id, expectedTitle] of [[firstId, title], [secondId, defaultTitle]]) {
+      const workspace = await request(app.getHttpServer()).get(`/api/v1/problem-index/${id}/workspace`).set('Cookie', cookie).expect(200);
+      expect(workspace.body.problem.summary.title).toBe(expectedTitle);
+      expect(workspace.body.domain.summary.title).toBe(expectedTitle);
+      const report = await request(app.getHttpServer()).get(`/api/v1/customer-quality/eight-d/${id}/report`).set('Cookie', cookie).expect(200);
+      expect(report.body.snapshot.issueTitle).toBe(expectedTitle);
+    }
     const followup = '/api/v1/problem-index/customer-followup';
     const query = { search: '客户跟进检索', sortBy: 'dueAt', sortDirection: 'asc', pageSize: 1 };
     const first = await request(app.getHttpServer()).get(followup).set('Cookie', cookie).query(query).expect(200);
     expect(first.body).toMatchObject({ total: 2, items: [{ id: firstId, summary: { title: '客户跟进检索甲', description: '真实描述甲' }, stage: 'ANALYSIS', dueAt: oldDeadline.toISOString() }] });
     const second = await request(app.getHttpServer()).get(followup).set('Cookie', cookie).query({ ...query, page: 2 }).expect(200);
-    expect(second.body).toMatchObject({ total: 2, items: [{ id: secondId, stage: 'SUBMISSION', dueAt: nextDeadline.toISOString() }] });
+    expect(second.body).toMatchObject({ total: 2, items: [{ id: secondId, summary: { title: defaultTitle }, stage: 'SUBMISSION', dueAt: nextDeadline.toISOString() }] });
     const overdue = await request(app.getHttpServer()).get(followup).set('Cookie', cookie).query({ ...query, overdueAt: '2026-11-05T00:00:00.000Z' }).expect(200);
     expect(overdue.body).toMatchObject({ total: 1, items: [{ id: firstId }] });
     await request(app.getHttpServer()).get(followup).set('Cookie', await session(fixture.ungranted.user.id)).expect(403);
+
+    const reportPath = `/api/v1/customer-quality/eight-d/${secondId}/report`;
+    const saved = (await request(app.getHttpServer()).get(reportPath).set('Cookie', cookie).expect(200)).body.snapshot;
+    const revisionId = randomUUID();
+    const primarySourceId = randomUUID();
+    const pinnedTitle = '关闭时采用的新主来源';
+    const { issueTitle: _oldTitle, ...facts } = saved;
+    const snapshot = { ...facts, approval: { status: 'APPROVED' }, primarySourceId, sources: [{
+      sourceDomain: 'customer-quality', sourceType: 'customer-complaint', sourceId: primarySourceId, sourceVersion: 1,
+      sourceSnapshot: { normalized: { defectDescription: pinnedTitle } },
+    }] };
+    await prisma.$executeRaw`INSERT INTO customer_eight_d_revisions (id, organization_id, problem_id, content_version, snapshot)
+      VALUES (${revisionId}::uuid, ${fixture.org.id}::uuid, ${secondId}::uuid, ${saved.contentVersion}, ${JSON.stringify(snapshot)}::jsonb)`;
+    await prisma.$executeRaw`UPDATE customer_eight_d_reports SET closed_revision_id = ${revisionId}::uuid WHERE problem_id = ${secondId}::uuid`;
+    const current = await request(app.getHttpServer()).get(reportPath).set('Cookie', cookie).expect(200);
+    expect(current.body.snapshot.issueTitle).toBe(pinnedTitle);
+    const approved = await request(app.getHttpServer()).get(reportPath).query({ view: 'APPROVED' }).set('Cookie', cookie).expect(200);
+    expect(approved.body.snapshot.issueTitle).toBe(pinnedTitle);
+    const closedList = await request(app.getHttpServer()).get(followup).query({ search: pinnedTitle }).set('Cookie', cookie).expect(200);
+    expect(closedList.body.items).toMatchObject([{ id: secondId, summary: { title: pinnedTitle } }]);
   } finally { await app.close(); }
 }, 120_000);

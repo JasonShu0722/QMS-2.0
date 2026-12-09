@@ -387,7 +387,7 @@ export function EightDControlledReport({ report, read, download, domain = 'proce
     return () => controller.abort();
   }, [path, read, report.problemId, requestKey, selection]);
 
-  const title = controlled && (controlled.snapshot.document.title?.trim() || (typeof controlled.snapshot.problem.title === 'string' && controlled.snapshot.problem.title.trim()) || controlled.reportNumber);
+  const title = controlled && (controlled.snapshot.issueTitle?.trim() || controlled.snapshot.document.title?.trim() || (typeof controlled.snapshot.problem.title === 'string' && controlled.snapshot.problem.title.trim()) || controlled.reportNumber);
   const readError = compact ? text('报告读取失败，请检查权限，或点击「下载报告」重新加载。', 'Could not load the report. Check access or select Download report to reload.')
     : text('报告读取或下载失败，请检查权限与版本后刷新。', 'Report reading or download failed. Check access and version, then refresh.');
   return <div className={previewStyles.preview}>
