@@ -28,6 +28,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+const inspectionGrants = { permissions: ['supplier-incoming:inspections:write'] };
+
 const record = { id: 'inspection-1', organizationId: 'org-1', profileId: 'profile-1', supplierOrganizationId: 'supplier-1', supplierBusinessCode: 'SUP-01', supplierName: '测试供应商', materialCode: 'MAT-01', incomingBatch: 'B-01', receivedQuantity: 100, sampledQuantity: 10, conclusion: null, status: 'DRAFT', inspectorId: 'user-1', inspectedAt: null, sourceSystem: 'MANUAL', externalRecordKey: null, externalBatchKey: null, observedAt: null, correctionReason: null, version: 1, createdAt: '2026-09-24T00:00:00.000Z', updatedAt: '2026-09-24T00:00:00.000Z' } as const;
 
 it.each([
@@ -36,7 +38,7 @@ it.each([
 ])('keeps $title input when cancellation is declined', async ({ title, trigger, field, value }) => {
   const user = userEvent.setup();
   const ng = { ...record, conclusion: 'NG', status: 'COMPLETED', items: [], photos: [], problemLinks: [] };
-  vi.mocked(apiRequest).mockImplementation(async (path) => String(path).endsWith('/inspection-1') ? ng as never : { items: [ng], total: 1 } as never);
+  vi.mocked(apiRequest).mockImplementation(async (path) => String(path).includes('my-permissions') ? inspectionGrants : String(path).endsWith('/inspection-1') ? ng as never : { items: [ng], total: 1 } as never);
   render(<MemoryRouter><UnsavedChangesProvider><SupplierIncomingPage /></UnsavedChangesProvider></MemoryRouter>);
   if (trigger !== '新建检验草稿') {
     await user.click(await screen.findByRole('button', { name: '测试供应商' }));
@@ -61,7 +63,7 @@ it.each([
 });
 
 it('shows the ledger and opens an inspection detail', async () => {
-  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [record], total: 1, page: 1, pageSize: 20 }).mockResolvedValueOnce({ ...record, items: [], photos: [] });
+  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [record], total: 1, page: 1, pageSize: 20 }).mockResolvedValueOnce(inspectionGrants).mockResolvedValueOnce({ ...record, items: [], photos: [] });
   render(<SupplierIncomingPage />);
   expect(await screen.findByText('来料检验台账')).toBeVisible();
   fireEvent.click(await screen.findByRole('button', { name: '测试供应商' }));
@@ -73,6 +75,7 @@ it('shows the ledger and opens an inspection detail', async () => {
 
 it('creates a manual inspection draft', async () => {
   vi.mocked(apiRequest).mockImplementation(async (path, request) => {
+    if (String(path).includes('my-permissions')) return inspectionGrants;
     if (String(path).includes('/reference-options')) return { items: [{ id: record.profileId, label: 'SUP-01 · 测试供应商' }], total: 1 };
     if (String(path).includes('/material-options')) return { items: [{ id: 'material-1', materialCode: record.materialCode, materialName: '端子', version: 1 }], total: 1, page: 1, pageSize: 20 };
     if (request?.method === 'POST') return record;
@@ -99,14 +102,14 @@ it('creates a manual inspection draft', async () => {
 }, 120000);
 
 it('keeps a failed ledger request distinct from an empty ledger', async () => {
-  vi.mocked(apiRequest).mockRejectedValueOnce(new Error('offline'));
+  vi.mocked(apiRequest).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(inspectionGrants);
   render(<SupplierIncomingPage />);
   expect(await screen.findByText('IQC 台账加载失败，请重试。')).toBeVisible();
   expect(screen.queryByText('暂无来料检验记录')).not.toBeInTheDocument();
 });
 
 it('uses the file lifecycle panel for an IQC record instead of asking for a file UUID', async () => {
-  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [record], total: 1, page: 1, pageSize: 20 }).mockResolvedValueOnce({ ...record, items: [], photos: [] });
+  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [record], total: 1, page: 1, pageSize: 20 }).mockResolvedValueOnce(inspectionGrants).mockResolvedValueOnce({ ...record, items: [], photos: [] });
   render(<SupplierIncomingPage />);
   fireEvent.click(await screen.findByRole('button', { name: '测试供应商' }));
   expect(await screen.findByText('照片上传与扫描')).toBeVisible();
@@ -115,10 +118,11 @@ it('uses the file lifecycle panel for an IQC record instead of asking for a file
 });
 
 it('archives an uploaded photo only after the file lifecycle panel reports it clean', async () => {
-  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [record], total: 1, page: 1, pageSize: 20 })
+  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [record], total: 1, page: 1, pageSize: 20 }).mockResolvedValueOnce(inspectionGrants)
     .mockResolvedValueOnce({ ...record, items: [], photos: [] })
     .mockResolvedValueOnce({ id: 'photo-link-1', file_id: 'photo-1' })
-    .mockResolvedValueOnce({ ...record, version: 2, items: [], photos: [{ id: 'photo-link-1', file_id: 'photo-1' }] });
+    .mockResolvedValueOnce({ ...record, version: 2, items: [], photos: [{ id: 'photo-link-1', file_id: 'photo-1' }] })
+    .mockResolvedValueOnce({ items: [{ ...record, version: 2 }], total: 1, page: 1, pageSize: 20 });
   render(<SupplierIncomingPage />);
   fireEvent.click(await screen.findByRole('button', { name: '测试供应商' }));
   const drawer = within(screen.getByText('来料检验详情', { selector: '.ant-drawer-title' }).closest('[role="dialog"]') as HTMLElement);
@@ -130,7 +134,7 @@ it('archives an uploaded photo only after the file lifecycle panel reports it cl
 
 it('keeps the unarchived IQC photo when closing the detail is declined', async () => {
   const user = userEvent.setup();
-  vi.mocked(apiRequest).mockImplementation(async (path) => String(path).endsWith('/inspection-1') ? { ...record, items: [], photos: [] } as never : { items: [record], total: 1 } as never);
+  vi.mocked(apiRequest).mockImplementation(async (path) => String(path).includes('my-permissions') ? inspectionGrants : String(path).endsWith('/inspection-1') ? { ...record, items: [], photos: [] } as never : { items: [record], total: 1 } as never);
   render(<MemoryRouter><UnsavedChangesProvider><SupplierIncomingPage /></UnsavedChangesProvider></MemoryRouter>);
   await user.click(await screen.findByRole('button', { name: '测试供应商' }));
   const scan = await screen.findByRole('button', { name: '模拟扫描通过' });
@@ -149,7 +153,7 @@ it('keeps the unarchived IQC photo when closing the detail is declined', async (
 
 it('opens incoming defect entry with the exact IQC source revision', async () => {
   const ng = { ...record, conclusion: 'NG', status: 'COMPLETED', version: 2 };
-  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [ng], total: 1, page: 1, pageSize: 20 })
+  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [ng], total: 1, page: 1, pageSize: 20 }).mockResolvedValueOnce(inspectionGrants)
     .mockResolvedValueOnce({ ...ng, items: [], photos: [], problemLinks: [] })
     .mockResolvedValueOnce({ canRegister: true, canIssue: false });
   render(<SupplierIncomingPage />);
@@ -163,7 +167,7 @@ it('opens incoming defect entry with the exact IQC source revision', async () =>
 
 it('hides the IQC registration link when the current position cannot register defects', async () => {
   const ng = { ...record, conclusion: 'NG', status: 'COMPLETED', version: 2 };
-  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [ng], total: 1, page: 1, pageSize: 20 })
+  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [ng], total: 1, page: 1, pageSize: 20 }).mockResolvedValueOnce(inspectionGrants)
     .mockResolvedValueOnce({ ...ng, items: [], photos: [], problemLinks: [] })
     .mockResolvedValueOnce({ canRegister: false, canIssue: true });
   render(<SupplierIncomingPage />);
@@ -174,7 +178,7 @@ it('hides the IQC registration link when the current position cannot register de
 
 it('preserves the existing IQC problem link', async () => {
   const ng = { ...record, conclusion: 'NG', status: 'COMPLETED', version: 2 };
-  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [ng], total: 1, page: 1, pageSize: 20 })
+  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [ng], total: 1, page: 1, pageSize: 20 }).mockResolvedValueOnce(inspectionGrants)
     .mockResolvedValueOnce({ ...ng, items: [], photos: [], problemLinks: [{ id: 'link-1', problem_id: 'problem-1' }] });
   render(<SupplierIncomingPage />);
   fireEvent.click(await screen.findByRole('button', { name: '测试供应商' }));

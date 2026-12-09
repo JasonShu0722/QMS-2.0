@@ -8,9 +8,10 @@ import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
 import { MaterialMasterService } from '../material-master/material-master.service.js';
 import { SupplierQualityService } from '../supplier-quality/supplier-quality.service.js';
-import { KEY_CONFIGURE, KEY_INSPECT, KEY_READ, KEY_REVIEW, assertReviewer, assertVersion, factIdentity, factPage, factTable, findFact, requireMaterialName, scope, snapshotFact, type FactResource, type FactRow } from './incoming-facts.store.js';
-import type { AssignKeyMaterialCheckDto, CreateKeyMaterialCheckDto, CreateKeyMaterialRequirementDto, CreateSolderabilityRecordDto, KeyMaterialEvidenceDto, KeyMaterialQueryDto, KeyMaterialRequirementItemDto, ReviewKeyMaterialCheckDto, UpdateKeyMaterialCheckDto, UpdateKeyMaterialRequirementDto, UpdateSolderabilityRecordDto } from './key-material.dto.js';
+import { KEY_CONFIGURE, KEY_INSPECT, KEY_READ, KEY_REVIEW, assertReviewer, assertVersion, deleteIncomingBatch, factIdentity, factPage, factTable, findFact, requireMaterialName, scope, snapshotFact, type FactResource, type FactRow } from './incoming-facts.store.js';
+import type { AssignKeyMaterialCheckDto, BulkConfigureKeyMaterialRequirementsDto, CreateKeyMaterialCheckDto, CreateKeyMaterialRequirementDto, CreateSolderabilityRecordDto, KeyMaterialEvidenceDto, KeyMaterialQueryDto, KeyMaterialRequirementItemDto, ReviewKeyMaterialCheckDto, UpdateKeyMaterialCheckDto, UpdateKeyMaterialRequirementDto, UpdateSolderabilityRecordDto } from './key-material.dto.js';
 import type { IncomingVersionDto } from './incoming-defect.dto.js';
+import type { IncomingBulkDeleteDto } from './supplier-incoming.dto.js';
 import { canonicalUuid, checkReadiness, fail, incomingCalendarDate, READ_PERMISSION, text } from './supplier-incoming.rules.js';
 
 const requirementResource = 'supplier-key-material-requirement';
@@ -67,29 +68,74 @@ export class KeyMaterialService {
         throw error;
       }
       return tx.$queryRaw<{ id: string; materialCode: string }[]>`SELECT id, material_code AS "materialCode"
-        FROM supplier_key_material_checks WHERE owner_organization_id = ${actor.organizationId}::uuid AND status = 'PENDING_REVIEW'
+        FROM supplier_key_material_checks WHERE owner_organization_id = ${actor.organizationId}::uuid AND deleted_at IS NULL AND status = 'PENDING_REVIEW'
           AND lower(facts->>'responsibleSqeId') = ${actor.id.toLowerCase()} ORDER BY id`;
+    });
+  }
+
+  async bulkDelete(actor: AdminActor, resource: typeof requirementResource | typeof checkResource | typeof solderResource, input: IncomingBulkDeleteDto, traceId: string, key?: string) {
+    const organizationId = scope(actor, input.organizationId);
+    return this.mutations.run({ actor, organizationId, key, traceId, action: 'SUPPLIER_KEY_MATERIAL_RECORDS_DELETED', payload: { resource, ...input },
+      permission: resource === requirementResource ? KEY_CONFIGURE : KEY_INSPECT, isolationLevel: 'ReadCommitted' },
+    tx => deleteIncomingBatch(tx, this.audit, actor, resource, organizationId, input.items, traceId));
+  }
+
+  async bulkConfigureRequirements(actor: AdminActor, input: BulkConfigureKeyMaterialRequirementsDto, traceId: string, key?: string) {
+    const organizationId = scope(actor, input.organizationId);
+    const targets = input.materials.map(item => ({ ...item, materialCode: text(item.materialCode, 100) }));
+    if (!targets.length || targets.length > 100 || new Set(targets.map(item => item.materialCode)).size !== targets.length) fail('VALIDATION_FAILED');
+    const action = 'SUPPLIER_KEY_MATERIAL_REQUIREMENTS_BULK_CONFIGURED';
+    return this.mutations.run({ actor, organizationId, key, traceId, action, payload: input, permission: KEY_CONFIGURE, isolationLevel: 'ReadCommitted' }, async tx => {
+      const requestedFacts = await this.requirementFacts(tx, organizationId, input);
+      const results = new Map<string, Awaited<ReturnType<KeyMaterialService['record']>>>();
+      for (const { materialCode, expectedVersion, expectedId } of [...targets].sort((first, second) => first.materialCode < second.materialCode ? -1 : 1)) {
+        const [current] = await tx.$queryRaw<FactRow<RequirementFacts>[]>`SELECT * FROM supplier_key_material_requirements
+          WHERE owner_organization_id = ${organizationId}::uuid AND material_code = ${materialCode} AND deleted_at IS NULL FOR UPDATE`;
+        if (current?.version !== expectedVersion || current?.id !== expectedId?.toLowerCase()) fail('CONCURRENCY_CONFLICT', 409);
+        const facts: RequirementFacts = {
+          ...requestedFacts,
+          responsibleSqeId: input.responsibleSqeId === undefined ? current?.facts.responsibleSqeId ?? null : requestedFacts.responsibleSqeId,
+          requirements: requestedFacts.requirements.map((item, index) => {
+            if (input.requirements[index].guidanceFileIds != null) return item;
+            const previous = current?.facts.requirements.find(({ kind, parameters }) => kind === item.kind && parameters === item.parameters);
+            return { ...item, guidanceFileIds: previous?.guidanceFileIds ?? [] };
+          }),
+        };
+        const row = await this.saveRequirementRow(tx, actor, organizationId, materialCode, facts, current?.id, expectedVersion);
+        results.set(materialCode, await this.record(tx, actor, requirementResource, row, traceId, action));
+      }
+      return targets.map(({ materialCode }) => results.get(materialCode)!);
     });
   }
 
   async saveRequirement(actor: AdminActor, input: CreateKeyMaterialRequirementDto | UpdateKeyMaterialRequirementDto, traceId: string, key?: string, id?: string) {
     const organizationId = scope(actor, input.organizationId);
     return this.mutations.run({ actor, organizationId, key, traceId, action: 'SUPPLIER_KEY_MATERIAL_REQUIREMENT_SAVED', payload: { id, ...input }, permission: KEY_CONFIGURE, isolationLevel: 'ReadCommitted' }, async tx => {
-      if (!input.requirements.length || new Set(input.requirements.map(item => item.kind)).size !== input.requirements.length) fail('SUPPLIER_KEY_MATERIAL_REQUIREMENTS_INVALID');
-      const facts: RequirementFacts = { requirements: input.requirements.map(item => ({ ...item, parameters: text(item.parameters, 4000), guidanceFileIds: item.guidanceFileIds ?? [] })), responsibleSqeId: input.responsibleSqeId ? canonicalUuid(input.responsibleSqeId) : null };
-      if (facts.responsibleSqeId) await assertReviewer(tx, organizationId, facts.responsibleSqeId);
-      const row = await this.save(tx, actor, requirementResource, organizationId, text(input.materialCode, 100), facts, id, 'expectedVersion' in input ? input.expectedVersion : undefined);
-      const fileIds = [...new Set(facts.requirements.flatMap(item => item.guidanceFileIds ?? []))];
-      if (fileIds.length) await this.files.assertAttachable(tx, actor, { resourceType: requirementResource, resourceId: row.id }, fileIds);
+      const facts = await this.requirementFacts(tx, organizationId, input);
+      const row = await this.saveRequirementRow(tx, actor, organizationId, text(input.materialCode, 100), facts, id, 'expectedVersion' in input ? input.expectedVersion : undefined);
       return this.record(tx, actor, requirementResource, row, traceId, 'SUPPLIER_KEY_MATERIAL_REQUIREMENT_SAVED');
     });
+  }
+
+  private async requirementFacts(tx: AdminTransaction, organizationId: string, input: Pick<CreateKeyMaterialRequirementDto, 'requirements' | 'responsibleSqeId'>) {
+    if (!input.requirements.length || new Set(input.requirements.map(item => item.kind)).size !== input.requirements.length) fail('SUPPLIER_KEY_MATERIAL_REQUIREMENTS_INVALID');
+    const facts: RequirementFacts = { requirements: input.requirements.map(item => ({ ...item, parameters: text(item.parameters, 4000), guidanceFileIds: item.guidanceFileIds ?? [] })), responsibleSqeId: input.responsibleSqeId ? canonicalUuid(input.responsibleSqeId) : null };
+    if (facts.responsibleSqeId) await assertReviewer(tx, organizationId, facts.responsibleSqeId);
+    return facts;
+  }
+
+  private async saveRequirementRow(tx: AdminTransaction, actor: AdminActor, organizationId: string, materialCode: string, facts: RequirementFacts, id?: string, expectedVersion?: number) {
+    const row = await this.save(tx, actor, requirementResource, organizationId, materialCode, facts, id, expectedVersion);
+    const fileIds = [...new Set(facts.requirements.flatMap(item => item.guidanceFileIds ?? []))];
+    if (fileIds.length) await this.files.assertAttachable(tx, actor, { resourceType: requirementResource, resourceId: row.id }, fileIds);
+    return row;
   }
 
   async createCheck(actor: AdminActor, input: CreateKeyMaterialCheckDto, traceId: string, key?: string) {
     const organizationId = scope(actor, input.organizationId);
     return this.mutations.run({ actor, organizationId, key, traceId, action: 'SUPPLIER_KEY_MATERIAL_CHECK_CREATED', payload: input, permission: KEY_INSPECT, isolationLevel: 'ReadCommitted' }, async tx => {
       const materialCode = text(input.materialCode, 100);
-      const [requirement] = await tx.$queryRaw<FactRow<RequirementFacts>[]>`SELECT * FROM supplier_key_material_requirements WHERE owner_organization_id = ${organizationId}::uuid AND material_code = ${materialCode} FOR SHARE`;
+      const [requirement] = await tx.$queryRaw<FactRow<RequirementFacts>[]>`SELECT * FROM supplier_key_material_requirements WHERE owner_organization_id = ${organizationId}::uuid AND material_code = ${materialCode} AND deleted_at IS NULL FOR SHARE`;
       if (!requirement) fail('SUPPLIER_KEY_MATERIAL_NOT_CONFIGURED', 409);
       let profileId = input.profileId ?? null;
       let materialName: string | null;
@@ -97,7 +143,7 @@ export class KeyMaterialService {
         await assertAdminAccess(tx, actor, organizationId, READ_PERMISSION);
         const [inspection] = await tx.$queryRaw<{ material_code: string; profile_id: string; material_name: string | null }[]>`SELECT material_code, profile_id,
           CASE WHEN jsonb_typeof(source_snapshot->'materialName') = 'string' THEN source_snapshot->>'materialName' END AS material_name
-          FROM supplier_incoming_inspections WHERE id = ${input.inspectionId}::uuid AND owner_organization_id = ${organizationId}::uuid FOR SHARE`;
+          FROM supplier_incoming_inspections WHERE id = ${input.inspectionId}::uuid AND owner_organization_id = ${organizationId}::uuid AND deleted_at IS NULL FOR SHARE`;
         if (!inspection || inspection.material_code !== materialCode || (profileId && profileId !== inspection.profile_id)) fail('SUPPLIER_INCOMING_SOURCE_INVALID', 409);
         profileId = inspection.profile_id;
         materialName = inspection.material_name;
@@ -151,8 +197,9 @@ export class KeyMaterialService {
       const facts = { ...row.facts };
       if (!facts.inspectedOn || !facts.mesInspectionCode || !facts.barcode || !facts.conclusion) fail('SUPPLIER_KEY_MATERIAL_CHECK_INCOMPLETE', 409);
       if (row.status === 'DRAFT') {
-        const requirement = await findFact<RequirementFacts>(tx, requirementResource, row.owner_organization_id, row.requirement_id!, true);
-        if (requirement.version !== row.requirement_version) fail('SUPPLIER_KEY_MATERIAL_REQUIREMENT_CHANGED', 409);
+        const [requirement] = await tx.$queryRaw<{ version: number; deleted_at: Date | null }[]>`SELECT version, deleted_at FROM supplier_key_material_requirements
+          WHERE id = ${row.requirement_id}::uuid AND owner_organization_id = ${row.owner_organization_id}::uuid FOR SHARE`;
+        if (!requirement || !requirement.deleted_at && requirement.version !== row.requirement_version) fail('SUPPLIER_KEY_MATERIAL_REQUIREMENT_CHANGED', 409);
       }
       if (facts.responsibleSqeId) {
         try { await assertReviewer(tx, row.owner_organization_id, facts.responsibleSqeId); }

@@ -58,11 +58,16 @@ it.each([
   ['客诉台账', 'customer-ledger', ['基本信息', '失效分析', '责任判断', '处置跟进', '关闭跟进'], boards],
   ['客诉 8D', 'customer-eight-d', ['发单'], ['ISSUE']],
   ['来料不良台账', 'incoming-ledger', ['登记'], ['REGISTRATION']],
-  ['来料问题跟进', 'incoming-eight-d', ['手动发单'], ['ISSUE']],
+  ['来料 8D 发单', 'incoming-eight-d', ['手动发单'], ['ISSUE']],
 ] as const)('reads and saves only the configured stages for %s', async (section, slug, labels, stages) => {
   const path = `/api/v1/problem-workflow-configurations/${slug}`;
   const response = { version: 4, positions: configuration.positions, stages: stages.map(stage => ({ stage, positionIds: [] })) };
-  vi.mocked(apiRequest).mockResolvedValueOnce(response).mockResolvedValueOnce({ ...response, version: 5 });
+  vi.mocked(apiRequest).mockImplementation(async (endpoint, options) => {
+    if (endpoint === path) return options?.method === 'PUT' ? { ...response, version: 5 } : response;
+    if (slug === 'incoming-eight-d' && endpoint.startsWith('/api/v1/supplier-incoming/issue-configuration/professionals?')) return { items: [] };
+    if (slug === 'incoming-eight-d' && endpoint.startsWith('/api/v1/supplier-incoming/issue-configuration?')) return { version: 0, enabled: false, professionalUserId: null };
+    throw new Error(`Unexpected endpoint ${endpoint}`);
+  });
   view();
   expect(apiRequest).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: section }));
@@ -76,7 +81,7 @@ it.each([
   const save = form.getByRole('button', { name: '保存配置' });
   fireEvent.click(save);
   await waitFor(() => expect(save).toBeDisabled());
-  expect(vi.mocked(apiRequest).mock.calls.map(([endpoint]) => endpoint)).toEqual([path, path]);
+  expect(vi.mocked(apiRequest).mock.calls.filter(([endpoint]) => endpoint === path)).toHaveLength(2);
   expect(apiRequest).toHaveBeenLastCalledWith(path, expect.objectContaining({
     method: 'PUT', headers: { 'x-csrf-token': 'csrf', 'Idempotency-Key': expect.any(String) },
     body: JSON.stringify({ expectedVersion: 4, stages: stages.map((stage, index) => ({ stage, positionIds: index ? [] : ['analyst'] })) }),
@@ -107,11 +112,9 @@ it('keeps the incoming automatic and reviewer settings scoped to the console tar
     throw new Error(`Unexpected endpoint ${path}`);
   });
   view();
-  fireEvent.click(screen.getByRole('button', { name: '来料问题跟进' }));
+  fireEvent.click(screen.getByRole('button', { name: '来料 8D 发单' }));
   expect(await screen.findByRole('combobox', { name: '手动发单' })).toBeVisible();
-  expect(screen.getByText('自动发单按下方配置独立运行。')).toBeVisible();
-  expect(apiRequest).toHaveBeenCalledExactlyOnceWith(manualEndpoint, expect.anything(), undefined);
-  fireEvent.click(screen.getByRole('button', { name: '来料8D发单配置' }));
+  expect(apiRequest).toHaveBeenCalledWith(manualEndpoint, expect.anything(), undefined);
   expect(await screen.findByRole('checkbox', { name: '量产物料中、高严重度自动发单' })).toBeChecked();
   expect(screen.getByText(`管理目标组织 · ${target.name}`)).toBeVisible();
 });
@@ -119,7 +122,7 @@ it('keeps the incoming automatic and reviewer settings scoped to the console tar
 it('shows only the six position configuration entries and loads them on demand', () => {
   view();
   expect(screen.getAllByRole('button')).toHaveLength(6);
-  for (const name of ['制程不合格台账', '制程内部 8D', '客诉台账', '客诉 8D', '来料不良台账', '来料问题跟进']) {
+  for (const name of ['制程不合格台账', '制程内部 8D', '客诉台账', '客诉 8D', '来料不良台账', '来料 8D 发单']) {
     expect(screen.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false');
   }
   expect(apiRequest).not.toHaveBeenCalled();

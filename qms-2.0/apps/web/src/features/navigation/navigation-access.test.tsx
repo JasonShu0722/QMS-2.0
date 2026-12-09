@@ -128,13 +128,12 @@ it('redirects the old binding link to workflow management and loads incoming set
   expect(screen.queryByRole('link', { name: '8D 流程绑定' })).not.toBeInTheDocument();
   expect(vi.mocked(apiRequest).mock.calls.every(([url]) => url.startsWith('/api/v1/admin/console/context'))).toBe(true);
 
-  fireEvent.click(screen.getByRole('button', { name: '来料问题跟进' }));
+  fireEvent.click(screen.getByRole('button', { name: '来料 8D 发单' }));
   expect(await screen.findByRole('combobox', { name: '手动发单' })).toBeEnabled();
-  fireEvent.click(screen.getByRole('button', { name: '来料8D发单配置' }));
   expect(await screen.findByRole('checkbox', { name: '量产物料中、高严重度自动发单' })).toBeEnabled();
   await waitFor(() => {
     const settingsRequests = vi.mocked(apiRequest).mock.calls.map(([url]) => url)
       .filter(url => !url.startsWith('/api/v1/admin/console/context'));
-    expect(settingsRequests).toEqual([incomingPositions, incoming, professionals]);
+    expect(settingsRequests.sort()).toEqual([incomingPositions, incoming, professionals].sort());
   });
 }, 20000);

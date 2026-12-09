@@ -3,8 +3,7 @@ import { Type } from 'class-transformer';
 import { Allow, ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateBy, ValidateIf, ValidateNested } from 'class-validator';
 import { boundedComplaintRaw, type ComplaintFields, type ComplaintNormalized, type ComplaintWarning, type LedgerStage, type LedgerStatus } from './customer-complaint-ledger.types.js';
 import { COMPONENT_PROJECT_STAGES, ComponentProjectResolutionDto } from '../platform-configuration/component-project.dto.js';
-import { CustomerLedgerMaintenanceDto } from './customer-ledger-maintenance.dto.js';
-import { PROCESS_RESPONSIBILITY_CATEGORIES, type ProcessResponsibilityCategory } from '../process-quality/process-defect-ledger.service.js';
+import { customerLedgerBatchMax, CustomerLedgerMaintenanceDto, customerResponsibilityCategories, CustomerLedgerVersionedItemDto, type CustomerResponsibilityCategory } from './customer-ledger-maintenance.dto.js';
 
 const rawCell = {
   nullable: true,
@@ -17,6 +16,17 @@ const rawCell = {
 
 export class CustomerLedgerScopeDto {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
+}
+export class CustomerLedgerDeleteDto extends CustomerLedgerScopeDto {
+  @ApiProperty({ minimum: 1, maximum: 2147483646 }) @IsInt() @Min(1) @Max(2147483646) expectedVersion!: number;
+}
+export class CustomerLedgerBulkDeleteDto extends CustomerLedgerScopeDto {
+  @ApiProperty({ type: [CustomerLedgerVersionedItemDto], minItems: 1, maxItems: customerLedgerBatchMax })
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(customerLedgerBatchMax) @ArrayUnique(item => item?.id?.toLowerCase?.())
+  @ValidateNested({ each: true }) @Type(() => CustomerLedgerVersionedItemDto) items!: CustomerLedgerVersionedItemDto[];
+}
+export class CustomerLedgerDeleteResultDto {
+  @ApiProperty({ type: 'array', items: { type: 'string', format: 'uuid' } }) deletedIds!: string[];
 }
 export class CustomerLedgerFieldsDto {
   @ApiPropertyOptional(rawCell) @Allow() complaintType?: unknown;
@@ -92,6 +102,7 @@ export class CustomerLedgerListDto extends CustomerLedgerScopeDto {
   @ApiPropertyOptional({ default: 20, maximum: 100 }) @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 20;
   @ApiPropertyOptional({ enum: ['ZERO_KM', 'AFTER_SALES'] }) @IsOptional() @IsIn(['ZERO_KM', 'AFTER_SALES']) complaintType?: string;
   @ApiPropertyOptional({ enum: ['FOLLOWING', 'CLOSED'] }) @IsOptional() @IsIn(['FOLLOWING', 'CLOSED']) status?: LedgerStatus;
+  @ApiPropertyOptional({ enum: customerResponsibilityCategories }) @IsOptional() @IsIn(customerResponsibilityCategories) responsibilityCategory?: CustomerResponsibilityCategory;
   @ApiPropertyOptional({ enum: COMPONENT_PROJECT_STAGES }) @IsOptional() @IsIn(COMPONENT_PROJECT_STAGES) stage?: LedgerStage;
   @ApiPropertyOptional({ maxLength: 200 }) @IsOptional() @IsString() @MaxLength(200) search?: string;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() customerId?: string;
@@ -134,7 +145,7 @@ export class CustomerLedgerNormalizedDto {
   @ApiProperty({ type: String, nullable: true }) investigation!: string | null;
 }
 export class CustomerLedgerItemDto {
-  @ApiPropertyOptional({ type: String, enum: PROCESS_RESPONSIBILITY_CATEGORIES, nullable: true }) responsibilityCategory?: ProcessResponsibilityCategory | null;
+  @ApiPropertyOptional({ type: String, enum: customerResponsibilityCategories, nullable: true }) responsibilityCategory?: CustomerResponsibilityCategory | null;
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) organizationId!: string;
   @ApiProperty() complaintNumber!: string;

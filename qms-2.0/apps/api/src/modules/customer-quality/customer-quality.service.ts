@@ -43,7 +43,7 @@ type CustomerMasterImportResultItem = { rowNumber: number; code: string; status:
 type Row = Record<string, any>;
 function fail(code: string, status: number): never { throw new HttpException({ code, message: code }, status); }
 export function assertLegacyCustomerComplaint(row: Row | undefined): asserts row is Row {
-  if (!row) fail('CUSTOMER_COMPLAINT_NOT_FOUND', 404);
+  if (!row || row.deleted_at) fail('CUSTOMER_COMPLAINT_NOT_FOUND', 404);
   if (row.ledger_status !== null) fail('CUSTOMER_LEDGER_ROUTE_REQUIRED', 409);
 }
 function text(value: unknown, max: number, code = 'CUSTOMER_QUALITY_INPUT_INVALID'): string {
@@ -305,17 +305,17 @@ export class CustomerQualityService {
 
   async dispositionHistory(actor: AdminActor, complaintId: string) {
     const organizationId = this.scope(actor); complaintId = uuid(complaintId);
-    return this.prisma.$transaction(async (tx) => { await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read'); const complaint = await tx.$queryRaw<Row[]>`SELECT id, ledger_status FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid`; assertLegacyCustomerComplaint(complaint[0]); return tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_physical_dispositions WHERE complaint_id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid ORDER BY version`; });
+    return this.prisma.$transaction(async (tx) => { await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read'); const complaint = await tx.$queryRaw<Row[]>`SELECT id, ledger_status FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid AND deleted_at IS NULL`; assertLegacyCustomerComplaint(complaint[0]); return tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_physical_dispositions WHERE complaint_id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid ORDER BY version`; });
   }
 
   async analysisHistory(actor: AdminActor, complaintId: string) {
     const organizationId = this.scope(actor); complaintId = uuid(complaintId);
-    return this.prisma.$transaction(async (tx) => { await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read'); const complaint = await tx.$queryRaw<Row[]>`SELECT id, ledger_status FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid`; assertLegacyCustomerComplaint(complaint[0]); return tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_physical_analyses WHERE complaint_id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid ORDER BY version`; });
+    return this.prisma.$transaction(async (tx) => { await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read'); const complaint = await tx.$queryRaw<Row[]>`SELECT id, ledger_status FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid AND deleted_at IS NULL`; assertLegacyCustomerComplaint(complaint[0]); return tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_physical_analyses WHERE complaint_id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid ORDER BY version`; });
   }
 
   async listComplaints(actor: AdminActor) {
     const organizationId = this.scope(actor);
-    return this.prisma.$transaction(async (tx) => { await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read'); return tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE organization_id = ${organizationId}::uuid AND archived_at IS NULL AND ledger_status IS NULL ORDER BY created_at DESC, id DESC`; });
+    return this.prisma.$transaction(async (tx) => { await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read'); return tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE organization_id = ${organizationId}::uuid AND archived_at IS NULL AND deleted_at IS NULL AND ledger_status IS NULL ORDER BY created_at DESC, id DESC`; });
   }
 
   async sourceReference(actor: AdminActor, complaintId: string): Promise<DomainSourceReference> {
@@ -337,7 +337,7 @@ export class CustomerQualityService {
 
   private async sourceRecord(tx: AdminTransaction, complaintId: string, organizationId?: string): Promise<DomainSourceRecord | null> {
     const records = await tx.$queryRaw<Row[]>`SELECT complaint.*, customer.name AS customer_name FROM customer_quality_complaints complaint LEFT JOIN customer_quality_customers customer ON customer.id = complaint.customer_id AND customer.organization_id = complaint.organization_id WHERE complaint.id = ${complaintId}::uuid AND (${organizationId ?? null}::uuid IS NULL OR complaint.organization_id = ${organizationId ?? null}::uuid)`;
-    const record = records[0]; if (!record) return null;
+    const record = records[0]; if (!record || record.deleted_at) return null;
     assertLegacyCustomerComplaint(record);
     const analyses = await tx.$queryRaw<Row[]>`SELECT status, summary, evidence_summary FROM customer_quality_physical_analyses WHERE complaint_id = ${complaintId}::uuid AND organization_id = ${record.organization_id}::uuid ORDER BY version DESC LIMIT 1`;
     const dispositions = await tx.$queryRaw<Row[]>`SELECT action, status, responsibility FROM customer_quality_physical_dispositions WHERE complaint_id = ${complaintId}::uuid AND organization_id = ${record.organization_id}::uuid ORDER BY version DESC LIMIT 1`;

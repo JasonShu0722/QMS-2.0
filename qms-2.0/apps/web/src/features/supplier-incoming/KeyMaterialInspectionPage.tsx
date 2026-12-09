@@ -11,6 +11,8 @@ import { defectSourceUrl, incomingApi, incomingPath, incomingUrl } from './incom
 import { IncomingError, IncomingTable, isIncomingDenied, useIncomingGrants, useIncomingLedger, useIncomingMutation, useIncomingRead, useIncomingScope, uuid } from './incomingUi';
 import { MaterialMasterSelect } from './MaterialMasterSelect';
 import { uploadRequirementGuidance, type QueuedGuidance } from './requirementGuidance';
+import { useIncomingBatchActions } from './IncomingBatchActions';
+import { BulkRequirementConfiguration } from './BulkRequirementConfiguration';
 
 type Schemas = components['schemas'];
 type Check = Schemas['KeyMaterialCheckDto'];
@@ -29,7 +31,7 @@ const barcodeLabels = { MATCH: '条码相符', MISMATCH: '条码不符', UNVERIF
 const conclusionLabels = { PASS: '合格', NG: '不合格' };
 const optionList = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 type Scope = { organizationId?: string; onDenied: () => void };
-type Editor<T> = Scope & { record?: T; writable: boolean; close: () => void; saved: (value: T) => void };
+type Editor<T> = Scope & { record?: T; writable: boolean; close: () => void; saved: (value: T) => void; onDelete?: () => void };
 
 export function KeyMaterialInspectionPage() {
   const scope = useIncomingScope();
@@ -54,6 +56,7 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
   const [create, setCreate] = useState(!!inspectionId);
   const [filter, setFilter] = useState(new URLSearchParams());
   const [snapshot, setSnapshot] = useState<Check | Requirement | Solder>();
+  const [configure, setConfigure] = useState(false);
   const path = endpoints[view];
   const read = useIncomingLedger<Check | Requirement | Solder>(`key-material-${view}`, path, organizationId, filter);
   const detail = useIncomingRead<Check | Requirement | Solder>(recordId ? incomingUrl(`${path}/${recordId}`, organizationId) : undefined);
@@ -75,16 +78,32 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
     setSnapshot(value);
     read.reload();
   }
-  const actions = { organizationId, writable, onDenied: grants.reload, close: () => select(), saved };
-  return <main className="supplier-incoming-page">
+  const batch = useIncomingBatchActions({ path, organizationId,
+    scope: JSON.stringify([organizationId, view, filter.toString(), read.pagination.current, read.pagination.pageSize]),
+    rows: read.data?.items ?? [], canDelete: writable && allowed, disabled: read.loading || !!read.error || configure,
+    label: row => row.materialCode, onDenied: grants.reload,
+    onChanged: (ids, deleted) => {
+      if (recordId && deleted && ids.includes(recordId)) select();
+      else if (recordId) { setSnapshot(undefined); detail.reload(); }
+      if (deleted) read.refreshAfterDelete(ids.length); else read.reload();
+    },
+  });
+  const actions = { organizationId, writable, onDenied: grants.reload, close: () => select(), saved,
+    onDelete: writable && record ? () => batch.deleteRow(record) : undefined };
+  const locked = batch.locked || configure;
+  return <main className="supplier-incoming-page process-quality-compact-ledger">
     <h1 className="sr-only">重点物料检查</h1>
     <IncomingError error={grants.error} retry={grants.reload} />
-    <Tabs activeKey={view} items={Object.entries(viewLabels).map(([key, label]) => ({ key, label }))} onChange={key => requestLeave(() => select(undefined, key as View))} />
-    <IncomingFilters fields={fields} organizationId={organizationId} applied={filter} onApply={next => { setFilter(next); read.resetPage(); }}>
+    <Tabs activeKey={view} items={Object.entries(viewLabels).map(([key, label]) => ({ key, label, disabled: locked }))} onChange={key => requestLeave(() => select(undefined, key as View))} />
+    <IncomingFilters fields={fields} organizationId={organizationId} applied={filter} disabled={locked} onApply={next => { setFilter(next); read.resetPage(); }}>
       {({ control, header }) => <IncomingTable read={read} empty={`暂无${viewLabels[view]}`} ledgerId={`key-material-${view}`} viewId={view} organizationId={organizationId} requiredColumnKeys={['materialCode']}
-        actionBar={<Space wrap>{control}<Button onClick={read.reload}>刷新</Button>{writable && allowed ? <Button type="primary" onClick={() => setCreate(true)}>新建{view === 'checks' ? '检查' : titles[view]}</Button> : null}</Space>}
+        selectionColumn={batch.selectionColumn} pagination={{ ...read.pagination, disabled: locked }}
+        actionBar={<Space wrap>{control}<Button disabled={locked} onClick={() => { batch.clear(); read.reload(); }}>刷新</Button>{writable && allowed ? <>
+          <Button type="primary" disabled={locked} onClick={() => setCreate(true)}>新建{view === 'checks' ? '检查' : titles[view]}</Button>
+          {view === 'requirements' && <Button disabled={locked} onClick={() => requestLeave(() => setConfigure(true))}>批量配置检查要求</Button>}
+        </> : null}</Space>}
         columns={[
-          { key: 'materialCode', title: header('materialCode'), width: 160, render: (_, row) => <Button type="link" onClick={() => requestLeave(() => select(row.id))}>{row.materialCode}</Button> },
+          { key: 'materialCode', title: header('materialCode'), width: 160, render: (_, row) => <button type="button" className="process-quality-detail-link" onClick={() => requestLeave(() => select(row.id))}>{row.materialCode}</button> },
           { key: 'materialName', title: '物料名称', dataIndex: 'materialName', width: 160, render: name => name || '—' },
           ...(view === 'checks' ? [
             { key: 'date', title: '检验日期', dataIndex: 'inspectedOn', width: 120 },
@@ -105,6 +124,12 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
     {allowed && view === 'requirements' && ((record && 'requirements' in record && !('status' in record)) || (create && writable)) ? <RequirementEditor key={record?.version ?? 'new'} {...actions} record={record as Requirement | undefined} onCreated={read.reload} /> : null}
     {allowed && view === 'solderability' && ((record && 'testedOn' in record) || (create && writable)) ? <SolderEditor key={record?.version ?? 'new'} {...actions} record={record as Solder | undefined} /> : null}
     {inspectionId && !grants.loading && !writable ? <Alert type="warning" showIcon title="当前账号无权登记重点物料检查" /> : null}
+    {batch.actions}
+    {batch.dialog}
+    {configure && canConfigure && <BulkRequirementConfiguration path={path} organizationId={organizationId}
+      initial={batch.selected.filter((row): row is Requirement => 'requirements' in row && !('status' in row))}
+      kinds={kindLabels} close={() => setConfigure(false)} onDenied={() => { setConfigure(false); grants.reload(); }}
+      onSaved={() => { setConfigure(false); batch.clear(); read.reload(); }} />}
   </main>;
 }
 
@@ -116,9 +141,10 @@ function evidenceSummary(record: Check) {
   return record.missingEvidence.length ? `缺少${record.missingEvidence.map(kind => kindLabels[kind]).join('、')}` : '证据齐全';
 }
 
-function EditDrawer({ title, busy, close, children }: { title: string; busy: boolean; close: () => void; children: ReactNode }) {
+function EditDrawer({ title, busy, close, children, onDelete }: { title: string; busy: boolean; close: () => void; children: ReactNode; onDelete?: () => void }) {
   const requestLeave = useNavigationGuard();
-  return <Drawer open title={title} size="large" onClose={() => { if (!busy) requestLeave(close, true); }} keyboard={!busy} closable={!busy} mask={{ closable: !busy }}><div className="supplier-incoming-detail">{children}</div></Drawer>;
+  return <Drawer open title={title} size="min(760px, 100vw)" classNames={{ header: 'process-quality-drawer-header' }} onClose={() => { if (!busy) requestLeave(close, true); }} keyboard={!busy} closable={!busy} mask={{ closable: !busy }}
+    extra={onDelete && <Button danger disabled={busy} onClick={onDelete}>删除台账</Button>}><div className="supplier-incoming-detail">{children}</div></Drawer>;
 }
 
 function ReadGuidance({ item, requirementId, onDenied }: { item: RequirementItem; requirementId: string; onDenied: () => void }) {
@@ -151,7 +177,7 @@ function CreateCheck({ organizationId, inspectionId, close, saved, onDenied }: E
   </EditDrawer>;
 }
 
-function CheckEditor({ record, organizationId, writable, canAssign, canReview, canRegister, close, saved, onDenied }: Editor<Check> & { record: Check; canAssign: boolean; canReview: boolean; canRegister: boolean }) {
+function CheckEditor({ record, organizationId, writable, canAssign, canReview, canRegister, close, saved, onDenied, onDelete }: Editor<Check> & { record: Check; canAssign: boolean; canReview: boolean; canRegister: boolean }) {
   const canEdit = writable && (record.status === 'DRAFT' || record.status === 'SUPPLEMENT_REQUIRED');
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<Record<string, boolean>>({});
@@ -181,7 +207,7 @@ function CheckEditor({ record, organizationId, writable, canAssign, canReview, c
     setDirty(true);
     setEvidence(current => [...current.filter(item => item.kind !== kind), update(current.find(item => item.kind === kind) ?? { kind, fileIds: [] })]);
   }
-  return <EditDrawer title={`重点物料检查 · ${record.materialCode}`} busy={lock} close={close}>
+  return <EditDrawer title={`重点物料检查 · ${record.materialCode}`} busy={lock} close={close} onDelete={onDelete}>
     <IncomingError error={canRefreshRequirements && requirementsChanged ? undefined : mutation.error} />
     <Space wrap><Tag>{statusLabels[record.status]}</Tag><Tag>{barcodeLabels[record.barcodeStatus as keyof typeof barcodeLabels]}</Tag><Tag>{evidenceSummary(record)}</Tag></Space>
     <Typography.Text type="secondary">检查要求版本 {record.requirementVersion}</Typography.Text>
@@ -236,7 +262,7 @@ function CheckEditor({ record, organizationId, writable, canAssign, canReview, c
   </EditDrawer>;
 }
 
-function RequirementEditor({ record, writable, organizationId, close, saved, onDenied, onCreated }: Editor<Requirement> & { onCreated: () => void }) {
+function RequirementEditor({ record, writable, organizationId, close, saved, onDenied, onCreated, onDelete }: Editor<Requirement> & { onCreated: () => void }) {
   const [items, setItems] = useState<RequirementItem[]>(record?.requirements ?? []);
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<Record<string, boolean>>({});
@@ -343,7 +369,7 @@ function RequirementEditor({ record, writable, organizationId, close, saved, onD
       }
     }
   }
-  return <EditDrawer title="适用物料与检查要求" busy={busy} close={close}>
+  return <EditDrawer title="适用物料与检查要求" busy={busy} close={close} onDelete={record ? onDelete : undefined}>
     {!retrySave && !(reviewLatest && mutation.error instanceof ApiError && mutation.error.code === 'CONCURRENCY_CONFLICT') && <IncomingError error={mutation.error} />}
     {guidanceError && <Alert showIcon type="error" title={guidanceError} />}
     {created && <Alert type="info" showIcon title={guidanceBusy ? '检查参数已保存，正在上传并扫描指导图片' : '检查参数已保存，指导图片待关联'} />}
@@ -403,13 +429,13 @@ function RequirementEditor({ record, writable, organizationId, close, saved, onD
   </EditDrawer>;
 }
 
-function SolderEditor({ record, writable, organizationId, close, saved, onDenied }: Editor<Solder>) {
+function SolderEditor({ record, writable, organizationId, close, saved, onDenied, onDelete }: Editor<Solder>) {
   const [files, setFiles] = useState(record?.evidenceFileIds ?? []);
   const [dirty, setDirty] = useState(false);
   const [uploading, setUploading] = useState(false);
   const mutation = useIncomingMutation(onDenied);
   useUnsavedChanges(dirty || uploading);
-  return <EditDrawer title="可焊性记录" busy={mutation.busy || uploading} close={close}>
+  return <EditDrawer title="可焊性记录" busy={mutation.busy || uploading} close={close} onDelete={record ? onDelete : undefined}>
     <IncomingError error={mutation.error} />
     <Form<Schemas['CreateSolderabilityRecordDto']> layout="vertical" initialValues={record} disabled={!writable || mutation.busy} onValuesChange={() => setDirty(true)} onFinish={values => {
       const input: Schemas['CreateSolderabilityRecordDto'] = { ...values, organizationId, evidenceFileIds: files };

@@ -5,7 +5,7 @@ import { parseComplaintDate } from './customer-complaint-derived.js';
 export const LEDGER_PERMISSIONS = {
   read: 'customer-quality:complaints:read', write: 'customer-quality:complaints:write',
   close: 'customer-quality:complaints:close', closedEdit: 'customer-quality:complaints:closed-edit',
-  reassign: 'customer-quality:complaints:reassign',
+  reassign: 'customer-quality:complaints:reassign', delete: 'customer-quality:complaints:delete',
   project: 'new-product-quality:projects:write',
 } as const;
 export const CUSTOMER_SOURCE_PERMISSIONS = ['customer-quality:issues:issue', 'customer-quality:issues:sources'] as const;

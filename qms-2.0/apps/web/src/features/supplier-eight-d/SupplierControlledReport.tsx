@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Spin } from 'antd';
 import type { components } from '@qms/contracts';
+import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { ApiError } from '../../api/client';
 import { EightDField } from '../process-eight-d/EightDDocumentEditor';
 import { EightDReportDocument, ReportApproval, ReportCover, ReportFacts, ReportSources, matchesReportSelection } from '../process-eight-d/EightDControlledReport';
@@ -10,7 +11,54 @@ import styles from '../process-eight-d/controlled-report.module.css';
 import type { SupplierReport } from './supplier-eight-d';
 
 type Controlled = components['schemas']['SupplierEightDControlledReportDto'];
+type Source = Controlled['snapshot']['sources'][number];
 type RevisionPage = components['schemas']['SupplierEightDRevisionPageDto'];
+function IncomingReportSources({ report, path, read }: { report: Controlled; path: string; read: EightDRead }) {
+  const text = useEightDText();
+  const scope = useEightDEvidenceScope();
+  const query = new URLSearchParams(path.split('?')[1]);
+  query.set('previewFingerprint', report.previewFingerprint!);
+  const reportFilePath = `${path.split('?')[0]}/source-files`;
+  const sources = report.snapshot.sources.filter(source => source.sourceDomain === 'supplier-incoming');
+  const fileIds = report.attachments.filter(file => file.uses.includes('来料来源附件')).map(file => file.id);
+  const queryString = query.toString();
+  const loadFiles = useCallback((signal: AbortSignal) => read<components['schemas']['FileDto'][]>(`${reportFilePath}?${queryString}`, { signal }),
+    [queryString, read, reportFilePath]);
+  const downloadUrl = useCallback(async (id: string, signal: AbortSignal) => {
+    const result = await read<components['schemas']['FileDownloadDto']>(`${reportFilePath}/${encodeURIComponent(id)}/download?${queryString}`,
+      { method: 'POST', body: '{}', signal });
+    return result.url;
+  }, [queryString, read, reportFilePath]);
+  if (!sources.length) return <ReportSources sources={report.snapshot.sources} />;
+  return <section aria-label={text('来料来源', 'Incoming sources')}>
+    <h3>{text('来料来源', 'Incoming sources')}</h3>
+    {sources.map(source => <IncomingSourceFacts key={`${source.sourceType}:${source.sourceId}`} source={source} />)}
+    {fileIds.length > 0 && report.previewFingerprint && <AttachmentPanel key={report.previewFingerprint} readOnly fileIds={fileIds}
+      heading={text('来源附件', 'Source attachments')} resource={{ resourceType: 'supplier-quality', resourceId: report.supplierProblemId }}
+      loadFiles={loadFiles} downloadUrl={downloadUrl} onAccessDenied={scope.onAccessDenied} onPendingChange={scope.onPendingChange} />}
+  </section>;
+}
+
+function IncomingSourceFacts({ source }: { source: Source }) {
+  const text = useEightDText();
+  const facts = source.sourceSnapshot;
+  const items = Array.isArray(facts.inspectionItems) ? facts.inspectionItems as { name?: string; parameters?: string; measuredValue?: string; result?: string }[] : [];
+  return <section className={styles.source}>
+    <h4>{source.sourceType === 'supplier-incoming-defect' ? text('来料不良', 'Incoming defect')
+      : source.sourceType === 'supplier-key-material-check' ? text('重点物料检查', 'Key material check') : text('来料检验', 'Incoming inspection')}</h4>
+    <ReportFacts entries={[
+      [text('物料编码', 'Material code'), facts.materialCode], [text('物料名称', 'Material name'), facts.materialName],
+      [text('供应商', 'Supplier'), facts.supplierName], [text('来料批次', 'Incoming batch'), facts.batchCode],
+      [text('追溯信息', 'Traceability'), facts.traceCode], [text('不良描述', 'Defect description'), facts.description],
+      [text('不良数量', 'Defect quantity'), facts.defectQuantity], [text('检验时间', 'Inspection time'), facts.occurredAt],
+      [text('检验结论', 'Inspection result'), facts.conclusion],
+      [text('检查要求版本', 'Requirement version'), facts.requirementVersion],
+    ]} />
+    {items.map((item, index) => <ReportFacts key={index} entries={[[text('检验项目', 'Inspection item'), item.name], [text('检查参数', 'Inspection parameters'), item.parameters],
+      [text('实测值', 'Measured value'), item.measuredValue], [text('判定结果', 'Result'), item.result]]} />)}
+  </section>;
+}
+
 export function SupplierControlledReport({ report, base, portal, read }: { report: SupplierReport; base: string; portal: boolean; read: EightDRead }) {
   const text = useEightDText();
   const scope = useEightDEvidenceScope();
@@ -110,8 +158,8 @@ export function SupplierControlledReport({ report, base, portal, read }: { repor
           [text('关闭计划', 'Closure due'), controlled.snapshot.deadlines.closureDueAt], [text('实际关闭时间', 'Closed at'), problem.closedAt],
         ]} />
       </section>}
-      {!portal && <ReportSources sources={controlled.snapshot.sources} />}
-      <EightDReportDocument document={controlled.snapshot.document} attachments={controlled.attachments} />
+      {!portal && <IncomingReportSources report={controlled} path={path} read={read} />}
+      <EightDReportDocument document={controlled.snapshot.document} attachments={controlled.attachments.filter(file => !file.uses.includes('来料来源附件'))} />
       <ReportApproval report={controlled} portal={portal} />
       {!portal && controlled.status === 'CLOSED_SUPPLEMENT' && <section aria-label={text('内部补充版本说明', 'Internal supplement version notice')}>
         <p>{text('关闭后内部补充，非原批准版，不对供应商公开。', 'Post-closure internal supplement, not the original approved version and not public to suppliers.')}</p>

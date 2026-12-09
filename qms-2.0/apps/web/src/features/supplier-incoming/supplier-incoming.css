@@ -14,4 +14,9 @@
 .supplier-incoming-filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 8px; width: min(480px, calc(100vw - 60px)); max-height: 50vh; overflow-y: auto; margin-block-end: 8px; }
 .supplier-incoming-filter-fields label { display: grid; gap: 4px; min-width: 0; }
 .supplier-incoming-detail .ant-input-number, .supplier-incoming-detail .ant-picker { width: 100%; }
+.supplier-incoming-page:has(.qms-ledger__selection-control, .process-quality-selection-bar) { padding-block-end: calc(100px + env(safe-area-inset-bottom, 0px)); }
+.supplier-incoming-page .process-quality-detail-link { max-width: 100%; }
+.supplier-incoming-batch-select { width: 100%; }
+.supplier-incoming-bulk-preview { max-height: 32vh; overflow: auto; padding-inline-start: 24px; }
 @media (max-width: 720px) { .supplier-incoming-page { padding: 0;  min-width: 0; } .supplier-incoming-heading { flex-direction: column; } .supplier-incoming-card { padding: var(--qms-card-padding); } }
+@media (max-width: 720px) { .supplier-incoming-page:has(.qms-ledger__selection-control, .process-quality-selection-bar) { padding-block-end: calc(140px + env(safe-area-inset-bottom, 0px)); } }

@@ -56,8 +56,8 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
     const payload = event.payload as { organizationId?: string; defectId?: string; sourceVersion?: number; traceId?: string } | null;
     if (!payload || !isUUID(payload.organizationId) || !isUUID(payload.defectId) || !Number.isSafeInteger(payload.sourceVersion)
       || typeof payload.traceId !== 'string' || payload.defectId !== event.aggregateId) throw new Error('SUPPLIER_INCOMING_AUTO_ISSUE_INVALID');
-    const fact = await this.defects.lockForIssue(tx, payload.organizationId!, payload.defectId!);
-    if (fact.version !== payload.sourceVersion || !qualifiesForAutomaticIssue(fact)) return;
+    const fact = await this.defects.lockForAutomaticIssue(tx, payload.organizationId!, payload.defectId!);
+    if (!fact || fact.version !== payload.sourceVersion || !qualifiesForAutomaticIssue(fact)) return;
     if (!(await this.readConfiguration(tx, fact.organizationId, true)).enabled) return;
     await this.issueLocked(tx, fact, payload.traceId);
   }

@@ -5,8 +5,8 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { reportPreviewFingerprint, reportPreviewFingerprintPattern } from '../../common/eight-d/report-preview-fingerprint.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
-import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
-import type { FileEvidenceDto } from '../file-management/file.dto.js';
+import { FileLifecycleService, fileDto } from '../file-management/file-lifecycle.service.js';
+import type { FileDownloadDto, FileDto, FileEvidenceDto } from '../file-management/file.dto.js';
 import { OBJECT_STORAGE, type ObjectStorage } from '../file-management/object-storage.service.js';
 import { assertWorkflowFeature } from '../workflow/workflow-access-policy.js';
 import { canonical } from '../workflow/workflow-runtime-policy.js';
@@ -16,10 +16,12 @@ import { SupplierEightDService } from './supplier-eight-d.service.js';
 import { supplierEightDReportModel, supplierReportFail as fail, supplierReportObject, type SupplierEightDReportCore, type SupplierEightDReportRead } from './supplier-eight-d-report.model.js';
 import type { SupplierEightDActor } from './supplier-eight-d.types.js';
 import type { SupplierEightDControlledReportDto, SupplierEightDReportQueryDto } from './supplier-eight-d-report.dto.js';
+import { incomingSourceEvidence } from './incoming-followup-read.js';
+import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { ServiceOperationReceiptService } from '../task-notification/service-operation-receipt.service.js';
 
 type Reference = FileEvidenceDto & { objectKey: string; objectVersionId: string };
-type Selection = { result: SupplierEightDReportRead; report: SupplierEightDControlledReportDto; refs: Reference[]; fingerprint: string };
+type Selection = { sourceRefs: Reference[]; result: SupplierEightDReportRead; report: SupplierEightDControlledReportDto; refs: Reference[]; fingerprint: string };
 
 @Injectable()
 export class SupplierEightDReportService {
@@ -58,6 +60,56 @@ export class SupplierEightDReportService {
     return { content, contentType: 'application/pdf', filename: `supplier-eight-d-${id}-v${selected.report.contentVersion}-${selected.report.view.toLowerCase()}.pdf` };
   }
 
+  async sourceFiles(actor: SupplierEightDActor, id: string, query: SupplierEightDReportQueryDto): Promise<FileDto[]> {
+    return this.transaction(async tx => (await this.selectSourceFiles(tx, actor, id, query)).map(file => {
+      const { objectKey: _key, objectVersionId: _version, downloadable: _downloadable, ...metadata } = file;
+      return { ...metadata, resourceType: 'supplier-quality', resourceId: id };
+    }));
+  }
+
+  async downloadSourceFile(actor: SupplierEightDActor, id: string, fileId: string, query: SupplierEightDReportQueryDto, traceId: string): Promise<FileDownloadDto> {
+    const file = await this.selectSourceFile(actor, id, fileId, query);
+    const url = await this.storage.createDownloadUrl(file.objectKey, file.objectVersionId, file.originalName);
+    await this.selectSourceFile(actor, id, fileId, query, { file, traceId });
+    return { url, expiresAt: new Date(Date.now() + 60_000).toISOString() };
+  }
+
+  private async selectSourceFile(actor: SupplierEightDActor, id: string, fileId: string, query: SupplierEightDReportQueryDto,
+    previous?: { file: Reference; traceId: string }): Promise<Reference> {
+    return this.transaction(async tx => {
+      const files = await this.selectSourceFiles(tx, actor, id, query);
+      const file = files.find(file => file.id === fileId);
+      if (!file) fail('EVIDENCE_DENIED', 403);
+      if (previous) {
+        if (canonical(previous.file) !== canonical(file)) fail('VERSION_CONFLICT');
+        await this.audit.record({ organizationId: actor.scopeOrganizationId ?? actor.organizationId, actorUserId: actor.id,
+          action: 'ATTACHMENT_DOWNLOAD_AUTHORIZED', resourceType: 'FileObject', resourceId: file.id, outcome: 'SUCCESS', traceId: previous.traceId }, tx);
+      }
+      return file;
+    });
+  }
+
+  private async selectSourceFiles(tx: Prisma.TransactionClient, actor: SupplierEightDActor, id: string, query: SupplierEightDReportQueryDto) {
+    this.validate(actor, id, query);
+    if (actor.accountType !== 'INTERNAL' || !query.previewFingerprint) fail('ACCESS_DENIED', 403);
+    const selected = await this.select(tx, actor, id, query);
+    this.checkPreview(selected.report, query.previewFingerprint);
+    return selected.sourceRefs;
+  }
+
+  private async sourceReferences(tx: Prisma.TransactionClient, actor: SupplierEightDActor, organizationId: string,
+    sources: SupplierEightDControlledReportDto['snapshot']['sources']): Promise<Reference[]> {
+    const evidence = incomingSourceEvidence(sources);
+    if (!evidence.length) return [];
+    await assertActiveAuthentication(tx, actor, 'SHARE');
+    const files = await tx.fileObject.findMany({ where: { organizationId, status: 'AVAILABLE', scanStatus: 'CLEAN', deletedAt: null,
+      OR: evidence }, orderBy: { id: 'asc' } });
+    return files.flatMap(file => isUUID(file.objectKey, '4') && file.objectVersionId && file.objectVersionId !== 'null' && file.objectVersionId.length <= 1024
+      && file.sizeBytes >= 1n && file.sizeBytes <= BigInt(25 * 1024 * 1024) && /^[0-9a-f]{64}$/.test(file.sha256) && file.scannedAt && file.uploadCompletedAt && file.scannerEngine
+      && file.scannedAt >= file.uploadCompletedAt && file.verifiedSha256 === file.sha256 && file.verifiedContentType === file.contentType
+      && file.verifiedSizeBytes === file.sizeBytes ? [{ ...fileDto(file), downloadable: true, objectKey: file.objectKey, objectVersionId: file.objectVersionId }] : []);
+  }
+
   private validate(actor: SupplierEightDActor, id: string, query: SupplierEightDReportQueryDto) {
     if (!isUUID(id) || !query || typeof query !== 'object' || Array.isArray(query)
       || Object.keys(query).some(key => !['organizationId', 'revisionId', 'view', 'previewFingerprint'].includes(key))
@@ -85,6 +137,7 @@ export class SupplierEightDReportService {
       || !result.record.supplier.releasedToSupplierAt : result.record.control.organizationId !== organizationId)) fail('ACCESS_DENIED', 403);
     await assertWorkflowFeature(tx, actor, organizationId, supplier ? 'supplier-quality:responses:read' : 'supplier-quality:issues:report');
     const report = supplierEightDReportModel(result, query, supplier), ids = documentFileIds(report.snapshot.document);
+    const sourceRefs = await this.sourceReferences(tx, actor, organizationId, report.snapshot.sources);
     const privateIds = result.privateSupplementFileIds;
     if (new Set(privateIds).size !== privateIds.length || privateIds.some(fileId => !ids.includes(fileId))
       || privateIds.length && (result.revision || !result.record.control.closedAt)) fail('SNAPSHOT_INVALID');
@@ -105,14 +158,16 @@ export class SupplierEightDReportService {
     document.horizontalDeployment.forEach(row => add(row.fileIds, `D7 横展 ${row.id}`));
     document.standardization.forEach(row => add(row.fileIds ?? [], `D7 标准化 ${row.id}`));
     add(document.lessonsLearnedFileIds ?? [], 'D8 经验教训');
-    for (const file of refs) {
+    for (const file of sourceRefs) add([file.id], '来料来源附件');
+    for (const file of [...refs, ...sourceRefs]) {
+      const source = sourceRefs.includes(file);
       const group = groups.find(group => group.fileIds.includes(file.id));
-      if (!group || file.resourceId !== id || file.resourceType !== group.resource.resourceType) fail('EVIDENCE_DENIED', 403);
+      if (!source && (!group || file.resourceId !== id || file.resourceType !== group.resource.resourceType)) fail('EVIDENCE_DENIED', 403);
       if (file.status !== 'AVAILABLE' || file.scanStatus !== 'CLEAN' || !file.downloadable || !file.scannedAt || !Number.isFinite(Date.parse(file.scannedAt))
         || !isUUID(file.objectKey, '4') || !file.objectVersionId || file.objectVersionId === 'null' || file.objectVersionId.length > 1024
         || !Number.isSafeInteger(file.version) || file.version < 1 || !Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 1 || file.sizeBytes > 25 * 1024 * 1024
         || !/^[0-9a-f]{64}$/.test(file.sha256)) fail('EVIDENCE_UNAVAILABLE');
-      if (result.revision) {
+      if (result.revision && !source) {
         const pinned = (evidence as unknown[]).map(supplierReportObject).find(value => value.id === file.id);
         if (!pinned) fail('EVIDENCE_UNPINNED');
         if (['objectVersionId', 'sha256', 'version', 'scannedAt', 'scanStatus'].some(key => pinned[key] !== file[key as keyof Reference])) fail('VERSION_CONFLICT');
@@ -126,8 +181,8 @@ export class SupplierEightDReportService {
           : standardizationOnly ? '标准化附件仅列于附件清单，下载原文件仍需授权'
           : image ? '图像超过 8 MiB，未嵌入；下载原文件仍需授权' : '非 PNG/JPEG 附件仅列示，不合并原文件' });
     }
-    return { result, report, refs, fingerprint: canonical({ snapshot: raw, revisionId: result.revision?.id ?? null,
-      versionFingerprint: result.versionFingerprint, record: result.record, privateIds, refs: [...refs].sort((a, b) => a.id.localeCompare(b.id)) }) };
+    return { result, report, refs: [...refs, ...sourceRefs], sourceRefs, fingerprint: canonical({ snapshot: raw, revisionId: result.revision?.id ?? null,
+      versionFingerprint: result.versionFingerprint, record: result.record, privateIds, refs: [...refs, ...sourceRefs].sort((a, b) => a.id.localeCompare(b.id)) }) };
   }
 
   private async images(selected: Selection, retainBytes: boolean): Promise<Map<string, Buffer>> {

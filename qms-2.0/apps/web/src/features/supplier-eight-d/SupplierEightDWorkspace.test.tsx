@@ -611,6 +611,30 @@ function savedReport(): components['schemas']['SupplierEightDControlledReportDto
   };
 }
 
+it('shows incoming snapshots and report-scoped source attachments', async () => {
+  current.allowedActions.push('report');
+  const saved = savedReport();
+  saved.snapshot.sources = [{ sourceId: 'inspection-1', sourceVersion: 2, sourceType: 'supplier-incoming', sourceDomain: 'supplier-incoming',
+    sourceSnapshot: { batchCode: 'BATCH-SNAPSHOT', conclusion: 'NG', inspectionItems: [{ name: '外观', measuredValue: '裂纹', result: 'NG' }] } }];
+  saved.attachments = [{ id: 'photo-1', originalName: '检验照片.png', contentType: 'image/png', sizeBytes: 84, sha256: 'a'.repeat(64),
+    objectVersionId: 'version-1', version: 2, rendering: 'EMBEDDED', uses: ['来料来源附件'], note: '' }];
+  const original = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async (path: string, init: RequestInit = {}) => {
+    if (path.includes('/revisions?')) return json({ items: [], nextBefore: null });
+    if (path.includes('/report?')) return json(saved);
+    if (path.includes(`/report/source-files?view=CURRENT&previewFingerprint=${previewFingerprint}`)) return json([{
+      id: 'photo-1', originalName: '检验照片.png', status: 'AVAILABLE', scanStatus: 'CLEAN', version: 2, resourceType: 'supplier-quality',
+      resourceId: 'supplier-1', contentType: 'image/png', sizeBytes: 84,
+    }]);
+    return original(path, init);
+  });
+  mount(); await screen.findByDisplayValue('供应商实际问题'); openReportPreview();
+  expect(await screen.findByText('BATCH-SNAPSHOT')).toBeInTheDocument();
+  expect(screen.getByText('裂纹')).toBeInTheDocument();
+  expect(await screen.findByText('检验照片.png')).toBeInTheDocument();
+  expect(fetcher.mock.calls.some(([path]) => String(path).includes('/files/photo-1'))).toBe(false);
+});
+
 it.each([false, true])('enumerates and keyset-pages real historical revisions for portal=%s without guessing IDs', async portal => {
   current.allowedActions.push('report');
   const original = fetcher.getMockImplementation()!;

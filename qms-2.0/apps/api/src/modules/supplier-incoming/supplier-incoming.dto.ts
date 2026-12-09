@@ -1,9 +1,24 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsDate, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsDate, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class IncomingScopeDto {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
+}
+
+export class IncomingBatchTargetDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() id!: string;
+  @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) expectedVersion!: number;
+}
+
+export class IncomingBulkDeleteDto extends IncomingScopeDto {
+  @ApiProperty({ type: [IncomingBatchTargetDto], minItems: 1, maxItems: 100 })
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ArrayUnique((item: IncomingBatchTargetDto) => typeof item?.id === 'string' ? item.id.toLowerCase() : item)
+  @ValidateNested({ each: true }) @Type(() => IncomingBatchTargetDto) items!: IncomingBatchTargetDto[];
+}
+
+export class IncomingBulkDeleteResultDto {
+  @ApiProperty({ type: 'array', items: { type: 'string', format: 'uuid' } }) deletedIds!: string[];
 }
 
 export class IncomingItemDto {

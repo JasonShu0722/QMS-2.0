@@ -122,8 +122,10 @@ it.each([false, true])('uses canIssue=%s to authorize ledger selection and issui
   show();
   await findDescription();
   if (canIssue) {
+    const toolbar = within(screen.getByRole('group', { name: '台账工具栏' }));
+    expect(toolbar.getByRole('button', { name: '发起客户8D' })).toBeDisabled();
     fireEvent.click(await screen.findByLabelText('选择客诉 真实故障'));
-    expect(screen.getByRole('button', { name: '发起客户8D' })).toBeEnabled();
+    expect(toolbar.getByRole('button', { name: '发起客户8D' })).toBeEnabled();
   } else {
     expect(screen.queryByLabelText('选择客诉 真实故障')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '发起客户8D' })).not.toBeInTheDocument();
@@ -147,6 +149,100 @@ it('shows the assigned maintenance stage and saves only that section at the disp
   fireEvent.change(editor.getByLabelText('责任类型'), { target: { value: 'MATERIAL' } });
   fireEvent.click(editor.getByRole('button', { name: '保存' }));
   await waitFor(() => expect(writes().some(([path, init]) => path.endsWith('/maintenance') && init?.method === 'PUT' && init.body === JSON.stringify({ expectedVersion: 1, stage: 'RESPONSIBILITY', responsibilityCategory: 'MATERIAL' }))).toBe(true));
+});
+
+it.each([false, true])('confirms deletion using the selected source version, bulk=%s', async bulk => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  const second = { ...item, id: '33333333-3333-4333-8333-333333333333', version: 4, normalized: { ...item.normalized, defectDescription: '第二条故障' } };
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path.endsWith('/capabilities')) return { stages: [], canIssue: false, canDelete: true };
+    if (init?.method === 'DELETE' || path.endsWith('/bulk-delete')) return { deletedIds: bulk ? [id, second.id] : [id] };
+    if (path.startsWith(`${base}?`)) return { items: [item, second], total: 2 };
+    return read(path, init);
+  });
+  show();
+  await findDescription();
+  if (bulk) {
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择当前页客诉' }));
+    fireEvent.click(screen.getByRole('button', { name: '删除所选' }));
+  } else {
+    fireEvent.click(await findDescription());
+    const drawer = within(await screen.findByRole('dialog', { name: '客诉详情' }));
+    fireEvent.click(await drawer.findByRole('button', { name: '删除台账' }));
+  }
+  expect(writes()).toHaveLength(0);
+  const confirmation = within(await screen.findByRole('dialog', { name: '删除客诉台账' }));
+  fireEvent.click(confirmation.getByRole('button', { name: '确认删除' }));
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  expect(writes()[0][0]).toBe(bulk ? `${base}/bulk-delete` : `${base}/${id}`);
+  expect(writes()[0][1]?.method).toBe(bulk ? 'POST' : 'DELETE');
+  expect(JSON.parse(String(writes()[0][1]?.body))).toEqual(bulk ? { items: [{ id, expectedVersion: 1 }, { id: second.id, expectedVersion: 4 }] } : { expectedVersion: 1 });
+  expect(await screen.findByText(bulk ? '已删除 2 条客诉' : '已删除 1 条客诉')).toBeVisible();
+});
+
+it.each([
+  ['ANALYSIS', '失效分析', '分析内容', '共用分析', { analysisNotes: '共用分析' }],
+  ['RESPONSIBILITY', '责任判断', '责任类型', 'NTF', { responsibilityCategory: 'NTF' }],
+  ['DISPOSITION', '处置跟进', '处置记录', '共用处置', { dispositionNote: '共用处置' }],
+  ['CLOSURE', '关闭跟进', '调查结论 / 关闭结果', '共用结论', { note: '共用结论' }],
+] as const)('applies only changed fields for the %s batch', async (stage, label, field, value, changes) => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path.endsWith('/my-permissions')) return { organizationId: org, permissions: [...permissions, 'customer-quality:complaints:close'] };
+    if (path.endsWith('/capabilities')) return { stages: [stage], canIssue: false, canDelete: false };
+    if (path.endsWith('/bulk-maintenance')) return { updatedIds: [id] };
+    if (path.startsWith(`${base}?`)) return { items: [{ ...item, qualityEngineerId: 'user' }], total: 1 };
+    return read(path, init);
+  });
+  show();
+  fireEvent.click(await screen.findByLabelText('选择客诉 真实故障'));
+  fireEvent.click(screen.getByRole('button', { name: `批量${label}` }));
+  const dialog = within(await screen.findByRole('dialog', { name: `批量${label}` }));
+  fireEvent.change(dialog.getByLabelText(field), { target: { value } });
+  fireEvent.click(dialog.getByRole('button', { name: '保存' }));
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  expect(writes()[0][0]).toBe(`${base}/bulk-maintenance`);
+  expect(writes()[0][1]?.method).toBe('PATCH');
+  expect(JSON.parse(String(writes()[0][1]?.body))).toEqual({ stage, items: [{ id, expectedVersion: 1 }], ...changes });
+  expect(await screen.findByText('已更新 1 条客诉')).toBeVisible();
+});
+
+it('confirms recurrence and the target version before associating a complaint with a formal 8D', async () => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  const problemId = '33333333-3333-4333-8333-333333333333';
+  const relatedId = '44444444-4444-4444-8444-444444444444';
+  const eightD = '/api/v1/customer-quality/eight-d';
+  const report = { organizationId: org, problemId, reportNumber: 'ZX8D-CQ0-2612-001', version: 7, status: 'IN_REVIEW', allowedActions: ['sources'], sources: [] };
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path.endsWith('/my-permissions')) return { organizationId: org, permissions: ['customer-quality:complaints:read', 'problem-index:read', 'customer-quality:issues:read', 'customer-quality:issues:sources'] };
+    if (path.startsWith('/api/v1/problem-index?')) return { items: [{ ...report, id: problemId, summary: { title: '目标问题' } }] };
+    if (path.startsWith(`${eightD}/${problemId}?`)) return report;
+    if (path === `${eightD}/sources/preview`) return [{ sourceId: id, relatedSetToken: 'related-token', hasHiddenRelations: false,
+      relatedProblems: [{ problemId: relatedId, reportNumber: 'ZX8D-CQ0-2611-001', title: '已有问题' }] }];
+    if (path === `${eightD}/${problemId}/sources`) return report;
+    return read(path, init);
+  });
+  show();
+  fireEvent.click(await screen.findByLabelText('选择客诉 真实故障'));
+  fireEvent.click(screen.getByRole('button', { name: '关联已有问题' }));
+  const dialog = within(await screen.findByRole('dialog', { name: '关联已有问题' }));
+  fireEvent.change(dialog.getByLabelText('搜索已有 8D'), { target: { value: report.reportNumber } });
+  fireEvent.click(dialog.getByRole('button', { name: '搜索' }));
+  fireEvent.click(await dialog.findByRole('radio', { name: /目标问题/ }));
+  const recurrence = await dialog.findByLabelText(`复发关联结论 ${id}`);
+  const confirm = dialog.getByRole('button', { name: '确认关联' });
+  expect(confirm).toBeDisabled();
+  fireEvent.change(recurrence, { target: { value: 'NOT_RECURRENCE' } });
+  fireEvent.click(dialog.getByRole('checkbox', { name: '确认取消当前审批' }));
+  expect(confirm).toBeDisabled();
+  fireEvent.change(dialog.getByLabelText(`关联说明 ${id}`), { target: { value: '已核实为不同故障' } });
+  fireEvent.click(confirm);
+  expect(await screen.findByText(`已关联到 8D ${report.reportNumber}`)).toBeVisible();
+  expect(writes().map(([path, init]) => [path, init?.method, JSON.parse(String(init?.body))])).toEqual([
+    [`${eightD}/sources/preview`, 'POST', { organizationId: org, problemId, sources: [{ sourceId: id, expectedVersion: 1 }] }],
+    [`${eightD}/${problemId}/sources`, 'PUT', { organizationId: org, expectedVersion: 7, add: [{ sourceId: id, expectedVersion: 1 }], removeSourceIds: [],
+      sourceConfirmations: [{ sourceId: id, relatedProblemIds: [relatedId], relatedSetToken: 'related-token', recurrence: 'NOT_RECURRENCE', reason: '已核实为不同故障' }], confirmCancelApproval: true }],
+  ]);
 });
 
 it('changes the real ledger page size and retains the selected source version', async () => {
@@ -189,10 +285,12 @@ it('does not expose supplier draft copy or selection with copy-only access', asy
   expect(writes()).toHaveLength(0);
 });
 
-it('hides supplier copy and copy selection without copy or internal issue access', async () => {
-  show(); await findDescription();
+it('allows section maintenance without exposing supplier copy or 8D issuance', async () => {
+  show();
+  fireEvent.click(await screen.findByLabelText('选择客诉 真实故障'));
+  expect(screen.getByRole('button', { name: '批量失效分析' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: '复制为供应商草稿' })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('选择客诉 真实故障')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '发起客户8D' })).not.toBeInTheDocument();
 });
 
 it('selects across pages, customers and complaint types for the actual issuer instead of limiting to the source QE', async () => {

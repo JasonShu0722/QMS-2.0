@@ -1,5 +1,11 @@
 # 前端设计实施与参考代码
 
+## 正式台账与制程参考
+
+按照[正式问题台账基准](../../docs/superpowers/specs/2026-09-21-qms-frontend-design-standard.md#正式问题台账的制程基准)落地。制程列表和详情参考 `ProcessDefectLedgerPage.tsx`，分区及批量维护参考 `ProcessDefectBoardDialog.tsx`，关联参考 `ProcessExistingEightDDialog.tsx`。表格、筛选和选择优先复用 `apps/web/src/ui/ledger/`，问题跟进报告删除复用 `FollowupDeletion.tsx`，附件复用 `AttachmentPanel.tsx`。
+
+本轮对照客诉台账、来料检验台账、重点物料三个视图、来料不良台账及来料问题跟进。业务各自维护字段、岗位、流程状态和保存结果。设计范围及最终验证见[横展计划](../../docs/superpowers/plans/2026-12-09-qms-ledger-batch-and-incoming-alignment.md)。
+
 ## 客诉与来料台账精调
 
 普通窗口切回保留内部业务和管理页面的输入、弹层、焦点和滚动。首次访问、变更授权范围和显式会话失效继续走权限校验。保存和提交复用服务端实际授权。来料台账列少时填满容器，超出时在表格内滚动。录单遮罩与关闭按钮共用未保存保护。验收记录见[精调计划](../../docs/superpowers/plans/2026-12-08-qms-quality-ledger-refinement.md)。

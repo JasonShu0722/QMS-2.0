@@ -24,7 +24,8 @@ export class CustomerComplaintFileResourceAdapter implements FileResourceAccessA
     if (!complaint) workflowError('FILE_RESOURCE_DENIED', 403);
     await assertWorkflowFeature(tx, actor, complaint.organizationId, action === 'read' ? 'customer-quality:complaints:read' : 'customer-quality:complaints:write');
     if (action !== 'read') await lockProblemWorkflow(tx, complaint.organizationId, 'CUSTOMER_LEDGER', true);
-    await tx.$queryRaw`SELECT id FROM customer_quality_complaints WHERE id = ${complaint.id}::uuid FOR UPDATE`;
+    const [visible] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM customer_quality_complaints WHERE id = ${complaint.id}::uuid AND deleted_at IS NULL FOR UPDATE`;
+    if (!visible) workflowError('FILE_RESOURCE_DENIED', 403);
     const current = await tx.customerQualityComplaint.findUniqueOrThrow({ where: { id: complaint.id }, select: { version: true, status: true, organizationId: true, ledgerStatus: true } });
     if (current.ledgerStatus !== null) {
       if (!this.ledger) workflowError('FILE_RESOURCE_DENIED', 403);
@@ -59,7 +60,7 @@ export class CustomerComplaintFailureAnalysisFileAdapter implements FileResource
     if (action !== 'read') {
       await assertProblemWorkflowPosition(tx, scoped, record.organizationId, 'CUSTOMER_LEDGER', 'ANALYSIS');
       const [current] = await tx.$queryRaw<{ archived_at: Date | null }[]>`SELECT archived_at FROM customer_quality_complaints
-        WHERE id = ${resource.resourceId}::uuid AND organization_id = ${record.organizationId}::uuid FOR UPDATE`;
+        WHERE id = ${resource.resourceId}::uuid AND organization_id = ${record.organizationId}::uuid AND deleted_at IS NULL FOR UPDATE`;
       if (!current || current.archived_at) workflowError('FILE_RESOURCE_DENIED', 403);
     }
     const complaint = await this.ledger.assertReadCase(tx, scoped, resource.resourceId);

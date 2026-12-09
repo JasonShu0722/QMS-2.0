@@ -12,6 +12,7 @@ import { incomingApi, incomingPath, incomingUrl } from './incomingRoutes';
 import { IncomingError, IncomingTable, incomingCalendarLabel, isIncomingDenied, useIncomingGrants, useIncomingLedger, useIncomingMutation, useIncomingRead, useIncomingScope, uuid } from './incomingUi';
 import { IncomingFilters, referencePath, type IncomingFilter } from './IncomingFilters';
 import { findIncomingMaterial, MaterialMasterSelect } from './MaterialMasterSelect';
+import { useIncomingBatchActions } from './IncomingBatchActions';
 
 type Schemas = components['schemas'];
 type Defect = Schemas['IncomingDefectDto'];
@@ -90,27 +91,41 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
   };
   const saved = (value: Defect) => { select(value.id); setSnapshot(value); read.reload(); };
   const canOpen = !isIncomingDenied(read.error) && !isIncomingDenied(detail.error);
-  return <main className="supplier-incoming-page">
+  const batch = useIncomingBatchActions({ path: base, organizationId,
+    scope: JSON.stringify([organizationId, filterParams.toString(), read.pagination.current, read.pagination.pageSize]),
+    rows: read.data?.items ?? [], disabled: read.loading || !!read.error, canDelete: canOpen && capabilities.data?.canDelete === true,
+    dispositions: canOpen && capabilities.data?.canBulkDisposition ? Object.entries(dispositionLabels).map(([value, label]) => ({ value: value as NonNullable<Defect['disposition']>, label })) : undefined,
+    label: row => row.defectDescription || row.materialCode || '来料不良记录', onDenied: refreshAccess,
+    onChanged: (ids, deleted) => {
+      if (defectId && ids.includes(defectId) && deleted) select();
+      else if (defectId) { setSnapshot(undefined); detail.reload(); }
+      if (deleted) read.refreshAfterDelete(ids.length); else read.reload();
+    },
+  });
+  return <main className="supplier-incoming-page process-quality-compact-ledger">
     <h1 className="sr-only">来料不良台账</h1>
     <IncomingError error={grants.error} retry={grants.reload} />
     <IncomingError error={capabilities.error} retry={capabilities.reload} />
-    <IncomingFilters fields={filters} applied={filterParams} organizationId={organizationId}
+    {batch.actions}
+    <IncomingFilters fields={filters} applied={filterParams} organizationId={organizationId} disabled={batch.locked}
       onApply={values => { setFilterParams(values); read.resetPage(); }}>
       {({ control, header }) => <IncomingTable read={read} empty="暂无符合条件的来料不良记录" ledgerId={id} organizationId={organizationId} requiredColumnKeys={['materialCode']}
+        selectionColumn={batch.selectionColumn} pagination={{ ...read.pagination, disabled: batch.locked }}
         actionBar={<Space wrap>
-          <Input.Search aria-label="搜索来料不良" placeholder="OA 单号、供应商、物料或描述" allowClear maxLength={160} value={search} onChange={event => setSearch(event.target.value)} onSearch={value => { const next = new URLSearchParams(filterParams); if (value.trim()) next.set('search', value.trim()); else next.delete('search'); setFilterParams(next); read.resetPage(); }} />
-          {control}<Button onClick={read.reload}>刷新</Button>{canEdit && canOpen ? <Button type="primary" onClick={() => setManual(true)}>登记来料不良</Button> : null}
+          <Input.Search aria-label="搜索来料不良" placeholder="OA 单号、供应商、物料或描述" allowClear maxLength={160} value={search} disabled={batch.locked} onChange={event => setSearch(event.target.value)} onSearch={value => { const next = new URLSearchParams(filterParams); if (value.trim()) next.set('search', value.trim()); else next.delete('search'); setFilterParams(next); batch.clear(); read.resetPage(); }} />
+          {canEdit && canOpen ? <Button type="primary" disabled={batch.locked} onClick={() => setManual(true)}>登记来料不良</Button> : null}
+          {control}<Button disabled={batch.locked} onClick={() => { batch.clear(); read.reload(); }}>刷新</Button>
         </Space>} columns={[
           { key: 'createdOn', title: header('createdOn'), render: (_, row) => incomingCalendarLabel(row.createdAt), width: 120 },
           { key: 'oaNumber', dataIndex: 'oaNumber', title: header('oaNumber'), width: 130 },
           { key: 'profileId', title: header('profileId'), render: (_, row) => row.supplierName || row.supplierBusinessCode || '—', width: 180 },
-          { key: 'materialCode', title: header('materialCode'), width: 150, render: (_, row) => <Button type="link" onClick={() => requestLeave(() => select(row.id))}>{row.materialCode || '未填写物料'}</Button> },
+          { key: 'materialCode', title: header('materialCode'), width: 150, render: (_, row) => row.materialCode || '未填写物料' },
           { key: 'materialName', title: '物料名称', dataIndex: 'materialName', width: 160, render: name => name || '—' },
           { key: 'incomingBatch', dataIndex: 'incomingBatch', title: header('incomingBatch'), width: 130, ellipsis: true },
           { key: 'reelCode', dataIndex: 'reelCode', title: header('reelCode'), width: 140, ellipsis: true },
           { key: 'arrivalCategory', title: header('arrivalCategory'), render: (_, row) => row.arrivalCategory ? arrivalLabels[row.arrivalCategory] : '—', width: 105 },
           { key: 'materialCategory', title: header('materialCategory'), render: (_, row) => row.materialCategory ? materialLabels[row.materialCategory] : '—', width: 105 },
-          { key: 'defectDescription', title: '不良描述', dataIndex: 'defectDescription', ellipsis: true, width: 210 },
+          { key: 'defectDescription', title: '不良描述', align: 'left', ellipsis: true, width: 210, render: (_, row) => <button type="button" className="process-quality-detail-link" onClick={() => requestLeave(() => select(row.id))}>{row.defectDescription || '查看来料不良'}</button> },
           { key: 'defectQuantity', title: '不良数', dataIndex: 'defectQuantity', width: 80, render: value => value ?? '—' },
           { key: 'severity', title: header('severity'), render: (_, row) => row.severity ? severityLabels[row.severity] : '—', width: 90 },
           { key: 'reportReplyDueOn', title: header('reportReplyDueOn'), dataIndex: 'reportReplyDueOn', width: 170 },
@@ -121,14 +136,17 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
     </IncomingFilters>
     {defectId && !record ? <Drawer open title="来料不良详情" onClose={() => select()}>{detail.loading ? <Spin /> : <IncomingError error={detail.error} retry={detail.reload} />}</Drawer> : null}
     {canOpen && record ? <DefectEditor key={`${record.id}:${record.version}:${canEdit}`} organizationId={organizationId} record={record} canEdit={canEdit} canIssue={canIssue}
+      onDelete={capabilities.data?.canDelete ? () => batch.deleteRow(record) : undefined}
       canReadSource={record.source?.type === 'IQC' ? grants.has('supplier-incoming:inspections:read') : grants.has('supplier-incoming:key-materials:read')}
       close={() => select()} saved={saved} onDenied={refreshAccess} /> : null}
     {canOpen && canEdit && !defectId && (source || manual) ? <DefectEditor key={source?.id ?? 'manual'} organizationId={organizationId} source={source} canEdit close={() => select()} saved={saved} onDenied={refreshAccess} /> : null}
     {source && capabilities.data?.canRegister === false ? <Alert type="warning" showIcon title="当前账号无权登记来料不良" /> : null}
+    {batch.dialog}
   </main>;
 }
 
-function DefectEditor({ organizationId, record, source, canEdit, canIssue, canReadSource, close, saved, onDenied }: {
+function DefectEditor({ organizationId, record, source, canEdit, canIssue, canReadSource, close, saved, onDenied, onDelete }: {
+  onDelete?: () => void;
   organizationId?: string; record?: Defect; source?: Source; canEdit: boolean; canIssue?: boolean; canReadSource?: boolean; close: () => void; saved: (value: Defect) => void; onDenied: () => void;
 }) {
   const [form] = Form.useForm<FormValues>();
@@ -218,7 +236,8 @@ function DefectEditor({ organizationId, record, source, canEdit, canIssue, canRe
   }
   const lock = mutation.busy || uploadPending;
   const refreshable = canEdit && canReadSource && record && origin && record.disposition !== 'CLOSED' && !record.problemId && !record.legacyProblemId && !receipt;
-  return <Drawer open title={record ? '来料不良详情' : '登记来料不良'} size="large" mask={{ closable: !lock && !scanning }} closable={!lock} keyboard={!lock && !scanning} onClose={() => { if (!lock && !scanning) requestLeave(close, true); }}>
+  return <Drawer open title={record ? '来料不良详情' : '登记来料不良'} size="min(760px, 100vw)" classNames={{ header: 'process-quality-drawer-header' }} mask={{ closable: !lock && !scanning }} closable={!lock} keyboard={!lock && !scanning} onClose={() => { if (!lock && !scanning) requestLeave(close, true); }}
+    extra={onDelete ? <Button danger disabled={lock || scanning} onClick={onDelete}>删除台账</Button> : undefined}>
     <div className="supplier-incoming-detail">
       <IncomingError error={mutation.error} />
       {source && !record ? <Space orientation="vertical">

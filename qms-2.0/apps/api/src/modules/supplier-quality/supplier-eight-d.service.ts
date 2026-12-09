@@ -1,3 +1,4 @@
+import { readIncomingReportSources } from './incoming-followup-read.js';
 import { HttpException, Injectable } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { isISO8601, isUUID } from 'class-validator';
@@ -325,7 +326,7 @@ export class SupplierEightDService {
       const evidence = await this.evidence(tx, actor, record, documentFileIds(this.document(record)));
       const submitted = record.control.submittedRevisionId ? await tx.supplierResponseRevision.findFirst({ where: { id: record.control.submittedRevisionId, problemId: id }, select: { createdAt: true } }) : null;
       const rounds = await this.rounds.readHistoryProjection(tx, record.control.organizationId, record.problem.id);
-      const facts = this.reportFacts(record);
+      const facts = await this.reportFacts(tx, record);
       let supplement: { supplementUpdatedAt: string | null } | undefined;
       if (actor.accountType === 'INTERNAL' && record.control.closedAt) {
         const [latest] = await tx.$queryRaw<{ recordedAt: Date }[]>`SELECT recorded_at AS "recordedAt" FROM supplier_eight_d_supplements
@@ -335,6 +336,11 @@ export class SupplierEightDService {
       snapshot = json({ ...facts, problem: { ...facts.problem, ...supplement }, evidence, submittedAt: submitted?.createdAt.toISOString() ?? null,
         approvalRounds: rounds.map(r => ({ id: r.id, roundNumber: r.roundNumber, status: r.status, contentVersion: r.contentVersion,
           version: r.version, createdAt: r.createdAt, updatedAt: r.updatedAt, duties: r.duties })) }) as Prisma.JsonValue;
+    }
+    if (selectedId && actor.accountType === 'INTERNAL' && Array.isArray(jsonObject(snapshot).sources) && !(jsonObject(snapshot).sources as unknown[]).length) {
+      // Old reports omitted sources. Recover only immutable facts linked to the issue version.
+      const sources = await readIncomingReportSources(tx, record.control.organizationId, id);
+      if (sources.length) snapshot = json({ ...jsonObject(snapshot), sources }) as Prisma.JsonValue;
     }
     const raw = jsonObject(snapshot), problem = jsonObject(raw.problem), instance = jsonObject(raw.instance);
     // Pre-port development revisions cannot acquire present-day facts retroactively.
@@ -355,7 +361,7 @@ export class SupplierEightDService {
     return { record, revision: selectedId ? { id: selectedId } : null, snapshot, privateSupplementFileIds, versionFingerprint, inReview: isClosureReviewNode(record.node) };
   }
 
-  private reportFacts(record: SupplierEightDRecord) {
+  private async reportFacts(tx: Prisma.TransactionClient, record: SupplierEightDRecord) {
     return { document: this.document(record), contentVersion: record.supplier.version, rowVersion: record.control.rowVersion,
       problem: { id: record.problem.id, reportNumber: record.problem.reportNumber, severity: record.problem.severity, createdAt: record.problem.createdAt.toISOString(),
         closedAt: iso(record.problem.closedAt), title: record.supplier.title, materialCode: record.supplier.materialCode, materialCategory: record.supplier.materialCategory,
@@ -364,7 +370,7 @@ export class SupplierEightDService {
       deadlines: { analysisDueAt: iso(record.control.analysisDueAt), submissionDueAt: iso(record.control.submissionDueAt), closureDueAt: iso(record.control.closureDueAt) },
       analysisCompletedAt: iso(record.control.analysisCompletedAt), submittedAt: null as string | null, ownerUserId: record.control.sqeUserId,
       professionalUserId: record.control.professionalUserId ?? record.control.sqeUserId, responsibleSectionDepartmentId: record.control.responsibleSectionDepartmentId,
-      collaboratorUserIds: record.control.collaboratorUserIds, sources: [] };
+      collaboratorUserIds: record.control.collaboratorUserIds, sources: await readIncomingReportSources(tx, record.control.organizationId, record.supplier.id) };
   }
 
   async deadlineContext(tx: Prisma.TransactionClient, actor: SupplierEightDActor, id: string, stage: SupplierDeadlineStage,
@@ -717,7 +723,7 @@ export class SupplierEightDService {
       });
       const revision = await tx.supplierResponseRevision.create({ data: { problemId: id, revision: (await tx.supplierResponseRevision.count({ where: { problemId: id } })) + 1,
         content: json(document), submittedById: actor.id, workflowInstanceId: record.instance.id, workflowVersion: record.instance.version + 1 } });
-      const snapshot = { ...this.reportFacts(record), rowVersion: record.control.rowVersion + 1,
+      const snapshot = { ...await this.reportFacts(tx, record), rowVersion: record.control.rowVersion + 1,
         instance: { id: record.instance.id, version: record.instance.version + 1, status: record.instance.status },
         supplierProblemId: id, responseRevisionId: revision.id, contentVersion: record.supplier.version, document, evidence,
         supplierProblem: { title: record.supplier.title, materialCode: record.supplier.materialCode, materialCategory: record.supplier.materialCategory,

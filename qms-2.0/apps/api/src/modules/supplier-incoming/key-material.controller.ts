@@ -6,8 +6,9 @@ import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { RequireAccess } from '../authorization/access.decorator.js';
 import { bodyScope, incomingActor, queryScope } from './incoming-defect.controller.js';
 import { IncomingVersionDto } from './incoming-defect.dto.js';
+import { IncomingBulkDeleteDto, IncomingBulkDeleteResultDto } from './supplier-incoming.dto.js';
 import { KEY_CONFIGURE, KEY_INSPECT, KEY_READ, KEY_REVIEW } from './incoming-facts.store.js';
-import { AssignKeyMaterialCheckDto, CreateKeyMaterialCheckDto, CreateKeyMaterialRequirementDto, CreateSolderabilityRecordDto, KeyMaterialCheckDto, KeyMaterialCheckPageDto, KeyMaterialQueryDto, KeyMaterialRequirementDto, KeyMaterialRequirementPageDto, ReviewKeyMaterialCheckDto, SolderabilityRecordDto, SolderabilityRecordPageDto, UpdateKeyMaterialCheckDto, UpdateKeyMaterialRequirementDto, UpdateSolderabilityRecordDto } from './key-material.dto.js';
+import { AssignKeyMaterialCheckDto, BulkConfigureKeyMaterialRequirementsDto, CreateKeyMaterialCheckDto, CreateKeyMaterialRequirementDto, CreateSolderabilityRecordDto, KeyMaterialCheckDto, KeyMaterialCheckPageDto, KeyMaterialQueryDto, KeyMaterialRequirementDto, KeyMaterialRequirementPageDto, ReviewKeyMaterialCheckDto, SolderabilityRecordDto, SolderabilityRecordPageDto, UpdateKeyMaterialCheckDto, UpdateKeyMaterialRequirementDto, UpdateSolderabilityRecordDto } from './key-material.dto.js';
 import { KeyMaterialService } from './key-material.service.js';
 
 @Controller('api/v1/supplier-incoming')
@@ -23,6 +24,10 @@ export class KeyMaterialController {
   createRequirement(@Req() request: Request, @Body() input: CreateKeyMaterialRequirementDto) { return this.service.saveRequirement(incomingActor(request), input, requestTraceId(request), request.get('Idempotency-Key')); }
   @Put('key-material-requirements/:id') @ApiOkResponse({ type: KeyMaterialRequirementDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: KEY_CONFIGURE, organizationScope: bodyScope })
   updateRequirement(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Body() input: UpdateKeyMaterialRequirementDto) { return this.service.saveRequirement(incomingActor(request), input, requestTraceId(request), request.get('Idempotency-Key'), id); }
+  @Post('key-material-requirements/bulk-delete') @ApiCreatedResponse({ type: IncomingBulkDeleteResultDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: KEY_CONFIGURE, organizationScope: bodyScope })
+  bulkDeleteRequirements(@Req() request: Request, @Body() input: IncomingBulkDeleteDto) { return this.service.bulkDelete(incomingActor(request), 'supplier-key-material-requirement', input, requestTraceId(request), request.get('Idempotency-Key')); }
+  @Post('key-material-requirements/bulk-configure') @ApiCreatedResponse({ type: [KeyMaterialRequirementDto] }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: KEY_CONFIGURE, organizationScope: bodyScope })
+  bulkConfigureRequirements(@Req() request: Request, @Body() input: BulkConfigureKeyMaterialRequirementsDto) { return this.service.bulkConfigureRequirements(incomingActor(request), input, requestTraceId(request), request.get('Idempotency-Key')); }
 
   @Get('key-material-checks') @ApiOkResponse({ type: KeyMaterialCheckPageDto }) @RequireAccess({ featurePermission: KEY_READ, organizationScope: queryScope })
   listChecks(@Req() request: Request, @Query() query: KeyMaterialQueryDto) { return this.service.list(incomingActor(request), 'supplier-key-material-check', query); }
@@ -30,6 +35,8 @@ export class KeyMaterialController {
   check(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string) { return this.service.detail(incomingActor(request), 'supplier-key-material-check', id); }
   @Post('key-material-checks') @ApiCreatedResponse({ type: KeyMaterialCheckDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: KEY_INSPECT, organizationScope: bodyScope })
   createCheck(@Req() request: Request, @Body() input: CreateKeyMaterialCheckDto) { return this.service.createCheck(incomingActor(request), input, requestTraceId(request), request.get('Idempotency-Key')); }
+  @Post('key-material-checks/bulk-delete') @ApiCreatedResponse({ type: IncomingBulkDeleteResultDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: KEY_INSPECT, organizationScope: bodyScope })
+  bulkDeleteChecks(@Req() request: Request, @Body() input: IncomingBulkDeleteDto) { return this.service.bulkDelete(incomingActor(request), 'supplier-key-material-check', input, requestTraceId(request), request.get('Idempotency-Key')); }
   @Put('key-material-checks/:id') @ApiOkResponse({ type: KeyMaterialCheckDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: KEY_INSPECT, organizationScope: queryScope })
   updateCheck(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Body() input: UpdateKeyMaterialCheckDto) { return this.service.updateCheck(incomingActor(request), id, input, requestTraceId(request), request.get('Idempotency-Key')); }
   @Put('key-material-checks/:id/submit') @ApiOkResponse({ type: KeyMaterialCheckDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: KEY_INSPECT, organizationScope: queryScope })
@@ -45,6 +52,8 @@ export class KeyMaterialController {
   solderability(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string) { return this.service.detail(incomingActor(request), 'supplier-solderability', id); }
   @Post('solderability-records') @ApiCreatedResponse({ type: SolderabilityRecordDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: KEY_INSPECT, organizationScope: bodyScope })
   createSolderability(@Req() request: Request, @Body() input: CreateSolderabilityRecordDto) { return this.service.saveSolderability(incomingActor(request), input, requestTraceId(request), request.get('Idempotency-Key')); }
+  @Post('solderability-records/bulk-delete') @ApiCreatedResponse({ type: IncomingBulkDeleteResultDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: KEY_INSPECT, organizationScope: bodyScope })
+  bulkDeleteSolderability(@Req() request: Request, @Body() input: IncomingBulkDeleteDto) { return this.service.bulkDelete(incomingActor(request), 'supplier-solderability', input, requestTraceId(request), request.get('Idempotency-Key')); }
   @Put('solderability-records/:id') @ApiOkResponse({ type: SolderabilityRecordDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true }) @RequireAccess({ featurePermission: KEY_INSPECT, organizationScope: bodyScope })
   updateSolderability(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Body() input: UpdateSolderabilityRecordDto) { return this.service.saveSolderability(incomingActor(request), input, requestTraceId(request), request.get('Idempotency-Key'), id); }
 }

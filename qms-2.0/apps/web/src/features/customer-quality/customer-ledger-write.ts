@@ -11,13 +11,16 @@ type Body = components['schemas']['CustomerLedgerCreateDto'] | components['schem
   components['schemas']['SupplierDisclosurePreviewDto'] | components['schemas']['SupplierDisclosureReleaseDto'] |
   components['schemas']['SetSupplierWorkflowBindingDto'] | components['schemas']['ActivateSupplierWorkflowBindingDto'] |
   components['schemas']['SupplierEightDDeadlineRequestDto'] | components['schemas']['SupplierEightDDeadlineDecisionDto'] | components['schemas']['SupplierEightDDeadlineCancelDto'] |
-  components['schemas']['SupplierCopyPreviewInputDto'] | components['schemas']['SupplierCopyDraftInputDto'];
+  components['schemas']['SupplierCopyPreviewInputDto'] | components['schemas']['SupplierCopyDraftInputDto'] |
+  components['schemas']['CustomerLedgerDeleteDto'] | components['schemas']['CustomerLedgerBulkDeleteDto'] |
+  components['schemas']['CustomerLedgerBulkMaintenanceDto'] | components['schemas']['CustomerEightDSourcesDto'];
+type WriteMethod = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export const ledgerDenied = (cause: unknown) => cause instanceof ApiError && [401, 403].includes(cause.status ?? 0);
 
 export function useCustomerLedgerWrite(onDenied: (cause: unknown) => void, expectedAccountType: 'INTERNAL' | 'SUPPLIER' = 'INTERNAL') {
   const scope = useWorkTabsStore(state => state.sessionScope);
   const controller = useRef<AbortController>(undefined);
-  const pending = useRef<{ path: string; body: string; method: 'POST' | 'PUT'; key: string; principal?: string }>(undefined);
+  const pending = useRef<{ path: string; body: string; method: WriteMethod; key: string; principal?: string }>(undefined);
   const active = useRef(false);
   const unknown = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -27,7 +30,7 @@ export function useCustomerLedgerWrite(onDenied: (cause: unknown) => void, expec
     if (active.current) return;
     pending.current = undefined; unknown.current = false; setUncertain(false);
   }
-  async function write<T>(path: string, body: Body, method: 'POST' | 'PUT', canDispatch?: () => boolean): Promise<T> {
+  async function write<T>(path: string, body: Body, method: WriteMethod, canDispatch?: () => boolean): Promise<T> {
     const signal = controller.current!.signal;
     signal.throwIfAborted();
     if (active.current) throw new Error('请求正在处理中，请勿重复提交。');

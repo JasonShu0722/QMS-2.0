@@ -66,7 +66,8 @@ it.each(['customer-quality', 'new-product-quality'] as const)('issues an unlinke
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => path.endsWith('/sources/preview') ? [{ ...preview[0], relatedProblems: [], hasHiddenRelations: false }] : read(path, init));
   const { onIssued } = mount(domain);
-  await screen.findByText(/未发现其他关联/);
+  await waitFor(() => expect(screen.queryByLabelText('加载来源预览')).not.toBeInTheDocument());
+  expect(screen.queryByRole('region', { name: '发单来源预览' })).not.toBeInTheDocument();
   expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   await select('风险等级', '高'); await select('责任科室', '制造科'); await select('负责人', '负责人 / 制造科（owner）');
   fireEvent.click(screen.getByText('确认发起8D'));

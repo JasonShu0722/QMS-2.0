@@ -1,6 +1,6 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { IncomingEvidenceDto, IncomingPageQueryDto, IncomingVersionDto } from './incoming-defect.dto.js';
 
 export const requirementKinds = ['APPEARANCE', 'DYNE', 'ROUGHNESS', 'MATING_FIT', 'FILM_CAPACITOR_FIT'] as const;
@@ -22,6 +22,18 @@ export class CreateKeyMaterialRequirementDto {
 
 export class UpdateKeyMaterialRequirementDto extends CreateKeyMaterialRequirementDto {
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) expectedVersion!: number;
+}
+
+export class BulkKeyMaterialTargetDto {
+  @ApiProperty({ maxLength: 100 }) @IsString() @MaxLength(100) materialCode!: string;
+  @ApiPropertyOptional({ minimum: 1 }) @ValidateIf((_, value) => value !== undefined) @IsInt() @Min(1) expectedVersion?: number;
+  @ApiPropertyOptional({ format: 'uuid' }) @ValidateIf((_, value) => value !== undefined) @IsUUID() expectedId?: string;
+}
+
+export class BulkConfigureKeyMaterialRequirementsDto extends OmitType(CreateKeyMaterialRequirementDto, ['materialCode'] as const) {
+  @ApiProperty({ type: [BulkKeyMaterialTargetDto], minItems: 1, maxItems: 100 })
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ArrayUnique((item: BulkKeyMaterialTargetDto) => typeof item?.materialCode === 'string' ? item.materialCode.trim() : item)
+  @ValidateNested({ each: true }) @Type(() => BulkKeyMaterialTargetDto) materials!: BulkKeyMaterialTargetDto[];
 }
 
 export class KeyMaterialRequirementDto extends CreateKeyMaterialRequirementDto {

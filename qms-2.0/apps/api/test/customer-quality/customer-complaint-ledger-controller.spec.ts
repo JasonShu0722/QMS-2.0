@@ -20,3 +20,17 @@ it('publishes a separate ledger route with authorized list/detail/import/receivi
     expect(Reflect.getMetadata(ACCESS_CONTEXT_METADATA, handler)?.featurePermission).toMatch(/^customer-quality:complaints:/);
   }
 });
+
+it('publishes bulk maintenance and both deletion routes with their feature permissions', () => {
+  for (const [name, path, method, permission] of [
+    ['bulkMaintain', 'bulk-maintenance', RequestMethod.PATCH, 'write'],
+    ['bulkDelete', 'bulk-delete', RequestMethod.POST, 'delete'],
+    ['delete', ':id', RequestMethod.DELETE, 'delete'],
+  ] as const) {
+    const handler = Object.getOwnPropertyDescriptor(CustomerComplaintLedgerController.prototype, name)?.value;
+    expect(typeof handler).toBe('function');
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
+    expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(method);
+    expect(Reflect.getMetadata(ACCESS_CONTEXT_METADATA, handler)?.featurePermission).toBe(`customer-quality:complaints:${permission}`);
+  }
+});
