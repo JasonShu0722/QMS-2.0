@@ -449,7 +449,12 @@ export class ProcessEightDService {
     }
     const current = record.report.closedRevisionId;
     if (current && revisionId !== null) return this.readReport(tx, actor, problemId, current);
-    return { record, revision: null, snapshot: await readable(json(await this.fullSnapshot(tx, record)) as Prisma.JsonValue) };
+    const snapshot = await readable(json(await this.fullSnapshot(tx, record)) as Prisma.JsonValue);
+    if (current && this.domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER && !record.report.issueTitle) {
+      const pinned = await this.readReport(tx, actor, problemId, current);
+      return { record, revision: null, snapshot: { ...jsonObject(snapshot), issueTitle: jsonObject(pinned.snapshot).issueTitle } as Prisma.JsonValue };
+    }
+    return { record, revision: null, snapshot };
   }
 
   async revisions(tx: Prisma.TransactionClient, record: ProcessEightDRecord): Promise<ProcessEightDRevision[]> {

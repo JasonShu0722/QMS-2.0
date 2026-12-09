@@ -53,5 +53,25 @@ it('filters and orders authorized customer 8D by effective stage deadlines befor
     const overdue = await request(app.getHttpServer()).get(followup).set('Cookie', cookie).query({ ...query, overdueAt: '2026-11-05T00:00:00.000Z' }).expect(200);
     expect(overdue.body).toMatchObject({ total: 1, items: [{ id: firstId }] });
     await request(app.getHttpServer()).get(followup).set('Cookie', await session(fixture.ungranted.user.id)).expect(403);
+
+    const reportPath = `/api/v1/customer-quality/eight-d/${secondId}/report`;
+    const saved = (await request(app.getHttpServer()).get(reportPath).set('Cookie', cookie).expect(200)).body.snapshot;
+    const revisionId = randomUUID();
+    const primarySourceId = randomUUID();
+    const pinnedTitle = '关闭时采用的新主来源';
+    const { issueTitle: _oldTitle, ...facts } = saved;
+    const snapshot = { ...facts, approval: { status: 'APPROVED' }, primarySourceId, sources: [{
+      sourceDomain: 'customer-quality', sourceType: 'customer-complaint', sourceId: primarySourceId, sourceVersion: 1,
+      sourceSnapshot: { normalized: { defectDescription: pinnedTitle } },
+    }] };
+    await prisma.$executeRaw`INSERT INTO customer_eight_d_revisions (id, organization_id, problem_id, content_version, snapshot)
+      VALUES (${revisionId}::uuid, ${fixture.org.id}::uuid, ${secondId}::uuid, ${saved.contentVersion}, ${JSON.stringify(snapshot)}::jsonb)`;
+    await prisma.$executeRaw`UPDATE customer_eight_d_reports SET closed_revision_id = ${revisionId}::uuid WHERE problem_id = ${secondId}::uuid`;
+    const current = await request(app.getHttpServer()).get(reportPath).set('Cookie', cookie).expect(200);
+    expect(current.body.snapshot.issueTitle).toBe(pinnedTitle);
+    const approved = await request(app.getHttpServer()).get(reportPath).query({ view: 'APPROVED' }).set('Cookie', cookie).expect(200);
+    expect(approved.body.snapshot.issueTitle).toBe(pinnedTitle);
+    const closedList = await request(app.getHttpServer()).get(followup).query({ search: pinnedTitle }).set('Cookie', cookie).expect(200);
+    expect(closedList.body.items).toMatchObject([{ id: secondId, summary: { title: pinnedTitle } }]);
   } finally { await app.close(); }
 }, 120_000);
