@@ -17,11 +17,16 @@ it('allocates customer classifications in one series, selects the confirmed sour
     const fixture = await domainFixture(app, 'customer-quality');
     const service = app.get(CustomerEightDService);
     const actor = fixture.professional.actor;
+    const customer = await fixture.prisma.customerQualityCustomer.create({ data: {
+      organizationId: fixture.org.id, code: randomUUID(), name: 'Numbering customer', active: true, createdById: actor.id, updatedById: actor.id,
+    } });
     const source = async (complaintType: 'ZERO_KM' | 'AFTER_SALES', stage: 'MASS_PRODUCTION' | 'NEW_PRODUCT' | 'DISCONTINUED') => {
       const componentCode = randomUUID();
       const project = await fixture.mappings.createProject(actor, fixture.org.id, { code: componentCode, name: stage, stage }, randomUUID(), randomUUID());
       await fixture.mappings.createMapping(actor, fixture.org.id, { componentCode, projectRecordId: project.id, productCategory: 'controller' }, randomUUID(), randomUUID());
-      const row = await fixture.customer.create(actor, { fields: { componentCode, complaintType, defectDescription: stage } }, randomUUID(), randomUUID());
+      const row = await fixture.customer.create(actor, {
+        customerId: customer.id, fields: { componentCode, complaintType, defectDescription: stage, quantity: 1, occurredOn: '2026-12-08' },
+      }, randomUUID(), randomUUID());
       return { sourceId: row.id, expectedVersion: row.version, factId: row.id, projectId: project.id, projectVersion: project.version };
     };
     const massZero = await source('ZERO_KM', 'MASS_PRODUCTION');
