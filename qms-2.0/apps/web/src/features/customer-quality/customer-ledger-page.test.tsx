@@ -1,6 +1,6 @@
 import type { components } from '@qms/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { ConfigProvider } from 'antd';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, apiRequest, csrfToken, getSession } from '../../api/client';
@@ -11,11 +11,9 @@ import { CustomerQualityPage } from './CustomerQualityPage';
 import { CustomerLedgerDetail } from './customer-ledger-detail';
 import { CustomerLedgerEditor } from './customer-ledger-editor';
 import { CustomerLedgerImportPanel } from './customer-ledger-import-panel';
-import type { ReactNode } from 'react';
 
 vi.mock('../../api/client', async () => ({ ...(await vi.importActual<typeof import('../../api/client')>('../../api/client')), apiRequest: vi.fn(), csrfToken: vi.fn(), getSession: vi.fn() }));
 vi.mock('./CustomerMasterSection', () => ({ CustomerMasterSection: () => <div>客户主数据保留入口</div> }));
-vi.mock('./customer-analysis-panel', () => ({ CustomerAnalysisPanel: ({ complaintId, onDenied }: { complaintId: string; onDenied: (cause: ApiError) => void }) => <button aria-label="正式解析权限失效" onClick={() => onDenied(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403))}>正式解析 {complaintId}</button> }));
 vi.setConfig({ testTimeout: 30_000 });
 const base = '/api/v1/customer-quality/ledger';
 const id = '11111111-1111-4111-8111-111111111111';
@@ -43,7 +41,7 @@ beforeEach(() => {
     if (path.includes('/customers')) return [];
     if (path.includes('/import/preview')) return preview;
     if (path.includes('/import/commit')) return { ...preview, created: 1 };
-    if (path.startsWith('/api/v1/customer-quality/complaints/') && path.split('?')[0].endsWith('/8d')) throw new ApiError({ code: 'CUSTOMER_LEDGER_ROUTE_REQUIRED', message: '' }, 409);
+    if (path.split('?')[0] === `${base}/component-options`) return { exactMatch: true, items: [{ code: 'C001', name: '测试组件', projectCode: 'P001', stage: 'NEW_PRODUCT' }] };
     if (path.split('?')[0] === `${base}/${id}/attachments` && (!init?.method || init.method === 'GET')) return [];
     if (path.split('?')[0] === `${base}/${id}/analysis-attachments`) return [];
     if (init?.method) return { ...item, version: 2 };
@@ -53,29 +51,36 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.unstubAllEnvs());
-const testContent = (content: ReactNode, route = '/app/customer-quality') => <ConfigProvider theme={{ token: { motion: false } }}><LanguageProvider><MemoryRouter initialEntries={[route]}><UnsavedChangesProvider>{content}</UnsavedChangesProvider></MemoryRouter></LanguageProvider></ConfigProvider>;
+const testContent = (content: ReactNode, route = '/app/customer-quality') => <LanguageProvider><MemoryRouter initialEntries={[route]}><UnsavedChangesProvider>{content}</UnsavedChangesProvider></MemoryRouter></LanguageProvider>;
 function showContent(content: ReactNode, route = '/app/customer-quality') { return render(testContent(content, route)); }
-function show(route = '/app/customer-quality') { return showContent(<CustomerQualityPage renderAnalysis={complaintId => <div>解析插槽 {complaintId}</div>} />, route); }
+function show(route = '/app/customer-quality') { return showContent(<CustomerQualityPage />, route); }
+function DetailWithHeader(props: ComponentProps<typeof CustomerLedgerDetail>) {
+  const [header, setHeader] = useState<HTMLDivElement | null>(null);
+  return <><div ref={setHeader} /><CustomerLedgerDetail {...props} headerActions={header} /></>;
+}
 const writes = () => vi.mocked(apiRequest).mock.calls.filter(([, init]) => init?.method);
 const findDescription = () => screen.findByText('真实故障', { selector: 'button' }, { timeout: 5000 });
 
-it.each([false, true])('opens a complaint-only signed report when formal lookup is missing=%s', async legacyOnly => {
+it('loads the first ledger page without eagerly loading customer or engineer picks', async () => {
+  show();
+  expect(await findDescription()).toBeVisible();
+  expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('/candidates') || path.includes('/customers'))).toBe(false);
+  expect(screen.queryByText('重试候选人员与客户')).not.toBeInTheDocument();
+});
+
+it('does not fall back to legacy reports when the formal detail is missing', async () => {
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   const legacyPath = `/api/v1/customer-quality/complaints/${id}`;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
     const unscoped = path.split('?')[0];
-    if (legacyOnly && unscoped === `${base}/${id}`) throw new ApiError({ code: 'CUSTOMER_COMPLAINT_NOT_FOUND', message: '' }, 404);
-    if (unscoped === legacyPath) return { id, organization_id: org, defect_description: '旧记录故障' };
-    if (unscoped === `${legacyPath}/8d`) return { complaintId: id, reportNumber: '旧报告签核-01', status: 'APPROVED', eightDVersion: 2, workflowInstanceId: null, problemId: null, canApprove: false };
+    if (unscoped === `${base}/${id}`) throw new ApiError({ code: 'CUSTOMER_COMPLAINT_NOT_FOUND', message: '' }, 404);
     return read(path, init);
   });
   show(`/app/customer-quality?complaintId=${id}&organizationId=${org}`);
   const drawer = await screen.findByRole('dialog', { name: '客诉详情' });
-  const report = await within(drawer).findByRole('region', { name: '历史客诉 8D' }, { timeout: 10_000 });
-  expect(await within(report).findByText('旧报告签核-01')).toBeVisible();
-  expect(within(report).getByText('已批准')).toBeVisible();
-  expect(within(report).queryByRole('button', { name: '审批通过' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '历史台账' })).not.toBeInTheDocument();
+  expect(await within(drawer).findByRole('button', { name: '重试详情读取' })).toBeVisible();
+  expect(within(drawer).queryByRole('region', { name: '客诉详情' })).not.toBeInTheDocument();
+  expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.startsWith(legacyPath))).toBe(false);
 });
 
 it('shows the compact registration columns and opens the five-section drawer from the description', async () => {
@@ -96,12 +101,14 @@ it('shows the compact registration columns and opens the five-section drawer fro
   expect(screen.queryByRole('button', { name: '历史台账' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '按项目状态筛选' }));
   fireEvent.change(screen.getByLabelText('筛选项目状态'), { target: { value: 'DISCONTINUED' } });
+  expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('stage=DISCONTINUED'))).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('stage=DISCONTINUED'))).toBe(true));
-  fireEvent.click(await screen.findByRole('button', { name: '关闭筛选' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '筛选面板' })).not.toBeInTheDocument());
   fireEvent.click(description.isConnected ? description : await findDescription());
   const drawer = await screen.findByRole('dialog', { name: '客诉详情' });
-  await within(drawer).findByRole('heading', { name: '登记' }, { timeout: 10_000 });
-  expect(within(drawer).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual(['登记', '失效分析', '责任', '处置', '关闭']);
+  await within(drawer).findByRole('heading', { name: '基本信息' }, { timeout: 10_000 });
+  expect(within(drawer).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['基本信息', '失效分析', '责任判断', '处置跟进', '关闭跟进']);
   expect(within(drawer).queryByText(item.complaintNumber)).not.toBeInTheDocument();
 });
 
@@ -134,9 +141,9 @@ it('shows the assigned maintenance stage and saves only that section at the disp
   });
   show();
   fireEvent.click(await findDescription());
-  fireEvent.click(await screen.findByRole('button', { name: '编辑责任' }, { timeout: 10_000 }));
+  fireEvent.click(await screen.findByRole('button', { name: '编辑责任判断' }, { timeout: 10_000 }));
   expect(screen.queryByRole('button', { name: '编辑失效分析' })).not.toBeInTheDocument();
-  const editor = within(screen.getByRole('dialog', { name: '编辑责任' }));
+  const editor = within(screen.getByRole('dialog', { name: '编辑责任判断' }));
   fireEvent.change(editor.getByLabelText('责任类型'), { target: { value: 'MATERIAL' } });
   fireEvent.click(editor.getByRole('button', { name: '保存' }));
   await waitFor(() => expect(writes().some(([path, init]) => path.endsWith('/maintenance') && init?.method === 'PUT' && init.body === JSON.stringify({ expectedVersion: 1, stage: 'RESPONSIBILITY', responsibilityCategory: 'MATERIAL' }))).toBe(true));
@@ -248,48 +255,90 @@ it('opens the same ledger filter from the column header and toolbar', async () =
   expect(within(panel).getByLabelText('筛选客户')).toBeInTheDocument();
   await act(async () => { fireEvent.keyDown(panel, { key: 'Escape' }); });
   expect(header).toHaveFocus();
+  await waitFor(() => expect(panel).not.toBeInTheDocument());
   const toolbar = screen.getByLabelText('筛选条件', { selector: 'button' });
-  await act(async () => { fireEvent.click(toolbar); });
-  const reopenedPanel = await screen.findByLabelText('筛选面板', { selector: '[role="dialog"]' });
+  await act(async () => { toolbar.focus(); fireEvent.click(toolbar); });
+  const reopenedPanel = await screen.findByRole('dialog', { name: '筛选面板' }, { timeout: 5000 });
   await waitFor(() => expect(reopenedPanel).toBeVisible());
+  fireEvent.click(within(reopenedPanel).getByRole('button', { name: '添加筛选条件' }));
   expect(within(reopenedPanel).getByLabelText('筛选客户')).toBeInTheDocument();
 });
-it('loads controlled deep-link detail in the target organization and exposes the analysis slot', async () => {
+it('loads controlled deep-link detail and attachment resources in the target organization', async () => {
   show(`/app/customer-quality?complaintId=${id}&organizationId=${org}`);
-  expect(await screen.findByText(`解析插槽 ${id}`)).toBeVisible();
-  expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path === `${base}/${id}?organizationId=${org}`)).toBe(true);
-  expect(await within(screen.getByRole('region', { name: '客诉详情' })).findByText('实际工程师 / 质量（qe） · 项目质量')).toBeVisible();
+  const detail = await screen.findByRole('region', { name: '客诉详情' });
+  expect(await within(detail).findByText('实际工程师 / 质量（qe） · 项目质量')).toBeVisible();
+  await waitFor(() => {
+    const paths = vi.mocked(apiRequest).mock.calls.map(([path]) => path);
+    for (const resource of ['', '/attachments', '/analysis-attachments']) expect(paths).toContain(`${base}/${id}${resource}?organizationId=${org}`);
+  });
   expect(screen.getAllByText('未计算').length).toBeGreaterThan(0);
 });
-it('mounts the formal analysis panel by default and clears the ledger when its access is revoked', async () => {
-  showContent(<CustomerQualityPage />, `/app/customer-quality?complaintId=${id}&organizationId=${org}`);
+it('clears the ledger when the on-demand analysis attachment read is denied', async () => {
+  let reject!: (cause: unknown) => void;
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, init) => path === `${base}/${id}/analysis-attachments`
+    ? new Promise((_resolve, fail) => { reject = fail; }) : read(path, init));
+  show();
+  fireEvent.click(await findDescription());
   const detail = await screen.findByRole('region', { name: '客诉详情' });
-  const deny = within(detail).getByRole('button', { name: '正式解析权限失效' });
-  expect(deny).toHaveTextContent(id);
-  fireEvent.click(deny);
-  await waitFor(() => expect(screen.queryByRole('region', { name: '客诉详情' })).not.toBeInTheDocument());
+  expect(within(detail).getByRole('region', { name: '失效分析附件' })).toBeVisible();
+  await waitFor(() => expect(reject).toBeDefined());
+  await act(async () => reject(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403)));
+  expect(await screen.findByText(/访问已失效/)).toBeVisible();
+  expect(screen.queryByRole('region', { name: '客诉详情' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '真实故障' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '正式解析权限失效' })).not.toBeInTheDocument();
 });
 it('rejects invalid query identifiers rather than issuing arbitrary detail requests', async () => {
   show('/app/customer-quality?complaintId=../private&organizationId=invalid');
   expect(await screen.findByText('客诉链接参数无效')).toBeVisible();
   expect(apiRequest).not.toHaveBeenCalled();
 });
-it('does not register an unmatched typed customer and preserves multi-quantity raw input', async () => {
+it('requires a selected customer and preserves long descriptions and multi-quantity input', async () => {
+  const customer = { id, organization_id: org, code: 'C-1', name: '客户主数据名称', active: true, version: 1 };
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, init) => path.endsWith('/customers') ? Promise.resolve([customer]) : read(path, init));
   show();
   fireEvent.click(await screen.findByLabelText('人工登记客诉'));
   const dialog = screen.getByRole('dialog', { name: '人工登记客诉' });
-  fireEvent.change(within(dialog).getByLabelText('客户'), { target: { value: '未建档客户' } });
-  fireEvent.change(within(dialog).getByLabelText('件数'), { target: { value: '20' } });
-  fireEvent.change(within(dialog).getByLabelText('详细故障描述'), { target: { value: `  ${'异'.repeat(2000)}  ` } });
-  fireEvent.click(within(dialog).getByRole('button', { name: '登记' }));
+  const editor = within(dialog);
+  await waitFor(() => expect(dialog).toBeVisible());
+  const select = editor.getByRole('combobox', { name: '客户' });
+  fireEvent.mouseDown(select);
+  fireEvent.change(select, { target: { value: '未建档客户' } });
+  fireEvent.mouseDown(editor.getByLabelText('件数'));
+  const description = `  ${'异'.repeat(2000)}  `;
+  await fillRegistrationFacts(editor, description, '20');
+  const register = editor.getByRole('button', { name: '登记' });
+  fireEvent.click(register);
+  expect(await editor.findByText('请选择有效客户')).toBeVisible();
+  expect(writes()).toHaveLength(0);
+  fireEvent.mouseDown(select);
+  fireEvent.change(select, { target: { value: customer.code } });
+  await selectDropdownOption(customer.name);
+  fireEvent.click(register);
   await waitFor(() => expect(writes()).toHaveLength(1));
   const body = JSON.parse(String(writes()[0]?.[1]?.body));
-  expect(body.fields).toEqual({ complaintType: 'ZERO_KM', quantity: '20', defectDescription: `  ${'异'.repeat(2000)}  ` });
-  expect(body.customerId).toBeUndefined();
+  expect(body).toMatchObject({ customerId: id, fields: { complaintType: 'ZERO_KM', quantity: '20', defectDescription: description } });
   expect(body).not.toHaveProperty('severity');
 });
+
+async function fillRegistrationFacts(editor: ReturnType<typeof within>, description: string, quantity: string) {
+  const component = editor.getByRole('combobox', { name: '组件号' });
+  fireEvent.mouseDown(component);
+  fireEvent.change(component, { target: { value: 'C001' } });
+  await selectDropdownOption('C001 · 测试组件');
+  fireEvent.change(editor.getByLabelText('件数'), { target: { value: quantity } });
+  fireEvent.change(editor.getByLabelText('详细故障描述'), { target: { value: description } });
+  const date = editor.getByLabelText('发生日期');
+  fireEvent.mouseDown(date);
+  fireEvent.focus(date);
+  fireEvent.change(date, { target: { value: '2026-12-01' } });
+  fireEvent.keyDown(date, { key: 'Enter' });
+}
+
+async function selectDropdownOption(label: string) {
+  fireEvent.click(await screen.findByText(label, { selector: '.ant-select-item-option-content' }, { timeout: 5000 }));
+}
 it('previews Chinese paste, explicitly selects a versioned supplement and reports actual results', async () => {
   show();
   fireEvent.click(await screen.findByLabelText('粘贴 / Excel 导入'));
@@ -352,7 +401,8 @@ it('does not allow a non-responsible feature holder to edit or close another eng
   useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:other`);
   show();
   fireEvent.click(await findDescription());
-  await screen.findByText(`解析插槽 ${id}`);
+  const detail = await screen.findByRole('region', { name: '客诉详情' });
+  expect(await within(detail).findByText('实际工程师 / 质量（qe） · 项目质量')).toBeVisible();
   expect(screen.queryByRole('button', { name: '编辑登记' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '关闭台账' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '维护收件' })).not.toBeInTheDocument();
@@ -364,23 +414,17 @@ it('ignores an old scope detail that resolves after session change', async () =>
   show();
   fireEvent.click(await findDescription());
   await waitFor(() => expect(resolve).toBeDefined());
+  vi.mocked(getSession).mockResolvedValue({ userId: 'other', organizationId: org, accountType: 'INTERNAL', landingPath: '/app/workbench' });
   act(() => useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:other`));
   await act(async () => { resolve(item); });
-  expect(screen.queryByText(`解析插槽 ${id}`)).not.toBeInTheDocument();
-});
-it('clears the formal ledger parent when a mounted analysis slot reports a current denial', async () => {
-  showContent(<CustomerQualityPage renderAnalysis={(complaintId, onDenied) => <button aria-label="解析报告权限失效" onClick={() => onDenied(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403))}>{complaintId}</button>} />);
-  fireEvent.click(await findDescription());
-  fireEvent.click(await screen.findByLabelText('解析报告权限失效'));
-  expect(await screen.findByText(/访问已失效/)).toBeVisible();
-  expect(screen.queryByRole('button', { name: '真实故障' })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('解析报告权限失效')).not.toBeInTheDocument();
+  expect(await findDescription()).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: '客诉详情' })).not.toBeInTheDocument();
 });
 
 const assignedCandidates = [{ assignmentId: 'assignment', userId: 'user', fullName: '实际工程师', username: 'qe', positionName: '项目质量', departmentName: '质量' }];
 it('keeps accepted CQE editing with responsibility assigned separately', async () => {
   const candidates = [{ ...assignedCandidates[0], projectQualified: false }, { ...assignedCandidates[0], assignmentId: 'project-assignment', userId: 'project-user', fullName: '项目工程师', projectQualified: true }];
-  showContent(<CustomerLedgerDetail record={item} candidates={candidates} userId="user" permissions={permissions} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => item} />);
+  showContent(<DetailWithHeader record={item} candidates={candidates} userId="user" permissions={permissions} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => item} />);
   await act(async () => { fireEvent.click(screen.getByLabelText('编辑登记')); });
   expect(screen.queryByLabelText('实际跟进质量工程师')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('调查情况'), { target: { value: '保留已接受责任的更新' } });
@@ -403,7 +447,7 @@ it.each(['FOLLOWING', 'CLOSED'] as const)('retains the owner while editing %s fa
 });
 
 function detailContent(record = item) {
-  return <CustomerLedgerDetail record={record} candidates={assignedCandidates} userId="user" permissions={permissions} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => record} />;
+  return <DetailWithHeader record={record} candidates={assignedCandidates} userId="user" permissions={permissions} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => record} />;
 }
 it.each(['close', 'receiving'] as const)('discards only the confirmed local unknown %s attempt before starting the other action', async first => {
   const fallback = vi.mocked(apiRequest).getMockImplementation()!;
@@ -456,7 +500,7 @@ it.each(['archived', 'legacy'] as const)('retains archived %s read/history but e
   await waitFor(() => expect(screen.queryByLabelText('正在读取来源附件')).not.toBeInTheDocument());
   expect(screen.getByRole('region', { name: '客诉详情' })).toBeVisible();
   expect(screen.getByText('台账历史（0）')).toBeInTheDocument();
-  expect(screen.getByText('登记事实与原填写（含待补正值）')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '基本信息' })).toBeVisible();
   for (const name of ['编辑登记', '维护收件', '恢复跟进', '关闭台账']) expect(screen.queryByLabelText(name)).not.toBeInTheDocument();
   expect(within(screen.getByRole('region', { name: '客诉来源附件' })).queryByLabelText('选择附件')).not.toBeInTheDocument();
   expect(writes()).toHaveLength(0);
@@ -567,11 +611,13 @@ it('protects manual raw input on cancel and only discards after explicit confirm
 it('searches existing customers by code in the single customer field and saves the selected identity', async () => {
   const customer = { id, organization_id: org, code: 'C-1', name: '客户主数据名称', active: true, version: 1 };
   showContent(<CustomerLedgerEditor customers={[customer]} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => undefined} />);
+  await waitFor(() => expect(screen.getByRole('dialog', { name: '人工登记客诉' })).toBeVisible());
   const select = screen.getByLabelText('客户');
   fireEvent.mouseDown(select);
   fireEvent.change(select, { target: { value: 'C-1' } });
-  fireEvent.click(await screen.findByRole('option', { name: customer.name }));
+  await selectDropdownOption(customer.name);
   expect(screen.queryByLabelText('关联客户主数据')).not.toBeInTheDocument();
+  await fillRegistrationFacts(within(screen.getByRole('dialog', { name: '人工登记客诉' })), '匹配客户的故障', '1');
   fireEvent.click(screen.getByLabelText('登记'));
   await waitFor(() => expect(writes()).toHaveLength(1));
   expect(JSON.parse(String(writes()[0]?.[1]?.body))).toMatchObject({ customerId: id, fields: { customerName: customer.name } });
@@ -580,10 +626,11 @@ it('edits the customer association without overwriting an imported customer cell
   const customer = { id, organization_id: org, code: 'C-1', name: '客户主数据名称', active: true, version: 1 };
   const record = { ...item, customerId: null, raw: { ...item.raw, customerName: '  客户原文  ' } };
   showContent(<CustomerLedgerEditor record={record} customers={[customer]} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => record} />);
+  await waitFor(() => expect(screen.getByRole('dialog', { name: '编辑台账' })).toBeVisible());
   const select = screen.getByLabelText('客户');
   fireEvent.mouseDown(select);
   fireEvent.change(select, { target: { value: customer.code } });
-  fireEvent.click(await screen.findByRole('option', { name: customer.name }));
+  await selectDropdownOption(customer.name);
   fireEvent.click(screen.getByLabelText('保存台账'));
   await waitFor(() => expect(writes()).toHaveLength(1));
   expect(JSON.parse(String(writes()[0]?.[1]?.body))).toMatchObject({ customerId: id, fields: {} });
@@ -862,7 +909,7 @@ it.each(['changed', 'unresolved', 'unchanged', 'empty'] as const)('F1QUALITY2P2 
   expect(JSON.parse(String(writes()[1]?.[1]?.body)).rows[0]).toMatchObject({ action: 'SUPPLEMENT', targetId: id, customerId: selected || null, fields: { customerName: '来源原文', quantity: '2' } });
 });
 
-it.each(['candidates', 'customers'] as const)('F1QUALITY2P2 retries failed %s initialization and restores actual QE actions without replacing the detail draft', async resource => {
+it.each([['candidates', '工程师'], ['customers', '客户']] as const)('retries a failed on-demand %s lookup without replacing the detail or reloading successful resources', async (resource, label) => {
   let failed = false;
   const previous = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init, options) => {
@@ -870,70 +917,64 @@ it.each(['candidates', 'customers'] as const)('F1QUALITY2P2 retries failed %s in
     if (path.includes('/customers')) return [{ id, organization_id: org, code: 'C-RETRY', name: '重试读取的客户', active: true, version: 1 }];
     return previous(path, init, options);
   });
-  showContent(<CustomerQualityPage renderAnalysis={() => <input aria-label="解析保留草稿" defaultValue="" />} />);
+  show();
   fireEvent.click(await findDescription());
-  const draft = await screen.findByLabelText('解析保留草稿');
-  fireEvent.change(draft, { target: { value: '辅助读取重试不可丢失' } });
-  expect(screen.queryByLabelText('编辑登记')).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('关闭台账')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '筛选条件' }));
-  await screen.findByRole('dialog', { name: '筛选面板' });
-  expect(within(screen.getByLabelText('筛选客户')).queryByRole('option', { name: '重试读取的客户' })).not.toBeInTheDocument();
+  const detail = await screen.findByRole('region', { name: '客诉详情' });
+  const retry = await screen.findByRole('button', { name: `重试${label}选项` });
+  const sibling = resource === 'customers' ? 'candidates' : 'customers';
+  await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.endsWith(`/${sibling}`))).toHaveLength(1));
+  if (resource === 'candidates') expect(screen.queryByLabelText('编辑登记')).not.toBeInTheDocument();
   const detailReads = vi.mocked(apiRequest).mock.calls.filter(([path]) => path === `${base}/${id}`).length;
-  fireEvent.click(screen.getByText('重试候选人员与客户', { selector: 'button span' }));
+  fireEvent.click(retry);
   expect(await screen.findByLabelText('编辑登记')).toBeVisible();
   expect(screen.getByLabelText('关闭台账')).toBeVisible();
-  if (!screen.queryByRole('dialog', { name: '筛选面板' })) fireEvent.click(screen.getByRole('button', { name: '筛选条件' }));
-  expect(within(await screen.findByLabelText('筛选客户')).getByRole('option', { name: '重试读取的客户' })).toHaveValue(id);
-  expect(screen.getByLabelText('解析保留草稿')).toBe(draft);
-  expect(draft).toHaveValue('辅助读取重试不可丢失');
+  await waitFor(() => expect(screen.queryByRole('button', { name: `重试${label}选项` })).not.toBeInTheDocument());
+  expect(screen.getByRole('region', { name: '客诉详情' })).toBe(detail);
+  expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.endsWith(`/${resource}`))).toHaveLength(2);
+  expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.endsWith(`/${sibling}`))).toHaveLength(1);
   expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path === `${base}/${id}`)).toHaveLength(detailReads);
-  expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.includes('/my-permissions'))).toHaveLength(2);
+  expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.includes('/my-permissions'))).toHaveLength(1);
   expect(writes()).toHaveLength(0);
 }, 60000);
 
-it.each([401, 403, 'read-only'] as const)('F1QUALITY2P2 respects current %s permissions when retrying auxiliary initialization', async access => {
-  let permissionReads = 0; let candidateReads = 0;
+it.each([401, 403])('clears ledger and detail when an on-demand lookup retry returns %s', async status => {
+  let candidateReads = 0;
   const previous = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init, options) => {
-    if (path.includes('/my-permissions') && ++permissionReads === 2) {
-      if (access !== 'read-only') throw new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, access);
-      return { organizationId: org, permissions: ['customer-quality:complaints:read'] };
+    if (path.endsWith('/candidates')) {
+      if (++candidateReads === 1) throw new Error('候选人员读取失败');
+      throw new ApiError({ code: status === 401 ? 'AUTH_SESSION_REQUIRED' : 'FEATURE_PERMISSION_DENIED', message: '' }, status);
     }
-    if (path.includes('/candidates') && ++candidateReads === 1) throw new Error('候选人员读取失败');
     return previous(path, init, options);
   });
   show();
   fireEvent.click(await findDescription());
-  await screen.findByText(`解析插槽 ${id}`);
-  fireEvent.click(screen.getByText('重试候选人员与客户', { selector: 'button span' }));
-  if (access === 'read-only') {
-    await waitFor(() => expect(screen.queryByText('重试候选人员与客户', { selector: 'button span' })).not.toBeInTheDocument());
-    expect(screen.getByLabelText('客诉详情', { selector: 'section' })).toBeVisible();
-    expect(screen.queryByLabelText('人工登记客诉')).not.toBeInTheDocument();
-  } else {
-    expect(await screen.findByText(/访问已失效/)).toBeVisible();
-    expect(screen.queryByLabelText('客诉详情', { selector: 'section' })).not.toBeInTheDocument();
-    expect(candidateReads).toBe(1);
-  }
-  expect(permissionReads).toBe(2);
+  expect(await screen.findByRole('region', { name: '客诉详情' })).toBeVisible();
+  fireEvent.click(await screen.findByRole('button', { name: '重试工程师选项' }));
+  expect(await screen.findByText(/访问已失效/)).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: '客诉详情' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '真实故障' })).not.toBeInTheDocument();
+  expect(candidateReads).toBe(2);
   expect(screen.queryByLabelText('编辑登记')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('关闭台账')).not.toBeInTheDocument();
   expect(writes()).toHaveLength(0);
 });
 
-it('F1QUALITY2P2 aborts an auxiliary retry on scope change and ignores its late denial', async () => {
-  let permissionReads = 0; let candidateReads = 0;
+it('aborts an on-demand lookup retry on scope change and ignores its late denial', async () => {
+  let candidateReads = 0;
   let reject!: (cause: unknown) => void; let signal: AbortSignal | undefined;
   const previous = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init, options) => {
-    if (path.includes('/my-permissions') && ++permissionReads === 2) { signal = init?.signal ?? undefined; return new Promise((_resolve, fail) => { reject = fail; }); }
-    if (path.includes('/candidates') && ++candidateReads === 1) throw new Error('候选人员读取失败');
+    if (path.endsWith('/candidates')) {
+      if (++candidateReads === 1) throw new Error('候选人员读取失败');
+      signal = init?.signal ?? undefined;
+      return new Promise((_resolve, fail) => { reject = fail; });
+    }
     return previous(path, init, options);
   });
   show();
-  await findDescription();
-  fireEvent.click(screen.getByText('重试候选人员与客户', { selector: 'button span' }));
+  fireEvent.click(await findDescription());
+  fireEvent.click(await screen.findByRole('button', { name: '重试工程师选项' }));
   await waitFor(() => expect(reject).toBeDefined());
   vi.mocked(getSession).mockResolvedValue({ userId: 'other', organizationId: org, accountType: 'INTERNAL', landingPath: '/app/workbench' });
   act(() => useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:other`));
@@ -970,21 +1011,4 @@ it('does not expose investigation at registration or replay a protected original
   fireEvent.click(within(edit).getByLabelText('保存台账'));
   await waitFor(() => expect(writes()).toHaveLength(1));
   expect(JSON.parse(String(writes()[0]?.[1]?.body)).fields).toEqual({ quantity: '4' });
-});
-
-it('passes current source status, version and actual engineer to the analysis slot without remounting its draft', () => {
-  const content = (record: typeof item) => <CustomerLedgerDetail record={record} candidates={assignedCandidates} userId="user" permissions={permissions} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => record}
-    renderAnalysis={(_id, _onDenied, source) => <input aria-label="解析未保存草稿" defaultValue="原草稿" data-source-version={source?.version} data-source-status={source?.status} data-source-engineer={source?.qualityEngineerId} />} />;
-  const view = showContent(content(item));
-  const draft = screen.getByLabelText('解析未保存草稿');
-  expect(draft).toHaveAttribute('data-source-version', '1');
-  fireEvent.change(draft, { target: { value: '不能丢失的解析草稿' } });
-  for (const record of [{ ...item, status: 'CLOSED' as const, version: 2 }, { ...item, version: 3 }, { ...item, version: 4, qualityEngineerId: 'other', qualityEngineerAssignmentId: 'other-assignment' }]) {
-    view.rerender(testContent(content(record)));
-    expect(screen.getByLabelText('解析未保存草稿')).toBe(draft);
-    expect(draft).toHaveValue('不能丢失的解析草稿');
-    expect(draft).toHaveAttribute('data-source-version', String(record.version));
-    expect(draft).toHaveAttribute('data-source-status', record.status);
-    expect(draft).toHaveAttribute('data-source-engineer', record.qualityEngineerId);
-  }
 });

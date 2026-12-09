@@ -172,7 +172,7 @@
           },
           {
             "path": "docs/ATTACHMENTS.md",
-            "sha256": "b2ef689b40a744bf7930e2239953ad61218ca996fd27eaaa40560f03a8d9a299"
+            "sha256": "f52a398a83e104ac62ae1170e22e1211b271ab46515cdb4ac8e95b598f3ef34b"
           }
         ]
       }
@@ -228,7 +228,7 @@
           },
           {
             "path": "docs/ATTACHMENTS.md",
-            "sha256": "b2ef689b40a744bf7930e2239953ad61218ca996fd27eaaa40560f03a8d9a299"
+            "sha256": "f52a398a83e104ac62ae1170e22e1211b271ab46515cdb4ac8e95b598f3ef34b"
           }
         ]
       }
@@ -630,15 +630,11 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "c7775379019e61d72f8e7ff790aea157ab4b3c777cec619a4f77aeba9cbc9398"
-          },
-          {
-            "path": "apps/web/src/features/customer-quality/customer-analysis-panel.tsx",
-            "sha256": "93a28d4ed98cdff78edbab4cf039acaf8fdf3a9b685c35756ad22c0195780cbd"
+            "sha256": "6de845815737e3cb1a15a4ffaec85f53068db949f9eb06d4bb4d23c1d3a0432a"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
-            "sha256": "43b6b8314d2c471cb840b2b38ef15ba24621ce0354290ea2e4370ced0ecd9c4d"
+            "sha256": "d0ba3c336f690000be598c8d94741f0ce4633a2ee64cc61f4c3d4ce00afe99d3"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-handoff.tsx",
@@ -646,7 +642,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-detail.tsx",
-            "sha256": "11154c5aa6f89a945298acb6d9a2434d227f0c31db240d4c0bc9c840a76fcf15"
+            "sha256": "de0d16f568a9abf27ac5cc48597bd4eee45674b3505d90ccd8eeb67dcab49246"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-write.ts",
@@ -654,7 +650,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-editor.tsx",
-            "sha256": "a805166855f945a358ccbdc03510edf9471841f596a434826ee5a4850f73a442"
+            "sha256": "96b6cacf934c878cb367fc749a32e966c6c8566805641cd2aabc561e27c6aa25"
           },
           {
             "path": "../docs/superpowers/specs/2026-10-29-qms-management-console-design.md",
@@ -682,7 +678,7 @@
           },
           {
             "path": "apps/web/src/ui/ledger/index.tsx",
-            "sha256": "a4ba83cffed8a49206578091778b4e83cb1ffb642b99127a5c47e481036cbaa3"
+            "sha256": "7fb66c99f6d770f1a0d4ec811796506dd4d92f4a8b8d8c576bcb9dae7780479a"
           },
           {
             "path": "apps/web/src/ui/ledger/model.ts",
@@ -1158,7 +1154,7 @@
           },
           {
             "path": "docs/ATTACHMENTS.md",
-            "sha256": "b2ef689b40a744bf7930e2239953ad61218ca996fd27eaaa40560f03a8d9a299"
+            "sha256": "f52a398a83e104ac62ae1170e22e1211b271ab46515cdb4ac8e95b598f3ef34b"
           },
           {
             "path": "docs/ENGINEERING-TOOLS.md",

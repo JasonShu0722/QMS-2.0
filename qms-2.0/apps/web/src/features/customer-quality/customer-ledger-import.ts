@@ -25,7 +25,7 @@ export function parseLedgerSheet(sheet: readonly (readonly unknown[])[]): compon
     const cells = sheet[index] ?? [];
     if (cells.every(value => value == null || typeof value === 'string' && value.trim() === '')) continue;
     if (cells.slice(headers.length).some(value => value != null && value !== '')) throw new Error(`第 ${index + 1} 行含无表头数据，不能丢弃。`);
-    const raw: Partial<Record<keyof LedgerFields, string | number | boolean | null>> = {};
+    const raw: Partial<Record<(typeof ledgerFields)[number][0], string | number | boolean | null>> = {};
     for (const [column, field] of fields.entries()) {
       if (!field) continue;
       const value = cells[column] ?? null;

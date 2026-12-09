@@ -4,6 +4,7 @@ import { PrismaService } from '../../src/database/prisma.service.js';
 import { CUSTOMER_EIGHT_D_RUNTIME, NEW_PRODUCT_EIGHT_D_RUNTIME, type InternalEightDRuntime } from '../../src/common/eight-d/internal-eight-d-runtime.js';
 import { CustomerEightDService } from '../../src/modules/customer-quality/customer-eight-d.service.js';
 import { CustomerComplaintLedgerService } from '../../src/modules/customer-quality/customer-complaint-ledger.service.js';
+import { importLedgerComplaint } from '../customer-quality/customer-ledger.fixture.js';
 import { NewProductEightDService } from '../../src/modules/new-product-quality/new-product-eight-d.service.js';
 import { NewProductEightDSourceService } from '../../src/modules/new-product-quality/new-product-eight-d-source.service.js';
 import { NewProductQualityService } from '../../src/modules/new-product-quality/new-product-quality.service.js';
@@ -80,8 +81,8 @@ export async function domainFixture(app: INestApplication, domain: DomainName) {
 
   async function source(): Promise<Source> {
     if (domain === 'customer-quality') {
-      const row = await customer.create(f.manager.actor, { fields: { complaintType: 'AFTER_SALES', componentCode: productCode,
-        defectDescription: 'Original unanalysed customer fact', customerName: `Customer ${randomUUID()}` } }, randomUUID(), randomUUID());
+      const row = await importLedgerComplaint(customer, f.manager.actor, { complaintType: 'AFTER_SALES', componentCode: productCode,
+        defectDescription: 'Original unanalysed customer fact', customerName: `Customer ${randomUUID()}` });
       return { sourceId: row.id, expectedVersion: row.version, factId: row.id };
     }
     const row = await process.create(f.manager.actor, { description: 'Original unanalysed process fact', productCode, traceCode: randomUUID(), factoryCode: 'FACTORY_1', occurredAt: new Date('2026-11-16T00:30:00Z') }, randomUUID(), randomUUID());

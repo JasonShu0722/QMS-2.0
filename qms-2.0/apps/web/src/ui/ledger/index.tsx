@@ -23,6 +23,7 @@ export type LedgerTableProps<RecordType extends object> = TableProps<RecordType>
   insertNewColumnsBefore?: readonly ColumnInsertion[];
   resetColumnsLabel?: string;
   onColumnOrderChange?: (keys: string[]) => void; onVisibleColumnKeysChange?: (keys: string[]) => void;
+  onResolvedVisibleColumnKeys?: (keys: string[]) => void;
 };
 type Column<RecordType extends object> = NonNullable<TableProps<RecordType>['columns']>[number];
 type Drag = { kind: 'width' | 'order'; key: string; origin: number; width: number; target?: string; scope?: string; epoch: number; pointerId: number; awaitingMotion?: boolean };
@@ -40,7 +41,7 @@ function WidthInput({ value, minimum, label, onCommit }: { value: number; minimu
   }
   return <input aria-label={label} type="number" min={minimum} max={MAX_WIDTH} step={10} value={draft ?? value} onChange={event => setDraft(event.target.value)} onBlur={submit} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); submit(); } else if (event.key === 'Escape') { event.preventDefault(); setDraft(undefined); } }} />;
 }
-export function LedgerTable<RecordType extends object>({ ledgerId, organizationId, viewId, requiredColumnKeys = [], columnOrder, visibleColumnKeys, defaultVisibleColumnKeys, insertNewColumnsBefore, resetColumnsLabel, onColumnOrderChange, onVisibleColumnKeysChange, columns = [], scroll, sticky, className, components, expandable, selectionColumn, rowSelection, resizableSelection = false, compactHeaders = false, compactLayout = false, fillWidth = false, pinnedHorizontalScroll = false, actionBar, bodyFallback, toolbarContent, ...tableProps }: LedgerTableProps<RecordType>) {
+export function LedgerTable<RecordType extends object>({ ledgerId, organizationId, viewId, requiredColumnKeys = [], columnOrder, visibleColumnKeys, defaultVisibleColumnKeys, insertNewColumnsBefore, resetColumnsLabel, onColumnOrderChange, onVisibleColumnKeysChange, onResolvedVisibleColumnKeys, columns = [], scroll, sticky, className, components, expandable, selectionColumn, rowSelection, resizableSelection = false, compactHeaders = false, compactLayout = false, fillWidth = false, pinnedHorizontalScroll = false, actionBar, bodyFallback, toolbarContent, ...tableProps }: LedgerTableProps<RecordType>) {
   const { locale } = useLanguage();
   const text = (chinese: string, english: string) => locale === 'en-US' ? english : chinese;
   const scope = useLedgerScope(organizationId);
@@ -78,6 +79,7 @@ export function LedgerTable<RecordType extends object>({ ledgerId, organizationI
   useLedgerStickyLayout(tableRoot, manageSticky, hasActionBar, tableProps.showHeader !== false, pinnedHorizontalScroll);
   const [headerMinimum, setHeaderMinimum] = useState<Record<string, number>>({});
   const measuredColumns = JSON.stringify(keys.filter(key => visible.includes(key) || required.includes(key)));
+  useLayoutEffect(() => { onResolvedVisibleColumnKeys?.(JSON.parse(measuredColumns) as string[]); }, [measuredColumns, onResolvedVisibleColumnKeys]);
   useLayoutEffect(() => {
     if (!compactHeaders) return;
     const titles = Array.from(tableRoot.current?.querySelectorAll<HTMLElement>(':scope > .ant-table-wrapper th[data-compact-ledger-column] .qms-ledger__title') ?? []);
@@ -204,7 +206,7 @@ export function LedgerTable<RecordType extends object>({ ledgerId, organizationI
             onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
               suppressHeaderClick.current = undefined;
               original.onPointerDown?.(event);
-              if (event.defaultPrevented || event.pointerType === 'touch') return;
+              if (event.defaultPrevented || event.pointerType === 'touch' || !event.currentTarget.contains(event.target as Node)) return;
               const control = (event.target as Element).closest(headerControls);
               if (!control || control === event.currentTarget || !event.currentTarget.contains(control)) begin(event, key, 'order');
             },

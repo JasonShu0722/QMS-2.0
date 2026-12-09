@@ -1,15 +1,22 @@
 import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CustomerLedgerCreateDto, CustomerLedgerFieldsDto, CustomerLedgerImportDto, CustomerLedgerItemDto, CustomerLedgerReceivingDto } from '../../src/modules/customer-quality/customer-complaint-ledger.dto.js';
 import { ComponentProjectResolutionDto } from '../../src/modules/platform-configuration/component-project.dto.js';
-import { normalizeComplaintFields, mergeComplaintSupplement, ledgerDisplayStatus } from '../../src/modules/customer-quality/customer-complaint-ledger.types.js';
+import { normalizeComplaintFields, mergeComplaintFields, mergeComplaintSupplement, ledgerDisplayStatus } from '../../src/modules/customer-quality/customer-complaint-ledger.types.js';
 
 const errors = async (type: new () => object, value: object) => validate(plainToInstance(type, value), { whitelist: true, forbidNonWhitelisted: true });
 
 describe('formal complaint ledger trust envelope and preserved content', () => {
-  it('accepts unknown row content, without customer, risk or engineer requirements', async () => {
+  it('replaces traceability consistently when changing between single and multiple codes', () => {
+    expect(mergeComplaintFields({ barcode: 'OLD' }, { barcodes: [] })).toEqual({ barcodes: [] });
+    expect(mergeComplaintSupplement({ barcodes: ['A', 'B'] }, { barcode: 'NEW' })).toEqual({ barcode: 'NEW' });
+    expect(normalizeComplaintFields(mergeComplaintFields({ barcodes: ['A', 'B'] }, { barcode: null })).normalized.barcodes).toEqual([]);
+  });
+  it('validates the raw envelope before the service checks manual registration requirements', async () => {
     expect(await errors(CustomerLedgerCreateDto, { fields: { complaintType: 'AFTER_SALES', quantity: '原文待补', occurredOn: '2026-02-30', mileage: { value: -1 } } })).toEqual([]);
+    expect(await errors(CustomerLedgerCreateDto, { fields: { barcodes: ['first', 'second'] }, qualityEngineerAssignmentId: randomUUID() })).toEqual([]);
   });
   it('rejects impersonation, unrecognized fields, malformed references and oversized raw input', async () => {
     for (const input of [
@@ -42,6 +49,12 @@ describe('formal complaint ledger trust envelope and preserved content', () => {
       .toMatchObject({ quantity: 2, mileage: 5000, productionOn: '2026-01-31' });
     for (const value of ['1e3', '0x10', -1, 1.2, '']) expect(normalizeComplaintFields({ quantity: value }).normalized.quantity).toBeNull();
     expect(() => normalizeComplaintFields({ quantity: Infinity })).toThrow();
+  });
+  it('normalizes a barcode list in order and projects legacy single codes as a list', () => {
+    const barcodes = [' leading ', '0002', 'leading'];
+    expect(normalizeComplaintFields({ barcodes })).toMatchObject({ raw: { barcodes }, normalized: { barcode: 'leading', barcodes: ['leading', '0002'] } });
+    expect(normalizeComplaintFields({ barcode: ' old code ' }).normalized).toMatchObject({ barcode: 'old code', barcodes: ['old code'] });
+    expect(normalizeComplaintFields({ barcode: 'old code', barcodes: [] }).normalized).toMatchObject({ barcode: null, barcodes: [] });
   });
   it.each([['零公里', 'ZERO_KM'], ['售后', 'AFTER_SALES']])('normalizes the Chinese complaint type %s without changing the original cell', (raw, canonical) => {
     const result = normalizeComplaintFields({ complaintType: raw });

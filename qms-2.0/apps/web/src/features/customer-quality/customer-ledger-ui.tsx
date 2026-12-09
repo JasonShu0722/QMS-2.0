@@ -16,8 +16,10 @@ export const typeLabel = (value: string | null) => value === 'ZERO_KM' ? '零公
 export const stageLabel = (value: LedgerItem['stage']) => value === 'NEW_PRODUCT' ? '新品' : value === 'MASS_PRODUCTION' ? '量产' : value === 'DISCONTINUED' ? '停产' : '阶段待匹配';
 export const ledgerMappedProject = (mapping: LedgerItem['mapping']) => mapping?.outcome !== 'inactive' && mapping?.project?.status === 'ACTIVE' ? mapping.project : null;
 export function ledgerProjectLabel(record: LedgerItem) {
-  const mapped = ledgerMappedProject(record.mapping);
-  return mapped ? `${mapped.code} · ${mapped.name}` : record.normalized.projectCode ?? '—';
+  return ledgerMappedProject(record.mapping)?.code ?? record.normalized.projectCode ?? '—';
+}
+export function ledgerBarcodes(record: LedgerItem) {
+  return record.normalized.barcodes ?? (record.normalized.barcode ? [record.normalized.barcode] : []);
 }
 export type LedgerConflict = { field: string; before: unknown; latest: unknown; local: unknown };
 export function ledgerChanges<T extends object>(before: T, draft: T): Partial<T> {

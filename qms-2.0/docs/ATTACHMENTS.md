@@ -45,7 +45,7 @@ P3实现公共附件边界；专业证据关系由领域模块维护。生产默
 | 制程不良品台账详情 `ProcessDefectLedgerPage` | 已采用。标准布局的基准，见[台账精调计划](../../docs/superpowers/plans/2026-11-24-qms-process-defect-ledger-flow.md#4-通用附件上传与预览)。 |
 | 通用完整 8D D4 `EightDAnalysisAttachments` | 走共享布局。制程、客诉、新品及供应商沿已有 `analysisFileIds` 和对应资源权限。 |
 | 制程不良品独立编辑器 `ProcessDefectEditor`、出货报告 `ProcessShipmentReportPanel`、新品早期质量 `NewProductQualityPage` | 随共享组件迁移，保留报告附件关联及早期质量办理状态。 |
-| 客诉处理 `CustomerComplaintProcessing`、旧客诉 8D `CustomerComplaintEightDPanel`、客诉解析 `CustomerAnalysisPanel`、客诉台账 `CustomerLedgerSourceAttachments` | 随共享组件迁移，保留事件证据、旧 8D 验证证据、FAE/SQE 分区及来源附件的编辑保护。 |
+| 客诉台账 `CustomerLedgerSourceAttachments`、客诉登记 `CustomerLedgerEditor` | 台账的基本信息与失效分析分别使用自己的附件资源。登记表单内选取附件，登记保存后以客诉资源上传和扫描。 |
 | 零公里和售后人工登记 `CustomerLedgerEditor` | 选择「登记并添加附件」后，先建立客诉编号，再在同一弹窗加载共享附件面板；登记及附件各自使用原幂等请求恢复。跟进中的客诉允许有读写权限的原登记人上传及完成本人附件；详情沿用来源附件的读取和维护权限。 |
 | 供应商审核 `SupplierAuditPage`、来料 `SupplierIncomingPage`、送货 `SupplierAsnPage`、PCN `SupplierPcnPage`、PPAP `SupplierPpapPage` | 随共享组件迁移，各入口保留现有办理状态、逐项绑定和内外部角色边界。 |
 | 供应商质量办理 `SupplierQualityPage`、答复历史 `SupplierResponseHistory`、披露 `SupplierDisclosure` / `SupplierDisclosedAttachments` | 随共享组件迁移，保留供应商答复证据、修订归属、披露授权及只读限制。 |

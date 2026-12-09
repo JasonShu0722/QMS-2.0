@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { importLedgerComplaint } from './customer-ledger.fixture.js';
 import { jest } from '@jest/globals';
 import { isDisposableLoopbackPostgres } from '../disposable-postgres.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -111,7 +112,7 @@ describe('PR75 analysis assignment recovery and accepted responsibility on real 
       const engineer = await person([read, write, 'customer-quality:complaints:reassign']);
       const configurer = await person(['organization:structure:manage', 'account:roles:read', 'account:roles:assign', read, write, 'customer-quality:complaints:reassign']);
       await prisma.session.update({ where: { id: configurer.actor.sessionId }, data: { mfaVerifiedAt: new Date() } });
-      const row = await ledger.create(engineer.actor, { fields: { complaintType: 'AFTER_SALES' } }, randomUUID(), randomUUID());
+      const row = await importLedgerComplaint(ledger, engineer.actor, { complaintType: 'AFTER_SALES' });
       await prisma.customerQualityComplaint.update({ where: { id: row.id }, data: {
         qualityEngineerId: engineer.actor.id, qualityEngineerAssignmentId: engineer.assignmentId, qualityEngineerSource: 'MANUAL',
       } });
@@ -196,7 +197,7 @@ describe('PR75 analysis assignment recovery and accepted responsibility on real 
     const project = await components.createProject(manager.actor, organizationId,
       { code, name: 'Accepted MASS', stage: 'MASS_PRODUCTION', customerEngineerAssignmentId: qe.assignmentId }, randomUUID(), randomUUID());
     await components.createMapping(manager.actor, organizationId, { componentCode: code, projectRecordId: project.id, productCategory: 'controller' }, randomUUID(), randomUUID());
-    const row = await ledger.create(qe.actor, { fields: { componentCode: code } }, randomUUID(), randomUUID());
+    const row = await importLedgerComplaint(ledger, qe.actor, { componentCode: code });
     await components.updateProject(manager.actor, organizationId, project.id, { expectedVersion: project.version, stage: 'NEW_PRODUCT' }, randomUUID(), randomUUID());
     expect(await service.summary(qe.actor, row.id)).toMatchObject({ canDispatch: true, canRecoverAssignment: false });
     expect(await service.candidates(qe.actor, row.id, 'FAE')).toEqual(expect.arrayContaining([expect.objectContaining({ userId: fae.actor.id })]));
@@ -268,7 +269,7 @@ describe('PR75 analysis assignment recovery and accepted responsibility on real 
     const components = module.get(ComponentProjectService), code = randomUUID();
     const project = await components.createProject(configurer.actor, organizationId, { code, name: 'Accepted NEW', stage: 'NEW_PRODUCT', projectEngineerAssignmentId: owner.assignmentId }, randomUUID(), randomUUID());
     await components.createMapping(configurer.actor, organizationId, { componentCode: code, projectRecordId: project.id, productCategory: 'controller' }, randomUUID(), randomUUID());
-    const row = await ledger.create(owner.actor, { fields: { componentCode: code } }, randomUUID(), randomUUID());
+    const row = await importLedgerComplaint(ledger, owner.actor, { componentCode: code });
     await components.updateProject(configurer.actor, organizationId, project.id, { expectedVersion: project.version, stage: 'MASS_PRODUCTION', customerEngineerAssignmentId: qe.assignmentId }, randomUUID(), randomUUID());
     await permission(owner, projectPermission, false);
     try {

@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../i18n/Language';
 import { AttachmentPanel } from './AttachmentPanel';
-import { CustomerComplaintEightDPanel } from '../customer-quality/CustomerComplaintEightDPanel';
 import { EightDAnalysisAttachments } from '../process-eight-d/EightDAnalysisAttachments';
 import type { EightDRead } from '../process-eight-d/eight-d';
 
@@ -55,6 +54,54 @@ function sample() {
   Object.defineProperty(selected, 'arrayBuffer', { value: async () => new TextEncoder().encode('sample').buffer });
   return selected;
 }
+
+it('stages selected and dropped files and retries completion against the issued resource without repeating uploads', async () => {
+  const { useAttachmentStaging } = await import('./useAttachmentStaging');
+  vi.stubGlobal('crypto', webcrypto);
+  const issued = { resourceType: 'CustomerComplaint', resourceId: 'issued-complaint' };
+  const uploaded = vi.fn(async (input: string, init?: RequestInit) => {
+    if (input.endsWith('/csrf')) return json({ csrfToken: 'test-csrf' });
+    if (input.endsWith('/uploads')) {
+      const body = JSON.parse(String(init?.body));
+      expect(body).toMatchObject(issued);
+      return json({ file: { ...file, ...issued, id: body.originalName }, uploadUrl: 'https://objects.example.test/staged', headers: {} });
+    }
+    if (input.startsWith('https://')) return new Response(null);
+    if (input.endsWith('/second.txt/complete') && uploaded.mock.calls.filter(([path]) => path === input).length === 1) throw new TypeError('response lost');
+    return json({ ...file, ...issued });
+  });
+  vi.stubGlobal('fetch', uploaded);
+  const save = vi.fn();
+  function Registration() {
+    const staging = useAttachmentStaging(issued.resourceType);
+    return <><AttachmentPanel staging={staging} /><button type="button" disabled={staging.preparing} onClick={() => { save(staging.upload(issued)); }}>Save</button></>;
+  }
+  render(<LanguageProvider><Registration /></LanguageProvider>);
+  const second = new File(['second'], 'second.txt', { type: 'text/plain' });
+  Object.defineProperty(second, 'arrayBuffer', { value: async () => new TextEncoder().encode('second').buffer });
+  fireEvent.change(screen.getByLabelText('选择附件'), { target: { files: [sample()] } });
+  await screen.findByText('sample.txt');
+  fireEvent.click(screen.getByRole('button', { name: '预览附件 sample.txt' }));
+  const preview = screen.getByRole('dialog', { name: 'sample.txt' });
+  const text = await within(preview).findByText('sample');
+  await waitFor(() => expect(text).toBeVisible());
+  fireEvent.click(within(preview).getByRole('button', { name: '关闭' }));
+  fireEvent.drop(screen.getByRole('group', { name: '上传附件' }), { dataTransfer: { files: [second] } });
+  await screen.findByText('second.txt');
+  expect(uploaded).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await act(async () => { await expect(save.mock.calls[0]![0]).rejects.toThrow('response lost'); });
+  expect(screen.queryByText('sample.txt')).not.toBeInTheDocument();
+  expect(screen.getByText('second.txt')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await act(async () => { await save.mock.calls[1]![0]; });
+  expect(screen.getByText('暂无附件')).toBeVisible();
+  expect(uploaded.mock.calls.filter(([path]) => path.endsWith('/uploads'))).toHaveLength(2);
+  expect(uploaded.mock.calls.filter(([path]) => path.startsWith('https://'))).toHaveLength(2);
+  const completeSecond = uploaded.mock.calls.filter(([path]) => path.endsWith('/second.txt/complete'));
+  expect(completeSecond).toHaveLength(2);
+  expect(new Headers(completeSecond[0]![1]?.headers).get('idempotency-key')).toBe(new Headers(completeSecond[1]![1]?.headers).get('idempotency-key'));
+});
 
 function jpegSample(width = 4000, height = 3000) {
   const bytes = new Uint8Array([255, 216, 255, 192, 0, 11, 8, height >> 8, height & 255, width >> 8, width & 255, 1, 1, 17, 0]);
@@ -647,21 +694,4 @@ it('keeps a readable attachment accessible after a write-only denial', async () 
   expect(writeDenied).toHaveBeenCalledWith(expect.objectContaining({ status: 403 }));
   expect(denied).not.toHaveBeenCalled();
   expect(await screen.findByRole('button', { name: '下载附件' })).toBeEnabled();
-});
-
-it('keeps saved legacy customer evidence accessible in the historical read-only panel', async () => {
-  vi.stubGlobal('crypto', webcrypto);
-  const draft = { complaintId: 'complaint-1', version: 1, status: 'DRAFT', archiveChecklist: [], verificationEvidenceFileIds: [file.id] };
-  const clean = { ...file, status: 'AVAILABLE', scanStatus: 'CLEAN', version: 3 };
-  const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
-    if (path.endsWith('/csrf')) return json({ csrfToken: 'csrf' });
-    if (path.endsWith('/8d')) return json(draft);
-    return json(clean);
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  render(<LanguageProvider><CustomerComplaintEightDPanel complaintId="complaint-1" /></LanguageProvider>);
-  expect(await screen.findByRole('button', { name: '下载附件' })).toBeEnabled();
-  expect(screen.queryByLabelText('选择附件')).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '保存 8D 草稿' })).not.toBeInTheDocument();
-  expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true);
 });

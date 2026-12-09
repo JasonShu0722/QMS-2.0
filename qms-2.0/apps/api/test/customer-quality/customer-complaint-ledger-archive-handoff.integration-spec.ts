@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { importLedgerComplaint } from './customer-ledger.fixture.js';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../src/database/prisma.service.js';
 import { AdminMutationService, type AdminActor } from '../../src/common/security/admin-mutation.service.js';
@@ -227,7 +228,7 @@ describe('N4 genuine archive boundary and accepted engineer handoff on PostgreSQ
     const code = randomUUID();
     const project = await components.createProject(engineer, organizationId, { code, name: 'Late first CQE', stage: 'NEW_PRODUCT' }, randomUUID(), randomUUID());
     await components.createMapping(engineer, organizationId, { componentCode: code, projectRecordId: project.id, productCategory: 'controller' }, randomUUID(), randomUUID());
-    const row = await ledger.create(registrar, { fields: { complaintType: 'ZERO_KM', componentCode: code } }, randomUUID(), randomUUID());
+    const row = await importLedgerComplaint(ledger, registrar, { complaintType: 'ZERO_KM', componentCode: code });
     const original = await prisma.customerQualityComplaint.findUniqueOrThrow({ where: { id: row.id } });
     expect(original).toMatchObject({ registeredStage: 'NEW_PRODUCT', qualityEngineerId: null, qualityEngineerAssignmentId: null });
     expect(original.ledgerMappingSnapshot).toMatchObject({ project: { stage: 'NEW_PRODUCT' } });
@@ -264,7 +265,7 @@ describe('N4 genuine archive boundary and accepted engineer handoff on PostgreSQ
     const code = randomUUID();
     const project = await components.createProject(engineer, organizationId, { code, name: 'Handoff', stage: 'NEW_PRODUCT', projectEngineerAssignmentId: assignmentId }, randomUUID(), randomUUID());
     await components.createMapping(engineer, organizationId, { componentCode: code, projectRecordId: project.id, productCategory: 'controller' }, randomUUID(), randomUUID());
-    const row = await ledger.create(registrar, { fields: { complaintType: 'ZERO_KM', componentCode: code } }, randomUUID(), randomUUID());
+    const row = await importLedgerComplaint(ledger, registrar, { complaintType: 'ZERO_KM', componentCode: code });
     const original = await prisma.customerQualityComplaint.findUniqueOrThrow({ where: { id: row.id } });
     expect(original.registeredStage).toBe('NEW_PRODUCT');
     await expect(ledger.update(engineer, row.id, { expectedVersion: row.version, fields: {}, qualityEngineerAssignmentId: cqeAssignmentId }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409, response: { code: 'CUSTOMER_LEDGER_ENGINEER_UNAVAILABLE' } });

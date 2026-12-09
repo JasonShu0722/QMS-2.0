@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { importLedgerComplaint } from './customer-ledger.fixture.js';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../src/database/prisma.service.js';
 import { AdminMutationService, type AdminActor } from '../../src/common/security/admin-mutation.service.js';
@@ -24,7 +25,7 @@ describe('Consolidated ledger creation and supplement import on real PostgreSQL'
   const ledger = new CustomerComplaintLedgerService(prisma, mutations, audit, components, organizations);
   const organizationId = randomUUID();
   let registrar: AdminActor, engineer: AdminActor, cqe: AdminActor, assignmentId: string, cqeAssignmentId: string;
-  const create = (fields: object = {}, extra = {}) => ledger.create(registrar, { fields, ...extra }, randomUUID(), randomUUID());
+  const create = (fields: object = {}, extra: { customerId?: string | null } = {}) => importLedgerComplaint(ledger, registrar, fields, extra.customerId);
   async function withHistoricalOwner(fields: object, owner: AdminActor, ownerAssignmentId: string) {
     const row = await create(fields);
     await prisma.customerQualityComplaint.update({ where: { id: row.id }, data: {
@@ -99,8 +100,6 @@ describe('Consolidated ledger creation and supplement import on real PostgreSQL'
     expect(imported.items.map(item => item.record?.customerId)).toEqual([customer.id, customer.id, null, null, null]);
     expect(imported.items.map(item => item.record?.raw.customerName)).toEqual(rows.map(row => row.fields.customerName));
     expect(imported.items[1]?.record?.normalized.customerName).toBe('Master Customer');
-    const manual = await create({ customerName: 'MASTER CUSTOMER' });
-    expect(manual.customerId).toBe(customer.id);
     const unlinked = await create({ customerName: 'C-MASTER' }, { customerId: null });
     expect(unlinked.customerId).toBeNull();
     const unresolved = await create({ customerName: 'Unknown' });
@@ -113,8 +112,9 @@ describe('Consolidated ledger creation and supplement import on real PostgreSQL'
 
   it.each(['manual', 'ADD'] as const)('stores selected customer B and retains raw customer A on %s creation', async entry => {
     const customer = await prisma.customerQualityCustomer.create({ data: { organizationId, code: randomUUID(), name: 'Selected customer B', createdById: registrar.id, updatedById: registrar.id } });
-    const fields = { customerName: '  Original customer A  ' };
-    const saved = entry === 'manual' ? await create(fields, { customerId: customer.id })
+    const fields = entry === 'manual' ? { customerName: '  Original customer A  ', componentCode: randomUUID(), defectDescription: 'Confirmed defect', quantity: 1, occurredOn: '2026-12-08' }
+      : { customerName: '  Original customer A  ' };
+    const saved = entry === 'manual' ? await ledger.create(registrar, { customerId: customer.id, registerPendingComponent: true, fields }, randomUUID(), randomUUID())
       : (await commit({ mode: 'CONTINUE', rows: [{ rowNumber: 1, action: 'ADD', fields, customerId: customer.id }] })).items[0]?.record;
     const expected = { customerId: customer.id, raw: fields, normalized: { customerName: customer.name } };
     expect(saved).toMatchObject(expected);

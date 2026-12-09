@@ -1,7 +1,8 @@
 import type { components } from '@qms/contracts';
 import { createHash, webcrypto } from 'node:crypto';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import userEvent from '@testing-library/user-event';
+import { useState, type ReactNode } from 'react';
 import { ConfigProvider } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -65,7 +66,11 @@ function guarded(children: ReactNode) {
   return <ConfigProvider theme={{ token: { motion: false } }}><LanguageProvider><MemoryRouter><UnsavedChangesProvider>{children}</UnsavedChangesProvider></MemoryRouter></LanguageProvider></ConfigProvider>;
 }
 function detail(next = record, userId = 'qe', rights = permissions) {
-  return guarded(<CustomerLedgerDetail record={next} organizationId={org} candidates={people} userId={userId} permissions={rights} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => next} />);
+  return guarded(<DetailFixture next={next} userId={userId} rights={rights} />);
+}
+function DetailFixture({ next, userId, rights }: { next: typeof record; userId: string; rights: string[] }) {
+  const [header, setHeader] = useState<HTMLDivElement | null>(null);
+  return <><div ref={setHeader} /><CustomerLedgerDetail record={next} organizationId={org} candidates={people} userId={userId} permissions={rights} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => next} headerActions={header} /></>;
 }
 
 it('loads all bound source FileDto IDs through the public ledger list without counting or splitting rows', async () => {
@@ -76,7 +81,27 @@ it('loads all bound source FileDto IDs through the public ledger list without co
   expect(fetchMock.mock.calls.filter(([, init]) => init?.method && init.method !== 'GET')).toHaveLength(0);
   expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/analysis') || String(url).includes('/complaints/'))).toBe(false);
   expect(screen.getByRole('region', { name: '客诉来源附件' })).toBeVisible();
-  expect(screen.getByRole('button', { name: '刷新来源附件' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '刷新附件' })).toBeEnabled();
+});
+
+it.each([false, true])('refreshes the associations and file metadata together in one request (analysis=%s)', async analysis => {
+  const resourceType = analysis ? 'CustomerComplaintFailureAnalysis' : 'CustomerComplaint';
+  const endpoint = analysis ? path.replace('/attachments?', '/analysis-attachments?') : path;
+  list = [{ ...file, resourceType, status: 'QUARANTINED', scanStatus: 'PENDING' }, { ...other, resourceType }];
+  const dispatch = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input, init) => String(input) === endpoint ? json(list) : dispatch(input, init));
+  render(<LanguageProvider><CustomerLedgerSourceAttachments analysis={analysis} recordId={id} organizationId={org} readOnly onDenied={vi.fn()} /></LanguageProvider>);
+  await screen.findByText('等待安全扫描');
+  const refresh = screen.getByRole('button', { name: /^刷新/ });
+  expect(refresh).toHaveAccessibleName('刷新附件');
+  const added = { ...file, resourceType, id: '55555555-5555-4555-8555-555555555555', originalName: '后来添加的附件.txt' };
+  list = [{ ...file, resourceType, version: 4 }, added];
+  fireEvent.click(refresh);
+  expect(await screen.findByText(added.originalName)).toBeVisible();
+  expect(screen.queryByText(other.originalName)).not.toBeInTheDocument();
+  expect(screen.queryByText('等待安全扫描')).not.toBeInTheDocument();
+  expect(fetchMock.mock.calls.filter(([url]) => url === endpoint)).toHaveLength(2);
+  expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/files/'))).toHaveLength(0);
 });
 
 it('keeps failure analysis files in their own attachment section', async () => {
@@ -123,7 +148,7 @@ it('starts a fresh failure analysis upload after a completion version conflict',
   render(<LanguageProvider><CustomerLedgerSourceAttachments analysis recordId={id} organizationId={org} readOnly={false} onDenied={vi.fn()} /></LanguageProvider>);
   await chooseUpload();
   await screen.findByText('analysis-conflict');
-  fireEvent.click(screen.getByRole('button', { name: '重新选择失效分析附件' }));
+  fireEvent.click(screen.getByRole('button', { name: '放弃重试' }));
   await chooseUpload();
   expect(await screen.findByText(newFile.originalName)).toBeVisible();
   expect(new Set(uploadKeys).size).toBe(2);
@@ -174,7 +199,7 @@ it.each(['ZERO_KM', 'AFTER_SALES'] as const)('registers %s once and preserves th
   const network = uploadNetwork();
   const dispatch = fetchMock.getMockImplementation()!;
   const createRequests: RequestInit[] = [];
-  const uploadRequests: RequestInit[] = [];
+  const completionRequests: RequestInit[] = [];
   fetchMock.mockImplementation(async (input, init) => {
     const url = String(input);
     if (url === base && init?.method === 'POST') {
@@ -182,54 +207,67 @@ it.each(['ZERO_KM', 'AFTER_SALES'] as const)('registers %s once and preserves th
       if (createRequests.length === 1) throw new TypeError('Lost registration response');
       return json(created);
     }
-    if (url === '/api/v1/files/uploads' && init) {
-      uploadRequests.push(init);
-      if (uploadRequests.length === 1) return json({ code: 'FILE_RESOURCE_DENIED' }, 403);
+    if (url.includes('/component-options')) return json({ exactMatch: true, items: [{ code: 'PART-1', name: '现有组件', projectCode: 'PROJECT-1', stage: 'MASS_PRODUCTION' }] });
+    if (url.includes('/candidates')) return json({ items: people });
+    if (url.endsWith('/complete') && init) {
+      completionRequests.push(init);
+      if (completionRequests.length === 1) throw new TypeError('Lost attachment response');
     }
     return dispatch(input, init);
   });
   const saved = vi.fn();
-  const view = render(guarded(<CustomerLedgerEditor organizationId={org} onDenied={vi.fn()} onClose={vi.fn()} onSaved={saved} refreshDetail={async () => undefined} />));
+  const customer = { id: record.id, organization_id: org, code: 'C-1', name: '清单客户', active: true, version: 1 };
+  const view = render(guarded(<CustomerLedgerEditor organizationId={org} customers={[customer]} onDenied={vi.fn()} onClose={vi.fn()} onSaved={saved} refreshDetail={async () => undefined} />));
   const entry = screen.getByText('人工登记客诉', { selector: '.ant-modal-title' }).closest<HTMLElement>('[role="dialog"]')!;
-  fireEvent.change(within(entry).getByLabelText('客诉类型'), { target: { value: complaintType } });
-  fireEvent.change(within(entry).getByLabelText('件数'), { target: { value: '4' } });
-  fireEvent.click(within(entry).getByRole('button', { name: '登记并添加附件' }));
-  fireEvent.click(await within(entry).findByText('核对并重试原请求', { selector: 'button span' }));
-  await within(entry).findByText('客诉已登记');
-  expect(within(entry).getByRole('checkbox', { name: '保留原图' })).toBeEnabled();
-  expect(within(entry).getByRole('button', { name: '拍照上传' })).toBeVisible();
+  const dialog = within(entry);
+  const search = (label: string, value: string) => {
+    const input = dialog.getByRole('combobox', { name: label });
+    fireEvent.mouseDown(input);
+    fireEvent.change(input, { target: { value } });
+  };
+  fireEvent.change(dialog.getByLabelText('客诉类型'), { target: { value: complaintType } });
+  search('客户', customer.code);
+  fireEvent.click(await screen.findByRole('option', { name: customer.name }));
+  search('组件号', 'PART-1');
+  fireEvent.click(await screen.findByText(/现有组件/));
+  fireEvent.change(dialog.getByLabelText('详细故障描述'), { target: { value: '实测异常' } });
+  fireEvent.change(dialog.getByLabelText('件数'), { target: { value: '4' } });
+  await userEvent.type(dialog.getByLabelText('发生日期'), '2026-12-01{Enter}');
+  expect(dialog.getByText('客诉来源附件').closest('details')).not.toHaveAttribute('open');
+  await userEvent.click(dialog.getByText('客诉来源附件'));
+  expect(dialog.getByRole('checkbox', { name: '保留原图' })).toBeEnabled();
+  expect(dialog.getByRole('button', { name: '拍照上传' })).toBeVisible();
+  await chooseUpload();
+  expect(await dialog.findByText('客户清单.txt')).toBeVisible();
+  expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/v1/files/'))).toBe(false);
+  expect(beforeUnloadPrevented()).toBe(true);
+  await userEvent.click(dialog.getByText('客诉来源附件'));
+  fireEvent.click(dialog.getByRole('button', { name: '登记' }));
+  fireEvent.click(await dialog.findByText('核对并重试原请求', { selector: 'button span' }));
+  const retry = await dialog.findByRole('button', { name: '重试附件上传' });
   expect(createRequests).toHaveLength(2);
   expect(new Headers(createRequests[0]!.headers).get('Idempotency-Key')).toBeTruthy();
   expect(new Headers(createRequests[0]!.headers).get('Idempotency-Key')).toBe(new Headers(createRequests[1]!.headers).get('Idempotency-Key'));
   expect(createRequests[0]!.body).toBe(createRequests[1]!.body);
   expect(JSON.parse(String(createRequests[1]!.body)).fields).toMatchObject({ complaintType, quantity: '4' });
 
-  await chooseUpload();
-  await vi.waitFor(() => expect(uploadRequests).toHaveLength(1), { timeout: 5000 });
-  const retry = await within(entry).findByRole('button', { name: '重试上传' });
-  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === path)).toBe(true));
-  expect(beforeUnloadPrevented()).toBe(true);
-  fireEvent.click(within(entry).getByRole('button', { name: '完成' }));
-  const warning = await screen.findByRole('dialog', { name: '当前草稿尚未保存，继续将放弃修改。' });
-  fireEvent.click(within(warning).getByRole('button', { name: '继续编辑' }));
   expect(beforeUnloadPrevented()).toBe(true);
   fireEvent.click(retry);
   await waitFor(() => expect(network.ready()).toBe(true));
-  expect(uploadRequests).toHaveLength(2);
-  expect(new Headers(uploadRequests[0]!.headers).get('Idempotency-Key')).toBe(new Headers(uploadRequests[1]!.headers).get('Idempotency-Key'));
-  expect(JSON.parse(String(uploadRequests[1]!.body))).toMatchObject({ resourceType: 'CustomerComplaint', resourceId: id });
+  const uploads = fetchMock.mock.calls.filter(([url]) => url === '/api/v1/files/uploads');
+  expect(uploads).toHaveLength(1);
+  expect(completionRequests).toHaveLength(2);
+  expect(new Headers(completionRequests[0]!.headers).get('Idempotency-Key')).toBe(new Headers(completionRequests[1]!.headers).get('Idempotency-Key'));
+  expect(JSON.parse(String(uploads[0]![1]?.body))).toMatchObject({ resourceType: 'CustomerComplaint', resourceId: id });
   await network.complete();
-  expect(await within(entry).findByRole('img', { name: '等待安全扫描' })).toBeVisible();
-  expect(within(entry).queryByRole('button', { name: /预览附件/ })).not.toBeInTheDocument();
-  network.scanned();
-  fireEvent.click(within(entry).getByRole('button', { name: '刷新附件' }));
-  expect(await within(entry).findByRole('button', { name: /预览附件/ })).toBeVisible();
-  await waitFor(() => expect(beforeUnloadPrevented()).toBe(false));
-  fireEvent.click(within(entry).getByRole('button', { name: '完成' }));
-  expect(saved).toHaveBeenCalledExactlyOnceWith(created);
+  await waitFor(() => expect(saved).toHaveBeenCalledExactlyOnceWith(created));
   view.rerender(detail(created));
   const source = await screen.findByRole('region', { name: '客诉来源附件' });
   expect(await within(source).findByText(other.originalName)).toBeVisible();
+  expect(await within(source).findByRole('img', { name: '等待安全扫描' })).toBeVisible();
+  network.scanned();
+  fireEvent.click(within(source).getByRole('button', { name: '刷新附件' }));
+  expect(await within(source).findByRole('button', { name: `预览附件 ${other.originalName}` })).toBeVisible();
   expect(createRequests).toHaveLength(2);
 }, 35_000);
 
@@ -251,13 +289,13 @@ it.each([
   expect(await screen.findByText('等待安全扫描')).toBeVisible();
   expect(screen.getByLabelText('保存台账动作')).toBeDisabled();
   network.scanned();
-  fireEvent.click(screen.getByRole('button', { name: '刷新附件' }));
+  fireEvent.click(within(screen.getByRole('region', { name: '客诉来源附件' })).getByRole('button', { name: '刷新附件' }));
   await waitFor(() => expect(screen.getByLabelText('保存台账动作')).toBeEnabled());
   fireEvent.click(screen.getByLabelText('保存台账动作'));
   const url = `/api/v1/customer-quality/ledger/${id}/${endpoint}`;
   await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => input === url)).toBe(true));
   expect(JSON.parse(String(fetchMock.mock.calls.find(([input]) => input === url)?.[1]?.body))).toEqual({ organizationId: org, expectedVersion: 1, note: '实际结论' });
-  expect(within(screen.getByRole('region', { name: '登记' })).getByText('27', { selector: 'dd' })).toBeVisible();
+  expect(within(screen.getByRole('region', { name: '基本信息' })).getByText('27', { selector: 'dd' })).toBeVisible();
 });
 
 it('blocks edit and reassignment saves but allows cancelling the editor back to the same pending panel', async () => {
@@ -374,13 +412,13 @@ it('does not show a loading or failed list as empty and offers a real list retry
   fetchMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   render(content());
   await waitFor(() => expect(finish).toBeTypeOf('function'));
-  expect(screen.getByLabelText('正在读取来源附件')).toBeInTheDocument();
+  expect(screen.getByLabelText('正在加载附件')).toBeInTheDocument();
   expect(screen.queryByText('暂无附件')).not.toBeInTheDocument();
   await act(async () => finish(json({ code: 'UNAVAILABLE', message: 'private internals', traceId: 'source-list-failed' }, 503)));
   expect(await screen.findByText('source-list-failed')).toBeVisible();
   expect(screen.queryByText('暂无附件')).not.toBeInTheDocument();
   expect(screen.queryByText('private internals')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '重试读取来源附件' }));
+  fireEvent.click(screen.getByRole('button', { name: '刷新附件' }));
   expect(await screen.findByText(file.originalName)).toBeVisible();
 });
 
@@ -393,15 +431,19 @@ it.each([401, 403])('forwards list denial %s to the owning page, not an empty li
   expect(screen.queryByLabelText('选择附件')).not.toBeInTheDocument();
 });
 
-it('forwards metadata denial through the real shared panel', async () => {
+it('forwards denial of an attachment refresh through the real shared panel', async () => {
   const denied = vi.fn();
+  let authorized = true;
   fetchMock.mockImplementation(async input => {
     const url = String(input);
     if (url === '/api/v1/auth/session') return json(session);
-    if (url === path) return json([file]);
+    if (url === path && authorized) return json([file]);
     return json({ code: 'FILE_RESOURCE_DENIED', traceId: 'metadata-denied' }, 403);
   });
   render(content(false, denied));
+  await screen.findByText(file.originalName);
+  authorized = false;
+  fireEvent.click(screen.getByRole('button', { name: '刷新附件' }));
   await waitFor(() => expect(denied).toHaveBeenCalledWith(expect.objectContaining({ status: 403 })));
   expect(screen.queryByLabelText('选择附件')).not.toBeInTheDocument();
 });
@@ -463,7 +505,7 @@ it('mounts two source attachments without changing the canonical quantity or cre
   render(detail());
   expect(await screen.findByText(file.originalName)).toBeVisible();
   expect(await screen.findByText(other.originalName)).toBeVisible();
-  expect(within(screen.getByRole('region', { name: '登记' })).getByText('27', { selector: 'dd' })).toBeVisible();
+  expect(within(screen.getByRole('region', { name: '基本信息' })).getByText('27', { selector: 'dd' })).toBeVisible();
   expect(fetchMock.mock.calls.filter(([, init]) => init?.method && init.method !== 'GET')).toHaveLength(0);
 });
 
@@ -500,7 +542,7 @@ it.each([401, 403])('clears the whole owning ledger page on source list %s', asy
     throw new Error(`Unexpected request: ${url}`);
   });
   await act(async () => {
-    render(<ConfigProvider theme={{ token: { motion: false } }}><LanguageProvider><MemoryRouter initialEntries={[`/app/customer-quality?complaintId=${id}&organizationId=${org}`]}><UnsavedChangesProvider><CustomerQualityPage renderAnalysis={() => null} /></UnsavedChangesProvider></MemoryRouter></LanguageProvider></ConfigProvider>);
+    render(<ConfigProvider theme={{ token: { motion: false } }}><LanguageProvider><MemoryRouter initialEntries={[`/app/customer-quality?complaintId=${id}&organizationId=${org}`]}><UnsavedChangesProvider><CustomerQualityPage /></UnsavedChangesProvider></MemoryRouter></LanguageProvider></ConfigProvider>);
   });
   expect(fetchMock.mock.calls.map(([url]) => url)).toContain(path);
   expect(screen.getByRole('dialog', { name: '客诉详情' })).toBeVisible();
@@ -636,11 +678,9 @@ it('G5 adds only genuinely CLEAN uploaded source IDs to previews and keeps them 
   network.scanned();
   fireEvent.click(source.getByLabelText('刷新附件'));
   expect(await source.findByLabelText(`预览附件 ${current.originalName}`)).toBeEnabled();
-  await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(2));
-  fireEvent.click(source.getByLabelText('刷新来源附件'));
   await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(3));
   expect(source.getByLabelText(`预览附件 ${current.originalName}`)).toBeEnabled();
-  expect(within(screen.getByRole('region', { name: '登记' })).getByText('27', { selector: 'dd' })).toBeVisible();
+  expect(within(screen.getByRole('region', { name: '基本信息' })).getByText('27', { selector: 'dd' })).toBeVisible();
   expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes('/ledger/') && init?.method)).toBe(false);
 });
 
@@ -652,6 +692,6 @@ it('G5 does not acknowledge a CLEAN local receipt bound to a different resource'
   await network.complete(true);
   await waitFor(() => expect(screen.queryByLabelText('正在处理附件')).not.toBeInTheDocument());
   expect(beforeUnloadPrevented()).toBe(true);
-  expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(1);
+  expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(2);
   expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes('/ledger/') && init?.method)).toBe(false);
 });

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { importLedgerComplaint } from './customer-ledger.fixture.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../../src/database/prisma.service.js';
 import { AdminMutationService, type AdminActor } from '../../src/common/security/admin-mutation.service.js';
@@ -48,7 +49,7 @@ describe('formal customer ledger file authorization on PostgreSQL', () => {
     const department = await prisma.department.create({ data: { organizationId: organization.id, code: randomUUID(), name: 'Quality section' } });
     const position = await prisma.position.create({ data: { organizationId: organization.id, departmentId: department.id, code: randomUUID(), name: 'Not an authorization rule' } });
     const assignment = await prisma.userPosition.create({ data: { organizationId: organization.id, userId: engineer.id, positionId: position.id, startedAt: new Date(Date.now() - 3600000) } });
-    const row = await ledger.create(engineer, { fields: { complaintType: 'AFTER_SALES', defectDescription: 'File boundary', quantity: 1 } }, randomUUID(), randomUUID());
+    const row = await importLedgerComplaint(ledger, engineer, { complaintType: 'AFTER_SALES', defectDescription: 'File boundary', quantity: 1 });
     await prisma.customerQualityComplaint.update({ where: { id: row.id }, data: {
       qualityEngineerId: engineer.id, qualityEngineerAssignmentId: assignment.id, qualityEngineerSource: 'MANUAL',
     } });
@@ -113,7 +114,7 @@ describe('formal customer ledger file authorization on PostgreSQL', () => {
   it.each(['ZERO_KM', 'AFTER_SALES'] as const)('allows %s registrars to upload and complete source files when a different engineer is assigned', async complaintType => {
     const f = await fixture();
     const original = await prisma.customerQualityComplaint.findUniqueOrThrow({ where: { id: f.row.id } });
-    const row = await ledger.create(f.other, { fields: { complaintType, defectDescription: 'Initial evidence', quantity: 1 } }, randomUUID(), randomUUID());
+    const row = await importLedgerComplaint(ledger, f.other, { complaintType, defectDescription: 'Initial evidence', quantity: 1 });
     await prisma.customerQualityComplaint.update({ where: { id: row.id }, data: {
       qualityEngineerId: f.engineer.id, qualityEngineerAssignmentId: original.qualityEngineerAssignmentId, qualityEngineerSource: 'MAPPING',
     } });
@@ -149,7 +150,7 @@ describe('formal customer ledger file authorization on PostgreSQL', () => {
 
   it('serializes actual file lists for one user/session without upgrading a shared user lock', async () => {
     const f = await fixture();
-    const otherRow = await ledger.create(f.engineer, { fields: { complaintType: 'AFTER_SALES', defectDescription: 'Another file resource', quantity: 1 } }, randomUUID(), randomUUID());
+    const otherRow = await importLedgerComplaint(ledger, f.engineer, { complaintType: 'AFTER_SALES', defectDescription: 'Another file resource', quantity: 1 });
     let signalReady!: (pid: number) => void;
     let releaseFirst!: () => void;
     const ready = new Promise<number>(resolve => { signalReady = resolve; });

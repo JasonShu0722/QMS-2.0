@@ -14,6 +14,10 @@
 .customer-ledger-table .process-quality-filter-title { vertical-align: middle; }
 .customer-ledger-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--qms-form-column-min)), 1fr)); gap: var(--qms-section-gap); min-width: 0; padding: 0; margin: var(--qms-section-gap) 0; border: 0; }
 .customer-ledger-form > label { display: grid; align-content: start; gap: var(--qms-section-gap); min-width: 0; overflow-wrap: anywhere; }
+.customer-ledger-editor-grid { gap: 8px; }
+.customer-ledger-editor-field { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.customer-ledger-editor-field > :is(.ant-picker, .ant-select) { width: 100%; min-width: 0; }
+.customer-ledger-editor-field > span > [aria-hidden], .customer-ledger-editor-error { color: var(--qms-danger); }
 .customer-ledger-reference { display: grid; align-content: start; gap: var(--qms-section-gap); min-width: 0; }
 .customer-ledger-reference .supplier-reference-select { flex: 1; min-width: 0; }
 .customer-ledger-reference .ant-select { width: 100%; }
@@ -26,11 +30,7 @@
 .customer-ledger-raw { white-space: pre-wrap; overflow-wrap: anywhere; }
 .customer-ledger-detail { display: grid; gap: var(--qms-section-gap); }
 .customer-ledger-detail .process-quality-registration-header > h3 { font-size: 15px; margin: 0; }
-.customer-ledger-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 100%; }
-.customer-ledger-facts > div { min-width: 0; padding: 8px; border-bottom: 1px solid var(--qms-border); }
-.customer-ledger-facts dt { font-weight: 600; }
-.customer-ledger-facts dd { margin: 4px 0 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .customer-ledger-detail summary, .customer-ledger-filters summary, .customer-quality-import summary { cursor: pointer; padding: 8px 0; }
 .customer-ledger-supplement { display: grid; gap: 8px; min-width: 250px; }
-@media (max-width: 720px) { .customer-ledger-facts { grid-template-columns: minmax(0, 1fr); } .customer-ledger-warning { width: 32px; height: 32px; } }
+@media (max-width: 720px) { .customer-ledger-warning { width: 32px; height: 32px; } }
 @media (max-width: 720px) { .customer-quality-page { padding: 0;  min-width: 0; } .customer-quality-card { padding: var(--qms-card-padding); } }
