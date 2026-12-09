@@ -261,8 +261,8 @@ describe.each(Object.values(domains))('$domainCode bounded adapters', domain => 
     const summaries = await f.read.readSummaries(f.tx as never, f.actor, [f.record.problem, second.problem]);
     expect(summaries.size).toBe(2);
     expect(f.tx.$queryRaw).toHaveBeenCalledTimes(1);
-    const process = domain === domains.PROCESS;
-    expect(summaries.get(f.problemId)).toMatchObject({ title: process ? 'Current description' : '8D-001', description: 'Current description', domainUiKey: domain.resourceType });
+    const hasIssueTitle = domain !== domains.NEW_PRODUCT;
+    expect(summaries.get(f.problemId)).toMatchObject({ title: hasIssueTitle ? 'Current description' : '8D-001', description: 'Current description', domainUiKey: domain.resourceType });
     expect(summaries.get(f.problemId)?.fields).toHaveLength(8);
     expect(f.service.readReport).not.toHaveBeenCalled();
     const workspace = await f.read.readWorkspace(f.tx as never, f.readContext, null);
