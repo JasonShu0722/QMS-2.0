@@ -1,7 +1,7 @@
-import { Alert, Button, Input } from 'antd';
+import { Button, Input } from 'antd';
 import type { components } from '@qms/contracts';
 import { GitBranch, Network, RotateCcw, Search } from 'lucide-react';
-import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, apiRequest, csrfToken } from '../api/client';
 import { QmsLoading } from '../components/QmsLoading';
@@ -10,6 +10,7 @@ import { useLanguage } from '../i18n/Language';
 import { WorkbenchGraphDetail } from './WorkbenchGraphDetail';
 import { WorkbenchGraphBoundary } from './WorkbenchGraphBoundary';
 import { WorkbenchGraphStatus, type StatusSaveResult } from './WorkbenchGraphStatus';
+import { loadWorkbenchGraph } from './workbench-graph-load';
 import { buildGraphSearch, graphVisibility, nodeStatusColors, nodeStatuses, rankGraphResults, relationKinds, type GraphNode, type GraphSelection, type GraphText, type WorkbenchGraphDto } from './workbench-graph';
 import './workbench-graph.css';
 
@@ -17,21 +18,17 @@ const GraphScene = lazy(() => import('./WorkbenchGraphScene').then(module => ({ 
 
 type SaveStatus = (id: string, payload: components['schemas']['UpdateWorkbenchGraphStatusDto']) => Promise<StatusSaveResult | undefined>;
 
-async function loadGraph(signal: AbortSignal) {
-  const graph = await apiRequest<WorkbenchGraphDto>('/api/v1/workbench/graph', { signal });
-  if (!graph || typeof graph.version !== 'string' || !Array.isArray(graph.nodes) || !Array.isArray(graph.relations)) {
-    throw new Error('Invalid workbench graph response');
-  }
-  return graph;
+type GraphPanelProps = {
+  sessionScope: string; keepOpen: () => void; onSavingChange: (saving: boolean) => void;
+};
+
+export function WorkbenchGraph({ graph, ...props }: GraphPanelProps & { graph?: WorkbenchGraphDto }) {
+  return graph ? <LoadedGraph initialGraph={graph} {...props} /> : null;
 }
 
-export function WorkbenchGraph({ sessionScope, keepOpen, onSavingChange }: {
-  sessionScope: string; keepOpen: () => void; onSavingChange: (saving: boolean) => void;
-}) {
+function LoadedGraph({ initialGraph, sessionScope, keepOpen, onSavingChange }: GraphPanelProps & { initialGraph: WorkbenchGraphDto }) {
   const { locale } = useLanguage();
-  const text: GraphText = locale === 'en-US' ? (_zh, en) => en : (zh) => zh;
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<{ graph: WorkbenchGraphDto } | { error: 'denied' | 'network' }>();
+  const [graph, setGraph] = useState(initialGraph);
   const pending = useRef(new Map<string, AbortController>());
   const [savingNodes, setSavingNodes] = useState<string[]>([]);
 
@@ -45,19 +42,8 @@ export function WorkbenchGraph({ sessionScope, keepOpen, onSavingChange }: {
     };
   }, [onSavingChange]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadGraph(controller.signal).then(graph => {
-      if (controller.signal.aborted) return;
-      setState({ graph });
-    }).catch(error => {
-      if (!controller.signal.aborted) setState({ error: error instanceof ApiError && [401, 403].includes(error.status ?? 0) ? 'denied' : 'network' });
-    });
-    return () => controller.abort();
-  }, [attempt, sessionScope]);
-
   const saveStatus: SaveStatus = async (id, payload) => {
-    if (!state || !('graph' in state) || !state.graph.canEditStatus || pending.current.has(id)) return;
+    if (!graph.canEditStatus || pending.current.has(id)) return;
     const controller = new AbortController();
     const { signal } = controller;
     const sessionVersion = sessionSignalVersion();
@@ -72,19 +58,19 @@ export function WorkbenchGraph({ sessionScope, keepOpen, onSavingChange }: {
         method: 'PATCH', signal, headers: { 'x-csrf-token': token }, body: JSON.stringify(payload),
       });
       if (obsolete()) return;
-      setState(current => current && 'graph' in current ? { graph: { ...current.graph,
-        nodes: current.graph.nodes.map(node => node.id === updated.id && node.statusVersion < updated.statusVersion ? updated : node),
-      } } : current);
+      setGraph(current => ({ ...current,
+        nodes: current.nodes.map(node => node.id === updated.id && node.statusVersion < updated.statusVersion ? updated : node),
+      }));
       return 'saved';
     } catch (error) {
       if (obsolete()) return;
       if (error instanceof ApiError && error.status === 409) {
         try {
-          const graph = await loadGraph(signal);
+          const latest = await loadWorkbenchGraph(signal);
           if (obsolete()) return;
-          setState(current => current && 'graph' in current ? { graph: { ...current.graph, canEditStatus: graph.canEditStatus,
-            nodes: current.graph.nodes.map(node => graph.nodes.find(latest => latest.id === node.id && latest.statusVersion > node.statusVersion) ?? node),
-          } } : current);
+          setGraph(current => ({ ...current, canEditStatus: latest.canEditStatus,
+            nodes: current.nodes.map(node => latest.nodes.find(candidate => candidate.id === node.id && candidate.statusVersion > node.statusVersion) ?? node),
+          }));
           return 'stale';
         } catch {
           if (!obsolete()) return 'unavailable';
@@ -100,13 +86,7 @@ export function WorkbenchGraph({ sessionScope, keepOpen, onSavingChange }: {
     }
   };
 
-  if (!state) return <QmsLoading label={text('正在加载功能图谱…', 'Loading capability graph…')} />;
-  if ('error' in state) return <Alert type="error" showIcon title={state.error === 'denied'
-    ? text('当前会话无法读取功能图谱', 'This session cannot read the capability graph')
-    : text('功能图谱加载失败', 'Could not load the capability graph')}
-    action={state.error === 'network' && <Button onClick={() => { setState(undefined); setAttempt(value => value + 1); }}>{text('重试', 'Retry')}</Button>} />;
-  if (!state.graph.nodes.length) return <p role="status">{text('图谱暂无内容', 'The capability graph is empty')}</p>;
-  return <GraphExplorer graph={state.graph} sessionScope={sessionScope} keepOpen={keepOpen} locale={locale}
+  return <GraphExplorer graph={graph} sessionScope={sessionScope} keepOpen={keepOpen} locale={locale}
     saveStatus={saveStatus} savingNodes={savingNodes} />;
 }
 
@@ -153,12 +133,13 @@ function GraphExplorer({ graph, sessionScope, keepOpen, locale, saveStatus, savi
   const filtering = !!(query.trim() || domain || nodeStatus || relationKind);
   const visibility = useMemo(() => filtering ? graphVisibility(results, graph.relations, selection, depth, relationKind || undefined) : undefined,
     [filtering, results, graph.relations, selection, depth, relationKind]);
-  const sceneFallback = <div className="qms-workbench-graph__scene-fallback">
-    <span role="status">{text('三维视图不可用', 'The 3D view is unavailable')}</span>
-    <Button aria-expanded={resultsOpen} aria-controls={resultsOpen ? resultsId : undefined} onClick={() => {
+  const browse = <Button aria-expanded={resultsOpen} aria-controls={resultsOpen ? resultsId : undefined} onClick={() => {
       search.current?.focus();
       setResultsOpen(true);
     }}>{text('浏览功能与联动', 'Browse capabilities and relations')}</Button>
+  const sceneFallback = <div className="qms-workbench-graph__scene-fallback">
+    <span role="status">{text('三维视图不可用', 'The 3D view is unavailable')}</span>
+    {browse}
   </div>;
 
   useLayoutEffect(() => {
@@ -266,7 +247,10 @@ function GraphExplorer({ graph, sessionScope, keepOpen, locale, saveStatus, savi
     <div className="qms-workbench-graph__body">
       <div className="qms-workbench-graph__scene">
         <WorkbenchGraphBoundary fallback={sceneFallback}>
-          <Suspense fallback={<QmsLoading label={text('正在加载三维视图…', 'Loading the 3D view…')} />}>
+          <Suspense fallback={<div className="qms-workbench-graph__scene-fallback">
+            <QmsLoading label={text('正在加载三维视图…', 'Loading the 3D view…')} />
+            {browse}
+          </div>}>
             <GraphScene graph={graph} selection={selection} depth={depth} resetKey={resetKey}
               relationKind={relationKind || undefined}
               visibleNodeIds={visibility?.visibleNodeIds} visibleRelationIds={visibility?.visibleRelationIds} fallback={sceneFallback}

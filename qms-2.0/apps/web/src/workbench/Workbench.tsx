@@ -1,13 +1,16 @@
-import { Button } from 'antd';
+import { Alert, Button } from 'antd';
 import { ArrowRight, ChevronDown, ClipboardCheck, Gauge, Network, UserCircle } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ApiError } from '../api/client';
 import { QmsLoading } from '../components/QmsLoading';
 import { useInternalAccess } from '../features/navigation/InternalAccess';
 import { internalEntryAccess } from '../features/navigation/internal-route-access';
 import { useLanguage } from '../i18n/Language';
 import { useWorkTabsStore } from '../work-tabs/workTabsStore';
 import { WorkbenchGraphBoundary } from './WorkbenchGraphBoundary';
+import type { WorkbenchGraphDto } from './workbench-graph';
+import { loadWorkbenchGraph } from './workbench-graph-load';
 import './workbench.css';
 
 const GraphPanel = lazy(() => import('./WorkbenchGraph').then(module => ({ default: module.WorkbenchGraph })));
@@ -17,6 +20,39 @@ const entries = [
   { title: '质量数据统计', path: '/app/quality-data', icon: Gauge },
   { title: '个人账号', path: '/app/account', icon: UserCircle },
 ] as const;
+
+function OpenGraph({ sessionScope, keepOpen, onSavingChange }: {
+  sessionScope: string; keepOpen: () => void; onSavingChange: (saving: boolean) => void;
+}) {
+  const { locale } = useLanguage();
+  const text = (zh: string, en: string) => locale === 'en-US' ? en : zh;
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<{ graph: WorkbenchGraphDto } | { error: 'denied' | 'network' }>();
+
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    void loadWorkbenchGraph(controller.signal).then(graph => {
+      if (!controller.signal.aborted) setState({ graph });
+    }).catch(error => {
+      if (!controller.signal.aborted) setState({ error: error instanceof ApiError && [401, 403].includes(error.status ?? 0) ? 'denied' : 'network' });
+    });
+    return () => controller.abort();
+  }, [attempt]);
+
+  if (state && 'error' in state) return <Alert type="error" showIcon title={state.error === 'denied'
+    ? text('当前会话无法读取功能图谱', 'This session cannot read the capability graph')
+    : text('功能图谱加载失败', 'Could not load the capability graph')}
+    action={state.error === 'network' && <Button onClick={() => { setState(undefined); setAttempt(value => value + 1); }}>{text('重试', 'Retry')}</Button>} />;
+  if (state && !state.graph.nodes.length) return <p role="status">{text('图谱暂无内容', 'The capability graph is empty')}</p>;
+
+  const loading = <QmsLoading label={text('正在加载功能图谱…', 'Loading capability graph…')} />;
+  return <>
+    {!state && loading}
+    <Suspense fallback={state ? loading : null}>
+      <GraphPanel graph={state?.graph} sessionScope={sessionScope} keepOpen={keepOpen} onSavingChange={onSavingChange} />
+    </Suspense>
+  </>;
+}
 
 function GraphDisclosure({ sessionScope }: { sessionScope: string }) {
   const { locale } = useLanguage();
@@ -42,9 +78,7 @@ function GraphDisclosure({ sessionScope }: { sessionScope: string }) {
     </h2>
     <div id="workbench-graph-panel" hidden={!open}>
       {open && <WorkbenchGraphBoundary fallback={<p role="alert">{locale === 'en-US' ? 'The capability graph could not start. Reload the page to try again.' : '功能图谱无法打开，请刷新页面重试。'}</p>}>
-        <Suspense fallback={<QmsLoading label={locale === 'en-US' ? 'Loading capability graph…' : '正在加载功能图谱…'} />}>
-          <GraphPanel sessionScope={sessionScope} keepOpen={() => setExpanded(true)} onSavingChange={setSaving} />
-        </Suspense>
+        <OpenGraph sessionScope={sessionScope} keepOpen={() => setExpanded(true)} onSavingChange={setSaving} />
       </WorkbenchGraphBoundary>}
     </div>
   </section>;
