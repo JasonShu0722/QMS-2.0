@@ -30,6 +30,13 @@ async function deploy(context, scenario = '') {
   const wrapper = `set -- ${sha}
 export PATH="$PATH"
 flock() { return 0; }
+stat() {
+  case "$*" in
+    */cdn-assets.env) printf '0:600\n' ;;
+    */web-history|*/web-history/assets) printf '0:755\n' ;;
+    *) command stat "$@" ;;
+  esac
+}
 systemctl() {
   [[ "$SCENARIO" != unpinned ]] || return 0
   printf 'QMS_BACKUP_DATABASE=${database}\n'
@@ -56,6 +63,9 @@ git() {
 docker() {
   printf 'docker %s\\n' "$*" >> '${root}/trace'
   case "$*" in
+    'create '*) printf 'candidate\n' ;;
+    'cp candidate:'*) printf '<html>candidate</html>\n' > "\${@: -1}" ;;
+    'cp fixture:'*) mkdir -p -- "\${@: -1}"; printf 'old bytes\n' > "\${@: -1}/index-oldHash1.js" ;;
     *' config --format json') printf '{}\n' ;;
     *' config --environment')
       case "$SCENARIO" in
@@ -95,7 +105,10 @@ docker() {
 df() { printf 'Available\\n%s\\n' "$([[ "$SCENARIO" == disk ]] && printf 100 || printf 99999999999)"; }
 curl() {
   printf 'curl %s\n' "$*" >> '${root}/trace'
-  if [[ "$SCENARIO" == health ]]; then printf 503; else printf 200; fi
+  if [[ "$SCENARIO" == health ]]; then printf 503
+  elif [[ " $* " == *' --write-out '* ]]; then printf 200
+  elif [[ "$SCENARIO" == stale-html ]]; then printf '<html>stale</html>\n'
+  else printf '<html>candidate</html>\n'; fi
 }
 bash() {
   printf 'cleanup %s\\n' "$*" >> '${root}/trace'
@@ -114,8 +127,22 @@ ${(source.slice(0, checkpointStart) + '[[ "$SCENARIO" != backup && "$SCENARIO" !
     return '';
   });
   const trace = await readFile(join(directory, 'trace'), 'utf8');
-  return { result, marker, pending: pending.trim(), trace };
+  const retainedAsset = await readFile(join(directory, 'web-history', 'assets', 'index-oldHash1.js'), 'utf8').catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
+  return { result, marker, pending: pending.trim(), trace, retainedAsset };
 }
+
+test('retains previous origin chunks and refuses to record a release when the public HTML is stale', async (context) => {
+  const stale = await deploy(context, 'stale-html');
+  assert.notEqual(stale.result.status, 0);
+  assert.match(stale.result.stderr, /Production login HTML differs from the selected candidate/);
+  assert.equal(stale.retainedAsset, 'old bytes\n');
+  assert.equal(stale.marker, previous);
+  assert.equal(stale.pending, sha);
+  assert.doesNotMatch(stale.trace, /cleanup/);
+});
 
 test('each host deploys independently with its own credential names', () => {
   assert.match(workflow, /fail-fast: false/);
