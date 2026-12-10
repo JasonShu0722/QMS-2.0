@@ -105,15 +105,16 @@ type BatchProps = {
   organizationId: string;
   canReadPasswords?: boolean;
   canAuthorize?: boolean;
+  onCreated?: () => void;
   busyChanged?: (busy: boolean) => void;
 };
 
-export function UserBatchCreate({ organizationId, busyChanged }: BatchProps) {
+export function UserBatchCreate({ organizationId, busyChanged, onCreated }: BatchProps) {
   const identity = useWorkTabsStore(state => state.sessionScope);
-  return <BatchForm key={`${identity}:${organizationId}`} organizationId={organizationId} busyChanged={busyChanged} />;
+  return <BatchForm key={`${identity}:${organizationId}`} organizationId={organizationId} busyChanged={busyChanged} onCreated={onCreated} />;
 }
 
-function BatchForm({ organizationId, busyChanged }: Pick<BatchProps, 'organizationId' | 'busyChanged'>) {
+function BatchForm({ organizationId, busyChanged, onCreated }: Pick<BatchProps, 'organizationId' | 'busyChanged' | 'onCreated'>) {
   const { t } = useLanguage();
   const [preview, setPreview] = useState<Preview>();
   const [previewRetry, setPreviewRetry] = useState<PreviewAttempt>();
@@ -205,6 +206,7 @@ function BatchForm({ organizationId, busyChanged }: Pick<BatchProps, 'organizati
       });
       confirmKey.current = undefined;
       setResult(next);
+      if (next.some(row => row.status === '成功')) onCreated?.();
     }, cause => {
       if (cause instanceof ApiError && cause.code === 'ADMIN_BATCH_ROW_INVALID' && (cause.status === 400 || cause.status === 409)) {
         confirmKey.current = undefined;

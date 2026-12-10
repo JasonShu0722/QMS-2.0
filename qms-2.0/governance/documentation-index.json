@@ -246,7 +246,7 @@
         "sources": [
           {
             "path": "docs/OPERATIONS-RUNBOOK.md",
-            "sha256": "1c8880f334786d5758ab1fca7b5c3e3e1bd639d256f022dd0a11f803ee37b2f4"
+            "sha256": "4227e8de7ccf1b8b311135e4f16bc809bc1fd5bce9fdd02124058a21ca59e7a1"
           },
           {
             "path": "docs/OPERABILITY-READINESS.md",
@@ -594,7 +594,7 @@
           },
           {
             "path": "apps/web/src/api/client.ts",
-            "sha256": "4c523ca01d892210f7d6ba6ec4a5253fd7db0d9fa50d48fbd5a5b9069eac14c8"
+            "sha256": "c8ebfe55f4887b64a85e600929221667512e95c9124ce219698dbd5f80b17a16"
           },
           {
             "path": "apps/web/src/api/admin-request.test.ts",
@@ -630,7 +630,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "8b953ca35199d622ce1160682b93bf2338644dcda47e446472ee6e6283e70f19"
+            "sha256": "3673ade8a4c21398621784974b1866eed62fcf563eb42208211c8f5fb47c8519"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
@@ -690,7 +690,7 @@
           },
           {
             "path": "apps/web/src/ui/ledger/ledger.css",
-            "sha256": "75c9fd2f8e9d743cd4ed8ad10f6a41c9ba28a9573bd9002797f99952d0f628c3"
+            "sha256": "930978f1008119c71d3463a619a87c0b2bde46d9a34f4e5b6efbbe8818be3423"
           },
           {
             "path": "apps/web/src/ui/ledger/ledger.test.tsx",
@@ -1032,7 +1032,7 @@
         "sources": [
           {
             "path": "governance/maintenance-items.json",
-            "sha256": "593c948c687148979b2ef7060470706c90d0d97c1d315e0bc46473a06c4f8b89"
+            "sha256": "115750a951e109f163e240c8d1d274ebbbd1a7db4af30bcbe55bb34b93c0e658"
           },
           {
             "path": "governance/operability-alerts.json",
@@ -1176,7 +1176,7 @@
         "sources": [
           {
             "path": "docs/OPERATIONS-RUNBOOK.md",
-            "sha256": "1c8880f334786d5758ab1fca7b5c3e3e1bd639d256f022dd0a11f803ee37b2f4"
+            "sha256": "4227e8de7ccf1b8b311135e4f16bc809bc1fd5bce9fdd02124058a21ca59e7a1"
           },
           {
             "path": "docs/DATA-PROTECTION.md",

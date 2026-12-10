@@ -107,6 +107,8 @@ corepack pnpm check:governance
 
 Foundation 核验通过后，部署工作流分别运行 `legacy`（`qms.bigshuaibee.cn`）和 `main`（`qms.ics-quality.com`）两个目标。两台使用同一受检 SHA。`legacy` 只更新 checkout、准备 API/Worker 和 Web 镜像，日志为 `Standby images prepared`；不会启动服务、迁移、回滚、清理或更新 `/opt/qms2/deployed-sha`。镜像就绪不等于应急站已恢复，也不代表备份已同步。`main` 才部署生产服务；核对 `Deployment successful`、`/opt/qms2/deployed-sha` 和主域名的登录页与 OpenAPI。日志若显示提交已被更新版本取代，核对之后一次发布的证据。
 
+批量账号迁移 "20261210113000_batch_accounts_ready_for_appointment" 首次执行前会停止旧 API，随后启动包含任职校验的新 API。若迁移或启动失败，保留旧 API 停止状态。值班人员核对正式库、Prisma 迁移记录及加密快照，解决失败后按现有流程解除迁移标记，再重跑部署。脚本读取现存 API 容器的连接配置，并通过只执行数据库探测命令的候选镜像验证目标库。需要回退到迁移前的 API 时，须先核对数据库回退范围与迁移后写入，使用经批准的数据恢复方案。
+
 `legacy` 沿用现有 Actions Secrets。`main` 分别使用 `QMS_DEPLOY_HOST_MAIN`、`QMS_DEPLOY_SSH_KEY_MAIN`、`QMS_DEPLOY_KNOWN_HOSTS_MAIN`。在每台主机准备各自的 `/opt/qms2/secrets/qms.env`、反向代理 Docker 网络和 TLS 入口，确保 `QMS_PUBLIC_BASE_URL` 与目标域名一致。两台仓库先尝试匿名 HTTPS，失败后使用经主机密钥校验的非交互 SSH。`main` 使用 `/root/.ssh/qms-repo-main`，`legacy` 沿用部署用户的 SSH 配置。仓库只读密钥与 Actions 登录主机的密钥独立。
 
 某一目标失败时按该主机的日志、迁移标记和最近成功 SHA 恢复。前置问题解决后可重跑该部署任务，脚本仍重新验证源分支 SHA。新主机上 Docker builder 由其他业务共享时，使用默认回收范围。

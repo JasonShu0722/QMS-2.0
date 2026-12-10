@@ -97,3 +97,9 @@
   .qms-ledger__settings .qms-ledger__setting { flex-wrap: wrap; }
   .qms-ledger__settings .ant-checkbox-wrapper { display: inline-flex; align-items: center; }
 }
+
+.qms-ledger__floating-actions { position: fixed; z-index: 30; inset-inline-start: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); padding: 8px 12px; border: 1px solid var(--qms-border); border-radius: 8px; background: var(--qms-surface); color: var(--qms-text); box-shadow: 0 3px 12px rgb(0 0 0 / 12%); }
+.qms-ledger__floating-actions > span { white-space: nowrap; }
+@media (pointer: coarse) {
+  .qms-ledger__floating-actions button { min-height: 44px; min-width: 44px; }
+}

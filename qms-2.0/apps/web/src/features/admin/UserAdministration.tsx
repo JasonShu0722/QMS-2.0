@@ -25,7 +25,7 @@ type UpdateUser = components['schemas']['UpdateAdminUserDto'];
 type UserForm = CreateUser & Pick<AdminUser, 'status'>;
 type ResetIssued = components['schemas']['PasswordResetIssuedDto'];
 type UserMutation = ReturnType<typeof createAdminMutation>;
-type BulkOperation = 'positions' | 'disable' | 'delete' | 'forceDelete';
+type BulkOperation = 'positions' | 'enable' | 'disable' | 'delete' | 'forceDelete';
 type BulkOutcome = { message: string; traceId?: string; unknown?: boolean };
 type BulkWrite = (signal: AbortSignal) => Promise<unknown>;
 type BulkEntry = { user: AdminUser; outcome?: BulkOutcome; retry?: BulkWrite };
@@ -35,7 +35,7 @@ type DeleteUser = components['schemas']['DeleteInternalAdminUserDto'];
 type AppendPositions = components['schemas']['AppendUserPositionsDto'];
 
 const bulkLabels: Record<BulkOperation, readonly [string, string]> = {
-  positions: ['批量配置任职', 'Assign positions'], disable: ['批量停用', 'Disable selected accounts'],
+  positions: ['批量配置任职', 'Assign positions'], enable: ['批量启用', 'Enable selected accounts'], disable: ['批量停用', 'Disable selected accounts'],
   delete: ['批量删除', 'Delete selected accounts'], forceDelete: ['批量强制删除', 'Permanently delete selected accounts'],
 };
 
@@ -92,6 +92,10 @@ export function UserAdministration({ organization, organizations, targetUserId, 
   const [bulkDirectoryError, setBulkDirectoryError] = useState<string>();
   const bulkScope = useRef<AbortController | undefined>(undefined);
   const batchPending = useRef(false);
+  const refreshImportedUsers = useCallback(() => {
+    setPage(1); setSelectedUserIds([]);
+    setRevision(value => value + 1);
+  }, []);
   const reportBatchBusy = useCallback((value: boolean) => { batchPending.current = value; setBatchBusy(value); }, []);
   const [form] = Form.useForm<UserForm>();
   const createOrganizationId = Form.useWatch('organizationId', form) ?? organization.id;
@@ -299,13 +303,14 @@ export function UserAdministration({ organization, organizations, targetUserId, 
     if (!bulk || !signal || signal.aborted || actionLock.current || bulkBlocked) return;
     const { operation } = bulk;
     const deleting = operation === 'delete' || operation === 'forceDelete';
-    if ((deleting && !canBulkDelete) || (operation === 'disable' && !canStatus)
+    const nextStatus = operation === 'enable' ? 'ACTIVE' : operation === 'disable' ? 'DISABLED' : undefined;
+    if ((deleting && !canBulkDelete) || (nextStatus && !canStatus)
       || (operation === 'positions' && (!canBulkPositions || !bulkPositions.length))) return;
     if (bulk.started && !bulk.reauthenticated && !retryOnly) return;
 
     actionLock.current = true;
     setBusy(true);
-    setSelectedUserIds([]);
+    if (operation !== 'positions') setSelectedUserIds([]);
     const entries = [...bulk.entries];
     const publish = (reauthenticated?: BulkRun['reauthenticated']) => setBulk({ operation, started: true, entries: [...entries], reauthenticated });
     publish();
@@ -319,10 +324,10 @@ export function UserAdministration({ organization, organizations, targetUserId, 
         const path = scopePath(`users/${encodeURIComponent(user.id)}`, organization.id);
         try {
           if (!write && operation === 'positions') write = preparePositionAppend(organization.id, user, bulkPositions);
-          if (!write && operation === 'disable' && user.status !== 'DISABLED') {
+          if (!write && nextStatus && (operation === 'enable' || user.status !== nextStatus)) {
             const mutation = createAdminMutation();
-            write = requestSignal => mutation<AdminUser>(path, 'PATCH', { status: 'DISABLED' }, requestSignal, result => {
-              if (result?.id !== user.id || result.organizationId !== organization.id || result.status !== 'DISABLED') throw new Error('Invalid status result');
+            write = requestSignal => mutation<AdminUser>(path, 'PATCH', { status: nextStatus }, requestSignal, result => {
+              if (result?.id !== user.id || result.organizationId !== organization.id || result.status !== nextStatus) throw new Error('Invalid status result');
             });
           }
           if (!write && deleting) {
@@ -339,6 +344,7 @@ export function UserAdministration({ organization, organizations, targetUserId, 
           if (signal.aborted) return;
           const message = !write ? text('无需变更', 'No change needed')
             : operation === 'positions' ? text('任职配置已处理', 'Position assignments processed')
+            : operation === 'enable' ? text('已启用', 'Enabled')
             : operation === 'disable' ? text('已停用', 'Disabled')
             : operation === 'delete' ? text('已删除', 'Deleted') : text('已永久删除', 'Permanently deleted');
           entries[index] = { user, outcome: { message } };
@@ -381,6 +387,7 @@ export function UserAdministration({ organization, organizations, targetUserId, 
   const bulkLabel = bulk ? text(...bulkLabels[bulk.operation]) : undefined;
   const bulkCloseLabel = bulkUnknown ? text('放弃确认并关闭', 'Discard unconfirmed requests and close') : text('关闭', 'Close');
   const bulkConfirm = bulk?.operation === 'positions' ? text('确认追加任职', 'Add positions')
+    : bulk?.operation === 'enable' ? text('确认启用', 'Confirm enable')
     : bulk?.operation === 'disable' ? text('确认停用', 'Confirm disable')
     : bulk?.operation === 'delete' ? (bulk.reauthenticated ? text('重新确认删除', 'Reconfirm deletion') : text('确认删除', 'Confirm deletion'))
     : bulk?.reauthenticated ? text('重新确认永久删除', 'Reconfirm permanent deletion') : text('确认永久删除', 'Confirm permanent deletion');
@@ -395,17 +402,20 @@ export function UserAdministration({ organization, organizations, targetUserId, 
     {canCreate && <Button type="primary" disabled={busy || commandPending || mutationUnknown || !!bulk} onClick={() => edit('new')}>{t('创建用户')}</Button>}
     {canCreate && organization.type === 'INTERNAL' && <Button disabled={busy || commandPending || mutationUnknown || !!bulk} onClick={() => setBatch(true)}>{t('批量创建账号')}</Button>}
     {onOpenPendingUsers && <Button disabled={busy || batchBusy || commandPending || mutationUnknown || !!bulk} onClick={() => requestLeave(onOpenPendingUsers)}>{text('待配置用户', 'Pending users')}</Button>}
-    {canSelectUsers && !!selectedUsers.length && <Space wrap role="group" aria-label={text('批量操作', 'Bulk actions')}>
+  </Space></div>;
+  const floatingActions = canSelectUsers && !!selectedUsers.length && <div className="qms-ledger__floating-actions" role="group" aria-label={text('批量操作', 'Bulk actions')}>
       <Typography.Text role="status">{selectedCount(selectedUsers.length)}</Typography.Text>
       <Button disabled={bulkBlocked || !!bulk} onClick={() => setSelectedUserIds([])}>{text('取消选择', 'Clear selection')}</Button>
       {canBulkPositions && <Button disabled={bulkBlocked || !!bulk} onClick={() => openBulk('positions')}>{text(...bulkLabels.positions)}</Button>}
-      {canStatus && <Button disabled={bulkBlocked || !!bulk} onClick={() => openBulk('disable')}>{text(...bulkLabels.disable)}</Button>}
+      {canStatus && <>
+        <Button disabled={bulkBlocked || !!bulk} onClick={() => openBulk('enable')}>{text(...bulkLabels.enable)}</Button>
+        <Button disabled={bulkBlocked || !!bulk} onClick={() => openBulk('disable')}>{text(...bulkLabels.disable)}</Button>
+      </>}
       {canBulkDelete && <>
         <Button disabled={bulkBlocked || !!bulk} onClick={() => openBulk('delete')}>{text(...bulkLabels.delete)}</Button>
         <Button danger disabled={bulkBlocked || !!bulk} onClick={() => openBulk('forceDelete')}>{text(...bulkLabels.forceDelete)}</Button>
       </>}
-    </Space>}
-  </Space></div>;
+    </div>;
   return <>
     {targetUserId !== undefined && (!canRead ? <Alert type="error" title={t('无权查看目标账号')} showIcon /> : target?.organizationId === organization.id && target.userId === targetUserId && target.error ? <Alert type="error" title={t(target.error)} showIcon /> : target?.organizationId === organization.id && target.userId === targetUserId && target.user ? <section aria-label={t('目标账号')}>
       <Typography.Title level={4}>{t('目标账号')}</Typography.Title>
@@ -415,7 +425,7 @@ export function UserAdministration({ organization, organizations, targetUserId, 
     {error && !editing && !assignment && !reset && <Alert type="error" title={t(error)} description={errorDescription} showIcon />}
     {success && <Alert type="success" title={t(success)} showIcon />}
     {!canRead && actionBar}
-    {canRead && <LedgerTable<AdminUser> actionBar={actionBar} ledgerId="admin-users" organizationId={organization.id} requiredColumnKeys={['username', 'actions']} rowKey="id" loading={loading} dataSource={users} scroll={{ x: 850 }} rowSelection={canSelectUsers ? {
+    {canRead && <LedgerTable<AdminUser> className={canSelectUsers ? "admin-user-list-bulk-space" : undefined} actionBar={actionBar} ledgerId="admin-users" organizationId={organization.id} requiredColumnKeys={['username', 'actions']} rowKey="id" loading={loading} dataSource={users} scroll={{ x: 850 }} rowSelection={canSelectUsers ? {
       fixed: true, selectedRowKeys: selectedUserIds, preserveSelectedRowKeys: true,
       onChange: keys => { if (!bulkBlocked && !loading && !bulk && !actionLock.current) setSelectedUserIds(keys.map(String)); },
       getTitleCheckboxProps: () => ({ disabled: bulkBlocked || loading || !!bulk || !users.length, 'aria-label': text('选择当前页账号', 'Select accounts on this page') }),
@@ -424,10 +434,11 @@ export function UserAdministration({ organization, organizations, targetUserId, 
       { key: 'username', title: t('用户名'), dataIndex: 'username' }, { key: 'fullName', title: t('姓名'), render: (_, user) => user.fullName || t('未填写') }, { key: 'phone', title: t('电话'), render: (_, user) => user.phone || t('未填写') }, { key: 'email', title: t('邮箱'), dataIndex: 'email' },
       { key: 'accountType', title: t('账号类型'), render: (_, user) => user.accountType === 'INTERNAL' ? t('内部') : t('供应商') },
       { key: 'organization', title: t('主组织'), render: (_, user) => user.organization.name },
-      { key: 'positions', title: t('任职摘要'), width: 240, render: (_, user) => user.positions?.length ? <Typography.Paragraph className="admin-user-positions-summary" ellipsis={{ rows: 2, tooltip: user.positions.map(position => `${position.department?.name ?? t('组织直属')} · ${position.name}`).join('；') }}>{user.positions.map(position => `${position.department?.name ?? t('组织直属')} · ${position.name}`).join('；')}{(user.totalPositions ?? 0) > user.positions.length && `；${t('更多任职请查看详情')}`}</Typography.Paragraph> : '—' },
+      { key: 'positions', title: t('任职摘要'), width: 240, render: (_, user) => user.positions?.length ? <Typography.Paragraph className="admin-user-positions-summary" ellipsis={{ rows: 2, tooltip: user.positions.map(position => `${position.department?.name ?? t('组织直属')} · ${position.name}`).join('；') }}>{user.positions.map(position => `${position.department?.name ?? t('组织直属')} · ${position.name}`).join('；')}{(user.totalPositions ?? 0) > user.positions.length && `；${t('更多任职请查看详情')}`}</Typography.Paragraph> : user.accountType === 'INTERNAL' && user.status === 'DISABLED' && user.totalPositions === 0 ? text('待任职', 'Pending appointment') : '—' },
       { key: 'status', title: t('状态'), render: (_, user) => <Tag color={user.status === 'ACTIVE' ? 'green' : 'default'}>{user.status === 'ACTIVE' ? t('启用') : t('停用')}</Tag> },
       { key: 'actions', title: t('操作'), width: 128, fixed: 'right', render: (_, user) => <Button className="admin-user-manage-action" size="small" disabled={busy || batchBusy || commandPending || mutationUnknown || !!bulk} onClick={() => requestLeave(() => edit(user))}>{t('管理用户')}</Button> },
     ]} />}
+    {floatingActions}
     {bulk && <Modal title={bulkLabel} open onCancel={clearBulk} closable={!busy && !bulkUnknown} keyboard={!busy && !bulkUnknown} mask={{ closable: !busy && !bulkUnknown }}
       styles={{ body: { maxHeight: 'min(60vh, 480px)', overflowY: 'auto' } }}
       footer={bulkFinished ? <Space wrap>
@@ -458,7 +469,7 @@ export function UserAdministration({ organization, organizations, targetUserId, 
     {positionUser && canReadPositions && <UserPositionsEditor key={`${sessionScope}:${organization.id}:${positionUser.id}`} organizationId={organization.id} user={positionUser} readOnly={!canAssignPositions || positionUser.status !== 'ACTIVE'} onClose={() => setPositionUser(undefined)} onSessionEnding={() => { sessionEnding.current = true; }} onSaved={() => { setPositionUser(undefined); setSuccess('任职已保存'); setRevision(value => value + 1); }} />}
     {mfa && canRead && mfa.organizationId === organization.id && <UserMfaPolicy key={`${organization.id}:${mfa.user.id}`} user={mfa.user} organizationId={organization.id} canWrite={canReset} onClose={() => setMfa(undefined)} onSaved={() => { setRevision((value) => value + 1); setSuccess('MFA 设置已保存'); }} />}
     <Modal title={t('批量创建账号')} open={batch && canCreate} closable={!batchBusy} keyboard={!batchBusy} mask={{ closable: !batchBusy }} onCancel={() => { if (batchPending.current) return; requestLeave(() => setBatch(false)); }} footer={null} destroyOnHidden width={950}>
-      {batch && canCreate && <UserBatchCreate organizationId={organization.id} canReadPasswords={canReset} canAuthorize={canPreviewPositions(organization)} busyChanged={reportBatchBusy} />}
+      {batch && canCreate && <UserBatchCreate organizationId={organization.id} canReadPasswords={canReset} canAuthorize={canPreviewPositions(organization)} busyChanged={reportBatchBusy} onCreated={refreshImportedUsers} />}
     </Modal>
     <Modal zIndex={1100} title={temporary ? `${temporary.username} · ${t('临时密码')}` : t('临时密码')} open={!!temporary && canReset} closable={!temporaryBusy} keyboard={!temporaryBusy} mask={{ closable: !temporaryBusy }} onCancel={() => { if (!temporaryBusy) requestLeave(() => setTemporary(undefined)); }} footer={null} destroyOnHidden>
       {temporary && canReset && <UserTemporaryPassword key={`${sessionScope}:${organization.id}:${temporary.id}`} user={temporary} organizationId={organization.id} busyChanged={setTemporaryBusy} />}

@@ -17,3 +17,8 @@
   border-bottom: 1px solid var(--qms-border);
   overflow-wrap: anywhere;
 }
+
+.qms-console-content:has(.admin-user-list-bulk-space) { padding-block-end: calc(100px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 720px) {
+  .qms-console-content:has(.admin-user-list-bulk-space) { padding-block-end: calc(140px + env(safe-area-inset-bottom, 0px)); }
+}
