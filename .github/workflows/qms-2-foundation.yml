@@ -186,6 +186,13 @@ jobs:
           require-lockfile: true
       - name: Build Web and API
         run: pnpm --recursive build
+      - name: Verify Web release performance
+        if: matrix.shard == 1
+        run: |
+          docker pull nginx:1.29-alpine
+          node --test scripts/precompress-web.test.mjs
+          node apps/web/node_modules/@playwright/test/cli.js install --with-deps chromium
+          pnpm --filter @qms/web exec node node_modules/@playwright/test/cli.js test --config playwright.performance.config.ts
       - name: Create ephemeral integration services
         env:
           SMTP_PORT: ${{ job.services.mailpit.ports[1025] }}

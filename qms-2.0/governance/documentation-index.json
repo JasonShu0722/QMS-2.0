@@ -100,7 +100,7 @@
         "sources": [
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
-            "sha256": "f82e91d56ee94a70f7f21bfeeedb8f4e727011e8745a179dfbc4c7f2891bdb2b"
+            "sha256": "49f6a9530d34bfb3f89a16b23cf23b000e4fea4fab62923836972964e074f6fc"
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
@@ -262,7 +262,7 @@
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
-            "sha256": "f82e91d56ee94a70f7f21bfeeedb8f4e727011e8745a179dfbc4c7f2891bdb2b"
+            "sha256": "49f6a9530d34bfb3f89a16b23cf23b000e4fea4fab62923836972964e074f6fc"
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
@@ -348,9 +348,9 @@
             "sha256": "271a0561fc9eb221beebd7923957ffae27187463580b7a35f12d3d834cebc1fd"
           }
         ],
-        "reviewedOn": "2026-11-25",
+        "reviewedOn": "2026-12-10",
         "owner": "QMS 工程维护者（交付复盘）",
-        "reason": "复核 V0.0.20 的纯文档与业务分流、指定来源运行、构建复用及集中推送规则；按 PR #179 的教训补齐定向覆盖映射、全量 CI 失败归因与过程中接续。业务门禁和独立合并发布授权保持有效。"
+        "reason": "复核 V0.0.20 的纯文档与业务分流、指定来源运行、构建复用及集中推送规则；按 PR #179 的教训补齐定向覆盖映射、全量 CI 失败归因与过程中接续。2026-12-10 定向复核 Web 发版性能：首屏体积、图谱边界与弱网证据由前端指南维护，交付流程引用为放行条件。业务门禁和独立合并发布授权保持有效。"
       }
     },
     {
@@ -418,7 +418,7 @@
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
-            "sha256": "f82e91d56ee94a70f7f21bfeeedb8f4e727011e8745a179dfbc4c7f2891bdb2b"
+            "sha256": "49f6a9530d34bfb3f89a16b23cf23b000e4fea4fab62923836972964e074f6fc"
           },
           {
             "path": "../docs/superpowers/specs/2026-10-19-qms-account-overview-density-design.md",
@@ -972,7 +972,7 @@
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
-            "sha256": "f82e91d56ee94a70f7f21bfeeedb8f4e727011e8745a179dfbc4c7f2891bdb2b"
+            "sha256": "49f6a9530d34bfb3f89a16b23cf23b000e4fea4fab62923836972964e074f6fc"
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
@@ -1116,7 +1116,7 @@
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
-            "sha256": "f82e91d56ee94a70f7f21bfeeedb8f4e727011e8745a179dfbc4c7f2891bdb2b"
+            "sha256": "49f6a9530d34bfb3f89a16b23cf23b000e4fea4fab62923836972964e074f6fc"
           },
           {
             "path": ".agents/skills/qms-start-development/SKILL.md",
@@ -1214,7 +1214,7 @@
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
-            "sha256": "f82e91d56ee94a70f7f21bfeeedb8f4e727011e8745a179dfbc4c7f2891bdb2b"
+            "sha256": "49f6a9530d34bfb3f89a16b23cf23b000e4fea4fab62923836972964e074f6fc"
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",

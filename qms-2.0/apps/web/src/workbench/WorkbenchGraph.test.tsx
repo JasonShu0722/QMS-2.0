@@ -11,6 +11,11 @@ import { Workbench } from './Workbench';
 import { WorkbenchGraphDetail } from './WorkbenchGraphDetail';
 
 const sceneRender = vi.hoisted(() => vi.fn());
+const waitForPanel = vi.hoisted(() => vi.fn<() => Promise<void>>());
+vi.mock('./WorkbenchGraph', async importOriginal => {
+  await waitForPanel();
+  return importOriginal<typeof import('./WorkbenchGraph')>();
+});
 vi.mock('./WorkbenchGraphScene', () => ({ WorkbenchGraphScene: (props: { fallback?: ReactNode }) => {
   sceneRender(props);
   return props.fallback ?? null;
@@ -71,8 +76,47 @@ afterEach(() => {
   cleanup();
   useWorkTabsStore.getState().reset();
   localStorage.clear();
-  sceneRender.mockClear();
+  sceneRender.mockReset();
   vi.unstubAllGlobals();
+});
+
+it('starts graph reads during a pending panel import and aborts on collapse or identity change', async () => {
+  let releasePanel!: () => void;
+  waitForPanel.mockReturnValue(new Promise<void>(resolve => { releasePanel = resolve; }));
+  const oldRead = deferredResponse();
+  const latestRead = deferredResponse();
+  const reads = [oldRead, latestRead, undefined].values();
+  const graphPath = '/api/v1/workbench/graph';
+  const respond = (url: string) => url === graphPath ? reads.next().value?.promise : undefined;
+
+  try {
+    const expanded = mount('/app/workbench', 'INTERNAL:home:staff', [], respond);
+    const toggle = screen.getByRole('button', { name: '功能图谱' });
+    expect(expanded.fetchMock.mock.calls.filter(([url]) => url === graphPath)).toHaveLength(0);
+    await expanded.user.click(toggle);
+    await waitFor(() => expect(waitForPanel).toHaveBeenCalled());
+    const expandRead = expanded.fetchMock.mock.calls.find(([url]) => url === graphPath)?.[1]?.signal;
+    expect(expandRead?.aborted).toBe(false);
+    await expanded.user.click(toggle);
+    expect(expandRead?.aborted).toBe(true);
+    expanded.unmount();
+
+    const linked = mount('/app/workbench?graphNode=ledger', 'INTERNAL:home:staff', [], respond);
+    const linkedRead = linked.fetchMock.mock.calls.find(([url]) => url === graphPath)?.[1]?.signal;
+    expect(linkedRead?.aborted).toBe(false);
+    act(() => useWorkTabsStore.getState().bindSession('INTERNAL:home:other-staff'));
+    expect(linkedRead?.aborted).toBe(true);
+    expect(linked.fetchMock.mock.calls.filter(([url]) => url === graphPath)).toHaveLength(2);
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    await act(async () => {
+      oldRead.resolve(Response.json({ ...graph, nodes: [] }));
+      latestRead.resolve(Response.json({ ...graph, canEditStatus: true, nodes: [] }));
+    });
+  } finally {
+    releasePanel();
+  }
+  const detail = within(await screen.findByRole('complementary', { name: '不良品台账' }));
+  expect(detail.queryByRole('button', { name: '调整状态' })).not.toBeInTheDocument();
 });
 
 it('keeps protected graph metadata but withholds the problem ledger link without the route grant', async () => {
@@ -116,9 +160,13 @@ it.each(['', 'SUPPLIER:home:staff'])('does not mount or request the graph for sc
 });
 
 it('ranks exact aliases first and lets the keyboard navigate details and restore focus on reset without a renderer', async () => {
+  sceneRender.mockImplementation(() => { throw new Promise<never>(() => {}); });
   const { user } = mount('/app/workbench', 'INTERNAL:home:staff', ['process-quality:defects:read']);
   await user.click(screen.getByRole('button', { name: '功能图谱' }));
   const search = await screen.findByRole('searchbox', { name: '搜索功能与联动' });
+  expect(screen.getByRole('status', { name: '正在加载三维视图…' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: '浏览功能与联动' }));
+  expect(within(screen.getByRole('list', { name: '搜索结果' })).getByRole('button', { name: '不良品台账' })).toBeVisible();
   expect(search).toHaveAttribute('placeholder', '搜索功能与联动');
   expect(screen.queryByText('搜索功能与联动')).not.toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: '领域' })).toBeVisible();
@@ -383,6 +431,14 @@ it('keeps the workbench available and retries a malformed graph response', async
   expect(screen.getByRole('heading', { name: '综合工作台' })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: /^重\s*试$/ }));
   expect(await screen.findByRole('searchbox', { name: '搜索功能与联动' })).toBeVisible();
+});
+
+it.each([401, 403])('does not offer a read retry after an HTTP %s denial', async status => {
+  mount('/app/workbench?graphNode=ledger', 'INTERNAL:home:staff', [], url =>
+    url === '/api/v1/workbench/graph' ? Response.json({}, { status }) : undefined);
+  expect(await screen.findByText('当前会话无法读取功能图谱')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^重\s*试$/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
 });
 
 it('keeps ledger guidance available but hides the entry when the session lacks the page read permission', async () => {

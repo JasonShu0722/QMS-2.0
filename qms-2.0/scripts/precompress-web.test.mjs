@@ -16,6 +16,7 @@ const assets = {
 };
 const fallback = 'fallback-aBcD0123.js';
 const shell = '<!doctype html><title>QMS test shell</title>';
+const graph = JSON.stringify({ nodes: Array.from({ length: 30 }, (_, index) => ({ id: index, name: '功能图谱目录及指南' })) });
 
 function fixture(context) {
   const directory = mkdtempSync(join(tmpdir(), 'qms-precompress-'));
@@ -55,9 +56,10 @@ function docker(...args) {
   return execFileSync('docker', args, { encoding: 'utf8', timeout: 30_000 }).trim();
 }
 
-function request(port, path, acceptEncoding) {
+function request(port, path, acceptEncoding, authenticated = false) {
   return new Promise((resolve, reject) => {
     const headers = acceptEncoding ? { 'Accept-Encoding': acceptEncoding, Via: '1.1 proxy' } : {};
+    if (authenticated) headers.Cookie = 'qms_session=fixture';
     const outgoing = get({ host: '127.0.0.1', port, path, headers }, (response) => {
       const chunks = [];
       response.on('data', (chunk) => chunks.push(chunk));
@@ -89,13 +91,20 @@ test('nginx negotiates gzip sidecars without exposing or caching excluded respon
   copyFileSync(new URL('../deployment/nginx.conf', import.meta.url), join(config, 'default.conf'));
   writeFileSync(join(config, 'test-api.conf'), `server {
     listen 127.0.0.1:3000;
+    location = /api/v1/workbench/graph {
+        default_type application/json;
+        if ($cookie_qms_session != fixture) { return 401 '{"code":"AUTH_SESSION_REQUIRED"}'; }
+        add_header Cache-Control "no-store";
+        return 200 '${graph}';
+    }
     location /api/ {
         add_header Cache-Control "private, no-store";
-        return 200 "private test response";
+        default_type application/json;
+        return 200 '${graph}';
     }
   }\n`);
   const container = `qms-precompress-${randomUUID()}`;
-  docker('run', '--rm', '--detach', '--pull=never', '--name', container,
+  docker('run', '--detach', '--pull=never', '--name', container,
     '--add-host', 'api:127.0.0.1', '--publish', '127.0.0.1::80',
     '--mount', `type=bind,src=${html},dst=/usr/share/nginx/html,readonly`,
     '--mount', `type=bind,src=${config},dst=/etc/nginx/conf.d,readonly`, 'nginx:1.29-alpine');
@@ -106,7 +115,7 @@ test('nginx negotiates gzip sidecars without exposing or caching excluded respon
       await request(port, '/');
       break;
     } catch (error) {
-      if (attempt >= 30) throw error;
+      if (attempt >= 30) throw new Error(`nginx fixture failed to start: ${docker('logs', container)}`, { cause: error });
       await delay(100);
     }
   }
@@ -163,6 +172,27 @@ test('nginx negotiates gzip sidecars without exposing or caching excluded respon
     assert.equal(api.status, 200);
     assert.equal(api.headers['content-encoding'], undefined);
     assert.equal(api.headers['cache-control'], 'private, no-store');
-    assert.equal(api.body.toString(), 'private test response');
+    assert.equal(api.body.toString(), graph);
+  });
+
+  await context.test('graph JSON negotiates compression without changing bytes, authentication or caching', async () => {
+    const path = '/api/v1/workbench/graph';
+    const encoded = await request(port, path, 'gzip', true);
+    assert.equal(encoded.status, 200);
+    assert.equal(encoded.headers['content-encoding'], 'gzip');
+    assert.equal(encoded.headers['cache-control'], 'no-store');
+    assert.match(encoded.headers.vary, /Accept-Encoding/i);
+    assert.equal(gunzipSync(encoded.body).toString(), graph);
+    for (const acceptEncoding of [undefined, 'gzip;q=0']) {
+      const identity = await request(port, path, acceptEncoding, true);
+      assert.equal(identity.status, 200);
+      assert.equal(identity.headers['cache-control'], 'no-store');
+      assert.equal(identity.headers['content-encoding'], undefined);
+      assert.equal(identity.body.toString(), graph);
+    }
+    const denied = await request(port, path, 'gzip');
+    assert.equal(denied.status, 401);
+    assert.equal(denied.headers['cache-control'], 'no-store');
+    assert.equal(denied.headers['content-encoding'], undefined);
   });
 });

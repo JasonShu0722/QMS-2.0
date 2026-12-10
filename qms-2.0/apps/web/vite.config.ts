@@ -42,7 +42,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          antd: ['antd'],
           react: ['react', 'react-dom', 'react-router-dom'],
         },
       },
