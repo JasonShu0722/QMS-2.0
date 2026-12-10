@@ -53,7 +53,7 @@ export function useIncomingBatchActions<Row extends Versioned>({ path, organizat
   }) : undefined;
   return {
     selectionColumn, selected, clear, locked: !!activeDialog, deleteRow: (row: Row) => open('delete', [row]),
-    actions: enabled && selected.length ? <div className="process-quality-selection-bar" role="toolbar" aria-label="台账批量操作">
+    actions: enabled && selected.length ? <div className="qms-ledger__floating-actions" role="toolbar" aria-label="台账批量操作">
       <span role="status">已选 {selected.length} 条</span>
       <Button disabled={locked} onClick={clear}>取消选择</Button>
       {dispositions ? <Button disabled={locked} onClick={() => open('disposition')}>批量处置</Button> : null}

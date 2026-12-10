@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { jest } from '@jest/globals';
@@ -26,6 +28,78 @@ describe('account batch PostgreSQL partial commit and replay', () => {
     }
     throw new Error(`Confirmation did not wait for the ${lock} lock`);
   }
+
+  it('lists newly imported and migrated accounts while disabled, then enables them after appointment', async () => {
+    const position = await f.onboarding();
+    const password = `onboarding-${randomUUID()}`;
+    const rows = [2, 3, 4].map(rowNumber => ({ rowNumber, username: `onboarding-${randomUUID()}`, fullName: '待任职',
+      accountType: 'INTERNAL', organizationCode: f.organization.code, password }));
+    const preview = await f.post('/admin/users/batch/preview', { rows }).expect(201);
+    const result = await f.post('/admin/users/batch/confirm', { previewId: preview.body.previewId }).expect(201);
+    const [fresh, legacy, recovery] = result.body.rows.map((row: { userId: string }) => row.userId) as string[];
+    for (const id of [legacy!, recovery!]) {
+      const receipt = (await f.prisma.accountBatchRow.findMany({ where: { batchId: result.body.batchId } }))
+        .find(row => (row.result as { userId?: string }).userId === id)!;
+      await f.prisma.accountBatchRow.update({ where: { batchId_rowNumber: { batchId: receipt.batchId, rowNumber: receipt.rowNumber } },
+        data: { result: { ...(receipt.result as object), configurationRequired: true } } });
+      await f.prisma.user.update({ where: { id }, data: { configurationRequired: true, securityVersion: 2, ...(id === recovery ? { credentialVersion: 2 } : { mfaRequirementOverride: true }) } });
+    }
+    const membership = await f.prisma.userRole.findFirstOrThrow({ where: { userId: f.actor.id } });
+    const cleanupCodes = ['organization:structure:manage', 'account:roles:read', 'account:roles:assign', 'account:roles:delete'];
+    const cleanupPermissions = await f.prisma.permission.findMany({ where: { code: { in: cleanupCodes } } });
+    await f.prisma.rolePermission.createMany({ data: cleanupPermissions.map(permission => ({ roleId: membership.roleId, permissionId: permission.id })) });
+    try {
+      const role = await f.prisma.role.create({ data: { organizationId: f.organization.id, code: randomUUID(), name: 'Legacy import authorization' } });
+      await f.prisma.userRole.create({ data: { organizationId: f.organization.id, userId: legacy!, roleId: role.id } });
+      const path = `/organizations/${f.organization.id}/legacy-authorizations/${role.id}`;
+      const input = { operation: 'REMOVE', directUserIds: [legacy], sourcePositionIds: [] };
+      const confirmation = (await f.post(`${path}/preview`, input).expect(200)).body;
+      await f.post(`${path}/commit`, { ...input, authorizationBaseline: confirmation.authorizationBaseline, confirmedImpactUserIds: confirmation.impactUserIds }).expect(200);
+    } finally {
+      await f.prisma.rolePermission.deleteMany({ where: { roleId: membership.roleId, permissionId: { in: cleanupPermissions.map(permission => permission.id) } } });
+    }
+    const old = await f.prisma.user.findUniqueOrThrow({ where: { id: legacy } });
+    expect(old).toMatchObject({ configurationRequired: true, credentialVersion: 2 });
+    const migration = await readFile('prisma/migrations/20261210113000_batch_accounts_ready_for_appointment/migration.sql', 'utf8');
+    const rollback = new Error('Rollback immutable deletion fixture');
+    await expect(f.prisma.$transaction(async tx => {
+      await tx.$executeRaw`INSERT INTO administrative_deletions
+        (id, scope_organization_id, entity_kind, entity_id, original_organization_id, actor_user_id, original_identity, impact)
+        VALUES (${randomUUID()}::uuid, ${f.organization.id}::uuid, 'POSITION', ${randomUUID()}::uuid,
+          ${f.organization.id}::uuid, ${f.actor.id}::uuid, '{}'::jsonb, ${JSON.stringify({ unavailableUserIds: [recovery] })}::jsonb)`;
+      await tx.$executeRawUnsafe(migration);
+      expect(await tx.user.findUniqueOrThrow({ where: { id: recovery } })).toMatchObject({ configurationRequired: true });
+      expect(await tx.user.findUniqueOrThrow({ where: { id: legacy } })).toMatchObject({ configurationRequired: false });
+      throw rollback;
+    })).rejects.toBe(rollback);
+    await f.prisma.accountBatchRow.update({ where: { batchId_rowNumber: { batchId: result.body.batchId, rowNumber: rows[2]!.rowNumber } },
+      data: { result: { userId: recovery, status: 'SUCCESS', configurationRequired: false } } });
+    await f.prisma.$executeRawUnsafe(migration);
+    await f.prisma.$executeRawUnsafe(migration);
+    expect(await f.prisma.user.findUniqueOrThrow({ where: { id: legacy } })).toMatchObject({
+      id: old.id, username: old.username, passwordHash: old.passwordHash, status: 'DISABLED', configurationRequired: false, mfaRequirementOverride: true,
+    });
+    expect(await f.prisma.user.findUniqueOrThrow({ where: { id: recovery } })).toMatchObject({ configurationRequired: true });
+    const list = await request(f.app.getHttpServer()).get('/api/v1/admin/users').set('Cookie', f.cookie).expect(200);
+    expect(list.body.map((user: { id: string }) => user.id)).toEqual(expect.arrayContaining([fresh, legacy]));
+    expect(list.body.map((user: { id: string }) => user.id)).not.toContain(recovery);
+    const enable = (id: string) => request(f.app.getHttpServer()).patch(`/api/v1/admin/users/${id}`)
+      .set('Cookie', f.cookie).set('x-csrf-token', f.csrf).set('Idempotency-Key', randomUUID()).send({ status: 'ACTIVE' });
+    await enable(fresh!).expect(403);
+    const permission = await f.prisma.permission.findUniqueOrThrow({ where: { code: 'account:users:status' } });
+    const grant = { roleId: membership.roleId, permissionId: permission.id };
+    await f.prisma.rolePermission.create({ data: grant });
+    try {
+      for (const [index, id] of [fresh!, legacy!].entries()) {
+        expect((await enable(id).expect(409)).body.code).toBe('ADMIN_USER_APPOINTMENT_REQUIRED');
+        await f.post(`/organizations/${f.organization.id}/users/${id}/positions`, { positionIds: position.positionIds }).expect(200);
+        await enable(id).expect(200);
+        await f.login(rows[index]!.username, password).expect(200);
+      }
+    } finally {
+      await f.prisma.rolePermission.delete({ where: { roleId_permissionId: grant } });
+    }
+  });
 
   it('rejects nested array rows in both batch request formats before storing a receipt', async () => {
     for (const path of ['/admin/users/batch/preview', '/admin/users/batch']) {
@@ -65,8 +139,8 @@ describe('account batch PostgreSQL partial commit and replay', () => {
       const confirm = { organizationId: f.organization.id, previewId: preview.previewId };
       const result = (await f.post('/admin/users/batch/confirm', confirm, key).expect(201).expect('Cache-Control', 'no-store')).body;
       expect(result.rows).toMatchObject([
-        { rowNumber: 2, status: 'SUCCESS', configurationRequired: true },
-        { rowNumber: 3, status: 'SUCCESS', configurationRequired: true },
+        { rowNumber: 2, status: 'SUCCESS', configurationRequired: false },
+        { rowNumber: 3, status: 'SUCCESS', configurationRequired: false },
         { rowNumber: 4, status: 'SKIPPED', code: 'ADMIN_USER_DUPLICATE' },
         { rowNumber: 5, status: 'SKIPPED', code: 'ADMIN_BATCH_ROW_INVALID' },
         { rowNumber: 6, status: 'SKIPPED', code: 'ADMIN_BATCH_ROW_INVALID' },
@@ -76,7 +150,7 @@ describe('account batch PostgreSQL partial commit and replay', () => {
       const created = await f.prisma.user.findMany({ where: { username: { in: [first.username, second.username] } }, include: { positions: true, userRoles: true } });
       expect(created).toHaveLength(2);
       for (const user of created) {
-        expect(user).toMatchObject({ fullName: first.fullName, status: 'DISABLED', configurationRequired: true, positions: [], userRoles: [] });
+        expect(user).toMatchObject({ fullName: first.fullName, status: 'DISABLED', configurationRequired: false, positions: [], userRoles: [] });
         expect(await f.app.get(PasswordService).verify(user.passwordHash, password)).toBe(true);
       }
       expect(created.find(({ username }) => username === second.username)?.organizationId).toBe(other.id);

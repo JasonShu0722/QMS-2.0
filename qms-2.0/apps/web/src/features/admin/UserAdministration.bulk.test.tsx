@@ -129,7 +129,9 @@ it('posts only selected positions and accepts an unchanged assignment list on re
   expect(await dialog.findByText('alice：任职配置已处理')).toBeVisible();
   expect(await dialog.findByText('bob：任职配置已处理')).toBeVisible();
   clickButton(button(dialog, /^关\s*闭$/));
-  const repeat = await append();
+  await waitFor(() => expect(button(within(screen.getByLabelText('批量操作')), '批量启用')).toBeEnabled());
+  const repeat = await open('批量配置任职');
+  await chooseNewPosition(repeat);
   expect(await repeat.findByText('bob：任职配置已处理')).toBeVisible();
   expect(fetch.mock.calls.filter(([path]) => /\/users\/(alice|bob)-id\/positions|\/position-authorization\/preview/.test(path))
     .map(([path, init]) => [path, init?.method, JSON.parse(String(init?.body))])).toEqual([alice, bob, alice, bob].map(user => [
@@ -289,4 +291,19 @@ it('discards an in-flight batch on organization change without writing to the re
   await act(async () => finishAlice(json({ ...alice, status: 'DISABLED' })));
   expect(screen.queryByRole('dialog', { name: '批量停用' })).not.toBeInTheDocument();
   expect(writes()).toHaveLength(1);
+});
+
+it('shows the floating actions and checks selected accounts at confirmation even when the list showed them enabled', async () => {
+  const stopped = { ...alice, status: 'DISABLED' as const };
+  const fetch = server((path) => path.includes(alice.id) ? json(alice) : json(bob), [stopped, bob]);
+  render(<UserAdministration organization={organization} organizations={[organization]} />);
+  await select('alice'); await select('bob');
+  expect(screen.getByLabelText('批量操作')).toHaveClass('qms-ledger__floating-actions');
+  const dialog = await open('批量启用');
+  clickButton(button(dialog, '确认启用'));
+  expect(await dialog.findByText('alice：已启用')).toBeVisible();
+  expect(await dialog.findByText('bob：已启用')).toBeVisible();
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([path, init]) => [path, JSON.parse(String(init?.body))]))
+    .toEqual([['/api/v1/admin/users/alice-id?organizationId=org-a', { status: 'ACTIVE' }],
+      ['/api/v1/admin/users/bob-id?organizationId=org-a', { status: 'ACTIVE' }]]);
 });

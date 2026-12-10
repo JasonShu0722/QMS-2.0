@@ -148,10 +148,10 @@ export class AdminUserBatchService {
               creating = true;
               const passwordHash = decryptSecret(stored?.result.sealedHash ?? '', initialPasswordContext(input.previewId, row.rowNumber));
               const accountType = row.accountType === 'SUPPLIER' ? 'SUPPLIER' : 'INTERNAL';
-              const configurationRequired = accountType === 'INTERNAL';
+              const configurationRequired = false;
               const user = await tx.user.create({ data: {
                 organizationId: row.organizationId!, username: row.username, fullName: row.fullName, accountType, passwordHash,
-                configurationRequired, status: configurationRequired ? 'DISABLED' : 'ACTIVE',
+                configurationRequired, status: accountType === 'INTERNAL' ? 'DISABLED' : 'ACTIVE',
               } });
               if (accountType === 'SUPPLIER') await assignSupplierPortalRole(tx, user.organizationId, user.id);
               await this.audit.record({ actorUserId: actor.id, organizationId: user.organizationId, action: 'USER_CREATED', resourceType: 'User', resourceId: user.id,

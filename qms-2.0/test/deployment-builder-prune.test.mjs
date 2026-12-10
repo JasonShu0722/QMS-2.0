@@ -64,6 +64,12 @@ docker() {
         *) printf 'QMS_PUBLIC_BASE_URL=https://qms.ics-quality.com\n' ;;
       esac ;;
     'info '*) printf '${root}\\n' ;;
+    'inspect '*State.Running*)
+      case "$SCENARIO" in
+        onboarding-resume|onboarding-wrong-database) printf 'false\n' ;;
+        *) printf 'true\n' ;;
+      esac ;;
+    'inspect '*Config.Env*) printf '[]\n' ;;
     'inspect '*State.Health*) [[ "$SCENARIO" != scanner ]] && printf 'healthy\n' || printf 'unhealthy\n' ;;
     'exec -i fixture node '*) cat >/dev/null; [[ "$SCENARIO" != wrong-database ]] && printf '17|123\n' ;;
     'exec fixture sh '*) printf '17|123\n' ;;
@@ -76,8 +82,11 @@ docker() {
         printf 'sha256:previous|running|healthy\\n'
       fi ;;
     'logs '*) printf 'QMS_WORKER_READY\\n' ;;
-    *' ps -q '*) printf 'fixture\\n' ;;
+    *' ps -q '*|*' ps --all -q '*) printf 'fixture\\n' ;;
     *' up '*'--pull never'*) touch '${root}/restored' ;;
+    *' run '*entrypoint*) cat >/dev/null; [[ "$SCENARIO" != onboarding-wrong-database ]] && printf '17|123\n' ;;
+    *' exec -T postgres '*_prisma_migrations*)
+      [[ "$SCENARIO" == onboarding ]] && printf 't\n' || printf 'f\n' ;;
     *' run '*migrate*) [[ "$SCENARIO" != migrate ]] ;;
     *' build '*) [[ "$SCENARIO" != legacy-build-failed ]] ;;
     *) : ;;
@@ -231,3 +240,18 @@ for (const scenario of ['migrate', 'health', 'pending']) {
     assert.doesNotMatch(trace, /cleanup|--pull never/);
   });
 }
+
+
+test('stops the old API before the onboarding migration and resumes without starting it', async (context) => {
+  const first = await deploy(context, 'onboarding');
+  assert.equal(first.result.status, 0, first.result.stderr);
+  assert.match(first.trace, / stop api[^]* migrate deploy[^]* up -d .* api worker web/);
+  const resume = await deploy(context, 'onboarding-resume');
+  assert.equal(resume.result.status, 0, resume.result.stderr);
+  assert.match(resume.trace, / run .*--entrypoint node api[^]* migrate deploy[^]* up -d .* api worker web/);
+  assert.doesNotMatch(resume.trace, / stop api|docker exec -i fixture node/);
+  const wrongDatabase = await deploy(context, 'onboarding-wrong-database');
+  assert.notEqual(wrongDatabase.result.status, 0);
+  assert.equal(wrongDatabase.marker, previous);
+  assert.doesNotMatch(wrongDatabase.trace, / stop api| migrate deploy| up -d /);
+});

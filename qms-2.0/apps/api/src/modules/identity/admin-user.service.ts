@@ -8,7 +8,7 @@ import type { CreateAdminUserDto, AdminUserListQueryDto, UpdateAdminUserDto, Adm
 import { userUpdatePermissions } from '../authorization/permission-catalog.js';
 import { TemporaryPasswordService } from './temporary-password.service.js';
 import { assertRecentAuthentication, mfaPolicy } from '../../common/security/session-security.js';
-import { roleGrantSources } from '../../common/security/effective-role-grants.js';
+import { effectivePositionAssignmentWhere, roleGrantSources } from '../../common/security/effective-role-grants.js';
 import { profileData } from './profile-fields.js';
 import { PositionOnboardingService } from '../organization/position-onboarding.service.js';
 
@@ -110,7 +110,7 @@ export class AdminUserService {
     const additionalAccess = actor.id !== userId && dto.organizationId && dto.organizationId !== organizationId ? [{ organizationId: dto.organizationId, permission: 'account:users:transfer' }] : [];
     await this.mutations.run({ actor, organizationId, key, action: 'USER_UPDATED', payload: { userId, dto }, permission: requiredPermissions, additionalAccess, traceId, duplicateCode: 'ADMIN_USER_DUPLICATE' }, async (transaction) => {
       await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
-      const existing = await transaction.user.findFirst({ where: { id: userId, organizationId, deletedAt: null }, select: { id: true, organizationId: true, accountType: true, fullName: true, phone: true, email: true, profileVersion: true } });
+      const existing = await transaction.user.findFirst({ where: { id: userId, organizationId, deletedAt: null }, select: { id: true, organizationId: true, accountType: true, fullName: true, phone: true, email: true, profileVersion: true, configurationRequired: true, status: true } });
       if (!existing) adminError('ADMIN_USER_NOT_FOUND', 404);
       if (profileSubmitted && (!Number.isInteger(dto.expectedProfileVersion) || dto.expectedProfileVersion! < 1 || dto.expectedProfileVersion! > 2147483647)) throw new BadRequestException('Invalid profile version');
       if (profileSubmitted && (existing.profileVersion !== dto.expectedProfileVersion || existing.profileVersion === 2147483647)) adminError('CONCURRENCY_CONFLICT', 409);
@@ -122,6 +122,20 @@ export class AdminUserService {
       if (actor.id === userId && identityChanged) adminError('ADMIN_SELF_LOCK_FORBIDDEN', 409);
       await this.assertTarget(transaction, actor, userId, requiredPermissions, identityChanged);
       await this.assertOrganizationAccountType(transaction, targetOrganizationId, targetType);
+      if (dto.status === 'ACTIVE' && existing.configurationRequired) adminError('STRUCTURE_REFERENCE_INVALID', 409);
+      if (dto.status === 'ACTIVE' && (existing.status !== 'ACTIVE' || identityChanged) && targetType === 'INTERNAL' && !await transaction.userPosition.findFirst({
+        where: { userId, organizationId: targetOrganizationId, ...effectivePositionAssignmentWhere() }, select: { id: true },
+      })) {
+        const receipt = await transaction.accountBatchRow.findFirst({ where: { AND: [
+          { result: { path: ['userId'], equals: userId } },
+          { result: { path: ['status'], equals: 'SUCCESS' } },
+          { OR: [
+            { result: { path: ['configurationRequired'], equals: true } },
+            { result: { path: ['configurationRequired'], equals: false } },
+          ] },
+        ] }, select: { batchId: true } });
+        if (receipt) adminError('ADMIN_USER_APPOINTMENT_REQUIRED', 409);
+      }
       const organizationChanged = targetOrganizationId !== existing.organizationId;
       if (organizationChanged) {
         const references = await Promise.all([
@@ -136,6 +150,9 @@ export class AdminUserService {
       await assertRecentAuthentication(transaction, actor);
       await assertAdminAccess(transaction, actor, organizationId, requiredPermissions);
       for (const access of additionalAccess) await assertAdminAccess(transaction, actor, access.organizationId, access.permission);
+      if (dto.status === 'ACTIVE' && existing.status === 'ACTIVE' && !identityChanged && !profileSubmitted) {
+        return { userId, profileVersion: existing.profileVersion, organizationId };
+      }
       const user = await transaction.user.update({ where: { id: userId }, data: {
         ...data,
         ...(changedFields.length ? { profileVersion: { increment: 1 } } : {}),

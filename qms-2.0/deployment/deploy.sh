@@ -184,10 +184,10 @@ if [[ ! "$backup_environment" =~ (^|[[:space:]])QMS_BACKUP_DATABASE=(qms_cutover
 fi
 deployment_database=${BASH_REMATCH[2]}
 unset backup_environment
-api_container=$("${compose[@]}" ps -q api)
+api_container=$("${compose[@]}" ps --all -q api)
 pg_container=$("${compose[@]}" ps -q postgres)
 if [[ -z "$api_container" || "$api_container" == *$'\n'* || -z "$pg_container" || "$pg_container" == *$'\n'* ]]; then
-  echo 'Expected one running API and PostgreSQL container on main' >&2
+  echo 'Expected one API and one running PostgreSQL container on main' >&2
   exit 1
 fi
 database_identity_query="SELECT current_database() || '|' || extract(epoch FROM pg_postmaster_start_time())::text WHERE NOT pg_is_in_recovery()"
@@ -195,13 +195,37 @@ pg_identity=$(docker exec "$pg_container" sh -ec 'exec psql -XAtw -v ON_ERROR_ST
   sh "$deployment_database" "$database_identity_query" </dev/null 2>/dev/null) || {
   echo 'Cannot identify the pinned main PostgreSQL database' >&2; exit 1;
 }
-if ! api_identity=$("${compose[@]}" config --format json | docker exec -i "$api_container" node -e '
+api_running=$(docker inspect --format '{{.State.Running}}' "$api_container")
+case "$api_running" in
+  true) api_probe=(docker exec -i "$api_container" node) ;;
+  false) api_probe=("${compose[@]}" run --rm --no-deps -T --entrypoint node api) ;;
+  *) echo 'Cannot determine the API container state' >&2; exit 1 ;;
+esac
+verify_api_database() {
+  (
+    set -e
+    "${compose[@]}" config --format json
+    if [[ "$api_running" == false ]]; then
+      # The stopped service keeps its pinned configuration. Read it without starting the old application.
+      docker inspect --format '{{json .Config.Env}}' "$api_container"
+    fi
+  ) | "${api_probe[@]}" -e '
   const { readFileSync } = require("node:fs");
   const { Client } = require("pg");
-  const [database, query] = process.argv.slice(1);
+  const [database, query, running] = process.argv.slice(1);
   (async () => {
-    const { services } = JSON.parse(readFileSync(0, "utf8"));
-    for (const connectionString of [process.env.DATABASE_URL, services.api.environment.DATABASE_URL, services.worker.environment.DATABASE_URL]) {
+    let input = readFileSync(0, "utf8").trimEnd();
+    let existing = process.env.DATABASE_URL;
+    if (running === "false") {
+      const boundary = input.lastIndexOf("\n");
+      const variables = JSON.parse(input.slice(boundary + 1));
+      const urls = variables.filter(value => value.startsWith("DATABASE_URL="));
+      if (urls.length !== 1) throw new Error();
+      existing = urls[0].slice("DATABASE_URL=".length);
+      input = input.slice(0, boundary);
+    }
+    const { services } = JSON.parse(input);
+    for (const connectionString of [existing, process.env.DATABASE_URL, services.api.environment.DATABASE_URL, services.worker.environment.DATABASE_URL]) {
       const url = new URL(connectionString);
       if (url.protocol !== "postgresql:" || url.hostname !== "postgres" || url.port !== "5432" ||
           url.pathname !== `/${database}` || url.search || url.hash) throw new Error();
@@ -214,8 +238,10 @@ if ! api_identity=$("${compose[@]}" config --format json | docker exec -i "$api_
       process.stdout.write(rows[0][0]);
     } finally { await client.end(); }
   })().catch(() => { process.exitCode = 1; });
-' "$deployment_database" "$database_identity_query" 2>/dev/null) || [[ -z "$pg_identity" || "$api_identity" != "$pg_identity" ]]; then
-  echo 'Live API, candidate Compose and local PostgreSQL do not agree on the pinned main database' >&2
+' "$deployment_database" "$database_identity_query" "$api_running"
+}
+if ! api_identity=$(verify_api_database 2>/dev/null) || [[ -z "$pg_identity" || "$api_identity" != "$pg_identity" ]]; then
+  echo 'Existing API, candidate Compose and local PostgreSQL do not agree on the pinned main database' >&2
   exit 1
 fi
 echo "Main database_target_verified=true database=$deployment_database"
@@ -273,9 +299,17 @@ trap 'finish_deployment $?' EXIT
 )
 # End migration backup checkpoint
 
+# The account onboarding migration exposes disabled imports before the new API starts.
+# Stop the old writer only for the release that applies this migration.
+account_onboarding_pending=$("${compose[@]}" exec -T postgres sh -c '
+  exec psql -XAt --set ON_ERROR_STOP=1 --username="$POSTGRES_USER" --dbname="$1" -c "$2"
+' sh "$deployment_database" "SELECT NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261210113000_batch_accounts_ready_for_appointment' AND finished_at IS NOT NULL AND rolled_back_at IS NULL)" </dev/null)
 deployment_phase=migration
 printf '%s\n' "$sha" > "$work_directory/migration"
 mv -- "$work_directory/migration" /opt/qms2/migration-started-sha
+if [[ "$account_onboarding_pending" == t && "$api_running" == true ]]; then
+  "${compose[@]}" stop api </dev/null
+fi
 "${compose[@]}" run --rm --no-deps api node node_modules/prisma/build/index.js migrate deploy </dev/null
 deployment_phase=application
 "${compose[@]}" up -d --no-deps --no-build --wait --wait-timeout 180 api worker web

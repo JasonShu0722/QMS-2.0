@@ -550,7 +550,7 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
     {issued ? <Alert type="success" showIcon title={`问题 ${issued.problem.reportNumber} 已发起`} action={<Link to={`/app/problem-workspace/${issued.problem.id}`}>查看问题</Link>} /> : null}
     {linkedEightD && canLinkExisting ? <Alert type="success" showIcon title={`已关联到 8D ${linkedEightD.reportNumber}`} action={<Link to={`/app/problem-workspace/${linkedEightD.problemId}?organizationId=${encodeURIComponent(linkedEightD.organizationId)}`}>查看 8D</Link>} /> : null}
     <section className="process-quality-card process-quality-compact-ledger">
-      {selectedCount ? <div className="process-quality-selection-bar" role="toolbar" aria-label="台账批量操作">
+      {selectedCount ? <div className="qms-ledger__floating-actions" role="toolbar" aria-label="台账批量操作">
         <span aria-live="polite">已选择 {selectedCount} 条来源</span>
         {canIssue && exceedsFormalIssueLimit ? <span>发起 8D 最多选择 {formalIssueLimit} 条</span> : null}
         <Button disabled={locked || !!deletionTargets} onClick={() => requestLeave(() => setSelected({}))}>取消选择</Button>

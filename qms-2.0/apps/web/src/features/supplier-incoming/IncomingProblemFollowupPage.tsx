@@ -63,7 +63,7 @@ function FollowupLedger({ organizationId }: { organizationId?: string }) {
   return <main className="supplier-incoming-page process-quality-compact-ledger">
     <h1 className="sr-only">来料问题跟进</h1>
     {deletion.feedback}
-    {deletion.actions ? <div className="process-quality-selection-bar" role="toolbar" aria-label="台账批量操作">{deletion.actions}</div> : null}
+    {deletion.actions ? <div className="qms-ledger__floating-actions" role="toolbar" aria-label="台账批量操作">{deletion.actions}</div> : null}
     <IncomingFilters fields={fields} applied={applied} organizationId={organizationId} onApply={apply} disabled={deletion.locked}>
       {({ control, header }) => <IncomingTable read={read} selectionColumn={deletion.selectionColumn} pagination={{ ...read.pagination, disabled: deletion.locked }} empty="暂无符合条件的来料正式问题" ledgerId="incoming-problems" organizationId={organizationId}
         requiredColumnKeys={['reportNumber']} actionBar={<Space wrap>

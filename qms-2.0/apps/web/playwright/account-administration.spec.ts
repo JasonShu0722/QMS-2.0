@@ -246,7 +246,7 @@ test('B UI creates, searches, edits, disables and re-enables a user', async ({ p
   } finally { await session.close(); await loginProbe.close(); }
 });
 
-test('B previews five-column creation and grants an eligible account access after reconfiguration', async ({ page, browser, platformAdmin, admin }) => {
+test('B imports a disabled account, assigns a position and enables it from the floating toolbar', async ({ page, browser, platformAdmin, admin }) => {
   expect(platformAdmin).toBe(true);
   await uiLogin(page, 'local.internal', internalPassword!);
   await page.goto(`/console/users?organizationId=${admin.organization.id}`);
@@ -280,29 +280,18 @@ test('B previews five-column creation and grants an eligible account access afte
   const userId = result.rows[0]!.userId;
   expect(userId).toBeTruthy();
   expect(JSON.stringify(result).includes(secret)).toBe(false);
-  await expect(ready.getByText('待配置')).toBeVisible();
+  expect(result.rows[0]!.configurationRequired).toBe(false);
   await expect(skipped.getByText('跳过', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('button', { name: '待配置用户', exact: true }).click();
-  await expect(page).toHaveURL(/\/console\/reconfiguration\?[^#]*kind=USER/);
-  const pending = page.getByRole('region', { name: '待配置管理', exact: true });
-  await expect(pending.getByRole('combobox', { name: '对象类型' })).toBeVisible();
-  await pending.getByRole('button', { name: `配置 · ${fullName}`, exact: true }).click();
-  const editor = pending.getByRole('region', { name: `配置 · ${fullName}`, exact: true });
-  const reconfigured = page.waitForResponse(entry => new URL(entry.url()).pathname.startsWith('/api/v1/admin/reconfiguration/USER/') && entry.request().method() === 'POST');
-  await editor.getByRole('button', { name: '确认补配', exact: true }).click();
-  const reconfiguration = await reconfigured;
-  expect(reconfiguration.ok()).toBe(true);
-  expect(await reconfiguration.json()).toMatchObject({ kind: 'USER', configurationRequired: false, status: 'DISABLED' });
+  await expect(page).toHaveURL(/\/console\/users/);
   const createdUser = await positionRead<User>(admin.client, scope(`users/${userId}`, admin.organization.id));
   admin.users.push(createdUser);
-  await expect(pending.getByRole('button', { name: `配置 · ${fullName}`, exact: true })).toHaveCount(0);
-  await page.goto(`/console/users?organizationId=${admin.organization.id}`);
-  const reconfiguredUser = await searchUser(page, username);
-  await expect(reconfiguredUser.getByRole('cell', { name: '停用', exact: true })).toBeVisible();
+  const importedUser = await searchUser(page, username);
+  await expect(importedUser.getByText('待任职', { exact: true })).toBeVisible();
+  await expect(importedUser.getByRole('cell', { name: '停用', exact: true })).toBeVisible();
   const grant = await createPositionGrant(admin.client, admin.organization.id, { name: unique('abc_batch_access'), permissionCodes: ['account:users:read'] });
   admin.grants.push(grant);
-  await reconfiguredUser.getByRole('checkbox', { name: username, exact: true }).check();
+  await importedUser.getByRole('checkbox', { name: username, exact: true }).check();
   await page.getByRole('button', { name: '批量配置任职', exact: true }).click();
   const bulk = page.getByRole('dialog', { name: '批量配置任职', exact: true });
   await choosePosition(page, bulk, grant.position);
@@ -315,17 +304,32 @@ test('B previews five-column creation and grants an eligible account access afte
   await expect(bulk.getByText(`${username}：任职配置已处理`)).toBeVisible();
   await bulk.getByRole('button', { name: '关闭', exact: true }).filter({ hasText: /^关\s*闭$/ }).click();
   await expect(bulk).toHaveCount(0);
-  await expect(reconfiguredUser.getByText(grant.position.name, { exact: false })).toBeVisible();
-  await expect(reconfiguredUser.getByRole('cell', { name: '停用', exact: true })).toBeVisible();
-  await reconfiguredUser.getByRole('button', { name: '管理用户', exact: true }).click();
-  const management = page.getByRole('dialog', { name: '管理用户', exact: true });
-  await management.getByRole('tab', { name: '状态与删除', exact: true }).click();
+  await expect(importedUser.getByText(grant.position.name, { exact: false })).toBeVisible();
+  await expect(importedUser.getByRole('cell', { name: '停用', exact: true })).toBeVisible();
+  const toolbar = page.getByRole('group', { name: '批量操作', exact: true });
+  await expect(toolbar).toHaveCSS('position', 'fixed');
+  await page.setViewportSize({ width: 1440, height: 360 });
+  const consoleContent = page.locator('.qms-console-content');
+  const bottomPadding = await consoleContent.evaluate(element => getComputedStyle(element).paddingBlockEnd);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const checkbox = importedUser.getByRole('checkbox', { name: username, exact: true });
+  await checkbox.scrollIntoViewIfNeeded();
+  const bottom = await page.evaluate(() => window.scrollY);
+  expect(bottom).toBeGreaterThan(0);
+  await checkbox.uncheck();
+  await expect(toolbar).toHaveCount(0);
+  await expect(consoleContent).toHaveCSS('padding-block-end', bottomPadding);
+  expect(await page.evaluate(() => window.scrollY)).toBe(bottom);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await importedUser.getByRole('checkbox', { name: username, exact: true }).check();
+  await toolbar.getByRole('button', { name: '批量启用', exact: true }).click();
+  const enableDialog = page.getByRole('dialog', { name: '批量启用', exact: true });
   const enabled = page.waitForResponse(entry => new URL(entry.url()).pathname === `/api/v1/admin/users/${userId}` && entry.request().method() === 'PATCH');
-  await management.getByRole('button', { name: /^启\s*用$/ }).click();
+  await enableDialog.getByRole('button', { name: '确认启用', exact: true }).click();
   const activation = await enabled;
   expect(activation.ok()).toBe(true);
   createdUser.status = (await activation.json() as User).status;
-  await expect(page.getByText('用户已启用')).toBeVisible();
+  await expect(enableDialog.getByText(`${username}：已启用`)).toBeVisible();
   const actor = await browser.newContext({ baseURL });
   try {
     const userPage = await actor.newPage();

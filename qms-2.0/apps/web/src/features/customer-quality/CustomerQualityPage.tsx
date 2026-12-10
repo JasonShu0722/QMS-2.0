@@ -353,7 +353,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
     {notice ? <Alert type="success" showIcon title={notice.text} action={notice.problemId ? <Link to={scopedLedger(`/app/problem-workspace/${notice.problemId}`, organizationId)}>查看 8D</Link> : undefined} /> : null}
     {authorized ? <>
       <section className="process-quality-card process-quality-compact-ledger">
-        {canSelect && selectedSources.length > 0 ? <div className="process-quality-selection-bar" role="toolbar" aria-label="台账批量操作">
+        {canSelect && selectedSources.length > 0 ? <div className="qms-ledger__floating-actions" role="toolbar" aria-label="台账批量操作">
           <span aria-live="polite">已选择 {selectedSources.length}/{selectionLimit} 条（跨页保留）</span>
           <Button disabled={busy} onClick={() => requestLeave(() => setSelectedSources([]))}>取消选择</Button>
           {canLink ? <Button disabled={actionsDisabled || selectedArchived} onClick={() => requestLeave(() => setExistingSources(selectedSources))}>关联已有问题</Button> : null}
