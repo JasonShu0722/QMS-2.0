@@ -81,7 +81,7 @@
       "sources": [
         {
           "path": "docs/OPERATIONS-RUNBOOK.md",
-          "sha256": "4227e8de7ccf1b8b311135e4f16bc809bc1fd5bce9fdd02124058a21ca59e7a1"
+          "sha256": "0671e8fe0cf5e34711c449c413f74b15acee009290fa956d36e5b334450f1c4d"
         },
         {
           "path": "docs/OPERABILITY-READINESS.md",

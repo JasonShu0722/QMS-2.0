@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const container = `qms-web-performance-${randomUUID()}`;
@@ -156,4 +159,68 @@ test('expanding requests graph while the panel is pending and search does not wa
     await canvas.click({ trial: true });
     console.log(`graph ${JSON.stringify({ searchMs, canvasMs: Math.round(performance.now() - start) })}`);
   } finally { releasePanel(); releaseScene(); }
+});
+
+async function listen(server: Server) {
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Expected localhost HTTP port');
+  return `http://127.0.0.1:${address.port}`;
+}
+
+test('server-selected CDN serves dynamic JavaScript and CSS, and origin rollback keeps the page usable', async ({ page }) => {
+  const dist = process.env.QMS_PERFORMANCE_DIST ?? fileURLToPath(new URL('../dist', import.meta.url));
+  const original = await readFile(join(dist, 'index.html'), 'utf8');
+  const { renderCdnHtml, cdnOrigin } = await import('../../../deployment/cdn-web.mjs');
+  const { serveAsset } = await import('../../../deployment/cdn-worker.mjs');
+  const entryAssets = [...original.matchAll(/"(\/assets\/[^"<>]+\.(?:js|css))"/g)].map(match => match[1]);
+  const server = createServer(async (request, response) => {
+    try {
+      const result = await serveAsset(new Request(`http://localhost${request.url}`, { method: request.method }), {
+        get: (path: string) => readFile(join(dist, path.slice(1))).catch(() => null),
+      });
+      response.writeHead(result.status, Object.fromEntries(result.headers)).end(Buffer.from(await result.arrayBuffer()));
+    } catch { response.writeHead(500).end(); }
+  });
+  const staticBase = await listen(server);
+  const candidate = renderCdnHtml(original, entryAssets).replaceAll(cdnOrigin, staticBase);
+  let cdnEnabled = true;
+  const site = createServer(async (request, response) => {
+    if (request.url === '/app/workbench') return response.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' }).end(cdnEnabled ? candidate : original);
+    try {
+      const upstream = await fetch(`${baseURL}${request.url}`);
+      response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream' })
+        .end(Buffer.from(await upstream.arrayBuffer()));
+    } catch { response.writeHead(500).end(); }
+  });
+  try {
+    const siteBase = await listen(site);
+    await fixture(page);
+    const observed: string[] = [];
+    page.on('request', request => observed.push(request.url()));
+    const response = await page.goto(`${siteBase}/app/workbench`);
+    expect(await response?.headerValue('cache-control')).toBe('no-store');
+    const workbench = page.getByRole('region', { name: '工作入口' });
+    const tasks = workbench.getByRole('link', { name: '我的待办', exact: true });
+    await tasks.click({ trial: true });
+    expect(observed.filter(url => graphChunk.test(new URL(url).pathname))).toEqual([]);
+    const scene = page.waitForResponse(result => result.url().startsWith(staticBase) && sceneChunk.test(new URL(result.url()).pathname) && result.ok());
+    await page.getByRole('button', { name: '功能图谱' }).click();
+    await expect(page.getByRole('searchbox', { name: '搜索功能与联动' })).toBeVisible();
+    await scene;
+    expect(observed.filter(url => asset.test(new URL(url).pathname)).every(url => url.startsWith(`${staticBase}/assets/`))).toBe(true);
+    expect(observed.some(url => url.startsWith(staticBase) && new URL(url).pathname.includes('WorkbenchGraph') && url.endsWith('.css'))).toBe(true);
+    expect(observed.some(url => url === `${siteBase}${graphPath}`)).toBe(true);
+    expect(observed.some(url => url.startsWith(`${staticBase}/api/`))).toBe(false);
+
+    cdnEnabled = false;
+    await page.route(`${staticBase}/**`, route => route.abort());
+    observed.length = 0;
+    await page.reload();
+    await tasks.click({ trial: true });
+    expect(observed.some(url => url.startsWith(`${siteBase}/assets/`))).toBe(true);
+    expect(observed.some(url => url.startsWith(staticBase))).toBe(false);
+  } finally {
+    await Promise.all([site, server].map(instance => new Promise<void>(resolve => instance.close(() => resolve()))));
+  }
 });

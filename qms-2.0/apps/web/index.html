@@ -20,7 +20,8 @@
         const moduleFailed = target instanceof HTMLScriptElement && target.type === 'module' && target.src && new URL(target.src).pathname !== '/@vite/client';
         const stylesheetFailed = target instanceof HTMLLinkElement && target.hasAttribute('data-qms-app-styles');
         const startupThrew = event instanceof ErrorEvent && typeof event.filename === 'string' &&
-          (event.filename.startsWith(location.origin + '/assets/') || event.filename.startsWith(location.origin + '/src/'));
+          (event.filename.startsWith(location.origin + '/assets/') || event.filename.startsWith(location.origin + '/src/') ||
+            event.filename.startsWith('https://qms-static.ics-quality.com/assets/'));
         if (!moduleFailed && !stylesheetFailed && !startupThrew) return;
         const showStartupError = () => {
           const startup = document.getElementById('qms-startup');

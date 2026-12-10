@@ -37,6 +37,11 @@ const qmsRouteStyles: Plugin = {
 
 export default defineConfig({
   plugins: [react(), qmsStartup, qmsRouteStyles],
+  experimental: {
+    renderBuiltUrl(filename, { hostType, type }) {
+      if (hostType !== 'html' && type === 'asset' && filename.startsWith('assets/')) return { relative: true };
+    },
+  },
   build: {
     chunkSizeWarningLimit: 900,
     rollupOptions: {

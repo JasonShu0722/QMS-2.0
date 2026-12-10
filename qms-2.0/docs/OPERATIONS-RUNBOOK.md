@@ -111,6 +111,16 @@ Foundation 核验通过后，部署工作流分别运行 `legacy`（`qms.bigshua
 
 `legacy` 沿用现有 Actions Secrets。`main` 分别使用 `QMS_DEPLOY_HOST_MAIN`、`QMS_DEPLOY_SSH_KEY_MAIN`、`QMS_DEPLOY_KNOWN_HOSTS_MAIN`。在每台主机准备各自的 `/opt/qms2/secrets/qms.env`、反向代理 Docker 网络和 TLS 入口，确保 `QMS_PUBLIC_BASE_URL` 与目标域名一致。两台仓库先尝试匿名 HTTPS，失败后使用经主机密钥校验的非交互 SSH。`main` 使用 `/root/.ssh/qms-repo-main`，`legacy` 沿用部署用户的 SSH 配置。仓库只读密钥与 Actions 登录主机的密钥独立。
 
+### 公开静态 CDN 发布与回退
+
+`qms-static.ics-quality.com` 只绑定公开静态 Worker（`deployment/cdn-worker.mjs` 和独立 KV），不接管正式站点入口。Worker 只接受无查询参数的哈希 JS/CSS 的 `GET` 和 `HEAD`，不回源、不转发请求头；HTML、API、附件、压缩旁文件和未登记路径不能通过该端点访问。
+
+主机无 `/opt/qms2/secrets/cdn-assets.env` 时用同源 HTML。准备好独立 KV、Worker 和测试后，在主机外部安全地配置该文件（常规文件，`root:root`、权限 `0600`）；其中 `QMS_CF_ACCOUNT_ID`、`QMS_CF_KV_NAMESPACE_ID` 与生产 Worker 的 `ASSETS` 绑定一致，`QMS_CF_ASSET_TOKEN` 使用仅有目标账号 KV 写权限的专用凭据。凭据不进入 Git、浏览器、Web 容器或发布日志。备用主机不上传、不激活 CDN。
+
+首次与后续每次发布均从同一候选 Web 镜像提取清单和资产，保留同名同字节及旧版本对象。迁移和换容器前上传缺项，再走公网验证全部 MIME、CORS、公开缓存策略和解压后 SHA-256。出现覆盖冲突、发布失败、内容不同或凭据不合法时停在换版前，不切生产 HTML；启用后须回查正式页面资产域名、会话 API 同源、关键页面冷暖加载和按需分包。新资产类型需明确公开范围再更新规则，不扩大到私有对象。
+
+CDN 故障时可保留当前已部署镜像，只用生产 Compose 参数和 `QMS_WEB_CDN_ENABLED=0` 重建 `web` 容器（`up -d --no-deps --no-build --force-recreate web`），核对 `/login` 恢复同源；不触碰数据库、API、Worker 或正式 DNS。若要在下一次发布也保持同源，先把 CDN 凭据文件移出该固定路径。旧哈希不可随发版清理，另行盘点已打开的旧页面和回滚保留范围。
+
 某一目标失败时按该主机的日志、迁移标记和最近成功 SHA 恢复。前置问题解决后可重跑该部署任务，脚本仍重新验证源分支 SHA。新主机上 Docker builder 由其他业务共享时，使用默认回收范围。
 
 部署前检查 Docker 数据目录和 `/opt/qms2` 所在文件系统，任一可用空间低于 8 GiB 时阻断构建，主站另打印清理预览。主站日常发布要求 `qms-pg-backup.service` 已固定正式库；核对在线 API 实际连接、候选 API/Worker 数据库和本机 PostgreSQL，不匹配即中止。加密快照显式备份已核对的目标库，不使用 PostgreSQL 容器的旧默认库。不重建 PostgreSQL、RustFS 或 ClamAV；仅在快照成功后迁移并更新 API、Worker、Web。首次安装及基础设施变更另按运维流程执行。进入迁移前若已有未解决的 `migration-started-sha` 则中止；迁移、启动或探活失败时保留迁移标记与快照，交由值班人员核查。新部署完全健康后更新 `deployed-sha` 并移除迁移标记。

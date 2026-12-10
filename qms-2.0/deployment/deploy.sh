@@ -79,7 +79,7 @@ done
 export QMS_IMAGE_TAG=$sha
 
 verify_application() {
-  local worker_id worker_ready=false attempt worker_state worker_started_at worker_logs path url status
+  local worker_id worker_ready=false attempt worker_state worker_started_at worker_logs path url status live_html expected_html
   worker_id=$("$@" ps -q worker) || return 1
   test -n "$worker_id" || return 1
   for attempt in {1..60}; do
@@ -109,6 +109,25 @@ verify_application() {
       return 1
     fi
   done
+  live_html=$(curl --fail --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --max-time 20 \
+    "https://$QMS_DEPLOY_SITE_HOST/login") || return 1
+  expected_html=$(cat "$work_directory/expected-index.html") || return 1
+  if [[ -z "$expected_html" || "$live_html" != "$expected_html" ]]; then
+    echo 'Production login HTML differs from the selected candidate' >&2
+    return 1
+  fi
+  echo "Production HTML matches candidate (CDN=$QMS_WEB_CDN_ENABLED)"
+}
+
+cleanup_candidate() {
+  local result=$1
+  rm -f -- "$work_directory/marker" "$work_directory/migration"
+  if [[ -n ${candidate_container:-} ]]; then docker rm "$candidate_container" >/dev/null 2>&1 || :; fi
+  rm -f -- "$work_directory/cdn-manifest.json" "$work_directory/expected-index.html"
+  if [[ -d "$work_directory/cdn-dist" ]]; then rm -rf -- "$work_directory/cdn-dist"; fi
+  if [[ -d "$work_directory/web-assets" ]]; then rm -rf -- "$work_directory/web-assets"; fi
+  rmdir -- "$work_directory" || :
+  exit "$result"
 }
 
 finish_deployment() {
@@ -123,9 +142,7 @@ finish_deployment() {
     fi
     "${compose[@]}" ps --all postgres rustfs clamav api worker web >&2 || :
   fi
-  rm -f -- "$work_directory/marker" "$work_directory/migration"
-  rmdir -- "$work_directory" || :
-  exit "$result"
+  cleanup_candidate "$result"
 }
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -175,6 +192,61 @@ fi
 if [[ "$target" == legacy ]]; then
   echo "Standby images prepared: $sha"
   exit 0
+fi
+
+work_directory=$(mktemp -d /opt/qms2/.deploy.XXXXXXXX)
+trap 'cleanup_candidate $?' EXIT
+export QMS_WEB_CDN_ENABLED=0
+candidate_container=$(docker create "qms2-foundation-web:$sha")
+[[ -n "$candidate_container" ]]
+cdn_credentials=/opt/qms2/secrets/cdn-assets.env
+selected_index=/usr/share/nginx/html/index.html
+if [[ -e "$cdn_credentials" || -L "$cdn_credentials" ]]; then
+  [[ -f "$cdn_credentials" && ! -L "$cdn_credentials" ]]
+  [[ $(stat -c '%u:%a' -- "$cdn_credentials") == 0:600 ]]
+  deployment_phase=cdn-assets
+  docker cp "$candidate_container:/usr/share/nginx/html" "$work_directory/cdn-dist"
+  docker cp "$candidate_container:/opt/qms-web-cdn/manifest.json" "$work_directory/cdn-manifest.json"
+  docker run --rm --env-file "$cdn_credentials" --entrypoint node \
+    --mount "type=bind,src=$work_directory/cdn-dist,dst=/candidate/dist,readonly" \
+    --mount "type=bind,src=$work_directory/cdn-manifest.json,dst=/candidate/manifest.json,readonly" \
+    --mount "type=bind,src=$app/deployment,dst=/publisher,readonly" \
+    "qms2-foundation-api:$sha" /publisher/cdn-web.mjs publish /candidate/dist /candidate/manifest.json </dev/null
+  selected_index=/opt/qms-web-cdn/index.html
+  export QMS_WEB_CDN_ENABLED=1
+  fetch_main
+  if [[ $(git -C "$repo" rev-parse refs/remotes/origin/main) != "$sha" ]]; then
+    echo "Skipping superseded CDN build $sha"
+    exit 0
+  fi
+else
+  echo 'Static CDN not configured; retaining same-origin Web assets'
+fi
+docker cp "$candidate_container:$selected_index" "$work_directory/expected-index.html"
+docker rm "$candidate_container" >/dev/null
+candidate_container=
+
+web_container=$("${compose[@]}" ps --all -q web)
+if [[ -n "$web_container" ]]; then
+  deployment_phase=web-history
+  history=/opt/qms2/web-history
+  [[ "$web_container" != *$'\n'* && ! -L "$history" && ! -L "$history/assets" ]]
+  install -d -m 0755 -- "$history" "$history/assets"
+  [[ $(stat -c '%u:%a' -- "$history") == 0:755 && $(stat -c '%u:%a' -- "$history/assets") == 0:755 ]]
+  docker cp "$web_container:/usr/share/nginx/html/assets" "$work_directory/web-assets"
+  for asset_file in "$work_directory"/web-assets/*; do
+    asset_name=${asset_file##*/}
+    [[ "$asset_name" =~ ^[a-zA-Z0-9_.-]+-[a-zA-Z0-9_-]{8}\.(js|css)$ ]] || continue
+    [[ -f "$asset_file" && ! -L "$asset_file" ]]
+    destination="$history/assets/$asset_name"
+    [[ ! -L "$destination" ]]
+    if [[ -e "$destination" ]]; then
+      cmp -- "$asset_file" "$destination"
+    else
+      install -m 0644 -- "$asset_file" "$history/assets/.incoming"
+      mv -T -- "$history/assets/.incoming" "$destination"
+    fi
+  done
 fi
 
 backup_environment=$(systemctl show qms-pg-backup.service --property=Environment --value)
@@ -253,7 +325,6 @@ if [[ -z "$scanner_container" || "$scanner_container" == *$'\n'* ]] ||
   exit 1
 fi
 
-work_directory=$(mktemp -d /opt/qms2/.deploy.XXXXXXXX)
 trap 'finish_deployment $?' EXIT
 
 # Migration backup checkpoint: local database snapshot only, not an object/off-site disaster-recovery backup.
