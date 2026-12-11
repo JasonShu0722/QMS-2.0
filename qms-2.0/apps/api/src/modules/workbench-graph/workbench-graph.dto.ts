@@ -71,3 +71,25 @@ export class WorkbenchGraphDto {
   @ApiProperty({ type: [WorkbenchGraphNodeDto] }) nodes!: WorkbenchGraphNodeDto[];
   @ApiProperty({ type: [WorkbenchGraphRelationDto] }) relations!: WorkbenchGraphRelationDto[];
 }
+
+class UserGuideSectionDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() title!: string;
+  @ApiPropertyOptional() intro?: string;
+  @ApiPropertyOptional({ type: [String] }) steps?: string[];
+  @ApiPropertyOptional() note?: string;
+  @ApiPropertyOptional() screenshotAlt?: string;
+}
+
+const guideGroups = ['account', 'process', 'customer'] as const;
+
+export class UserGuideArticleDto {
+  @ApiProperty() slug!: string;
+  @ApiProperty({ enum: guideGroups }) group!: typeof guideGroups[number];
+  @ApiProperty() title!: string;
+  @ApiProperty() summary!: string;
+  @ApiProperty({ type: [String] }) aliases!: string[];
+  @ApiProperty() entryLabel!: string;
+  @ApiProperty() version!: string;
+  @ApiProperty({ type: [UserGuideSectionDto] }) sections!: UserGuideSectionDto[];
+}

@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { readFile } from 'node:fs/promises';
 import { hasPlatformAdministrator } from '../../common/security/platform-administrator.js';
 import { assertActiveAuthentication, securityError } from '../../common/security/session-security.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -7,7 +8,8 @@ import { AuditLogService } from '../audit-log/audit-log.service.js';
 import type { AuthorizedSession, AuthorizedSessionUser } from '../authorization/authorization.service.js';
 import { readOrganizationRuntime } from '../organization/organization-runtime.read-model.js';
 import catalog from './workbench-catalog.json' with { type: 'json' };
-import type { UpdateWorkbenchGraphStatusDto, WorkbenchGraphDto, WorkbenchGraphNodeDto } from './workbench-graph.dto.js';
+import guideArticles from './user-guide-articles.json' with { type: 'json' };
+import type { UpdateWorkbenchGraphStatusDto, UserGuideArticleDto, WorkbenchGraphDto, WorkbenchGraphNodeDto } from './workbench-graph.dto.js';
 
 const graph: Omit<WorkbenchGraphDto, 'canEditStatus'> = {
   version: catalog.version,
@@ -26,6 +28,18 @@ const graph: Omit<WorkbenchGraphDto, 'canEditStatus'> = {
 };
 
 const nodesById = new Map(graph.nodes.map(node => [node.id, node]));
+const guideGroupByArticle = {
+  'internal-account': 'account', 'workbench-capability-graph': 'account',
+  'process-defect-ledger': 'process', 'process-followup': 'process',
+  'customer-ledger': 'customer', 'customer-followup': 'customer',
+} satisfies Record<string, UserGuideArticleDto['group']>;
+
+const userGuide = Object.entries(guideGroupByArticle).map(([slug, group]): UserGuideArticleDto => {
+  const article = guideArticles.find(item => item.slug === slug);
+  const node = nodesById.get(slug);
+  if (!article || !node) throw new Error(`Missing guide content or capability: ${slug}`);
+  return { ...article, group, aliases: [...new Set([...article.aliases, ...node.aliases])] };
+});
 
 function effectiveNode(node: WorkbenchGraphNodeDto, override?: Pick<WorkbenchGraphStatus, 'status' | 'version' | 'updatedAt'>): WorkbenchGraphNodeDto {
   return override ? { ...node, status: override.status, statusVersion: override.version, statusUpdatedOn: override.updatedAt.toISOString().slice(0, 10) } : node;
@@ -38,6 +52,17 @@ function staleStatus(): never {
 @Injectable()
 export class WorkbenchGraphService {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditLogService) {}
+
+  getUserGuide(): UserGuideArticleDto[] {
+    return userGuide;
+  }
+
+  async getGuideScreenshot(slug: string, section: string): Promise<Buffer> {
+    const article = userGuide.find(item => item.slug === slug);
+    if (!article?.sections.some(item => item.id === section && item.screenshotAlt)) throw new NotFoundException('指南配图不存在');
+    const encoded = await readFile(new URL(`./guide-screenshots/${slug}-${section}.base64`, import.meta.url), 'utf8');
+    return Buffer.from(encoded, 'base64');
+  }
 
   async getGraph(user: AuthorizedSessionUser): Promise<WorkbenchGraphDto> {
     const [overrides, canEditStatus] = await Promise.all([

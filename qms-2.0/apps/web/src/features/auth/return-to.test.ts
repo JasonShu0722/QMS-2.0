@@ -16,6 +16,11 @@ it.each(['graphNode', 'graphRelation'])('accepts only graph IDs of up to 128 cha
   expect(readReturnTo({ returnTo: `${valid}a` }, 'INTERNAL')).toBeUndefined();
 });
 
+it.each(['/help', '/help/process-followup'])('allows guide links after internal authentication: %s', target => {
+  expect(readReturnTo({ returnTo: target }, 'INTERNAL')).toBe(target);
+  expect(readReturnTo({ returnTo: target }, 'SUPPLIER')).toBeUndefined();
+});
+
 const id = '2c7b3607-1d6d-4304-9a72-f595c8467d88';
 const audit = `/console/audit-log?organizationId=${id}&section=audit-log&resourceType=USER&resourceId=${id}`;
 const internal = { accountType: 'INTERNAL', landingPath: '/app/workbench', securityState: 'AUTHENTICATED' } as const;

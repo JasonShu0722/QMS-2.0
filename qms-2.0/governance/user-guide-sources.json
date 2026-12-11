@@ -1,0 +1,71 @@
+{
+  "internal-account": {
+    "reviewedOn": "2026-12-11",
+    "reason": "V0.0.104 首轮复核，已对照正式页面的入口、代表步骤和脱敏截图。",
+    "sources": {
+      "apps/web/src/features/navigation/navigation.ts": "523ed7890ce205e3bc05fdd94cbaf82b7cb880aefcf3be5ed193136ba04b1db5",
+      "apps/web/src/features/navigation/internal-route-access.ts": "e9863d46e6ea7b82e73433540df844d1540027c501756d8890ac4fee63f31150",
+      "apps/web/src/features/account/AccountMenu.tsx": "1db8ef17f5d6f57b375719ff3fe1a79328de6baad70090d59e6782de5ce7bf92",
+      "apps/web/src/features/account/AccountCenterPage.tsx": "eddbd7340db37e57bac38d7ac65838284e703c78168d6d87af8b08c3848a2b2b",
+      "apps/web/src/features/account/AccountSettingsDialog.tsx": "221022fccd0c225e3defae24e3f06e3aa86c00c25d8aad9450e2801d31fef677",
+      "apps/web/src/features/account/AvatarEditor.tsx": "772051fef21c8c689584e569c5da0474e073406d5fb39fb66fb576fb25b41906",
+      "apps/web/src/features/account/PasswordChangeDialog.tsx": "bee51c1fdc6da3dc6c3c327fe34215141a89b70dbb19fe9f404ce398b255d726",
+      "apps/web/src/features/auth/SecurityPage.tsx": "d987880ff5ccba53a24b0baaa89fcc8e1cfbbca100241fb00c4258cc0d2a4524"
+    }
+  },
+  "workbench-capability-graph": {
+    "reviewedOn": "2026-12-11",
+    "reason": "V0.0.104 首轮复核，已对照正式页面的入口、代表步骤和脱敏截图。",
+    "sources": {
+      "apps/web/src/workbench/Workbench.tsx": "ab5394a98224dd4a2f52ccda880408584460a15e1c2711585f5e9b9a0cf15c9d",
+      "apps/web/src/workbench/WorkbenchGraph.tsx": "1654ad88a7ab1b536c378488cbc781abfe03701df34ee4b6ea8087ce197848e6",
+      "apps/web/src/workbench/WorkbenchGraphDetail.tsx": "f2e85f9827924999efec05d5b6f67686421708fb10ecb819a7d3ab7319d8e741",
+      "../docs/superpowers/specs/2026-11-21-qms-workbench-capability-graph-design.md": "49757b36f8613ddcd24aed57cba7c088834bfc3dada7404ba4a9927e7f22b104"
+    }
+  },
+  "process-defect-ledger": {
+    "reviewedOn": "2026-12-11",
+    "reason": "V0.0.104 首轮复核，已对照正式页面的入口、代表步骤和脱敏截图。",
+    "sources": {
+      "apps/web/src/features/navigation/navigation.ts": "523ed7890ce205e3bc05fdd94cbaf82b7cb880aefcf3be5ed193136ba04b1db5",
+      "apps/web/src/features/navigation/internal-route-access.ts": "e9863d46e6ea7b82e73433540df844d1540027c501756d8890ac4fee63f31150",
+      "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "0fab3f011b97719bb1facadb7493f25406ed2db39898588f66e0f3cfd9dc0d3a",
+      "apps/api/src/modules/process-quality/process-defect-ledger.service.ts": "0b3fce1845c95425b0bd095541f507913309792350c753c04e1e2d23a7719688"
+    }
+  },
+  "process-followup": {
+    "reviewedOn": "2026-12-11",
+    "reason": "V0.0.104 首轮复核，已对照正式页面的入口、代表步骤和脱敏截图。",
+    "sources": {
+      "apps/web/src/features/navigation/navigation.ts": "523ed7890ce205e3bc05fdd94cbaf82b7cb880aefcf3be5ed193136ba04b1db5",
+      "apps/web/src/features/navigation/internal-route-access.ts": "e9863d46e6ea7b82e73433540df844d1540027c501756d8890ac4fee63f31150",
+      "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "e8b42f69834d15407987ded3b635632c18681bb0d3e33a1756379f7f6a2faf64",
+      "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "f7685df2ae47bf71a5f1cf24413458826b6f04b89038e74ce2860768a579dbf0",
+      "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "0fab3f011b97719bb1facadb7493f25406ed2db39898588f66e0f3cfd9dc0d3a",
+      "apps/web/src/features/process-quality/ProcessEightDIssueDrawer.tsx": "b062f9258dd29248d3b3fe91361b94caad60bb86038a5488b87b845997bd2d86",
+      "apps/api/src/modules/process-quality/process-eight-d.service.ts": "1b047676d0c0f5a0d835f2c5ccf1950841834519b557951af879e478eef92638"
+    }
+  },
+  "customer-ledger": {
+    "reviewedOn": "2026-12-11",
+    "reason": "V0.0.104 首轮复核，已对照正式页面的入口、代表步骤和脱敏截图。",
+    "sources": {
+      "apps/web/src/features/navigation/navigation.ts": "523ed7890ce205e3bc05fdd94cbaf82b7cb880aefcf3be5ed193136ba04b1db5",
+      "apps/web/src/features/navigation/internal-route-access.ts": "e9863d46e6ea7b82e73433540df844d1540027c501756d8890ac4fee63f31150",
+      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "3673ade8a4c21398621784974b1866eed62fcf563eb42208211c8f5fb47c8519",
+      "apps/api/src/modules/customer-quality/customer-complaint-ledger.service.ts": "90b94cdb3228790a3762f3ad911f69ed66261ee901b4491a03eccd53004e6168"
+    }
+  },
+  "customer-followup": {
+    "reviewedOn": "2026-12-11",
+    "reason": "V0.0.104 首轮复核，已对照正式页面的入口、代表步骤和脱敏截图。",
+    "sources": {
+      "apps/web/src/features/navigation/navigation.ts": "523ed7890ce205e3bc05fdd94cbaf82b7cb880aefcf3be5ed193136ba04b1db5",
+      "apps/web/src/features/navigation/internal-route-access.ts": "e9863d46e6ea7b82e73433540df844d1540027c501756d8890ac4fee63f31150",
+      "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "e8b42f69834d15407987ded3b635632c18681bb0d3e33a1756379f7f6a2faf64",
+      "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "f7685df2ae47bf71a5f1cf24413458826b6f04b89038e74ce2860768a579dbf0",
+      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "3673ade8a4c21398621784974b1866eed62fcf563eb42208211c8f5fb47c8519",
+      "apps/api/src/modules/customer-quality/customer-eight-d.service.ts": "0621016f3d8c9c94855a16e87b8f5ef0d2151ea01ffbb74fa994e143458d72da"
+    }
+  }
+}

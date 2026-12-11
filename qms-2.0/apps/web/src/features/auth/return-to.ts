@@ -5,6 +5,7 @@ import { legacyConsoleTarget } from '../navigation/legacy-console-route';
 const uuidSource = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const uuid = new RegExp(`^${uuidSource}$`, 'i');
 const graphId = /^[a-z][a-z0-9-]{0,127}$/;
+const guidePath = /^\/help(?:\/[a-z][a-z0-9-]{0,127})?\/?$/;
 const paths = new Set([
   ...internalNavigation.map(item => item.path), ...supplierNavigation.map(item => item.path),
   '/app', '/app/workbench', '/app/admin',
@@ -34,6 +35,7 @@ export function readReturnTo(state: unknown, accountType?: AccountType): string 
   const separator = target.indexOf('?');
   const pathname = separator < 0 ? target : target.slice(0, separator);
   const search = separator < 0 ? '' : target.slice(separator + 1);
+  if (guidePath.test(pathname)) return accountType === 'SUPPLIER' ? undefined : pathname;
   if (!pathname || pathname.includes('%') || !(paths.has(pathname) || detailPath.test(pathname))) return undefined;
   if (pathname === '/app/admin' && !legacyConsoleTarget({ pathname, search: search ? `?${search}` : '', hash: '' })) return undefined;
   if (accountType === 'SUPPLIER' && !pathname.startsWith('/supplier/') || accountType === 'INTERNAL' && pathname.startsWith('/supplier/')) return undefined;

@@ -6,6 +6,7 @@ import { useLanguage } from '../../i18n/Language';
 import { createUploadAttempt, readAttachment, retryScanAttachment, type Attachment } from '../attachments/attachments';
 import { AccountAvatar } from './AccountAvatar';
 import { accountAvatarEpoch, publishAccountAvatar, useAccountAvatar } from './account-avatar-state';
+import { compressAvatar, maxAvatarSourceBytes } from './compress-avatar';
 
 type AvatarEditorProps = { profile: AccountProfile; onChange: (profile: AccountProfile) => void; children?: ReactNode; disabled?: boolean; onStateChange?: (state: { busy: boolean; dirty: boolean }) => void };
 
@@ -47,9 +48,15 @@ function AvatarEditorContent({ profile, onChange, children, disabled = false, on
     finally { actionLock.current = false; if (!lifetime.current.signal.aborted) setBusy(false); }
   }
   async function upload(selected?: File) {
-    if (selected && (!['image/jpeg', 'image/png'].includes(selected.type) || selected.size < 1 || selected.size > 2 * 1024 * 1024)) { setError('请选择不超过 2 MiB 的 JPEG 或 PNG 图片'); return; }
+    if (selected && (!['image/jpeg', 'image/png'].includes(selected.type) || selected.size < 1 || selected.size > maxAvatarSourceBytes)) { setError('请选择不超过 20 MiB 的 JPEG 或 PNG 图片'); return; }
     await action(async (signal) => {
-      if (selected) attempt.current = createUploadAttempt({ resourceType: 'ACCOUNT_AVATAR', resourceId: profile.id }, selected);
+      if (selected) {
+        let compressed: File;
+        try { compressed = await compressAvatar(selected); }
+        catch { if (!signal.aborted) setError('无法处理此图片，请重新选择头像'); return; }
+        if (signal.aborted) return;
+        attempt.current = createUploadAttempt({ resourceType: 'ACCOUNT_AVATAR', resourceId: profile.id }, compressed);
+      }
       setRetryUpload(false);
       try {
         await attempt.current?.run((next) => { if (!signal.aborted) setFile(next); }, signal);
@@ -80,7 +87,7 @@ function AvatarEditorContent({ profile, onChange, children, disabled = false, on
   const status = pending ? '等待安全扫描' : file?.scanStatus === 'ERROR' ? '扫描暂不可用，头像仍隔离' : file?.scanStatus === 'REJECTED' ? '扫描未通过，头像已隔离' : clean ? '扫描通过，可设为头像' : '等待上传完成';
   return <Space orientation="vertical" size="small" style={{ width: '100%' }}>
     <div className="qms-account-avatar-heading"><AccountAvatar profile={profile} size={64} />{children}</div>
-    <Typography.Text type="secondary">{t('仅本人可见，JPEG/PNG，最大 2 MiB。')}</Typography.Text>
+    <Typography.Text type="secondary">{t('仅本人可见，JPEG/PNG，原图最大 20 MiB，上传时自动压缩。')}</Typography.Text>
     {error ? <Alert type="error" showIcon title={t(error)} role="alert" /> : null}
     {needsReload ? <Button disabled={disabled || busy} onClick={() => void reloadAccount()}>{t('重新加载账号')}</Button> : null}
     <Space wrap>

@@ -7,14 +7,16 @@ import { AccountAvatar } from './AccountAvatar';
 import { accountAvatarEpoch, clearAccountAvatar, publishAccountAvatar } from './account-avatar-state';
 import { ApiError } from '../../api/client';
 
-const api = vi.hoisted(() => ({ getAccountProfile: vi.fn(), updateAccountAvatar: vi.fn(), createUploadAttempt: vi.fn(), readAttachment: vi.fn(), retryScanAttachment: vi.fn(), attachmentDownload: vi.fn() }));
+const api = vi.hoisted(() => ({ getAccountProfile: vi.fn(), updateAccountAvatar: vi.fn(), createUploadAttempt: vi.fn(), readAttachment: vi.fn(), retryScanAttachment: vi.fn(), attachmentDownload: vi.fn(), compressAvatar: vi.fn() }));
 vi.mock('../../api/client', async (original) => ({ ...await original<typeof import('../../api/client')>(), getAccountProfile: api.getAccountProfile, updateAccountAvatar: api.updateAccountAvatar }));
 vi.mock('../attachments/attachments', () => api);
+vi.mock('./compress-avatar', async (original) => ({ ...await original<typeof import('./compress-avatar')>(), compressAvatar: api.compressAvatar }));
 const profile: AccountProfile = { fullName: null, phone: null, profileVersion: 1, emailVerifiedAt: null, id: 'user-a', username: 'alice', email: null, accountType: 'INTERNAL', status: 'ACTIVE', mfaEnabled: false, avatarFileId: null, avatarVersion: 1, organization: { id: 'org-a', code: 'test', name: 'test' } };
 const pending = { id: 'file-a', status: 'QUARANTINED', scanStatus: 'PENDING', version: 2 };
 const clean = { ...pending, status: 'AVAILABLE', scanStatus: 'CLEAN', version: 3 };
 beforeEach(() => {
   clearAccountAvatar(); vi.clearAllMocks();
+  api.compressAvatar.mockImplementation(async (file: File) => file);
   api.createUploadAttempt.mockReturnValue({ run: vi.fn(async (observe) => { observe(pending); return pending; }) });
   api.readAttachment.mockResolvedValue(clean);
   api.updateAccountAvatar.mockResolvedValue({ ...profile, avatarFileId: 'file-a', avatarVersion: 2 });
@@ -84,9 +86,39 @@ it('cancels a pending avatar download when the last consumer leaves', async () =
 it('rejects wrong type and oversized photos before creating any upload', async () => {
   render(<AvatarEditor profile={profile} onChange={vi.fn()} />);
   choose(new File(['not an image'], 'x.svg', { type: 'image/svg+xml' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('请选择不超过 2 MiB 的 JPEG 或 PNG 图片');
-  choose(new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('请选择不超过 20 MiB 的 JPEG 或 PNG 图片');
+  choose(new File([new Uint8Array(20 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' }));
+  expect(api.compressAvatar).not.toHaveBeenCalled();
   expect(api.createUploadAttempt).not.toHaveBeenCalled();
+});
+
+it('uploads the compressed result from a large selection and retries with the same attempt', async () => {
+  const selected = new File([new Uint8Array(3 * 1024 * 1024)], 'photo.jpg', { type: 'image/jpeg' });
+  const compressed = new File(['small photo'], 'photo.jpg', { type: 'image/jpeg' });
+  api.compressAvatar.mockResolvedValueOnce(compressed);
+  const run = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(pending);
+  api.createUploadAttempt.mockReturnValue({ run });
+  render(<AvatarEditor profile={profile} onChange={vi.fn()} />);
+  choose(selected);
+  await userEvent.click(await screen.findByRole('button', { name: '重试上传' }));
+  expect(api.compressAvatar).toHaveBeenCalledExactlyOnceWith(selected);
+  expect(api.createUploadAttempt).toHaveBeenCalledExactlyOnceWith({ resourceType: 'ACCOUNT_AVATAR', resourceId: profile.id }, compressed);
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the current avatar and allows reselection if compression fails', async () => {
+  api.compressAvatar.mockRejectedValueOnce(new Error('Invalid image data'));
+  const change = vi.fn();
+  render(<AvatarEditor profile={{ ...profile, avatarFileId: 'current' }} onChange={change} />);
+  choose();
+  expect(await screen.findByRole('alert')).toHaveTextContent('无法处理此图片，请重新选择头像');
+  expect(api.createUploadAttempt).not.toHaveBeenCalled();
+  expect(api.updateAccountAvatar).not.toHaveBeenCalled();
+  expect(change).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: '移除头像' })).toBeVisible();
+  await waitFor(() => expect(screen.getByLabelText('选择头像')).toBeEnabled());
+  choose();
+  expect(await screen.findByText('等待安全扫描')).toBeVisible();
 });
 
 it('reuses the same upload attempt and retries a failed scan without publishing it', async () => {

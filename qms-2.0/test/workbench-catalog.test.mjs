@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { sourceDigest } from '../scripts/check-documentation.mjs';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const catalogPath = 'apps/api/src/modules/workbench-graph/workbench-catalog.json';
@@ -12,6 +13,37 @@ const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.te
 const filledList = value => Array.isArray(value) && value.length > 0 && value.every(nonEmpty);
 const pathnameDispatch = source => [...source.matchAll(/(?:location\.pathname|processPath)(?:\s*===\s*|\.startsWith\()(['"])(\/(?:app|supplier)(?:\/[a-z0-9-]+)*\/?)\1/g)]
   .map(([, , route]) => route.replace(/\/$/, ''));
+
+test('each published guide has a matching capability and current source review', async () => {
+  const articles = JSON.parse(await read('apps/api/src/modules/workbench-graph/user-guide-articles.json'));
+  const { nodes } = JSON.parse(await read(catalogPath));
+  const reviews = JSON.parse(await read('governance/user-guide-sources.json'));
+  const ids = articles.map(article => article.slug);
+  assert.equal(new Set(ids).size, ids.length, '使用指南 ID 不得重复');
+  assert.deepEqual(Object.keys(reviews).sort(), [...ids].sort(), '每篇使用指南都需要对应的源码复核记录');
+
+  for (const article of articles) {
+    assert.ok(nodes.some(node => node.id === article.slug), `找不到使用指南对应的能力 ${article.slug}`);
+    const sectionIds = article.sections.map(section => section.id);
+    assert.ok(sectionIds.length && sectionIds.every(id => /^[a-z0-9][a-z0-9-]{0,127}$/.test(id)) && new Set(sectionIds).size === sectionIds.length,
+      `章节锚点缺失、重复或无效：${article.slug}`);
+    const illustrated = article.sections.filter(section => nonEmpty(section.screenshotAlt));
+    assert.ok(illustrated.length > 0, `缺少实测截图：${article.slug}`);
+    for (const section of illustrated) {
+      const path = `apps/api/src/modules/workbench-graph/guide-screenshots/${article.slug}-${section.id}.base64`;
+      const image = Buffer.from(await read(path), 'base64');
+      assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `指南截图 PNG 无效：${path}`);
+    }
+    const { reviewedOn, reason, sources } = reviews[article.slug];
+    assert.ok(validDate(reviewedOn) && nonEmpty(reason), `请记录复核日期及本次更新或无需更新的原因：${article.slug}`);
+    assert.ok(Object.keys(sources).length > 0, `没有源码复核来源：${article.slug}`);
+    for (const [path, expectedDigest] of Object.entries(sources)) {
+      assert.match(path, /^(?:apps\/|\.\.\/docs\/superpowers\/specs\/)/, `受控复核来源路径无效：${path}`);
+      const actual = sourceDigest(await read(path));
+      assert.equal(expectedDigest, actual, `指南 ${article.slug} 的来源已变化：${path}。请核对并更新操作指南，或记录操作未受影响的依据；本次摘要 ${actual}`);
+    }
+  }
+});
 
 test('detects business and supplier dispatch with either quote style', () => {
   assert.deepEqual(pathnameDispatch(`processPath === "/app/example" || location.pathname.startsWith('/supplier/example/')`), ['/app/example', '/supplier/example']);

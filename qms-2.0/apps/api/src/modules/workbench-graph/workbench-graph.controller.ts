@@ -1,10 +1,10 @@
-import { Body, Controller, ForbiddenException, Get, Header, Param, Patch, Req, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Header, Param, Patch, Req, StreamableFile, UnauthorizedException } from '@nestjs/common';
 import { ApiCookieAuth, ApiHeader, ApiOkResponse, ApiResponse } from '@nestjs/swagger';
 import { ErrorResponse } from '../../common/contracts/error-response.js';
 import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guards/authenticated.guard.js';
 import { RequireAuthenticated } from '../authorization/access.decorator.js';
-import { UpdateWorkbenchGraphStatusDto, WorkbenchGraphDto, WorkbenchGraphNodeDto } from './workbench-graph.dto.js';
+import { UpdateWorkbenchGraphStatusDto, UserGuideArticleDto, WorkbenchGraphDto, WorkbenchGraphNodeDto } from './workbench-graph.dto.js';
 import { WorkbenchGraphService } from './workbench-graph.service.js';
 
 function internalSession(request: AuthorizedRequest) {
@@ -28,6 +28,24 @@ export class WorkbenchGraphController {
   @ApiOkResponse({ type: WorkbenchGraphDto })
   getGraph(@Req() request: AuthorizedRequest): Promise<WorkbenchGraphDto> {
     return this.graph.getGraph(internalSession(request).user);
+  }
+
+  @Get('guide')
+  @RequireAuthenticated()
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: [UserGuideArticleDto] })
+  getUserGuide(@Req() request: AuthorizedRequest): UserGuideArticleDto[] {
+    internalSession(request);
+    return this.graph.getUserGuide();
+  }
+
+  @Get('guide/:slug/screenshots/:section')
+  @RequireAuthenticated()
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ content: { 'image/png': { schema: { type: 'string', format: 'binary' } } } })
+  async getGuideScreenshot(@Req() request: AuthorizedRequest, @Param('slug') slug: string, @Param('section') section: string): Promise<StreamableFile> {
+    internalSession(request);
+    return new StreamableFile(await this.graph.getGuideScreenshot(slug, section), { type: 'image/png' });
   }
 
   @Patch('graph/nodes/:id/status')

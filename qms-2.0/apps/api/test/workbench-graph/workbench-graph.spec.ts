@@ -116,6 +116,29 @@ describe('workbench graph HTTP contract', () => {
     await request(app.getHttpServer()).get(path).set('Cookie', 'qms_session=SUPPLIER').expect(403);
   });
 
+  it('serves the six business guides only to signed-in internal readers', async () => {
+    const guide = '/api/v1/workbench/guide';
+    const http = request(app.getHttpServer());
+    await http.get(guide).expect(401);
+    await http.get(guide).set('Cookie', 'qms_session=SUPPLIER').expect(403);
+    const { body } = await http.get(guide).set('Cookie', 'qms_session=INTERNAL').expect(200).expect('Cache-Control', 'no-store');
+    expect(body.map((article: { slug: string }) => article.slug)).toEqual([
+      'internal-account', 'workbench-capability-graph', 'process-defect-ledger', 'process-followup', 'customer-ledger', 'customer-followup',
+    ]);
+    expect((await http.get(guide).set('Cookie', 'qms_session=ADMIN').expect(200)).body).toEqual(body);
+  });
+
+  it('serves registered guide screenshots as private PNGs', async () => {
+    const http = request(app.getHttpServer());
+    const image = '/api/v1/workbench/guide/internal-account/screenshots/avatar';
+    await http.get(image).expect(401);
+    await http.get(image).set('Cookie', 'qms_session=SUPPLIER').expect(403);
+    const response = await http.get(image).set('Cookie', 'qms_session=INTERNAL').expect(200)
+      .expect('Cache-Control', 'no-store').expect('Content-Type', 'image/png');
+    expect(response.body.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    await http.get(`${image}-unknown`).set('Cookie', 'qms_session=INTERNAL').expect(404);
+  });
+
   it('writes and audits an admin change, then exposes the same status to internal readers', async () => {
     const http = request(app.getHttpServer());
     const before = await http.get(path).set('Cookie', 'qms_session=ADMIN').expect(200);

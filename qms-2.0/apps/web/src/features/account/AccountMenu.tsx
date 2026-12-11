@@ -1,7 +1,7 @@
 import { Alert, Button, Dropdown, Modal, Space, message } from 'antd';
 import type { AccountProfile } from '@qms/contracts';
 import type { MenuProps } from 'antd';
-import { ChevronDown, LogOut, RefreshCw, Settings, KeyRound, ShieldCheck } from 'lucide-react';
+import { BookOpen, ChevronDown, LogOut, RefreshCw, Settings, KeyRound, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { logout, safeAccountError } from '../../api/client';
@@ -89,6 +89,7 @@ function AccountMenuContent({ supplier = false }: Props) {
     { key: 'settings', icon: <Settings size={16} />, label: t('个人设置') },
     { key: 'password', icon: <KeyRound size={16} />, label: t('修改密码') },
     { key: 'security', icon: <ShieldCheck size={16} />, label: t('账号安全') },
+    ...(!supplier ? [{ key: 'guide', icon: <BookOpen size={16} />, label: t('使用指南') }] : []),
     { type: 'divider' },
     ...(profileError ? [{ key: 'retry', icon: <RefreshCw size={16} />, label: t('重新加载账号') }] : []),
     { key: 'logout', danger: true, icon: <LogOut size={16} />, label: t('退出登录') },
@@ -98,6 +99,7 @@ function AccountMenuContent({ supplier = false }: Props) {
     if (key === 'logout') { beginLogout(); return; }
     if (key === 'security') { closeMenu(false); setSecurityOpen(true); return; }
     if (key === 'password') { closeMenu(false); setPasswordOpen(true); return; }
+    if (key === 'guide') { closeMenu(); window.open('/help', '_blank', 'noopener'); return; }
     closeMenu();
     requestLeave(() => navigate(`${prefix}/account`));
   }
