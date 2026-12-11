@@ -121,6 +121,8 @@ export function WorkbenchGraphDetail({ node, relation, nodes, relations, session
           <dt>{text('操作结果', 'Result')}</dt><dd>{node.guide.result}</dd>
           {node.guide.exceptions && <><dt>{text('常见异常', 'Exceptions')}</dt><dd>{node.guide.exceptions}</dd></>}
         </dl>
+        {['internal-account', 'workbench-capability-graph', 'process-defect-ledger', 'process-followup', 'customer-ledger', 'customer-followup'].includes(node.id) &&
+          <a href={`/help/${node.id}`} target="_blank" rel="noopener">{text('查看完整指南', 'Read the full guide')}</a>}
       </details>
       {renderRelations(text('直接上游', 'Direct upstream'), upstream)}
       {renderRelations(text('直接下游', 'Direct downstream'), downstream)}

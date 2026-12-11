@@ -234,7 +234,7 @@ describe('account center', () => {
     await screen.findByText('alice');
     await openSettings();
     expect(screen.getByLabelText('选择头像')).toHaveAttribute('accept', 'image/jpeg,image/png');
-    expect(screen.getByText('仅本人可见，JPEG/PNG，最大 2 MiB。')).toBeVisible();
+    expect(screen.getByText('仅本人可见，JPEG/PNG，原图最大 20 MiB，上传时自动压缩。')).toBeVisible();
   });
 
   it('opens account security in place and preserves an edited profile', async () => {

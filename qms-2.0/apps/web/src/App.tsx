@@ -28,6 +28,7 @@ const ServiceOperationsPage = lazy(() => import('./console/ServiceOperationsPage
 const BackupMonitoringPage = lazy(() => import('./console/BackupMonitoringPage').then(module => ({ default: module.BackupMonitoringPage })));
 const ApiIntegrationsPage = lazy(() => import('./console/api-integrations/ApiIntegrationsPage').then(module => ({ default: module.ApiIntegrationsPage })));
 const ApiIngestionPage = lazy(() => import('./console/api-ingestion/ApiIngestionPage').then(module => ({ default: module.ApiIngestionPage })));
+const UserGuideRoute = lazy(() => import('./features/user-guide/UserGuideRoute').then(module => ({ default: module.UserGuideRoute })));
 
 export function App() {
   const [router, setRouter] = useState<ReturnType<typeof createBrowserRouter>>();
@@ -68,6 +69,7 @@ function AppRoutes() {
         <Route path="/change-password" element={<RequiredPasswordChangePage />} />
         <Route path="/password-recovery" element={<PasswordRecoveryPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/help/:slug?" element={<AuthenticatedRoute accountType="INTERNAL"><UserGuideRoute /></AuthenticatedRoute>} />
         <Route path="/app/admin/*" element={<AuthenticatedRoute accountType="INTERNAL"><LegacyConsoleRedirect /></AuthenticatedRoute>} />
         <Route path="/app/workflow-designer/*" element={<main><Result status="404" title={locale === 'en-US' ? 'Management page not found' : '管理页面不存在'} /></main>} />
         <Route path="/console/*" element={<AuthenticatedRoute accountType="INTERNAL"><ConsoleLayout /></AuthenticatedRoute>}>

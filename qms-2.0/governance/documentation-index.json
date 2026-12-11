@@ -104,7 +104,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
+            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
           },
           {
             "path": "docs/OPENCLAW-OPS-HANDOFF.md",
@@ -190,7 +190,7 @@
         "sources": [
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
+            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
           },
           {
             "path": "docs/PLATFORM-HANDOFF.md",
@@ -266,7 +266,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
+            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
           },
           {
             "path": ".agents/skills/qms-start-development/SKILL.md",
@@ -534,7 +534,7 @@
           },
           {
             "path": "apps/web/src/i18n/Language.tsx",
-            "sha256": "e602de3f691592b7831666d8848f59ab790756677542956f772eb872971ab828"
+            "sha256": "e92e7d55371584754e8e37ee461900f6cce18d3fd506d1dae458a552355b61fc"
           },
           {
             "path": "apps/web/component-project-preview.html",
@@ -976,7 +976,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
+            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
           },
           {
             "path": "docs/OPENCLAW-OPS-HANDOFF.md",
@@ -1108,7 +1108,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
+            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
           },
           {
             "path": "docs/ENGINEERING-TOOLS.md",
@@ -1142,7 +1142,7 @@
         "sources": [
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
+            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
           },
           {
             "path": "docs/PLATFORM-HANDOFF.md",
@@ -1218,7 +1218,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "af0503cf377d5a6cb627f2c4e541ceee5eaf459aa40faf476a7c5295bb4ecaf2"
+            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
           },
           {
             "path": ".agents/skills/qms-feature-delivery/SKILL.md",

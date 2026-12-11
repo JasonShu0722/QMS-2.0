@@ -1543,6 +1543,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workbench/guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WorkbenchGraphController_getUserGuide"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workbench/guide/{slug}/screenshots/{section}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WorkbenchGraphController_getGuideScreenshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workbench/graph/nodes/{id}/status": {
         parameters: {
             query?: never;
@@ -11583,6 +11615,25 @@ export interface components {
             canEditStatus: boolean;
             nodes: components["schemas"]["WorkbenchGraphNodeDto"][];
             relations: components["schemas"]["WorkbenchGraphRelationDto"][];
+        };
+        UserGuideSectionDto: {
+            id: string;
+            title: string;
+            intro?: string;
+            steps?: string[];
+            note?: string;
+            screenshotAlt?: string;
+        };
+        UserGuideArticleDto: {
+            slug: string;
+            /** @enum {string} */
+            group: "account" | "process" | "customer";
+            title: string;
+            summary: string;
+            aliases: string[];
+            entryLabel: string;
+            version: string;
+            sections: components["schemas"]["UserGuideSectionDto"][];
         };
         UpdateWorkbenchGraphStatusDto: {
             /** @enum {string} */
@@ -25090,6 +25141,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkbenchGraphDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkbenchGraphController_getUserGuide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserGuideArticleDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    WorkbenchGraphController_getGuideScreenshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
                 };
             };
             default: {

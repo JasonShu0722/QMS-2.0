@@ -59,6 +59,26 @@ it('opens by keyboard and restores trigger focus after Escape', async () => {
   expect(button).toHaveAttribute('aria-expanded', 'false');
 });
 
+it('opens the user guide separately without leaving a dirty page', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => json(profile)));
+  const openGuide = vi.fn();
+  vi.stubGlobal('open', openGuide);
+  const path = '/app/objects/draft?view=review#evidence';
+  mount(false, true, path);
+  await open();
+  await userEvent.click(screen.getByRole('menuitem', { name: '使用指南' }));
+  expect(openGuide).toHaveBeenCalledExactlyOnceWith('/help', '_blank', 'noopener');
+  expect(screen.getByLabelText('current path')).toHaveTextContent(path);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('omits the internal user guide from the supplier menu', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => json(profile)));
+  mount(true);
+  await open();
+  expect(screen.queryByRole('menuitem', { name: '使用指南' })).not.toBeInTheDocument();
+});
+
 it.each([false, true])('keeps a dirty page URL, query and hash when opening password supplier=%s', async supplier => {
   vi.stubGlobal('fetch', vi.fn(async () => json(profile)));
   const path = `${supplier ? '/supplier' : '/app'}/objects/draft?view=review#evidence`;

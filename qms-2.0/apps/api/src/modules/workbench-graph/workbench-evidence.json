@@ -209,6 +209,7 @@
   },
   "excludedRoutes": {
     "*": {"sources":["qms-2.0/apps/web/src/App.tsx"],"reason":"通配回退至登录，不是独立业务入口。"},
+    "/help/:slug?": {"sources":["qms-2.0/apps/web/src/App.tsx","qms-2.0/apps/web/src/features/user-guide/UserGuideRoute.tsx"],"reason":"独立指南阅读入口，文章按能力 ID 归于已有节点。"},
     "/app/*": {"sources":["qms-2.0/apps/web/src/App.tsx","qms-2.0/apps/web/src/layouts/InternalLayout.tsx"],"reason":"认证外壳；实际业务分派分别映射，不把任意子路径当作能力。"},
     "/console/*": {"sources":["qms-2.0/apps/web/src/App.tsx","qms-2.0/apps/web/src/console/console-navigation.ts"],"reason":"控制台外壳，正式模块分别映射。"},
     "/supplier/*": {"sources":["qms-2.0/apps/web/src/App.tsx","qms-2.0/apps/web/src/layouts/SupplierLayout.tsx"],"reason":"供应商外壳；未分派子路径不单列。"},
