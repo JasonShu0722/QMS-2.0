@@ -52,6 +52,26 @@ beforeEach(() => {
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 
+it('distinguishes a retained historical version from unknown timing and a confirmed absence', async () => {
+  const estimatedEligibleAt = '2026-12-13T16:00:00.000Z';
+  read.mockResolvedValue(result({ retention: { ...result().retention!, status: 'UNKNOWN', unknownReason: 'NONCURRENT_AGE_UNVERIFIED',
+    versions: [
+      { snapshot: 'retained', versionId: 'older', isLatest: false, status: 'UNKNOWN', estimatedEligibleAt },
+      { snapshot: 'unverified', versionId: 'current', isLatest: true, status: 'UNKNOWN' },
+      { snapshot: 'gone', versionId: 'absent', status: 'CONFIRMED_ABSENT' },
+    ] } }));
+  view();
+  fireEvent.click(await screen.findByText('版本明细'));
+  const versions = screen.getByRole('list', { name: '版本明细' });
+  const rows = within(versions).getAllByRole('listitem');
+  expect(rows[0]).toHaveTextContent('历史版本仍在');
+  expect(rows[0]).toHaveTextContent('预计符合清理条件的时间');
+  expect(rows[0].querySelector(`time[datetime="${estimatedEligibleAt}"]`)).toBeInTheDocument();
+  expect(rows[1]).toHaveTextContent('未知');
+  expect(rows[2]).toHaveTextContent('已确认版本缺失');
+  expect(within(versions).getAllByText('预计符合清理条件的时间')).toHaveLength(1);
+});
+
 it('reads the platform endpoint without a target and shows separate evidence, retention, and copy-only recovery', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('navigator', { clipboard: { writeText } });

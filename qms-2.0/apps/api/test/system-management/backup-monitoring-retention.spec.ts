@@ -113,7 +113,32 @@ describe('readBackupRetention', () => {
     const { client } = fixture([{ IsTruncated: false, Versions: [old], DeleteMarkers: [marker] }]);
     const result = await readBackupRetention(client, bucket, [], planDate, now);
     expect(result.versions).toEqual([expect.objectContaining({ versionId: 'old', isLatest: false, status: 'UNKNOWN' })]);
+    expect(result.versions[0].estimatedEligibleAt).toBe('2026-12-09T16:00:00.000Z');
+    expect(result.versions[0].eligibleAt).toBeNull();
     expect(result.unknownReason).toBe('NONCURRENT_AGE_UNVERIFIED');
+  });
+
+  it('uses the nearest newer visible version for the estimate even when a later delete marker exists', async () => {
+    const name = snapshot('01');
+    const first = version(name, 'first', '2026-12-01T19:00:00Z', false);
+    const second = version(name, 'second', '2026-12-07T19:00:00Z', false);
+    const marker = version(name, 'marker', '2026-12-09T16:05:00Z');
+    const { client } = fixture([{ IsTruncated: false, Versions: [first, second], DeleteMarkers: [marker] }]);
+    const result = await readBackupRetention(client, bucket, [], '2026-12-12', new Date('2026-12-12T05:58:06Z'));
+    expect(result.outstandingOldVersions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ versionId: 'first', isLatest: false, status: 'UNKNOWN', eligibleAt: null, estimatedEligibleAt: '2026-12-13T16:00:00.000Z' }),
+    ]));
+    expect(result.versions.find(row => row.versionId === 'second')).toMatchObject({ status: 'WITHIN_WINDOW' });
+    expect(result.confirmedAbsentVersions).toEqual([]);
+  });
+
+  it('does not estimate historical expiry without a matching rule', async () => {
+    const old = version(snapshot('01'), 'old', '2026-11-20T01:00:00Z', false);
+    const marker = version(snapshot('01'), 'marker');
+    const { client } = fixture([{ IsTruncated: false, Versions: [old], DeleteMarkers: [marker] }], { Rules: [] });
+    const result = await readBackupRetention(client, bucket, [], planDate, now);
+    expect(result.versions[0].estimatedEligibleAt).toBeUndefined();
+    expect(result.unknownReason).toBe('LIFECYCLE_UNVERIFIED');
   });
 
   it('confirms absence only for exact, previously published versions after a complete scan', async () => {

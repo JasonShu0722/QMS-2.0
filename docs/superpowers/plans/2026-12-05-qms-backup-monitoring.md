@@ -10,6 +10,14 @@
 | 当前检查点 | [PR Foundation](https://github.com/JasonShu0722/QMS-2.0/actions/runs/47489314489) 24 项全通过，[Codex Review](https://github.com/JasonShu0722/QMS-2.0/pull/244#issuecomment-7433408235) 完成且无发现。2026-12-05 14:53:46（Asia/Taipei）已 squash 合并；合并树与受审候选一致，[主线 Foundation](https://github.com/JasonShu0722/QMS-2.0/actions/runs/47491278444) 24 项全通过。[部署](https://github.com/JasonShu0722/QMS-2.0/actions/runs/47492380194) 日志证实主站 15:12:19 上线、备站 15:11:55 仅准备镜像，SHA 均为 `e96452f70aa5def7103fe82bd6c124389bec6e15`。生产终验、关闭或回填未执行。 |
 | 证据与限制 | 用户确认两站试跑与 Reader 固定键读取通过。定时器首轮主站 2026-12-05 16:15:01、备站 16:15:02（UTC+8）自动触发且各有采集 `PASS`。盘点指明范围外的列表请求返回 `403`；桶未配置生命周期。Jason 主站 API 初次接入回执 `PASS login=200 openapi=200 anonymous=401`。首次登录后页面两个回执可读，但盘点返回 `403 InvalidAccessKeyId`，用户确认此前漏粘一位 SecretId；随后干净容器曾返回 `SignatureDoesNotMatch`。正确配对后干净容器和替换前暂存配置均可盘点 9 个版本；用户批准只更换 API 的盘点凭据，运行环境与生效验收均 `PASS`（OpenAPI `200`、匿名 `401`）。未验证更换后的登录页面、普通账号拒绝、其他越权动作、五天覆盖、告警送达和独立恢复点；未修改原备份任务或启用清理。 |
 | 下一动作与负责人 | Codex 按下列修复发布与实机留存计划接续，不重跑 12 月 5 日备份。`Jason` 双入口、主站采集试跑与原快照归属已由用户回传 `PASS`；下一次 03:00（UTC+8）自然触发、独立恢复点、五天实际留存和告警送达仍待验收。 |
+| 历史版本修复 | 2026-12-12 核对远端 main、本地提交、计划、开放 Issue 和 PR，原交付 #243 已关闭。登记 [#275](https://github.com/JasonShu0722/QMS-2.0/issues/275)，`V0.0.90-fix2`，分支 `codex/qms-backup-monitoring-v0.0.90-fix2`，基线 `b1aeb907`。负责人批准检查通过后合并部署。 |
+
+### 12 月 12 日历史版本明细
+
+- 13:58:06（UTC+8）生产截图显示主备同版本，12 月 8–12 日均已覆盖。旧数据版本仍出现在盘点中，转历史时间无法确证时，页面仅显示「未知」。负责人观察到 COS 控制台已有清理迹象，尚无原版本消失的证据。
+- 负责人随后确认 COS 历史版本正常清理，记录为人工观察。API 在五天规则核验后返回按同一对象的下一条可见版本或删除标记推算的时间，管理控制台区分历史版本仍在与时间待核实。通过删除标记、版本覆盖、规则缺失和窄屏用例检查该链路。保留到期判定、缺失证据、权限和只读范围。
+- 主代理完成实现及独立验证。Jest 的留存测试与 Vitest 的页面测试先各失败 1 项，分别缺少预计时间和历史版本标签。修复后监控相关 Jest 46 项、Vitest 36 项、Playwright Chromium 9 项通过。浏览器使用接口样例核对窄屏、北京时间与缺失记录，未连接生产 COS。独立审查 Meitner 对实现、契约和单测的规格与质量审查均 PASS。若中间版本已消失，预计时间可能偏晚，不作为删除凭证。
+- `contracts:generate`、`contracts:check`、Web lint、API 和 Web 生产构建、`check:governance`、范围内 `git diff --check` 通过。全 API lint 失败于既有 `announcement-count.spec.ts:2` 无法解析 `@jest/globals`，该文件、包声明及锁文件与基线一致，未修改。未更改生命周期或删除任何对象。
 
 ### 修复发布与实机留存计划
 
