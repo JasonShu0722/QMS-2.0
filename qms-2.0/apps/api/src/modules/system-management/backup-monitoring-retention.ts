@@ -21,6 +21,7 @@ interface RetainedVersion extends Identity {
   isLatest: boolean;
   lastModified: string;
   eligibleAt: string | null;
+  estimatedEligibleAt?: string;
   status: VersionStatus;
 }
 
@@ -234,12 +235,15 @@ export async function readBackupRetention(client: S3Client, bucket: string, publ
     const earliest = eligibleAt(modified);
     const latest = latestStart === undefined ? null : eligibleAt(latestStart);
     let status: VersionStatus = 'UNKNOWN';
-    if (versionId === 'null' || !rules || !hasFiveDayRule(rules, dailyPrefix + snapshot, isLatest)) result.unknownReason = 'LIFECYCLE_UNVERIFIED';
+    const ruleVerified = versionId !== 'null' && rules && hasFiveDayRule(rules, dailyPrefix + snapshot, isLatest);
+    if (!ruleVerified) result.unknownReason = 'LIFECYCLE_UNVERIFIED';
     else if (statusAt(earliest, sampledAt) === 'WITHIN_WINDOW') status = 'WITHIN_WINDOW';
     else if (latest !== null && statusAt(earliest, sampledAt) === statusAt(latest, sampledAt)) status = statusAt(latest, sampledAt);
     else result.unknownReason ??= 'NONCURRENT_AGE_UNVERIFIED';
     const version = { snapshot, versionId, isLatest, lastModified: iso(modified),
-      eligibleAt: latest === earliest && status !== 'UNKNOWN' ? iso(latest) : null, status };
+      eligibleAt: latest === earliest && status !== 'UNKNOWN' ? iso(latest) : null,
+      estimatedEligibleAt: ruleVerified && !isLatest && latest !== null && latest !== earliest ? iso(latest) : undefined,
+      status };
     result.versions.push(version);
     if (sampledAt >= modified + retentionDays * dayMs && status !== 'WITHIN_WINDOW') result.outstandingOldVersions.push(version);
   }

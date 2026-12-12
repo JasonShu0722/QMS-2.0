@@ -53,10 +53,14 @@ export class BackupMonitoringVersionDto {
   versionId!: string;
   @ApiProperty({ enum: ['AWAITING_LIFECYCLE', 'OVERDUE', 'UNKNOWN', 'CONFIRMED_ABSENT'] })
   status!: 'AWAITING_LIFECYCLE' | 'OVERDUE' | 'UNKNOWN' | 'CONFIRMED_ABSENT';
+  @ApiPropertyOptional()
+  isLatest?: boolean;
   @ApiPropertyOptional({ format: 'date-time' })
   lastModified?: string;
   @ApiPropertyOptional({ format: 'date-time' })
   eligibleAt?: string;
+  @ApiPropertyOptional({ format: 'date-time', description: '按同一对象的下一条可见版本或删除标记推算的清理资格时间' })
+  estimatedEligibleAt?: string;
 }
 
 export class BackupMonitoringPageDto {

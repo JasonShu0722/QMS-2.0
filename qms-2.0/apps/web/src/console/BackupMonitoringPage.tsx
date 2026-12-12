@@ -76,7 +76,7 @@ const retentionReasons: Record<string, Label> = {
   INVALID_PLAN_DATE: ['盘点计划日无效', 'Invalid inventory plan date'],
   INVENTORY_DENIED: ['版本盘点权限不足', 'Inventory access denied'], INVENTORY_UNAVAILABLE: ['版本盘点不可用', 'Inventory unavailable'],
   INVENTORY_INCOMPLETE: ['版本盘点不完整', 'Inventory incomplete'], INVENTORY_LIMIT: ['版本盘点达到上限', 'Inventory limit reached'],
-  LIFECYCLE_UNVERIFIED: ['生命周期规则未核验', 'Lifecycle rules unverified'], NONCURRENT_AGE_UNVERIFIED: ['非当前版本年龄未核验', 'Noncurrent version age unverified'],
+  LIFECYCLE_UNVERIFIED: ['生命周期规则未核验', 'Lifecycle rules unverified'], NONCURRENT_AGE_UNVERIFIED: ['部分历史版本的到期时间待核实', 'Some historical expiry dates are unconfirmed'],
 };
 
 export function BackupMonitoringPage() {
@@ -285,12 +285,19 @@ function BackupEvidence({ data, current, locale, text }: { data: Page; current: 
       </>}
       {!!retention?.versions?.length && <details className="qms-backup-version-details">
         <summary><span>{text('版本明细', 'Version details')}</span>{retention.versionsTruncated && <> · <span>{text('仅显示部分版本明细', 'Partial version details shown')}</span></>}</summary>
+        {retention.versions.some(version => version.estimatedEligibleAt) && <p>{text(
+          'COS 从备份转为历史版本时起算五天。预计时间按同一文件的下一条可见版本或删除标记推算，实际清理进度以后续盘点为准。',
+          'The five-day period starts when a version becomes historical. Estimates use the next visible version or delete marker. Later inventories confirm removal.',
+        )}</p>}
         <ul className="qms-backup-version-list" aria-label={text('版本明细', 'Version details')}>{retention.versions.map(version => <li key={`${version.snapshot}:${version.versionId}`}>
-          <header><code>{version.snapshot}</code>{tag(versionLabels[version.status] ?? versionLabels.UNKNOWN)}</header>
+          <header><code>{version.snapshot}</code>{version.isLatest === false && version.status === 'UNKNOWN'
+            ? tag(['历史版本仍在', 'Historical version present']) : tag(versionLabels[version.status] ?? versionLabels.UNKNOWN)}</header>
           <EvidenceList rows={[
             [text('版本号', 'Version ID'), <code>{version.versionId}</code>],
             [text('最后修改时间', 'Last modified'), time(version.lastModified)],
-            [text('符合清理条件的时间', 'Eligible for removal at'), time(version.eligibleAt)],
+            version.estimatedEligibleAt
+              ? [text('预计符合清理条件的时间', 'Estimated eligibility for removal'), time(version.estimatedEligibleAt)]
+              : [text('符合清理条件的时间', 'Eligible for removal at'), time(version.eligibleAt)],
           ]} />
         </li>)}</ul>
       </details>}

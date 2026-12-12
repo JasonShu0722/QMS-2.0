@@ -126,7 +126,8 @@ async function retentionSummary(bucket: string | undefined, primary: ReturnType<
       : inventory.unknownReason ?? (!historyFresh || days.some(day => day.status === 'UNKNOWN') ? 'PUBLICATIONS_UNAVAILABLE' : undefined);
     const versions: BackupMonitoringVersionDto[] = [
       ...inventory.outstandingOldVersions.flatMap(version => version.status === 'WITHIN_WINDOW' ? [] : [{
-        snapshot: version.snapshot, versionId: version.versionId, status: version.status, lastModified: version.lastModified, eligibleAt: version.eligibleAt ?? undefined,
+        snapshot: version.snapshot, versionId: version.versionId, status: version.status, isLatest: version.isLatest,
+        lastModified: version.lastModified, eligibleAt: version.eligibleAt ?? undefined, estimatedEligibleAt: version.estimatedEligibleAt,
       }]),
       ...inventory.confirmedAbsentVersions,
     ];

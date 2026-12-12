@@ -18014,10 +18014,16 @@ export interface components {
             versionId: string;
             /** @enum {string} */
             status: "AWAITING_LIFECYCLE" | "OVERDUE" | "UNKNOWN" | "CONFIRMED_ABSENT";
+            isLatest?: boolean;
             /** Format: date-time */
             lastModified?: string;
             /** Format: date-time */
             eligibleAt?: string;
+            /**
+             * Format: date-time
+             * @description 按同一对象的下一条可见版本或删除标记推算的清理资格时间
+             */
+            estimatedEligibleAt?: string;
         };
         BackupMonitoringDayDto: {
             /** Format: date */

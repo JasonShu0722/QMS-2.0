@@ -220,6 +220,26 @@ for (const mode of ['light', 'dark'] as const) {
   });
 }
 
+test('shows a retained historical version and its estimated eligibility separately from confirmed removal', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const estimatedEligibleAt = '2026-12-13T16:00:00.000Z';
+  await useAuthenticatedApiFixture(page, true, () => ({ ...snapshot,
+    retention: { ...snapshot.retention!, status: 'UNKNOWN', unknownReason: 'NONCURRENT_AGE_UNVERIFIED', versions: [
+      { snapshot: 'fixture-historical', versionId: 'history', status: 'UNKNOWN', isLatest: false, estimatedEligibleAt },
+      ...snapshot.retention!.versions,
+    ] } }));
+  await page.goto(consolePath, { waitUntil: 'commit' });
+  const retention = page.getByRole('region', { name: 'COS 五天留存' });
+  await retention.getByText('版本明细', { exact: true }).click();
+  const row = retention.getByRole('listitem').filter({ hasText: 'fixture-historical' });
+  await expect(row.getByText('历史版本仍在')).toBeVisible();
+  await expect(row.getByText('预计符合清理条件的时间')).toBeVisible();
+  await expect(row.locator('time')).toHaveAttribute('datetime', estimatedEligibleAt);
+  await expect(row.locator('time')).toContainText('2026年12月14日 00:00:00');
+  await expect(retention.getByText('已确认版本缺失')).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test('shows partial COS retention evidence without suggesting backup failure on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await useAuthenticatedApiFixture(page, true, () => ({ ...snapshot, complete: true, standbyStatus: 'SYNCED',
