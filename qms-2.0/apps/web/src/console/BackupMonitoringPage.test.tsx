@@ -141,6 +141,45 @@ it.each([
   view();
   expect(await screen.findByRole('region', { name: primary })).toHaveTextContent(denied);
   expect(screen.getByRole('region', { name: standby })).toHaveTextContent(stale);
+  expect(screen.getByText(locale === 'en-US' ? 'Deadline passed' : '已过截止时间')).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it.each([
+  { locale: 'zh-CN', round: '本轮暂无法判断', stale: '主站采集已过期', comparison: '比对备站版本', coverage: '五天留存覆盖',
+    primary: '主站', standby: '备站', waiting: '等待中', retention: 'COS 五天留存', unknown: '未知' },
+  { locale: 'en-US', round: 'Round status unknown', stale: 'Primary monitoring data is stale', comparison: 'compare the standby version', coverage: 'five-day retention coverage',
+    primary: 'Primary', standby: 'Standby', waiting: 'Waiting', retention: 'COS five-day retention', unknown: 'Unknown' },
+])('explains stale primary data after the deadline and preserves historical evidence in $locale', async labels => {
+  localStorage.setItem('qms:locale:v1', labels.locale);
+  read.mockResolvedValue(result({ primarySource: 'STALE', primaryStatus: 'UNKNOWN', primarySampledAt: '2026-12-04T20:40:00.000Z',
+    standbyStatus: 'WAITING', standbySnapshot: 'snapshot-current', standbyVersionId: 'primary-version', attemptState: undefined, stage: undefined, actions: [],
+    retention: { ...result().retention!, status: 'UNKNOWN', unknownReason: 'PUBLICATIONS_UNAVAILABLE',
+      days: [5, 4, 3, 2, 1].map(day => ({ planDate: `2026-12-0${day}`, status: 'UNKNOWN' })) } }));
+  view();
+  const primary = await screen.findByRole('region', { name: labels.primary });
+  expect(screen.queryByText(/^(已过截止时间|Deadline passed|本轮已完成|Round complete|已同步|In sync)$/)).not.toBeInTheDocument();
+  expect(screen.getByText(labels.round)).toBeVisible();
+  const warning = screen.getByRole('alert');
+  expect(warning).toHaveTextContent(labels.stale);
+  expect(warning).toHaveTextContent(labels.comparison);
+  expect(warning).toHaveTextContent(labels.coverage);
+  expect(primary).toHaveTextContent('snapshot-current');
+  expect(primary.querySelector('time[datetime="2026-12-04T20:02:00.000Z"]')).toBeInTheDocument();
+  const standby = screen.getByRole('region', { name: labels.standby });
+  expect(standby).toHaveTextContent(labels.waiting);
+  expect(standby).toHaveTextContent('primary-version');
+  expect(standby.querySelector('time[datetime="2026-12-04T21:04:00.000Z"]')).toBeInTheDocument();
+  expect(within(screen.getByRole('region', { name: labels.retention })).getAllByText(labels.unknown)).toHaveLength(5);
+});
+
+it('keeps independent standby and inventory failures visible when primary data is stale', async () => {
+  read.mockResolvedValue(result({ primarySource: 'STALE', primaryStatus: 'UNKNOWN', standbyStatus: 'FAILED', attemptState: undefined, stage: undefined, actions: [],
+    retention: { ...result().retention!, status: 'UNKNOWN', unknownReason: 'INVENTORY_DENIED', days: [] } }));
+  view();
+  expect(await screen.findByRole('region', { name: '备站' })).toHaveTextContent('失败');
+  expect(screen.getByRole('region', { name: 'COS 五天留存' })).toHaveTextContent('版本盘点权限不足');
+  expect(screen.getByRole('alert')).toHaveTextContent('主站采集已过期');
 });
 
 it('shows an English completed round without presenting unverified retention counts as zero', async () => {

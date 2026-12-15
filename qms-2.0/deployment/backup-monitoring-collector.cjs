@@ -365,12 +365,14 @@ function readLocalJson(path) {
 function parseJournal(input, unit, manager = false) {
   const lines = input.trimEnd().split('\n');
   assert.ok(lines.length <= maxRows);
-  return lines.filter(Boolean).flatMap(line => {
+  let ignored = 0;
+  const rows = lines.filter(Boolean).flatMap(line => {
     const row = JSON.parse(line);
     assert.ok(present(row) && typeof row.__REALTIME_TIMESTAMP === 'string' && /^\d{13,16}$/.test(row.__REALTIME_TIMESTAMP));
     const at = Math.floor(Number(row.__REALTIME_TIMESTAMP) / 1000);
     if (manager) {
-      if (row.UNIT !== unit || row._PID !== '1' || row._UID !== '0' || !invocationPattern.test(row.INVOCATION_ID)) return [];
+      if (row.UNIT !== unit || row._PID !== '1' || row._UID !== '0' ||
+        typeof row.INVOCATION_ID !== 'string' || !invocationPattern.test(row.INVOCATION_ID)) return [];
       let state;
       if (row.MESSAGE_ID === unitFailureId && unitFailures.has(row.UNIT_RESULT)) state = 'FAILED';
       else if (unit === backupUnit && row.MESSAGE_ID === unitStartId && row.JOB_TYPE === 'start') state = 'STARTED';
@@ -379,9 +381,15 @@ function parseJournal(input, unit, manager = false) {
     }
     assert.ok(typeof row.MESSAGE === 'string' && row.MESSAGE.length <= 768);
     if (unit ? row._SYSTEMD_UNIT !== unit : (row._UID !== '0' || row.SYSLOG_IDENTIFIER !== recoveryIdentifier)) return [];
-    if (unit) assert.ok(invocationPattern.test(row._SYSTEMD_INVOCATION_ID));
+    // A journal entry without a trustworthy run ID cannot be attributed to a neighbouring run.
+    if (unit && (typeof row._SYSTEMD_INVOCATION_ID !== 'string' || !invocationPattern.test(row._SYSTEMD_INVOCATION_ID))) {
+      ignored++;
+      return [];
+    }
     return [{ at, message: row.MESSAGE, invocation: row._SYSTEMD_INVOCATION_ID }];
   }).sort((left, right) => left.at - right.at);
+  if (ignored) console.warn(`qms_backup_monitoring_journal=IGNORED source=${unit === backupUnit ? 'backup' : 'sync'} reason=invalid_invocation count=${ignored}`);
+  return rows;
 }
 
 function systemCommand(file, args, maxBuffer) {
@@ -479,17 +487,22 @@ function saveHistory(path, report) {
   } finally { fs.rmSync(pending, { force: true }); }
 }
 
+let stage = 'preflight';
+
 async function main() {
   const role = process.argv[2];
   assert.ok(process.argv.length === 3 && ['primary', 'standby'].includes(role) && process.platform === 'linux');
   const host = systemCommand('/usr/bin/hostname', ['-s'], 256).trim();
   assert.equal(host, role === 'primary' ? 'Jason' : 'VM-4-6-opencloudos');
+  stage = 'credentials';
   const client = cosClient();
   try {
     let report;
     if (role === 'primary') {
       const historyPath = join(process.env.STATE_DIRECTORY, 'primary.json');
+      stage = 'read_pointer';
       const pointer = await readPointer(client);
+      stage = 'primary_evidence';
       const now = Date.now();
       const backupProperties = ['LoadState', 'ActiveState', 'Result', 'ExecMainStartTimestamp', 'InvocationID', 'RefuseManualStart', 'TriggeredBy'];
       const backup = show(backupUnit, backupProperties);
@@ -507,10 +520,12 @@ async function main() {
         readPending: snapshot => readLocalJson(join(manifestsDir, `${snapshot}.pending.json`))?.value,
         readProof: snapshot => readLocalJson(join(recoveryProofDir, `${snapshot}.verified.json`))?.value,
         prior: readLocalJson(historyPath)?.value });
-      const { planDate: failedDate, stage } = report.attempt ?? {};
+      const { planDate: failedDate, stage: failedStage } = report.attempt ?? {};
       const failed = report.attempt?.state === 'FAILED';
-      saveHistory(historyPath, { ...report, attempt: failed ? { planDate: failedDate, state: 'FAILED', stage } : undefined });
+      stage = 'save_history';
+      saveHistory(historyPath, { ...report, attempt: failed ? { planDate: failedDate, state: 'FAILED', stage: failedStage } : undefined });
     } else {
+      stage = 'standby_evidence';
       const syncProperties = ['LoadState', 'ActiveState', 'InvocationID', 'Result', 'ExecMainStartTimestamp', 'ExecMainExitTimestamp'];
       const sync = show(syncUnit, syncProperties);
       assert.equal(sync.LoadState, 'loaded');
@@ -533,13 +548,19 @@ async function main() {
         cacheChangedAt: current && Math.max(current.stat.ctimeMs, current.stat.mtimeMs),
         slotChangedAt: slot && Math.max(slot.ctimeMs, slot.mtimeMs), slotBytes: slot?.isFile() ? slot.size : undefined });
     }
+    stage = 'upload_report';
     await putReport(client, report);
     console.log(`qms_backup_monitoring=PASS role=${role}`);
   } finally { client.destroy(); }
 }
 
-if (require.main === module) main().catch(() => {
-  console.error('qms_backup_monitoring=FAIL');
+if (require.main === module) main().catch(error => {
+  const reason = error instanceof assert.AssertionError ? 'validation'
+    : error instanceof SyntaxError ? 'invalid_json'
+    : [401, 403].includes(error?.$metadata?.httpStatusCode) || ['EACCES', 'EPERM'].includes(error?.code) ? 'denied'
+    : ['AbortError', 'TimeoutError'].includes(error?.name) || error?.code === 'ETIMEDOUT' ? 'timeout'
+    : error?.code === 'ENOSPC' ? 'no_space' : 'operation_failed';
+  console.error(`qms_backup_monitoring=FAIL stage=${stage} reason=${reason}`);
   process.exitCode = 1;
 });
 

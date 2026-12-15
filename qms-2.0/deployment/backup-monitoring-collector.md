@@ -4,6 +4,16 @@
 
 ## 安装准备
 
+### 单条执行编号异常（#277）
+
+主备采集器按来源检查服务日志。缺失、非字符串、全零或格式不合法的执行编号不能关联到任何一次执行。采集器排除该条，在本机每次读取至多打印一条 `qms_backup_monitoring_journal=IGNORED source=sync reason=invalid_invocation count=1` 形式的汇总（备份单元为 `source=backup`）。同一记录在查询窗口内会被重复计入，各轮数量不能相加。没有独立有效证据时，不得据此确认发布或核验成功。日志不可读、超限、损坏等仍会中止采集。
+
+排查时按 `journalctl -u backup-monitoring-collector@primary.service --utc --since "2 hours ago" --no-pager` 查看对应角色。采集失败的 `qms_backup_monitoring=FAIL` 后带受控的 `stage` 和 `reason`，依次区分预检、凭据、指针、主站或备站证据、本地保存和回执上传。保留原始日志与本地历史，不通过清空记录或重跑备份来恢复监控。
+
+本次仅更新已有采集器时，按站点授权核对已装版本、原入口和差异，检查候选脚本语法、保留可回退副本并同目录原子替换脚本。无需重装定时器或重配凭据。观察下一次自然采样，确认采集 PASS、回执时间推进，按快照和版本独立复核发布、备站及五天覆盖。异常时恢复原脚本。Web 发布不会更新主机脚本。
+
+### 环境与权限
+
 1. 在 `Jason` 选择 `primary`，在 `VM-4-6-opencloudos` 选择 `standby`。确认主站 `qms-pg-backup.timer` 仍按 `03:00 Asia/Shanghai` 调度，确认各站的 `qms-pg-standby-sync.service` 分别为 `publish` 和 `pull`。采集服务以 root 只读访问本机 journal、清单与缓存；不读取现有备份凭据、密文和数据库。
 2. 准备 `/usr/local/bin/node`（Linux Node `24.21.x`，systemd 支持 `LoadCredentialEncrypted`）。从批准的 API 镜像或冻结 lockfile 的同平台构建产物取 `@aws-sdk/client-s3` 及其依赖，保留 pnpm 相对链接：将源 `app/node_modules` 和 `app/apps/api/node_modules` 两棵目录分别复制到 `/opt/qms2/backup-monitoring/app/node_modules` 和 `/opt/qms2/backup-monitoring/app/apps/api/node_modules`。如从已存在镜像取文件，可在可信 Linux 构建机上 `docker create --pull=never <批准的 API 镜像>`，用 `docker cp` 复制上述两棵目录，完成后删除临时容器，不启动镜像。安装路径、依赖和脚本须由 root 控制，不可由普通用户写入。检查 `NODE_PATH=/opt/qms2/backup-monitoring/app/apps/api/node_modules /usr/local/bin/node -p 'require.resolve("@aws-sdk/client-s3")'`。
 3. 按 `backup-monitoring-primary-cam.json`、`backup-monitoring-standby-cam.json` 分别创建专用身份，且不叠加其他权限。主站只写 `primary.json`，另只读发布指针；备站只写 `standby.json`。读取指针是为获取**首次实际写入的时间**：当前发布脚本的同版本空操作也会打印 `PASS`，不能用 journal 的最新 `PASS` 当发布时间。两站均无备份内容、列表、删除或对方写权限；不修改原 Writer/Verifier。
