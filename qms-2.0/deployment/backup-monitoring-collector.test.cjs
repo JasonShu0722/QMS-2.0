@@ -456,9 +456,56 @@ test('historical backup lifecycle requires trusted PID 1 records with a valid in
   assert.deepEqual(parse({ ...record, JOB_TYPE: undefined, MESSAGE_ID: '7ad2d189f7e94e70a38c781354912448' }),
     [{ at: at('19:00:00.101'), invocation, state: 'SUCCEEDED' }]);
   for (const mismatch of [{ _PID: '192' }, { _UID: '7' }, { UNIT: 'unrelated.service' }, { JOB_TYPE: 'restart' },
-    { INVOCATION_ID: '0'.repeat(32) }, { INVOCATION_ID: undefined, _SYSTEMD_INVOCATION_ID: invocation }]) {
+    { INVOCATION_ID: '0'.repeat(32) }, { INVOCATION_ID: [invocation] }, { INVOCATION_ID: undefined, _SYSTEMD_INVOCATION_ID: invocation }]) {
     assert.deepEqual(parse({ ...record, ...mismatch }), []);
   }
+});
+
+const syncUnit = 'qms-pg-standby-sync.service';
+const journalLine = (time, message, id, unit = syncUnit) => JSON.stringify({
+  _SYSTEMD_UNIT: unit, _SYSTEMD_INVOCATION_ID: id, __REALTIME_TIMESTAMP: String(at(time) * 1000), MESSAGE: message,
+});
+
+test('one unattributed repeat publication cannot interrupt a verified publication or credit its own PASS', t => {
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const pass = `qms_standby_manifest_publish=PASS snapshot=${snapshot}`;
+  const missing = journalLine('20:12:58', pass);
+  const valid = journalLine('20:05:02', pass, invocation);
+  const parse = (...lines) => parseJournal(lines.join('\n'), syncUnit);
+  assert.deepEqual(primary({ publishRows: parse(missing, valid) }), primary());
+  const isolated = parse(missing);
+  assert.equal(primary({ publishRows: isolated }).published, undefined);
+  const failed = journalLine('20:08:00', 'qms_standby_publish=FAIL stage=compare_pointer', invocation);
+  const prior = primary({ publishRows: parse(failed, missing) });
+  assert.equal(prior.attempt?.state, 'FAILED');
+  const next = primary({ now: now + 900000, prior, publishRows: isolated });
+  assert.deepEqual(next.attempt, prior.attempt);
+  assert.equal(next.published, undefined);
+  const invalid = [null, '', '0'.repeat(32), 'private-value', [invocation]];
+  assert.deepEqual(parse(...invalid.map(id => journalLine('20:12:58', pass, id))), []);
+  assert.deepEqual(warnings.mock.calls.map(call => call.arguments), [1, 1, 1, 5].map(count =>
+    [`qms_backup_monitoring_journal=IGNORED source=sync reason=invalid_invocation count=${count}`]));
+});
+
+test('unattributed service messages cannot prove scheduled execution or standby verification', () => {
+  const unit = 'qms-pg-backup.service';
+  const entry = journalLine('19:00:00.150', 'qms_daily_backup_entry=scheduled-v1', undefined, unit);
+  assert.equal(primary({ triggerRows: parseJournal(entry, unit) }).published, undefined);
+  const success = journalLine('20:24:00', `qms_standby_backup_sync=PASS snapshot=${snapshot} action=unchanged`);
+  const failed = journalLine('20:22:00', 'qms_standby_pull=FAIL stage=fixed_version_get', invocation);
+  const report = standby({ syncRows: parseJournal(failed + '\n' + success, syncUnit) });
+  assert.equal(report.check, undefined);
+  assert.equal(report.pullFailed, true);
+  const clean = standby({ sync: pullService('success', '20:23:00'), syncRows: parseJournal(success, syncUnit) });
+  assert.equal(clean.pullFailed, false);
+  assert.equal(clean.check, undefined);
+});
+
+test('collector exit reports a controlled failure stage without echoing input', () => {
+  const { status, stderr } = require('node:child_process').spawnSync(process.execPath,
+    [require.resolve('./backup-monitoring-collector.cjs'), 'private-input'], { encoding: 'utf8' });
+  assert.equal(status, 1);
+  assert.equal(stderr.trim(), 'qms_backup_monitoring=FAIL stage=preflight reason=validation');
 });
 
 test('journal and manifest inputs are bounded and journal parsing preserves source timestamps', () => {

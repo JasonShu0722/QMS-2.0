@@ -4,6 +4,26 @@
 
 | 摘要项 | 内容 |
 | --- | --- |
+| 最后核对时间与范围 | 2026-12-15（UTC+8），[设计](../specs/2026-12-05-qms-backup-monitoring-design.md) 中单条执行编号异常隔离、受控诊断与主站过期提示。同一采集故障及其页面影响一起回归，不改备份、同步、清理、权限或 API。 |
+| 批准与动作授权 | 现场诊断后负责人要求修复，随后批准在本地测试通过后推进 PR 检查。仅提交并推送本项功能分支、建 PR 和跟进审查及检查。未批准合并、部署、生产操作、关闭或回填。 |
+| 定位与版本 | 会话直接授权，无飞书 REQ / 记录。[#277](https://github.com/JasonShu0722/QMS-2.0/issues/277) → `codex/qms-backup-monitoring-v0.0.90-fix3` → main。2026-12-15 16:09（UTC+8）复核远端 main 与本地 ac9e06b3 一致、历史提交与 #244/#245/#276、开放 Issue / PR 和计划预留，沿用 V0.0.90-fix3，无并行 PR。#275 保持独立。 |
+| 当前检查点与分别状态 | 主代理采集器与 Euclid 页面各 3 项红灯后修复。Hume 独立规格、Darwin 独立质量审查均 PASS，无阻断。采纳已确认历史失败、备站正常退出与孤立 PASS 的组合回归建议。提交候选并跟进 PR 检查，发布、线上验收和关闭均 NOT_RUN。 |
+| 证据与限制 | 用户现场主站 09:12:58 发布 PASS 缺执行编号，09:15 至 13:30 连续 18 次采集失败。未确定编号缺失原因，未独立登录生产。保留本计划既有未提交编辑。 |
+| 下一动作与负责人 | 主代理负责采集与整合，Euclid 负责页面。授权发布后分别核对宿主机脚本和 Web 版本，确认定时采集、原快照与版本比对、五天覆盖及独立异常，验收后按授权关闭，无台账映射。采集诊断沉淀于采集器交接。 |
+
+### 12 月 15 日采集与展示回归
+
+主代理整合复核 PASS。脚本语法、采集器和告警 40/40（含两项审查建议）、Web 44/44、真实 Chromium 10/10、Web 类型检查与构建、`git diff --check` 及 `corepack pnpm check:governance` 均通过。证据见本次会话命令输出，未把日志写入 Git。
+
+- 代理本地 Windows Node 24.21.0、pnpm 11.19.0，在 ac9e06b3 工作区执行。部署目录运行 `node --check deployment/backup-monitoring-collector.cjs` 及设置 API 依赖路径后的 `node --test deployment/backup-monitoring-collector.test.cjs deployment/backup-monitoring-alerts.test.cjs`。覆盖异常编号、同批可信发布、失败保留、备站核验、脱敏退出与原有告警。
+- 隔离无网络 Ubuntu 24.04 / systemd 255，systemd-cat 写入合成 PASS，真实 journalctl 读回缺编号记录，补充夹具单元名后验证解析排除 PASS。未在生产读取日志或接触 COS，不能代替主站定时采集验收。
+- `corepack pnpm --filter @qms/web test src/console/BackupMonitoringPage.test.tsx src/console/ConsoleTheme.test.tsx` 44/44 PASS。首次直接调用 playwright 启动器失败，改用项目 Node 入口 `corepack pnpm --filter @qms/web exec node node_modules/@playwright/test/cli.js test --config playwright/backup-monitoring.config.ts --workers=1`，Chromium 10/10 PASS。隔离 API 样本覆盖主站过期及刷新恢复、保留独立异常、管理员可见及普通账号拒绝，不代表真实生产登录。
+- Web lint 和 build PASS，构建保留大分块警告。现场采集脚本堆栈行号与本地不同，未认定二者版本相同。上线前核对实际脚本和定时入口，按[交接](../../../qms-2.0/deployment/backup-monitoring-collector.md)分别处理主机更新与 Web 发布。
+
+## 既往阶段摘要
+
+| 摘要项 | 内容 |
+| --- | --- |
 | 最后核对时间与范围 | 2026-12-05（Asia/Taipei）；[设计](../specs/2026-12-05-qms-backup-monitoring-design.md)。主备每日监控、异常续办、COS 五天只读核验，不自动清理或接管。 |
 | 批准与动作授权 | 负责人在当前会话批准整体方案、本地开发及 #243 原功能分支、提交、推送、PR、合并与部署，并明确后续涉及部署时按 PR 检查、合并与部署接续；现场逐项批准监控接入、凭据纠正及 `Jason` 双入口和采集器升级。未批准启用清理、关闭或台账回填。 |
 | 定位与版本 | 当前会话直接授权，无绑定飞书 REQ / record_id；[Issue #243](https://github.com/JasonShu0722/QMS-2.0/issues/243) → `codex/qms-backup-monitoring-v0.0.90` → [PR #244](https://github.com/JasonShu0722/QMS-2.0/pull/244)。基线 `631fc6746608d81a87dad510f346a50efa1fa9f3`；`V0.0.90` 候选 `d2592a4a3483b296a64ba37ac7c053249d48dadd`；`main` 合并提交 `e96452f70aa5def7103fe82bd6c124389bec6e15`。 |

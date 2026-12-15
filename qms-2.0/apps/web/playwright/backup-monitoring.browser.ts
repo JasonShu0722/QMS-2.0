@@ -85,6 +85,26 @@ test('authenticated admin fixture opens platform backup monitoring from the actu
   expect(requests.every(request => request.method === 'GET' && request.query === '')).toBe(true);
 });
 
+test('a stale primary receipt explains missing coverage until fresh evidence arrives', async ({ page }) => {
+  let monitor: Monitor = { ...snapshot, primarySource: 'STALE', primaryStatus: 'UNKNOWN',
+    primarySampledAt: '2026-12-04T20:45:00.000Z', primaryPublishedAt: '2026-12-04T20:30:00.000Z',
+    standbyStatus: 'WAITING', standbySnapshot: snapshot.primarySnapshot, standbyVersionId: snapshot.primaryVersionId,
+    actions: [], retention: { ...snapshot.retention!, status: 'UNKNOWN', unknownReason: 'NONCURRENT_AGE_UNVERIFIED',
+      days: [5, 4, 3, 2, 1].map(day => ({ planDate: `2026-12-0${day}`, status: 'UNKNOWN' })) } };
+  await useAuthenticatedApiFixture(page, true, () => monitor);
+  await page.goto(consolePath, { waitUntil: 'commit' });
+  await expect(page.getByText('本轮暂无法判断')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '主站采集已过期' })).toBeVisible();
+  await expect(page.getByText('已过截止时间')).toHaveCount(0);
+  await expect(page.getByText('部分历史版本的到期时间待核实')).toBeVisible();
+  await expect(page.getByRole('region', { name: '备站' }).getByText('fixture-primary-version')).toBeVisible();
+  monitor = { ...snapshot, standbySnapshot: snapshot.primarySnapshot, standbyVersionId: snapshot.primaryVersionId,
+    complete: true, standbyStatus: 'SYNCED', actions: [] };
+  await page.getByRole('button', { name: '刷新备份监控' }).click();
+  await expect(page.getByText('本轮已完成')).toBeVisible();
+  await expect(page.getByText('主站采集已过期')).toHaveCount(0);
+});
+
 test('ordinary authenticated console fixture sees no backup entry and cannot open the direct URL', async ({ page }) => {
   const requests = await useAuthenticatedApiFixture(page, false);
   await page.goto('/console', { waitUntil: 'commit' });

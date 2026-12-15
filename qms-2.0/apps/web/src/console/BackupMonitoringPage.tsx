@@ -194,17 +194,22 @@ export function BackupMonitoringPage() {
   </div>;
   if (view.status === 'loading' || view.status === 'verifying') return <QmsLoading label={view.status === 'verifying'
     ? text('正在核验备份监控权限', 'Verifying backup monitoring access') : text('读取备份监控中', 'Reading backup monitoring')} size="region" />;
+  const primaryStale = view.status === 'ready' && view.data.configured && view.data.primarySource === 'STALE';
   return <div className="qms-backup-monitoring">
     <div className="qms-backup-toolbar">
       {view.status === 'ready' && <div className="qms-backup-round">
         <strong>{text('计划日', 'Plan date')} <time dateTime={view.data.planDate}>{view.data.planDate}</time></strong>
-        {view.data.configured && <StatusTag color={view.data.complete ? 'success' : view.data.deadlinePassed ? 'error' : 'processing'}>{view.data.complete
-          ? text('本轮已完成', 'Round complete') : view.data.deadlinePassed ? text('已过截止时间', 'Deadline passed') : text('本轮未完成', 'Round incomplete')}</StatusTag>}
+        {primaryStale ? <StatusTag color="warning">{text('本轮暂无法判断', 'Round status unknown')}</StatusTag>
+          : view.data.configured && <StatusTag color={view.data.complete ? 'success' : view.data.deadlinePassed ? 'error' : 'processing'}>{view.data.complete
+            ? text('本轮已完成', 'Round complete') : view.data.deadlinePassed ? text('已过截止时间', 'Deadline passed') : text('本轮未完成', 'Round incomplete')}</StatusTag>}
       </div>}
       <Button icon={<RefreshCw size={16} aria-hidden="true" />} aria-label={view.status === 'error' ? text('重试读取', 'Retry reading') : text('刷新备份监控', 'Refresh backup monitoring')} onClick={() => invoke('read')}>
         {view.status === 'error' ? text('重试读取', 'Retry reading') : text('刷新', 'Refresh')}
       </Button>
     </div>
+    {primaryStale && <Alert role="alert" type="warning" showIcon title={text('主站采集已过期', 'Primary monitoring data is stale')}
+      description={text('缺少最新的主站发布记录，暂无法比对备站版本或确认五天留存覆盖情况。',
+        'Without an up-to-date primary publication record, we cannot compare the standby version or confirm five-day retention coverage.')} />}
     {view.status === 'error' && <Alert role="alert" type="error" showIcon title={text('备份监控读取失败，请重试。', 'Backup monitoring could not be read. Retry.')} />}
     {view.status === 'ready' && <BackupEvidence data={view.data} current={view.current} locale={locale} text={text} />}
   </div>;
