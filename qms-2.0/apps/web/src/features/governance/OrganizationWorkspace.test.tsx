@@ -67,7 +67,7 @@ it('places management responsibilities inside the selected department workspace'
   await selectDepartment();
   const tab = (await screen.findByText('管理职责')).closest('[role="tab"]')!;
   fireEvent.click(tab);
-  const panel = within(screen.getByLabelText('管理职责', { selector: 'section' }));
+  const panel = within(await screen.findByLabelText('管理职责', { selector: 'section' }));
   expect((await panel.findByText('配置部门负责人')).closest('button')).toBeVisible();
   expect(panel.getByRole('region', { name: '下级部门分管' })).toBeVisible();
   expect(panel.queryByText('其他流程职责（旧配置）')).not.toBeInTheDocument();

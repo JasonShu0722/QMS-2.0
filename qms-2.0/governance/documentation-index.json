@@ -506,7 +506,7 @@
           },
           {
             "path": "apps/web/src/features/governance/OrganizationWorkspace.test.tsx",
-            "sha256": "dc2d9f481957789471d1ff72e9fcbbfaf9931922ee24cba4ae2855d85bcaf734"
+            "sha256": "0d3b26af3d7a44316205ef309c8708257eea00f862605e237d9944361fc75e9d"
           },
           {
             "path": "apps/web/src/features/governance/OrganizationWorkspace.css",
