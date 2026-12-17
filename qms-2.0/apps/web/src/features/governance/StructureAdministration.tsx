@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, Button, Descriptions, Form, Input, Modal, Select, Space, Tabs } from 'antd';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert, Button, Descriptions, Form, Input, Modal, Select, Space, Spin, Tabs } from 'antd';
 import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
 import { useNavigate } from 'react-router-dom';
 import type { components } from '@qms/contracts';
@@ -18,6 +18,16 @@ import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { AdministrativeForceDeleteDialog } from './AdministrativeForceDeleteDialog';
 
 type StructureProps = { organization: AdminOrganization; onDenied?: (error: ApiError) => void; workspace?: { departments: Department[]; departmentId?: string; organizationDetails?: ReactNode; onRefresh: () => void; onChanged: () => void } };
+type DirectoryRead<Row> = { revision: number; items?: Row[]; error?: unknown };
+
+function structureRead() {
+  const controller = new AbortController();
+  const unsubscribe = useWorkTabsStore.subscribe((next, previous) => {
+    if (next.sessionScope !== previous.sessionScope) controller.abort();
+  });
+  return { signal: controller.signal, stop: () => { controller.abort(); unsubscribe(); } };
+}
+
 export function StructureAdministration(props: StructureProps) {
   const sessionScope = useWorkTabsStore((state) => state.sessionScope);
   return <StructureScope key={JSON.stringify([sessionScope, props.organization.id, [...props.organization.permissions].sort(), props.workspace?.departmentId])} {...props} />;
@@ -35,12 +45,12 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
   const { t, locale } = useLanguage();
   const navigate = useNavigate();
   const completeSessionNavigation = useCompletedSessionNavigation();
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [positions, setPositions] = useState<Position[]>([]);
-  const [categories, setCategories] = useState<PositionCategory[]>([]);
+  const [standaloneDepartments, setStandaloneDepartments] = useState<Department[]>([]);
+  const [positionRead, setPositionRead] = useState<DirectoryRead<Position>>();
+  const [categoryRead, setCategoryRead] = useState<DirectoryRead<PositionCategory>>();
   const [revision, setRevision] = useState(0);
   const [activeTab, setActiveTab] = useState('departments');
-  const [loading, setLoading] = useState(true);
+  const [departmentsLoading, setDepartmentsLoading] = useState(!workspace);
   const [error, setError] = useState<unknown>();
   const [editor, setEditor] = useState<{ kind: 'department' | 'position'; record?: Department | Position }>();
   const [saving, setSaving] = useState(false);
@@ -55,6 +65,7 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
   const [assignmentRefreshError, setAssignmentRefreshError] = useState<unknown>();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [userSearch, setUserSearch] = useState('');
+  const [userRevision, setUserRevision] = useState(0);
   const [usersLoading, setUsersLoading] = useState(false);
   const [usersError, setUsersError] = useState<unknown>();
   const [rolePosition, setRolePosition] = useState<Position>();
@@ -75,6 +86,16 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
   const readRoles = organization.permissions.includes('organization:structure:read') && organization.permissions.includes('account:roles:read');
   const writeRoles = readRoles && manage && organization.permissions.includes('account:roles:update') && organization.permissions.includes('account:roles:assign');
   const readUsers = organization.permissions.includes('account:users:read');
+  const needsPositions = activeTab === 'positions' || activeTab === 'assignments' || activeTab === 'management';
+  const needsCategories = activeTab === 'positions' && organization.permissions.includes('configuration:read');
+  const workspaceDepartments = workspace?.departments;
+  const departments = useMemo(() => workspaceDepartments ? workspaceDepartments.filter(entry => entry.organizationId === organization.id) : standaloneDepartments, [workspaceDepartments, standaloneDepartments, organization.id]);
+  const currentPositions = positionRead?.revision === revision ? positionRead : undefined;
+  const currentCategories = categoryRead?.revision === revision ? categoryRead : undefined;
+  const positions = currentPositions?.items ?? [];
+  const categories = currentCategories?.items ?? [];
+  const loading = (!workspaceDepartments && departmentsLoading) || (needsPositions && !currentPositions) || (needsCategories && !currentCategories);
+  const directoryFailed = (needsPositions && !!currentPositions?.error) || (needsCategories && !!currentCategories?.error);
   const selectedDepartment = departments.find(entry => entry.id === workspace?.departmentId);
   const visiblePositions = workspace ? positions.filter(entry => entry.departmentId === (workspace.departmentId ?? null)) : positions;
   const visibleDepartments = workspace?.departmentId ? departments.filter(entry => entry.id === workspace.departmentId) : departments;
@@ -103,30 +124,49 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
     return () => { alive.current = false; assignmentGeneration.current += 1; lifetime.current?.abort(); };
   }, []);
   useEffect(() => {
-    if (!readUsers) return;
-    let active = true;
-    const controller = new AbortController();
+    if (!readUsers || activeTab !== 'assignments') return;
+    const { signal, stop } = structureRead();
     setUsersLoading(true); setUsers([]); setUsersError(undefined);
     const query = new URLSearchParams({ organizationId: organization.id, search: userSearch });
-    void apiRequest<AdminUser[]>(`/api/v1/admin/users?${query}`, { signal: controller.signal }).then((result) => {
-      if (active) setUsers(result.filter((user) => user.organizationId === organization.id));
-    }).catch((cause) => { if (active) { if (cause instanceof ApiError && cause.status === 401) reportError(cause); else setUsersError(cause); } }).finally(() => { if (active) setUsersLoading(false); });
-    return () => { active = false; controller.abort(); };
-  }, [organization.id, readUsers, userSearch, revision]);
+    void apiRequest<AdminUser[]>(`/api/v1/admin/users?${query}`, { signal }).then((result) => {
+      if (!signal.aborted) setUsers(result.filter((user) => user.organizationId === organization.id));
+    }).catch((cause) => { if (!signal.aborted) { if (cause instanceof ApiError && cause.status === 401) reportError(cause); else setUsersError(cause); } }).finally(() => { if (!signal.aborted) setUsersLoading(false); });
+    return stop;
+  }, [organization.id, readUsers, activeTab, userSearch, userRevision, revision]);
   useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    setLoading(true); setError(undefined);
-    void Promise.all([workspace ? Promise.resolve(workspace.departments) : allPages<Department>(organizationPath(organization.id, '/departments'), controller.signal), allPages<Position>(organizationPath(organization.id, '/positions'), controller.signal), organization.permissions.includes('configuration:read') ? apiRequest<PositionCategory[]>(configurationPath(organization.id, 'position-categories'), { signal: controller.signal }) : Promise.resolve([])]).then(([nextDepartments, nextPositions, nextCategories]) => { if (active) { setDepartments(nextDepartments.filter(entry => entry.organizationId === organization.id)); setPositions(nextPositions.filter(entry => entry.organizationId === organization.id)); setCategories(nextCategories); } }).catch((cause) => { if (active) reportError(cause); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; controller.abort(); };
-  }, [organization.id, organization.permissions, revision, workspace?.departments]);
+    if (workspaceDepartments) return;
+    const { signal, stop } = structureRead();
+    setDepartmentsLoading(true); setError(undefined);
+    void allPages<Department>(organizationPath(organization.id, '/departments'), signal)
+      .then(items => { if (!signal.aborted) setStandaloneDepartments(items.filter(entry => entry.organizationId === organization.id)); })
+      .catch(cause => { if (!signal.aborted) reportError(cause); })
+      .finally(() => { if (!signal.aborted) setDepartmentsLoading(false); });
+    return stop;
+  }, [organization.id, revision, workspaceDepartments]);
+  useEffect(() => {
+    if (!needsPositions || currentPositions) return;
+    const { signal, stop } = structureRead();
+    void allPages<Position>(organizationPath(organization.id, '/positions'), signal)
+      .then(items => { if (!signal.aborted) setPositionRead({ revision, items: items.filter(entry => entry.organizationId === organization.id) }); })
+      .catch(cause => { if (!signal.aborted) { if (cause instanceof ApiError && cause.status === 401) reportError(cause); else setPositionRead({ revision, error: cause }); } });
+    return stop;
+  }, [organization.id, needsPositions, currentPositions, revision]);
+  useEffect(() => {
+    if (!needsCategories || currentCategories) return;
+    const { signal, stop } = structureRead();
+    void apiRequest<PositionCategory[]>(configurationPath(organization.id, 'position-categories'), { signal })
+      .then(items => { if (!signal.aborted) setCategoryRead({ revision, items }); })
+      .catch(cause => { if (!signal.aborted) { if (cause instanceof ApiError && cause.status === 401) reportError(cause); else setCategoryRead({ revision, error: cause }); } });
+    return stop;
+  }, [organization.id, needsCategories, currentCategories, revision]);
   function edit(kind: 'department' | 'position', record?: Department | Position) {
+    if (kind === 'position' && (loading || directoryFailed)) return;
     form.resetFields(); form.setFieldsValue(record ?? { status: 'ACTIVE', departmentId: workspace?.departmentId, parentId: workspace?.departmentId });
     if (kind === 'position' && record && 'departmentId' in record && record.departmentId === null) form.setFieldValue('departmentId', '__organization_direct__');
     setEditorDirty(false); setError(undefined); setEditor({ kind, record });
   }
   async function save(values: { code: string; name: string; parentId?: string; departmentId: string; categoryId?: string; status: 'ACTIVE' | 'DISABLED' }) {
-    if (!editor || !manage || pending.current) return;
+    if (!editor || !manage || pending.current || (editor.kind === 'position' && (loading || directoryFailed))) return;
     if (editor.kind === 'position' && values.departmentId !== '__organization_direct__' && !departments.some(entry => entry.id === values.departmentId && entry.status === 'ACTIVE')) return;
     pending.current = true;
     setSaving(true); setError(undefined);
@@ -163,7 +203,7 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
     requestLeave(() => { setUserId(id); setLoadedUserId(undefined); setAssignments([]); setSelectedPositions([]); setExpectedPositions([]); setAssignmentPreview(undefined); setAssignmentConflict(false); setAssignmentRefreshError(undefined); });
   }
   async function loadAssignments(preserveDraft = false) {
-    if (pending.current || loading || !userId.trim() || sessionEnding.current) return;
+    if (pending.current || loading || directoryFailed || !userId.trim() || sessionEnding.current) return;
     const session = useWorkTabsStore.getState().sessionScope;
     const current = () => alive.current && session === useWorkTabsStore.getState().sessionScope;
     pending.current = true;
@@ -175,7 +215,7 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
     } catch (cause) { if (current()) reportError(cause); } finally { pending.current = false; if (current()) setSaving(false); }
   }
   async function saveAssignments() {
-    if (!loadedUserId || !assign || !assignmentPreview || assignmentConflict || pending.current || loading || assignmentRefreshError || sessionEnding.current) return;
+    if (!loadedUserId || !assign || !assignmentPreview || assignmentConflict || pending.current || loading || directoryFailed || assignmentRefreshError || sessionEnding.current) return;
     const generation = ++assignmentGeneration.current;
     const sessionScope = useWorkTabsStore.getState().sessionScope;
     const current = () => alive.current && assignmentGeneration.current === generation && useWorkTabsStore.getState().sessionScope === sessionScope;
@@ -215,13 +255,14 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
     }} onDeleted={() => {
       structurePanel.current?.focus();
       setLoadedUserId(undefined); setAssignmentPreview(undefined);
-      setPositions(previous => previous.filter(position => position.id !== record.id));
       setRevision(value => value + 1);
       workspace?.onChanged();
     }} onDenied={onDenied} />;
   }
   return <section ref={structurePanel} tabIndex={-1} className="governance-panel" aria-label={t('部门岗位')}>
     {!editor ? <GovernanceFeedback error={error} retry={refresh} /> : null}
+    {needsPositions && <GovernanceFeedback error={currentPositions?.error} retry={!saving ? () => setPositionRead(undefined) : undefined} />}
+    {needsCategories && <GovernanceFeedback error={currentCategories?.error} retry={!saving ? () => setCategoryRead(undefined) : undefined} />}
     {!!assignmentRefreshError && <Alert type="warning" showIcon title={t('任职已保存，但列表刷新失败。请重新加载任职后再编辑。')} description={assignmentRefreshError instanceof ApiError && assignmentRefreshError.traceId ? <span>{t('追踪标识')}：<code>{assignmentRefreshError.traceId}</code></span> : undefined} />}
     <Button disabled={saving || loading} onClick={refresh}>{t('刷新')}</Button>
     <Tabs activeKey={activeTab} onChange={changeTab} items={[
@@ -238,8 +279,8 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
         { key: 'categoryId', title: t('岗位类别'), dataIndex: 'categoryId', width: 112, render: (id: string) => categories.find((entry) => entry.id === id)?.name ?? id ?? '—' },
         { key: 'actions', title: t('操作'), width: 200, render: (_value, record) => <Space wrap size={4}>{manage ? <Button size="small" disabled={saving} onClick={() => edit('position', record)}>{t('编辑')}</Button> : !canForceDeletePosition ? t('只读') : null}{readRoles && <Button size="small" disabled={saving} onClick={(event) => { roleTrigger.current = event.currentTarget; setRolePosition(record); }}>{t('岗位权限')}</Button>}{deletePosition(record)}</Space> },
       ]} /></> },
-      ...(selectedDepartment && organization.type === 'INTERNAL' ? [{ key: 'management', label: t('管理职责'), children: activeTab === 'management' ? <DepartmentResponsibilities organization={organization} departmentId={selectedDepartment.id} departments={departments} positions={positions} /> : null }] : []),
-      { key: 'assignments', label: t('用户任职'), children: <div className="governance-panel"><GovernanceFeedback error={usersError} retry={refresh} />{readUsers ? <Select aria-label={t('用户')} showSearch={{ filterOption: false, onSearch: setUserSearch }} value={userId || undefined} onChange={selectUser} loading={usersLoading} disabled={saving} placeholder={t('用户')} options={users.map((user) => ({ value: user.id, label: `${user.username}${user.email ? ` · ${user.email}` : ''}`, disabled: user.status !== 'ACTIVE' }))} /> : <label>{t('用户')} ID<Input aria-label={`${t('用户')} ID`} value={userId} onChange={(event) => selectUser(event.target.value)} disabled={saving} /></label>}<Button disabled={saving || loading || !userId.trim()} onClick={() => requestLeave(() => void loadAssignments())}>{t('查看任职')}</Button>{loadedUserId ? <>{assignmentConflict && <Button disabled={saving || loading} onClick={() => void loadAssignments(true)}>{t('读取最新任职基线')}</Button>}{workspace && otherScopeAppointments.length > 0 && <Alert type="info" showIcon title={t('其他范围任职（保留）')} description={otherScopeAppointments.map(id => positions.find(entry => entry.id === id)?.name ?? id).join(' · ')} />}<PositionSelector organizationId={organization.id} targetUserId={loadedUserId} directory={{ departments: visibleDepartments, positions: visiblePositions }} value={workspace ? selectedPositions.filter(id => visiblePositions.some(entry => entry.id === id)) : selectedPositions} previewPositionIds={selectedPositions} onChange={(value) => { setSelectedPositions(workspace ? [...selectedPositions.filter(id => !visiblePositions.some(entry => entry.id === id)), ...value.filter(id => visiblePositions.some(entry => entry.id === id))] : value); setAssignmentPreview(undefined); }} preview={assignmentPreview} onPreviewChange={setAssignmentPreview} disabled={!assign || saving || loading || !!assignmentRefreshError || assignmentConflict} allowEmpty />{assign ? <Button disabled={saving || loading || !!assignmentRefreshError || assignmentConflict || !assignmentPreview} loading={saving} onClick={() => void saveAssignments()}>{t('保存任职')}</Button> : null}<LedgerTable ledgerId={assignmentLedgerId} organizationId={organization.id} requiredColumnKeys={['position']} scroll={{ x: 600 }} rowKey="id" pagination={pagination('assignments', assignmentPageSize, setAssignmentPageSize)} dataSource={workspace ? assignments.filter(entry => entry.position.departmentId === (workspace.departmentId ?? null)) : assignments} columns={[{ key: 'position', title: t('岗位'), render: (_value, entry) => entry.position.name }, { key: 'startedAt', title: t('开始时间'), dataIndex: 'startedAt', render: (value: string) => new Date(value).toLocaleString(locale) }, { key: 'endedAt', title: t('结束时间'), dataIndex: 'endedAt', render: (value: string | null) => value ? new Date(value).toLocaleString(locale) : t('当前') }]} /></> : null}</div> },
+      ...(selectedDepartment && organization.type === 'INTERNAL' ? [{ key: 'management', label: t('管理职责'), children: activeTab !== 'management' ? null : loading ? <Spin /> : directoryFailed ? null : <DepartmentResponsibilities organization={organization} departmentId={selectedDepartment.id} departments={departments} positions={positions} /> }] : []),
+      { key: 'assignments', label: t('用户任职'), children: <div className="governance-panel"><GovernanceFeedback error={usersError} retry={() => setUserRevision(value => value + 1)} />{readUsers ? <Select aria-label={t('用户')} showSearch={{ filterOption: false, onSearch: setUserSearch }} value={userId || undefined} onChange={selectUser} loading={usersLoading} disabled={saving} placeholder={t('用户')} options={users.map((user) => ({ value: user.id, label: `${user.username}${user.email ? ` · ${user.email}` : ''}`, disabled: user.status !== 'ACTIVE' }))} /> : <label>{t('用户')} ID<Input aria-label={`${t('用户')} ID`} value={userId} onChange={(event) => selectUser(event.target.value)} disabled={saving} /></label>}<Button disabled={saving || loading || directoryFailed || !userId.trim()} onClick={() => requestLeave(() => void loadAssignments())}>{t('查看任职')}</Button>{loadedUserId ? <>{assignmentConflict && <Button disabled={saving || loading || directoryFailed} onClick={() => void loadAssignments(true)}>{t('读取最新任职基线')}</Button>}{workspace && otherScopeAppointments.length > 0 && <Alert type="info" showIcon title={t('其他范围任职（保留）')} description={otherScopeAppointments.map(id => positions.find(entry => entry.id === id)?.name ?? id).join(' · ')} />}<PositionSelector organizationId={organization.id} targetUserId={loadedUserId} directory={{ departments: visibleDepartments, positions: visiblePositions }} value={workspace ? selectedPositions.filter(id => visiblePositions.some(entry => entry.id === id)) : selectedPositions} previewPositionIds={selectedPositions} onChange={(value) => { setSelectedPositions(workspace ? [...selectedPositions.filter(id => !visiblePositions.some(entry => entry.id === id)), ...value.filter(id => visiblePositions.some(entry => entry.id === id))] : value); setAssignmentPreview(undefined); }} preview={assignmentPreview} onPreviewChange={setAssignmentPreview} disabled={!assign || saving || loading || directoryFailed || !!assignmentRefreshError || assignmentConflict} allowEmpty />{assign ? <Button disabled={saving || loading || directoryFailed || !!assignmentRefreshError || assignmentConflict || !assignmentPreview} loading={saving} onClick={() => void saveAssignments()}>{t('保存任职')}</Button> : null}<LedgerTable ledgerId={assignmentLedgerId} organizationId={organization.id} requiredColumnKeys={['position']} scroll={{ x: 600 }} rowKey="id" pagination={pagination('assignments', assignmentPageSize, setAssignmentPageSize)} dataSource={workspace ? assignments.filter(entry => entry.position.departmentId === (workspace.departmentId ?? null)) : assignments} columns={[{ key: 'position', title: t('岗位'), render: (_value, entry) => entry.position.name }, { key: 'startedAt', title: t('开始时间'), dataIndex: 'startedAt', render: (value: string) => new Date(value).toLocaleString(locale) }, { key: 'endedAt', title: t('结束时间'), dataIndex: 'endedAt', render: (value: string | null) => value ? new Date(value).toLocaleString(locale) : t('当前') }]} /></> : null}</div> },
     ]} />
     {rolePosition && readRoles && <PositionRolesDrawer organization={organization} position={rolePosition} canWrite={writeRoles} onClose={() => setRolePosition(undefined)} afterClose={() => roleTrigger.current?.focus()} onDenied={onDenied} />}
     <Modal open={!!editor} title={t(editor?.kind === 'department' ? '部门' : '岗位')} onOk={() => form.submit()} onCancel={() => { if (pending.current) return; requestLeave(() => { setEditor(undefined); setEditorDirty(false); form.resetFields(); }); }} okText={t('保存')} cancelText={t('取消')} confirmLoading={saving} cancelButtonProps={{ disabled: saving }} closable={!saving} keyboard={!saving} mask={{ closable: !saving }}>

@@ -67,7 +67,7 @@ it('places management responsibilities inside the selected department workspace'
   await selectDepartment();
   const tab = (await screen.findByText('管理职责')).closest('[role="tab"]')!;
   fireEvent.click(tab);
-  const panel = within(screen.getByLabelText('管理职责', { selector: 'section' }));
+  const panel = within(await screen.findByLabelText('管理职责', { selector: 'section' }));
   expect((await panel.findByText('配置部门负责人')).closest('button')).toBeVisible();
   expect(panel.getByRole('region', { name: '下级部门分管' })).toBeVisible();
   expect(panel.queryByText('其他流程职责（旧配置）')).not.toBeInTheDocument();
@@ -306,7 +306,7 @@ it('prefills new positions from the selected department', async () => {
   const { requests } = stub(); view(); await selectDepartment();
   fireEvent.click(screen.getByText('岗位', { selector: '[role="tab"]' }));
   const addPosition = screen.getByText('新增岗位').closest('button')!;
-  expect(addPosition).toBeEnabled();
+  await waitFor(() => expect(addPosition).toBeEnabled());
   fireEvent.click(addPosition);
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByLabelText('部门').closest('.ant-select')).toHaveTextContent('质量部');

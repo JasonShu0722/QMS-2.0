@@ -13,7 +13,7 @@ const role: components['schemas']['LegacyAuthorizationRoleDto'] = { id: 'role', 
 const preview: components['schemas']['LegacyAuthorizationPreviewDto'] = { authorizationBaseline: 'baseline', role, directSources: [{ userId: 'user', organizationId: 'org', roleId: 'role', selected: false, initialization: true }], mappedSources: [], target: null, workflowReferences: [], affectedUsers: [], impactUserIds: [], retainedSourceCount: 1, labels: { users: [{ id: 'user', organizationId: 'org', username: 'zhang', fullName: '张工', status: 'ACTIVE', unavailable: false }], positions: [], organizations: [{ id: 'org', name: '组织', code: 'ORG' }] } };
 type Call = { path: string; init?: RequestInit };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-function setup(commit: (call: Call) => Response | Promise<Response> = () => json({ roleId: 'role', targetPositionId: null, archived: false, deleted: false, selfSessionRevoked: false }), org = organization, response: (input: components['schemas']['LegacyAuthorizationPreviewInputDto']) => components['schemas']['LegacyAuthorizationPreviewDto'] = body => ({ ...preview, retainedSourceCount: body.directUserIds.length ? 0 : 1, directSources: preview.directSources.map(source => ({ ...source, selected: body.directUserIds.includes(source.userId) })) }), options: { guard?: boolean; removeAfterCommit?: boolean } = {}) {
+function setup(commit: (call: Call) => Response | Promise<Response> = () => json({ roleId: 'role', targetPositionId: null, archived: false, deleted: false, selfSessionRevoked: false }), org = organization, response: (input: components['schemas']['LegacyAuthorizationPreviewInputDto']) => components['schemas']['LegacyAuthorizationPreviewDto'] = body => ({ ...preview, retainedSourceCount: body.directUserIds.length ? 0 : 1, directSources: preview.directSources.map(source => ({ ...source, selected: body.directUserIds.includes(source.userId) })) }), options: { guard?: boolean; removeAfterCommit?: boolean; categoriesUnavailable?: boolean } = {}) {
   const calls: Call[] = [];
   let committed = false;
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
@@ -24,6 +24,7 @@ function setup(commit: (call: Call) => Response | Promise<Response> = () => json
     if (path.includes('/history?')) return json({ items: [], total: 0, pageSize: 20, offset: 0 });
     if (path.includes('/legacy-authorizations')) return json(options.removeAfterCommit && committed ? [] : [role]);
     if (path.includes('/positions?')) return json([{ id: 'target', organizationId: 'org', departmentId: null, categoryId: null, code: 'TARGET', name: '目标原岗位', status: 'ACTIVE', version: 1 }]);
+    if (options.categoriesUnavailable && path.includes('/position-categories?')) return json({ code: 'HTTP_500', message: 'offline' }, 500);
     return json([]);
   }));
   const panel = <LegacyAuthorizationAdministration organization={org} />;
@@ -32,6 +33,27 @@ function setup(commit: (call: Call) => Response | Promise<Response> = () => json
 async function open() { fireEvent.click(await screen.findByRole('button', { name: '旧管理员 · 查看兼容来源' })); await screen.findByRole('checkbox', { name: /zhang/ }); }
 async function previewRemoval() { await open(); fireEvent.click(screen.getByRole('checkbox', { name: /zhang/ })); fireEvent.click(screen.getByRole('button', { name: '预览处置' })); await waitFor(() => expect(screen.getByRole('button', { name: '确认执行' })).toBeEnabled()); }
 afterEach(() => vi.unstubAllGlobals());
+
+it('reads only the role list on entry and only the directories required by each migration mode', async () => {
+  const calls = setup(undefined, { ...organization, permissions: [...organization.permissions, 'configuration:read'] });
+  const directoryCalls = () => calls.filter(call => /\/(positions|departments|position-categories)\?/.test(call.path)).map(call => call.path);
+  await screen.findByRole('button', { name: '旧管理员 · 查看兼容来源' });
+  expect(directoryCalls()).toEqual([]);
+  await open();
+  expect(directoryCalls()).toEqual([]);
+
+  fireEvent.change(screen.getByLabelText('处置方式'), { target: { value: 'NEW' } });
+  await waitFor(() => expect(screen.getByLabelText('岗位类别')).toBeEnabled());
+  expect(directoryCalls()).toEqual([
+    '/api/v1/organizations/org/departments?limit=100&offset=0',
+    '/api/v1/admin/configuration/position-categories?organizationId=org',
+  ]);
+
+  fireEvent.change(screen.getByLabelText('处置方式'), { target: { value: 'EXISTING' } });
+  expect(await screen.findByRole('option', { name: /目标原岗位/ })).toBeInTheDocument();
+  expect(directoryCalls().filter(path => path.includes('/positions?'))).toEqual(['/api/v1/organizations/org/positions?limit=100&offset=0']);
+  expect(directoryCalls().filter(path => path.includes('/position-categories?'))).toHaveLength(1);
+});
 
 it('requires exact explicit source selection, uses the dedicated preview, and cancellation never commits', async () => {
   const calls = setup(); await open(); expect(screen.getByRole('checkbox', { name: /zhang/ })).not.toBeChecked();
@@ -70,6 +92,7 @@ it('migrates to an existing position only after all exact diffusion users are ex
   const expanded: components['schemas']['LegacyAuthorizationPreviewDto'] = { ...preview, target: { positionId: 'target', canonicalRoleId: 'canonical', roleCode: 'POS_TARGET', departmentId: null, code: 'TARGET', name: '目标原岗位', originalCanonical: { ...role, id: 'canonical', code: 'POS_TARGET', name: '目标原授权' }, strategy: 'MERGE_WITH_QUALIFICATION', permissionCodes: ['organization:read'], mfaRequired: true }, impactUserIds: ['user', 'diffused'], retainedSourceCount: 1, affectedUsers: [{ userId: 'diffused', organizationId: 'org', securityVersion: 1, status: 'ACTIVE', accountType: 'INTERNAL', mfaEnabled: false, beforePermissionCodes: [], afterPermissionCodes: ['organization:read'], beforeRoleCodes: ['POS_TARGET'], afterRoleCodes: ['POS_TARGET', 'OLD_ADMIN'], beforeMfaRequired: false, afterMfaRequired: true, beforePlatformAdministrator: false, afterPlatformAdministrator: false, appointments: [] }], labels: { ...preview.labels, users: [...preview.labels.users, { id: 'diffused', organizationId: 'org', username: 'li', fullName: '李工', status: 'ACTIVE', unavailable: false }] } };
   const calls = setup(() => json({ roleId: 'role', targetPositionId: 'target', archived: false, deleted: false, selfSessionRevoked: false }), organization, body => body.operation === 'MIGRATE' ? expanded : preview);
   await open(); fireEvent.change(screen.getByLabelText('处置方式'), { target: { value: 'EXISTING' } });
+  await screen.findByRole('option', { name: /目标原岗位/ });
   fireEvent.change(screen.getByLabelText('目标岗位'), { target: { value: 'target' } }); fireEvent.click(screen.getByRole('checkbox', { name: /zhang/ }));
   fireEvent.click(screen.getByRole('button', { name: '预览处置' })); const confirm = await screen.findByRole('button', { name: '确认执行' });
   expect(confirm).toBeDisabled(); expect(screen.getByText('目标原授权 · POS_TARGET')).toBeVisible(); expect(screen.getByText('MERGE_WITH_QUALIFICATION', { exact: false })).toBeVisible();
@@ -79,10 +102,14 @@ it('migrates to an existing position only after all exact diffusion users are ex
   expect(JSON.parse(String(calls.find(call => call.path.endsWith('/commit'))?.init?.body))).toMatchObject({ operation: 'MIGRATE', targetPositionId: 'target', directUserIds: ['user'], sourcePositionIds: [], preserveRoleCode: false, confirmedImpactUserIds: ['user', 'diffused'] });
 });
 
-it('submits an explicitly selected new direct position as literal null, with a user-chosen stable role-code option', async () => {
-  const calls = setup(); await open(); fireEvent.change(screen.getByLabelText('处置方式'), { target: { value: 'NEW' } });
+it.each([false, true])('previews a new direct position with null references when categories are unavailable=%s', async categoriesUnavailable => {
+  const calls = setup(undefined, { ...organization, permissions: [...organization.permissions, 'configuration:read'] }, undefined, { categoriesUnavailable });
+  await open(); fireEvent.change(screen.getByLabelText('处置方式'), { target: { value: 'NEW' } });
+  if (categoriesUnavailable) await screen.findByRole('button', { name: /^重\s*试$/ });
+  else await waitFor(() => expect(screen.getByLabelText('部门')).toBeEnabled());
   fireEvent.change(screen.getByLabelText('岗位代码'), { target: { value: 'ADMIN' } }); fireEvent.change(screen.getByLabelText('岗位名称'), { target: { value: '组织直属管理员' } });
-  fireEvent.change(screen.getByLabelText('部门'), { target: { value: '__direct__' } }); fireEvent.click(screen.getByRole('checkbox', { name: '明确保留稳定角色代码资格（可能保留兼容映射）' }));
+  if (!categoriesUnavailable) fireEvent.change(screen.getByLabelText('部门'), { target: { value: '__direct__' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: '明确保留稳定角色代码资格（可能保留兼容映射）' }));
   fireEvent.click(screen.getByRole('button', { name: '预览处置' }));
   await waitFor(() => expect(calls.filter(call => call.path.endsWith('/preview'))).toHaveLength(2));
   expect(JSON.parse(String(calls.filter(call => call.path.endsWith('/preview')).at(-1)?.init?.body))).toMatchObject({ operation: 'MIGRATE', newPosition: { code: 'ADMIN', name: '组织直属管理员', departmentId: null, categoryId: null }, preserveRoleCode: true });

@@ -38,7 +38,7 @@ export function LegacyAuthorizationAdministration(props: LegacyAuthorizationAdmi
 function LegacyScope({ organization, onDenied, onChanged }: LegacyAuthorizationAdministrationProps) {
   const { t } = useAuthorizationLanguage(); const formId = useId(); const navigate = useNavigate(); const completeSessionNavigation = useCompletedSessionNavigation(); const requestLeave = useNavigationGuard();
   const [roles, setRoles] = useState<Role[]>(); const [history, setHistory] = useState<History>(); const [historyOffset, setHistoryOffset] = useState(0); const [historyOpen, setHistoryOpen] = useState(false);
-  const [positions, setPositions] = useState<Position[]>(); const [departments, setDepartments] = useState<Department[]>(); const [categories, setCategories] = useState<PositionCategory[]>();
+  const [targets, setTargets] = useState<{ positions: Position[]; departments: Department[]; categories: PositionCategory[] }>();
   const [loading, setLoading] = useState(false); const [readError, setReadError] = useState<unknown>(); const [historyError, setHistoryError] = useState<unknown>(); const [targetError, setTargetError] = useState<unknown>();
   const [error, setError] = useState<unknown>(); const [denied, setDenied] = useState(false); const [revision, setRevision] = useState(0);
   const [role, setRole] = useState<Role>(); const [facts, setFacts] = useState<Preview>(); const [review, setReview] = useState<Preview>();
@@ -56,6 +56,9 @@ function LegacyScope({ organization, onDenied, onChanged }: LegacyAuthorizationA
   const commonWrite = ['organization:structure:manage', 'organization:positions:assign', 'account:roles:assign'];
   const remove = has([...commonWrite, 'account:roles:delete']); const migrate = has([...commonWrite, 'account:roles:update']); const create = migrate && has(['account:roles:create']);
   const canWrite = mode === 'REMOVE' ? remove : mode === 'NEW' ? create : migrate;
+  const needsTargets = !!role && !!facts && mode !== 'REMOVE' && canWrite;
+  const readCategories = organization.permissions.includes('configuration:read');
+  const { positions, departments, categories } = targets ?? {};
   const locked = busy || unknown; const dirty = !!role && (!!intent.directUserIds.length || !!intent.sourcePositionIds.length || mode !== 'REMOVE' || !!review);
   useUnsavedChanges(dirty); useNavigationBusy(locked);
   const current = (epoch: number) => alive.current && !revoked.current && generation.current === epoch && useWorkTabsStore.getState().sessionScope === scope.current;
@@ -69,7 +72,7 @@ function LegacyScope({ organization, onDenied, onChanged }: LegacyAuthorizationA
 
   function refusal(cause: unknown) {
     if (!(cause instanceof ApiError) || ![401, 403].includes(cause.status ?? 0)) return false;
-    revoked.current = true; generation.current++; previewController.current?.abort(); attempt.current = undefined; setDenied(true); setRoles(undefined); setHistory(undefined); setPositions(undefined); setDepartments(undefined); setCategories(undefined); setFacts(undefined); setReview(undefined); setRole(undefined); setIntent({ operation: 'REMOVE', directUserIds: [], sourcePositionIds: [] }); setImpactIds([]); setUnknown(false); setBusy(false); callbacks.current.onDenied?.(cause);
+    revoked.current = true; generation.current++; previewController.current?.abort(); attempt.current = undefined; setDenied(true); setRoles(undefined); setHistory(undefined); setTargets(undefined); setFacts(undefined); setReview(undefined); setRole(undefined); setIntent({ operation: 'REMOVE', directUserIds: [], sourcePositionIds: [] }); setImpactIds([]); setUnknown(false); setBusy(false); callbacks.current.onDenied?.(cause);
     if (cause.status === 401) completeSessionNavigation(() => { useWorkTabsStore.getState().reset(); navigate('/login', { replace: true }); });
     return true;
   }
@@ -77,14 +80,30 @@ function LegacyScope({ organization, onDenied, onChanged }: LegacyAuthorizationA
     if (!authorized || denied) return;
     const controller = new AbortController(); let active = true; const session = useWorkTabsStore.getState().sessionScope;
     const valid = () => active && alive.current && !revoked.current && useWorkTabsStore.getState().sessionScope === session;
-    setLoading(true); setReadError(undefined); setTargetError(undefined);
-    const read = <T,>(task: Promise<T>, setter: (value: T) => void, fail: (value: unknown) => void) => task.then(value => { if (valid()) setter(value); }).catch(cause => { if (valid() && !refusal(cause)) fail(cause); });
-    void Promise.all([
-      read(apiRequest<Role[]>(organizationPath(organization.id, '/legacy-authorizations'), { signal: controller.signal }), setRoles, setReadError),
-      read(Promise.all([allStructurePages<Position>(organizationPath(organization.id, '/positions'), controller.signal), allStructurePages<Department>(organizationPath(organization.id, '/departments'), controller.signal), organization.permissions.includes('configuration:read') ? apiRequest<PositionCategory[]>(configurationPath(organization.id, 'position-categories'), { signal: controller.signal }) : Promise.resolve([])]), ([p, d, c]) => { setPositions(p.filter(item => item.organizationId === organization.id)); setDepartments(d.filter(item => item.organizationId === organization.id)); setCategories(c); }, setTargetError),
-    ]).finally(() => { if (valid()) { readRevision.current = revision; setLoading(false); } });
+    setLoading(true); setReadError(undefined);
+    void apiRequest<Role[]>(organizationPath(organization.id, '/legacy-authorizations'), { signal: controller.signal })
+      .then(value => { if (valid()) setRoles(value); })
+      .catch(cause => { if (valid() && !refusal(cause)) setReadError(cause); })
+      .finally(() => { if (valid()) { readRevision.current = revision; setLoading(false); } });
     return () => { active = false; controller.abort(); };
   }, [authorized, denied, organization.id, revision]);
+  useEffect(() => {
+    if (!authorized || denied || !needsTargets || targets || targetError) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const unsubscribe = useWorkTabsStore.subscribe((next, previous) => {
+      if (next.sessionScope !== previous.sessionScope) controller.abort();
+    });
+    const valid = () => !signal.aborted && alive.current && !revoked.current;
+    void Promise.all([
+      mode === 'EXISTING' ? allStructurePages<Position>(organizationPath(organization.id, '/positions'), signal) : [],
+      allStructurePages<Department>(organizationPath(organization.id, '/departments'), signal),
+      mode === 'NEW' && readCategories ? apiRequest<PositionCategory[]>(configurationPath(organization.id, 'position-categories'), { signal }) : [],
+    ]).then(([positionRows, departmentRows, categoryRows]) => {
+      if (valid()) setTargets({ positions: positionRows.filter(item => item.organizationId === organization.id), departments: departmentRows.filter(item => item.organizationId === organization.id), categories: categoryRows });
+    }).catch(cause => { if (valid() && !refusal(cause)) setTargetError(cause); });
+    return () => { controller.abort(); unsubscribe(); };
+  }, [authorized, denied, needsTargets, mode, organization.id, readCategories, targets, targetError]);
   useEffect(() => {
     if (!authorized || denied || !historyOpen) return;
     const controller = new AbortController(); let active = true; const session = useWorkTabsStore.getState().sessionScope;
@@ -101,7 +120,7 @@ function LegacyScope({ organization, onDenied, onChanged }: LegacyAuthorizationA
     if (pending.current || unknown || !authorized || denied) return;
     const epoch = ++generation.current; previewController.current?.abort(); const controller = new AbortController(); previewController.current = controller;
     pending.current = true; setBusy(true); setError(undefined); setReview(undefined); setImpactIds([]);
-    if (discovery) { setRole(nextRole); setFacts(undefined); setIntent(input); setMode('REMOVE'); setSuccess(false); }
+    if (discovery) { setRole(nextRole); setFacts(undefined); setIntent(input); setMode('REMOVE'); setTargets(undefined); setTargetError(undefined); setSuccess(false); }
     try {
       const token = await csrfToken(controller.signal);
       const value = await apiRequest<Preview>(organizationPath(organization.id, `/legacy-authorizations/${encodeURIComponent(nextRole.id)}/preview`), { method: 'POST', signal: controller.signal, headers: { 'x-csrf-token': token }, body: JSON.stringify(input) }, { replayAfterReauthentication: false });
@@ -113,6 +132,8 @@ function LegacyScope({ organization, onDenied, onChanged }: LegacyAuthorizationA
     finally { pending.current = false; if (current(epoch)) setBusy(false); }
   }
   function changeMode(value: 'REMOVE' | 'EXISTING' | 'NEW') {
+    if (value === mode || pending.current || unknown) return;
+    setTargets(undefined); setTargetError(undefined);
     setMode(value); edit({ operation: value === 'REMOVE' ? 'REMOVE' : 'MIGRATE', directUserIds: intent.directUserIds, sourcePositionIds: intent.sourcePositionIds,
       ...(value === 'NEW' ? { newPosition: { code: '', name: '', departmentId: null, categoryId: null }, preserveRoleCode: false } : value === 'EXISTING' ? { preserveRoleCode: false } : {}) });
   }
@@ -134,7 +155,7 @@ function LegacyScope({ organization, onDenied, onChanged }: LegacyAuthorizationA
       if (!current(epoch)) return;
       if (!result || result.roleId !== command.roleId || result.targetPositionId !== command.targetPositionId || typeof result.archived !== 'boolean' || typeof result.deleted !== 'boolean' || typeof result.selfSessionRevoked !== 'boolean' || (result.archived && result.deleted) || (result.deleted && command.operation !== 'REMOVE')) throw new ApiError({ code: 'CLIENT_INVALID_RESPONSE', message: 'Invalid result' });
       attempt.current = undefined; setUnknown(false); setFacts(undefined); setReview(undefined); setRole(undefined); setIntent({ operation: 'REMOVE', directUserIds: [], sourcePositionIds: [] }); setImpactIds([]); setSuccess(true);
-      if (result.selfSessionRevoked) { revoked.current = true; setRoles(undefined); setHistory(undefined); setPositions(undefined); setDepartments(undefined); setCategories(undefined); completeSessionNavigation(() => { useWorkTabsStore.getState().reset(); navigate('/login', { replace: true }); }); return; }
+      if (result.selfSessionRevoked) { revoked.current = true; setRoles(undefined); setHistory(undefined); setTargets(undefined); completeSessionNavigation(() => { useWorkTabsStore.getState().reset(); navigate('/login', { replace: true }); }); return; }
       setRestoreFocus({ roleId: command.roleId, revision: revision + 1 }); setRevision(value => value + 1); callbacks.current.onChanged?.();
     } catch (cause) {
       if (!current(epoch) || refusal(cause)) return;
@@ -144,7 +165,11 @@ function LegacyScope({ organization, onDenied, onChanged }: LegacyAuthorizationA
       else setUnknown(true);
     } finally { pending.current = false; if (current(epoch)) setBusy(false); }
   }
-  const validIntent = mode === 'REMOVE' || (mode === 'EXISTING' ? !!intent.targetPositionId && !!positions?.some(p => p.id === intent.targetPositionId && p.status === 'ACTIVE') : !!intent.newPosition?.code.trim() && !!intent.newPosition.name.trim() && (intent.newPosition.departmentId === null || !!departments?.some(d => d.id === intent.newPosition?.departmentId && d.status === 'ACTIVE')));
+  const validIntent = mode === 'REMOVE' || (mode === 'EXISTING'
+    ? !!positions?.some(position => position.id === intent.targetPositionId && position.status === 'ACTIVE')
+    : !!intent.newPosition?.code.trim() && !!intent.newPosition.name.trim() && (!!targets || !!targetError)
+      && (intent.newPosition.departmentId === null || !!departments?.some(department => department.id === intent.newPosition?.departmentId && department.status === 'ACTIVE'))
+      && (!intent.newPosition.categoryId || !!categories?.some(category => category.id === intent.newPosition?.categoryId && category.status === 'ACTIVE')));
   const toggle = (field: 'directUserIds' | 'sourcePositionIds', id: string, checked: boolean) => edit({ ...intent, [field]: checked ? [...intent[field], id] : intent[field].filter(value => value !== id) });
   if (!authorized || denied) return <Alert role="alert" type="warning" title={t('无兼容授权读取权限')} />;
   return <section className="legacy-authorization" aria-label={t('兼容授权迁移/清理')}><Typography.Title level={4} ref={listHeading} tabIndex={-1}>{t('兼容授权迁移/清理')}</Typography.Title>
@@ -159,15 +184,15 @@ function LegacyScope({ organization, onDenied, onChanged }: LegacyAuthorizationA
         {facts.directSources.map(source => <article key={`${source.organizationId}:${source.userId}`} className="authorization-record"><Checkbox disabled={locked || !canWrite || source.organizationId !== organization.id} checked={intent.directUserIds.includes(source.userId)} onChange={event => toggle('directUserIds', source.userId, event.target.checked)}><AuthorizationLabel labels={facts.labels} kind="users" id={source.userId} /></Checkbox><span>{t(source.initialization ? '系统初始化来源' : '兼容直接授权')}</span><AuthorizationLabel labels={facts.labels} kind="organizations" id={source.organizationId} /></article>)}
         {facts.mappedSources.map(source => <article key={`${source.organizationId}:${source.positionId}`} className="authorization-record"><Checkbox disabled={locked || !canWrite || source.organizationId !== organization.id} checked={intent.sourcePositionIds.includes(source.positionId)} onChange={event => toggle('sourcePositionIds', source.positionId, event.target.checked)}><AuthorizationLabel labels={facts.labels} kind="positions" id={source.positionId} /></Checkbox><span>{t(source.isCanonical ? '岗位自有权限' : '兼容岗位映射')}</span><AuthorizationLabel labels={facts.labels} kind="organizations" id={source.organizationId} />{source.assignments.map(assignment => <p key={assignment.id}><AuthorizationLabel labels={facts.labels} kind="users" id={assignment.userId} />{assignment.temporalState} · {assignment.startedAt} → {assignment.endedAt ?? t('未结束')}</p>)}</article>)}
         <div className="authorization-intent"><label htmlFor={`${formId}-operation`}>{t('处置方式')}<select id={`${formId}-operation`} value={mode} disabled={locked} onChange={event => changeMode(event.target.value as typeof mode)}><option value="REMOVE" disabled={!remove}>{t('解除并移除')}</option><option value="EXISTING" disabled={!migrate}>{t('迁入已有岗位')}</option><option value="NEW" disabled={!create}>{t('迁入新岗位')}</option></select></label>
-          {mode === 'EXISTING' && <label htmlFor={`${formId}-target`}>{t('目标岗位')}<select id={`${formId}-target`} value={intent.targetPositionId ?? ''} disabled={locked || !!targetError} onChange={event => edit({ ...intent, targetPositionId: event.target.value || undefined })}><option value="">{t('请选择目标岗位')}</option>{positions?.filter(p => p.status === 'ACTIVE').map(p => <option key={p.id} value={p.id}>{p.name} · {p.code} · {p.departmentId === null ? t('组织直属') : departments?.find(d => d.id === p.departmentId)?.name ?? t('部门不可用')}</option>)}</select></label>}
+          {mode === 'EXISTING' && <label htmlFor={`${formId}-target`}>{t('目标岗位')}<select id={`${formId}-target`} value={intent.targetPositionId ?? ''} disabled={locked || !targets} onChange={event => edit({ ...intent, targetPositionId: event.target.value || undefined })}><option value="">{t('请选择目标岗位')}</option>{positions?.filter(p => p.status === 'ACTIVE').map(p => <option key={p.id} value={p.id}>{p.name} · {p.code} · {p.departmentId === null ? t('组织直属') : departments?.find(d => d.id === p.departmentId)?.name ?? t('部门不可用')}</option>)}</select></label>}
           {mode === 'NEW' && intent.newPosition && <>
             <label htmlFor={`${formId}-code`}>{t('岗位代码')}<input id={`${formId}-code`} value={intent.newPosition.code} disabled={locked} onChange={event => edit({ ...intent, newPosition: { ...intent.newPosition!, code: event.target.value } })} /></label>
             <label htmlFor={`${formId}-name`}>{t('岗位名称')}<input id={`${formId}-name`} value={intent.newPosition.name} disabled={locked} onChange={event => edit({ ...intent, newPosition: { ...intent.newPosition!, name: event.target.value } })} /></label>
-            <label htmlFor={`${formId}-department`}>{t('部门')}<select id={`${formId}-department`} disabled={locked || !!targetError} value={intent.newPosition.departmentId ?? '__direct__'} onChange={event => edit({ ...intent, newPosition: { ...intent.newPosition!, departmentId: event.target.value === '__direct__' ? null : event.target.value } })}><option value="__direct__">{t('组织直属')}</option>{departments?.filter(d => d.status === 'ACTIVE').map(d => <option value={d.id} key={d.id}>{d.name} · {d.code}</option>)}</select></label>
-            <label htmlFor={`${formId}-category`}>{t('岗位类别')}<select id={`${formId}-category`} disabled={locked || !!targetError} value={intent.newPosition.categoryId ?? ''} onChange={event => edit({ ...intent, newPosition: { ...intent.newPosition!, categoryId: event.target.value || null } })}><option value="">{t('无')}</option>{categories?.filter(c => c.status === 'ACTIVE').map(c => <option key={c.id} value={c.id}>{c.name} · {c.code}</option>)}</select></label>
+            <label htmlFor={`${formId}-department`}>{t('部门')}<select id={`${formId}-department`} disabled={locked || !targets} value={intent.newPosition.departmentId ?? '__direct__'} onChange={event => edit({ ...intent, newPosition: { ...intent.newPosition!, departmentId: event.target.value === '__direct__' ? null : event.target.value } })}><option value="__direct__">{t('组织直属')}</option>{departments?.filter(d => d.status === 'ACTIVE').map(d => <option value={d.id} key={d.id}>{d.name} · {d.code}</option>)}</select></label>
+            <label htmlFor={`${formId}-category`}>{t('岗位类别')}<select id={`${formId}-category`} disabled={locked || !targets} value={intent.newPosition.categoryId ?? ''} onChange={event => edit({ ...intent, newPosition: { ...intent.newPosition!, categoryId: event.target.value || null } })}><option value="">{t('无')}</option>{categories?.filter(c => c.status === 'ACTIVE').map(c => <option key={c.id} value={c.id}>{c.name} · {c.code}</option>)}</select></label>
           </>}
           {mode !== 'REMOVE' && <Checkbox checked={intent.preserveRoleCode === true} disabled={locked} onChange={event => edit({ ...intent, preserveRoleCode: event.target.checked })}>{t('明确保留稳定角色代码资格（可能保留兼容映射）')}</Checkbox>}
-        </div><GovernanceFeedback error={targetError} retry={() => setRevision(value => value + 1)} />
+        </div>{needsTargets && !targets && !targetError && <Spin size="small" />}{needsTargets && <GovernanceFeedback error={targetError} retry={() => setTargetError(undefined)} />}
         {!canWrite && <Alert type="info" title={t('仅可读取来源，没有本处置所需的完整权限。')} />}
         {canWrite && <Button disabled={locked || !validIntent} onClick={() => void preview(role, intent)}>{t('预览处置')}</Button>}
         {review && <section aria-label={t('处置预览')}><h5 tabIndex={-1} ref={reviewHeading}>{t('处置预览')}</h5><AuthorizationRoleFacts role={review.role} labels={review.labels} />

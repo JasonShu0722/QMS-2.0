@@ -33,8 +33,15 @@ async function select(label: string, name: string) {
 }
 const button = (name: string | RegExp) => screen.getByText(name, { selector: 'button > span' }).closest('button')!;
 async function positionsTab() {
-  await waitFor(() => expect(button(/^刷\s*新$/)).toBeEnabled());
   fireEvent.click(screen.getByRole('tab', { name: '岗位' }));
+  await waitFor(() => expect(button(/^刷\s*新$/)).toBeEnabled());
+}
+async function loadAssignments() {
+  fireEvent.click(screen.getByRole('tab', { name: '用户任职' }));
+  fireEvent.change(screen.getByLabelText('用户 ID'), { target: { value: 'user' } });
+  const viewAssignments = button('查看任职');
+  await waitFor(() => expect(viewAssignments).toBeEnabled());
+  fireEvent.click(viewAssignments);
 }
 beforeEach(() => vi.stubEnv('NODE_ENV', 'development'));
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
@@ -88,10 +95,7 @@ it('does not silently turn an unavailable original department into direct owners
 
 it.each([undefined, department.id])('preserves direct and departmental appointment baselines while editing scope %s', async departmentId => {
   const calls = setup(undefined, departmentId);
-  await waitFor(() => expect(button(/^刷\s*新$/)).toBeEnabled());
-  fireEvent.click(screen.getByRole('tab', { name: '用户任职' }));
-  fireEvent.change(screen.getByLabelText('用户 ID'), { target: { value: 'user' } });
-  fireEvent.click(button('查看任职'));
+  await loadAssignments();
   const previewButton = await screen.findByText('预览授权', { selector: 'button > span' });
   const previewAction = previewButton.closest('button')!;
   const saveAction = button('保存任职');
@@ -108,10 +112,7 @@ it.each([undefined, department.id])('preserves direct and departmental appointme
 
 it('removes only the visible direct appointment and previews the retained departmental appointment', async () => {
   const calls = setup();
-  await waitFor(() => expect(button(/^刷\s*新$/)).toBeEnabled());
-  fireEvent.click(screen.getByRole('tab', { name: '用户任职' }));
-  fireEvent.change(screen.getByLabelText('用户 ID'), { target: { value: 'user' } });
-  fireEvent.click(button('查看任职'));
+  await loadAssignments();
   const selector = await screen.findByLabelText('任职岗位');
   await waitFor(() => expect(selector).toBeEnabled());
   const note = screen.getByText('其他范围任职（保留）').closest('.ant-alert') as HTMLElement;
