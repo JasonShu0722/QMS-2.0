@@ -115,10 +115,11 @@ function revision(line: Line) {
   return { review, incomplete: changed && !verification };
 }
 
-export function ProcessDefectBoardMaterials({ board, records, materialId, organizationId, userId, suppliers, canReadSuppliers, disabled, showMaterials, onChange, onPendingChange, onIncompleteChange, onSharedChange }: {
+export function ProcessDefectBoardMaterials({ board, records, materialId, organizationId, userId, suppliers, canReadSuppliers, disabled, showMaterials, onChange, onPendingChange, onIncompleteChange, onSharedChange, onSupplierResolved }: {
   board: 'RESPONSIBILITY' | 'MATERIAL_REVIEW'; records: Defect[]; materialId?: string; organizationId: string; userId?: string;
   suppliers: Supplier[]; canReadSuppliers: boolean; disabled: boolean; showMaterials: boolean; onChange: (drafts: MaterialDrafts) => void;
   onPendingChange: (pending: boolean) => void; onIncompleteChange: (incomplete: boolean) => void; onSharedChange: (draft?: SharedMaterialDraft) => void;
+  onSupplierResolved?: (supplier: Supplier) => void;
 }) {
   const formId = useId();
   const reviewOnly = board === 'MATERIAL_REVIEW';
@@ -226,7 +227,7 @@ export function ProcessDefectBoardMaterials({ board, records, materialId, organi
     const options = (sqes ?? []).map(person => ({ value: person.id, label: personLabel(person) }));
     if (value.sqeUserId && !options.some(option => option.value === value.sqeUserId)) options.push({ value: value.sqeUserId, label: '原责任 SQE' });
     return <>
-      <ProcessMaterialEntry number={number} value={value} suppliers={suppliers} canReadSuppliers={canReadSuppliers} organizationId={organizationId} disabled={disabled} onChange={change}
+      <ProcessMaterialEntry number={number} value={value} suppliers={suppliers} canReadSuppliers={canReadSuppliers} organizationId={organizationId} disabled={disabled} onChange={change} onSupplierResolved={onSupplierResolved}
         onLookupPendingChange={active => { if (active) pending.current.add(line.key); else pending.current.delete(line.key); onPendingChange(pending.current.size > 0); }} />
       <div className="process-material-entry-grid">
       <Form.Item label={`责任 SQE ${number}`} htmlFor={sqeId}>

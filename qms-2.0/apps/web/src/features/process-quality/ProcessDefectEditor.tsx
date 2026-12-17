@@ -4,7 +4,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { apiRequest } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
-import { denied, ProcessError, useProcessWrite, type Defect } from './process-ledger';
+import { denied, ProcessError, useProcessWrite } from './process-ledger';
+
+type Defect = components['schemas']['ProcessDefectDto'];
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { ProcessTraceScanner } from './ProcessTraceScanner';
 import { useLanguage } from '../../i18n/Language';

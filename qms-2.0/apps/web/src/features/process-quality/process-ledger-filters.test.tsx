@@ -65,6 +65,22 @@ async function openPanel(label = '筛选条件') {
 
 const maintenanceColumns = ['分析进度', '处置方案', '处置进度', '处置完成时间'];
 
+it('requests only the active page and the page explicitly chosen next', async () => {
+  const initialRead = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, init) => {
+    if (!path.includes('/defects?')) return initialRead(path, init);
+    const page = Number(new URL(path, 'http://localhost').searchParams.get('page'));
+    return Promise.resolve({ items: [{ ...defect, description: `台账第 ${page} 页` }], total: 100, page, pageSize: 20 });
+  });
+  const { container } = mount();
+  await screen.findByText('台账第 1 页', { selector: '.process-quality-detail-link' });
+  const requestedPages = () => listCalls().map(([path]) => new URL(path, 'http://localhost').searchParams.get('page'));
+  expect(requestedPages()).toEqual(['1']);
+  fireEvent.click(within(container.querySelector<HTMLElement>('.ant-table-pagination')!).getByText('2'));
+  await screen.findByText('台账第 2 页', { selector: '.process-quality-detail-link' });
+  expect(requestedPages()).toEqual(['1', '2']);
+});
+
 it('keeps selection first and frozen, hides maintenance columns by default and adds them before actions', async () => {
   items = [{ ...defect, dispositionCompletedAt: '2026-11-10T16:23:00.000Z' }];
   const { container } = mount();

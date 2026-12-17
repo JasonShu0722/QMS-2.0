@@ -26,12 +26,12 @@ type ConflictChoices = Record<string, string>;
 type MaterialPreflight = { records: Defect[]; drafts: MaterialDrafts; conflicts: MaterialConflict[]; choices: ConflictChoices };
 
 async function readBatchDetails(records: Defect[], organizationId: string, signal: AbortSignal) {
-  const results: Defect[] = [];
+  const results: components['schemas']['ProcessDefectDetailDto'][] = [];
   const query = new URLSearchParams({ organizationId });
   for (let offset = 0; offset < records.length; offset += 8) {
     signal.throwIfAborted();
     const chunk = await Promise.all(records.slice(offset, offset + 8).map(async record => {
-      const latest = await apiRequest<Defect>(`/api/v1/process-quality/defects/${encodeURIComponent(record.id)}?${query}`, { signal });
+      const latest = await apiRequest<components['schemas']['ProcessDefectDetailDto']>(`/api/v1/process-quality/defects/${encodeURIComponent(record.id)}?${query}`, { signal });
       if (latest.id !== record.id || latest.organizationId !== organizationId || latest.archivedAt || !Number.isInteger(latest.version) || latest.version < record.version) {
         throw new Error('台账已变更，无法检查批量物料冲突。');
       }
@@ -44,7 +44,7 @@ async function readBatchDetails(records: Defect[], organizationId: string, signa
 
 export function ProcessDefectBoardDialog({ board: targetBoard, records, materialId, organizationId, userId, suppliers, canReadSuppliers, canReviewSelectedMaterial, onClose, onSaved, onDenied }: MaintenanceTarget & {
   organizationId: string; userId?: string; suppliers: Supplier[]; canReadSuppliers: boolean; canReviewSelectedMaterial?: boolean;
-  onClose: () => void; onSaved: (result: Result) => void; onDenied: (cause?: unknown) => void;
+  onClose: () => void; onSaved: (result: Result, supplierReferences: Supplier[]) => void; onDenied: (cause?: unknown) => void;
 }) {
   const formId = useId();
   const single = records.length === 1 ? records[0] : undefined;
@@ -54,6 +54,8 @@ export function ProcessDefectBoardDialog({ board: targetBoard, records, material
   const [completion, setCompletion] = useState<string>();
   const [status, setStatus] = useState<Fields['status']>(initialStatus);
   const [materials, setMaterials] = useState<MaterialDrafts>({});
+  const [resolvedSuppliers, setResolvedSuppliers] = useState<Supplier[]>([]);
+  const availableSuppliers = canReadSuppliers ? [...resolvedSuppliers, ...suppliers] : [];
   const [lookupPending, setLookupPending] = useState(false);
   const [incompleteMaterials, setIncompleteMaterials] = useState(false);
   const [sharedDraft, setSharedDraft] = useState<SharedMaterialDraft>();
@@ -119,7 +121,7 @@ export function ProcessDefectBoardDialog({ board: targetBoard, records, material
       let changes = sources;
       if (sharedMaterials && sharedDraft && !resolving && !writer.uncertain) {
         setChecking(true);
-        let latest: Defect[];
+        let latest: Awaited<ReturnType<typeof readBatchDetails>>;
         try {
           latest = await readBatchDetails(records, organizationId, signal);
           signal.throwIfAborted();
@@ -132,7 +134,7 @@ export function ProcessDefectBoardDialog({ board: targetBoard, records, material
         } finally {
           if (!signal.aborted) setChecking(false);
         }
-        const { drafts, conflicts } = planSharedMaterials(latest, sharedDraft, suppliers);
+        const { drafts, conflicts } = planSharedMaterials(latest, sharedDraft, [...availableSuppliers, ...latest.flatMap(record => record.supplierReferences ?? [])]);
         if (conflicts.length) {
           setPreflight({ records: latest, drafts, conflicts, choices: {} });
           return;
@@ -141,7 +143,7 @@ export function ProcessDefectBoardDialog({ board: targetBoard, records, material
       }
       const body: Request = { organizationId, board, sources: changes };
       const result = await writer.write<Result>('/api/v1/process-quality/defects/bulk-maintenance', body, 'PATCH');
-      if (!signal.aborted) onSaved(result);
+      if (!signal.aborted) onSaved(result, availableSuppliers);
     } catch (cause) {
       if (!signal.aborted) setError(cause);
     } finally { submitting.current = false; }
@@ -230,7 +232,8 @@ export function ProcessDefectBoardDialog({ board: targetBoard, records, material
         {status ? textField('reason', status === 'FOLLOWING' ? '恢复原因' : '关闭说明', undefined, status === 'FOLLOWING') : null}
       </> : null}
       {board === 'RESPONSIBILITY' || board === 'MATERIAL_REVIEW' ? <ProcessDefectBoardMaterials key={board} board={board} records={records} materialId={materialId} organizationId={organizationId} userId={userId}
-        suppliers={suppliers} canReadSuppliers={canReadSuppliers} disabled={disabled || resolving} showMaterials={showMaterials} onChange={setMaterials} onPendingChange={setLookupPending}
+        suppliers={availableSuppliers} canReadSuppliers={canReadSuppliers} disabled={disabled || resolving} showMaterials={showMaterials} onChange={setMaterials} onPendingChange={setLookupPending}
+        onSupplierResolved={supplier => setResolvedSuppliers(current => [supplier, ...current.filter(item => item.id !== supplier.id)])}
         onIncompleteChange={setIncompleteMaterials} onSharedChange={setSharedDraft} /> : null}
     </Form></div>
   </Modal>;

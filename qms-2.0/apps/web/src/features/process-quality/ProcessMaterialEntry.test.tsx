@@ -1,12 +1,13 @@
 import type { components } from '@qms/contracts';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { beforeEach, expect, it, vi } from 'vitest';
-import { apiRequest } from '../../api/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { apiRequest, ApiError } from '../../api/client';
+import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { ProcessDefectBoardMaterials, type MaterialDrafts } from './ProcessDefectBoardMaterials';
 import { ProcessMaterialEntry } from './ProcessMaterialEntry';
-import type { Defect } from './process-ledger';
+
+type Defect = components['schemas']['ProcessDefectDto'];
 
 const scanner = vi.hoisted(() => ({ value: '' }));
 vi.mock('../../api/client', async () => ({ ...(await vi.importActual<typeof import('../../api/client')>('../../api/client')), apiRequest: vi.fn(), csrfToken: vi.fn(), getSession: vi.fn() }));
@@ -21,30 +22,45 @@ const suppliers: components['schemas']['SupplierProfileDto'][] = [
 const materialCode = 'D0.800.R1042-03';
 const request = vi.mocked(apiRequest);
 
+function supplierQueries() {
+  return request.mock.calls.filter(([path]) => path.startsWith('/api/v1/supplier-quality/profiles?'))
+    .map(([path]) => new URL(path, 'http://localhost').searchParams);
+}
+
 beforeEach(() => {
   request.mockReset().mockImplementation(async (path) => {
+    const { searchParams } = new URL(path, 'http://localhost');
+    const page = Number(searchParams.get('page'));
+    if (path.startsWith('/api/v1/supplier-quality/profiles?')) {
+      const search = searchParams.get('search');
+      if (search === '2000428') return { items: [suppliers[page - 1]], total: 2 };
+      if (search === 'NOT-LOADED') return { items: [{ ...suppliers[0], businessCode: 'NOT-LOADED-X' }], total: 1 };
+      return { items: search ? suppliers : suppliers.slice(0, 1), total: search ? 2 : 1 };
+    }
     if (path.startsWith('/api/v1/process-quality/defects/material-sqes?')) return { items: [], total: 0 };
     if (!path.startsWith('/api/v1/material-masters?')) return [];
-    const { searchParams } = new URL(path, 'http://localhost');
     const code = searchParams.get('search');
-    const page = Number(searchParams.get('page'));
     const item = { id: `master-${page}`, materialCode: page === 1 ? `${code}-OTHER` : code, materialName: page === 1 ? '相似物料' : '匹配物料', version: 1 };
     return { items: [item], total: code === materialCode ? 2 : 1, page, pageSize: 1 };
   });
 });
 
-function editor() {
+afterEach(() => { useWorkTabsStore.getState().reset(); });
+
+function editor(knownSuppliers = suppliers.slice(0, 1)) {
   const onSaved = vi.fn();
-  function Harness() {
+  const onSupplierResolved = vi.fn();
+  function Harness({ organizationId, canReadSuppliers }: { organizationId: string; canReadSuppliers: boolean }) {
     const [rows, setRows] = useState<Material[]>([original]);
     return <>{rows.map((row, index) => <section key={index} aria-label={`物料明细 ${index + 1}`}>
-      <ProcessMaterialEntry number={index + 1} value={row} organizationId="org" suppliers={suppliers} canReadSuppliers
+      <ProcessMaterialEntry number={index + 1} value={row} organizationId={organizationId} suppliers={knownSuppliers} canReadSuppliers={canReadSuppliers} onSupplierResolved={onSupplierResolved}
         onChange={patch => setRows(current => current.map((value, position) => position === index ? { ...value, ...patch } : value))} />
     </section>)}<button type="button" onClick={() => setRows(current => [...current, {}])}>添加物料</button>
     <button type="button" onClick={() => onSaved(rows)}>保存</button></>;
   }
-  render(<Harness />);
-  return { onSaved, row: within(screen.getByLabelText('物料明细 1')) };
+  const view = render(<Harness organizationId="org" canReadSuppliers />);
+  return { onSaved, onSupplierResolved, row: within(screen.getByLabelText('物料明细 1')),
+    setScope: (organizationId: string, canReadSuppliers = true) => view.rerender(<Harness organizationId={organizationId} canReadSuppliers={canReadSuppliers} />) };
 }
 
 it('looks up an exact material code across pages within the record organization', async () => {
@@ -64,20 +80,26 @@ it('looks up an exact material code across pages within the record organization'
   expect(row.getByLabelText('物料名称 1')).toHaveValue('');
 });
 
-it('searches supplier names and distinguishes same-name options using their business codes', async () => {
-  const { row, onSaved } = editor();
+it('opens and searches the scoped supplier directory on demand and retains an unfamiliar selection', async () => {
+  const { row, onSaved, onSupplierResolved } = editor();
   const select = row.getByRole('combobox', { name: '供应商名称 1' });
-  const user = userEvent.setup();
-  await user.type(select, '同名');
+  expect(row.getByText('同名供应商（2000428-X）')).toBeVisible();
+  expect(supplierQueries()).toHaveLength(0);
+  fireEvent.mouseDown(select);
+  await waitFor(() => expect(supplierQueries().map(query => [query.get('organizationId'), query.get('search') ?? '', query.get('page')])).toEqual([['org', '', '1']]));
+  fireEvent.change(select, { target: { value: '同名' } });
   const first = await screen.findByText('同名供应商（2000428-X）', { selector: '.ant-select-item-option-content' });
   await waitFor(() => expect(first).toBeVisible());
-  fireEvent.click(screen.getByText('同名供应商（2000428）', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(await screen.findByText('同名供应商（2000428）', { selector: '.ant-select-item-option-content' }));
+  expect(supplierQueries().at(-1)?.get('search')).toBe('同名');
+  expect(row.getByText('同名供应商（2000428）')).toBeVisible();
+  expect(onSupplierResolved).toHaveBeenCalledExactlyOnceWith(suppliers[1]);
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   expect(onSaved).toHaveBeenCalledWith([expect.objectContaining({ supplierProfileId: 'profile-b', supplierOrganizationId: 'supplier-b' })]);
 });
 
 it('scans into the current row and submits its lookup results and string batch only on save', async () => {
-  const { row, onSaved } = editor();
+  const { row, onSaved, onSupplierResolved } = editor();
   fireEvent.click(screen.getByText('添加物料'));
   const second = within(screen.getByLabelText('物料明细 2'));
   scanner.value = `Reel&12&2000428&022114&${materialCode}&20221114`;
@@ -87,11 +109,23 @@ it('scans into the current row and submits its lookup results and string batch o
   expect(second.getByLabelText('物料编码 2')).toHaveValue(materialCode);
   expect(second.getByLabelText('物料批次 2')).toHaveValue('022114');
   expect(second.getByText('同名供应商（2000428）')).toBeVisible();
+  expect(supplierQueries().map(query => [query.get('organizationId'), query.get('search'), query.get('page')])).toEqual([['org', '2000428', '1'], ['org', '2000428', '2']]);
+  expect(onSupplierResolved).toHaveBeenCalledExactlyOnceWith(suppliers[1]);
   expect(row.getByLabelText('物料编码 1')).toHaveValue('ORIGINAL');
   expect(row.getByLabelText('物料批次 1')).toHaveValue('OLD');
   expect(onSaved).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   expect(onSaved).toHaveBeenCalledWith([original, expect.objectContaining({ materialCode, materialName: '匹配物料', materialBatch: '022114', supplierProfileId: 'profile-b', supplierOrganizationId: 'supplier-b' })]);
+});
+
+it('uses the current supplier mapping when a scanned code has been reassigned', async () => {
+  const { row, onSaved } = editor([{ ...suppliers[0], businessCode: '2000428' }]);
+  scanner.value = `Reel&12&2000428&022114&${materialCode}&20221114`;
+  fireEvent.click(row.getByRole('button', { name: '扫描批次标签' }));
+  fireEvent.click(screen.getByText('读取测试标签'));
+  await waitFor(() => expect(row.getByLabelText('物料名称 1')).toHaveValue('匹配物料'));
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  expect(onSaved).toHaveBeenCalledWith([expect.objectContaining({ supplierProfileId: 'profile-b' })]);
 });
 
 it('preserves the material row after labels with missing separators or fields', async () => {
@@ -109,7 +143,7 @@ it('preserves the material row after labels with missing separators or fields', 
   expect(request.mock.calls.some(([path]) => path.includes('material-masters'))).toBe(false);
 });
 
-it('retains the existing row when the scanned supplier is not loaded', async () => {
+it('retains the existing row when supplier search only finds a fuzzy match', async () => {
   const { row } = editor();
   scanner.value = `Reel&12&NOT-LOADED&022114&${materialCode}&2022-11-14`;
   fireEvent.click(row.getByRole('button', { name: '扫描批次标签' }));
@@ -118,7 +152,41 @@ it('retains the existing row when the scanned supplier is not loaded', async () 
   expect(row.getByText('同名供应商（2000428-X）')).toBeVisible();
   expect(row.getByLabelText('物料编码 1')).toHaveValue('ORIGINAL');
   expect(row.getByLabelText('物料批次 1')).toHaveValue('OLD');
+  expect(supplierQueries().at(-1)?.get('search')).toBe('NOT-LOADED');
   expect(request.mock.calls.some(([path]) => path.includes('material-masters'))).toBe(false);
+});
+
+it.each(['organization', 'authorization', 'permission'])('ignores a pending scan after a change in %s', async boundary => {
+  const { row, setScope, onSupplierResolved, onSaved } = editor();
+  let resolvePending!: (value: unknown) => void;
+  const pending = new Promise(resolve => { resolvePending = resolve; });
+  request.mockImplementationOnce(() => pending);
+  scanner.value = `Reel&12&2000428&022114&${materialCode}&2022-11-14`;
+  fireEvent.click(row.getByRole('button', { name: '扫描批次标签' }));
+  fireEvent.click(screen.getByText('读取测试标签'));
+  expect(supplierQueries()).toHaveLength(1);
+  const signal = request.mock.calls[0][1]?.signal;
+  if (boundary === 'organization') setScope('other-org');
+  else if (boundary === 'authorization') act(() => useWorkTabsStore.getState().invalidateProblemTitles());
+  else setScope('org', false);
+  expect(signal?.aborted).toBe(true);
+  await act(async () => resolvePending({ items: [suppliers[1]], total: 1 }));
+  expect(onSupplierResolved).not.toHaveBeenCalled();
+  expect(request.mock.calls.some(([path]) => path.includes('material-masters'))).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  expect(onSaved).toHaveBeenCalledWith([original]);
+});
+
+it('preserves the original row when supplier search is denied', async () => {
+  const { row, onSaved, onSupplierResolved } = editor();
+  request.mockRejectedValueOnce(new ApiError({ code: 'FORBIDDEN', message: 'denied' }, 403));
+  scanner.value = `Reel&12&2000428&022114&${materialCode}&2022-11-14`;
+  fireEvent.click(row.getByRole('button', { name: '扫描批次标签' }));
+  fireEvent.click(screen.getByText('读取测试标签'));
+  expect(await row.findByText(/无供应商档案读取权限.*原值已保留/)).toBeVisible();
+  expect(onSupplierResolved).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  expect(onSaved).toHaveBeenCalledWith([original]);
 });
 
 function legacyBoard(direct: boolean) {
