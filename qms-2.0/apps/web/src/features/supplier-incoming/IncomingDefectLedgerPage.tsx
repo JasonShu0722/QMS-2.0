@@ -69,7 +69,7 @@ export function IncomingDefectLedgerPage() {
 
 function DefectLedger({ organizationId, source, defectId }: { organizationId?: string; source?: Source; defectId?: string }) {
   const { query, setQuery } = useIncomingScope();
-  const grants = useIncomingGrants(organizationId);
+  const grants = useIncomingGrants(organizationId, !!defectId);
   const capabilities = useIncomingRead<Schemas['IncomingDefectCapabilitiesDto']>(incomingUrl(`${base}/capabilities`, organizationId));
   const canEdit = capabilities.data?.canRegister === true;
   const canIssue = capabilities.data?.canIssue === true;

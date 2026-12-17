@@ -306,7 +306,7 @@ it('prefills new positions from the selected department', async () => {
   const { requests } = stub(); view(); await selectDepartment();
   fireEvent.click(screen.getByText('岗位', { selector: '[role="tab"]' }));
   const addPosition = screen.getByText('新增岗位').closest('button')!;
-  expect(addPosition).toBeEnabled();
+  await waitFor(() => expect(addPosition).toBeEnabled());
   fireEvent.click(addPosition);
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByLabelText('部门').closest('.ant-select')).toHaveTextContent('质量部');

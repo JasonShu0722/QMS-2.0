@@ -21,10 +21,9 @@ export function SupplierPpapPage() {
   const [total, setTotal] = useState(0);
   const [detailBusy, setDetailBusy] = useState(false);
   const requestLeave = useNavigationGuard();
-  const [rows, setRows] = useState<Package[]>([]); const [profiles, setProfiles] = useState<Profile[]>([]); const [permissions, setPermissions] = useState<Permissions>(); const [selectedId, setSelectedId] = useState<string>(); const [selected, setSelected] = useState<Package>(); const [detailLoading, setDetailLoading] = useState(false); const [detailError, setDetailError] = useState<string>(); const [loading, setLoading] = useState(true); const [error, setError] = useState<string>(); const [revision, setRevision] = useState(0); const [createOpen, setCreateOpen] = useState(false);
+  const [rows, setRows] = useState<Package[]>([]); const [permissions, setPermissions] = useState<Permissions>(); const [selectedId, setSelectedId] = useState<string>(); const [selected, setSelected] = useState<Package>(); const [detailLoading, setDetailLoading] = useState(false); const [detailError, setDetailError] = useState<string>(); const [loading, setLoading] = useState(true); const [error, setError] = useState<string>(); const [revision, setRevision] = useState(0);
   const canWrite = !!permissions?.permissions.includes('supplier-ppap:write'); const canReview = !!permissions?.permissions.includes('supplier-ppap:review');
   useEffect(() => { let active = true; setLoading(true); setError(undefined); void Promise.all([apiRequest<PackagePage>(`/api/v1/supplier-ppap?page=${page}&pageSize=${pageSize}`), apiRequest<Permissions>('/api/v1/system/my-permissions')]).then(([packages, granted]) => { if (active) { setRows(packages.items); setTotal(packages.total); setPermissions(granted); } }).catch(cause => { if (active) { setRows([]); if (cause instanceof ApiError && [401, 403].includes(cause.status ?? 0)) { setSelected(undefined); setSelectedId(undefined); setPermissions(undefined); } setError(errorText(cause, 'PPAP 台账加载失败，请重试')); } }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [page, pageSize, revision]);
-  useEffect(() => { if (!canWrite) return; let active = true; void apiRequest<ProfilePage>('/api/v1/supplier-quality/profiles?page=1&pageSize=100').then(page => { if (active) setProfiles(page.items); }).catch(() => { if (active) setProfiles([]); }); return () => { active = false; }; }, [canWrite]);
   useEffect(() => { if (!selectedId) return; let active = true; setDetailLoading(true); setDetailError(undefined); void apiRequest<Package>(`/api/v1/supplier-ppap/${selectedId}`).then(pack => { if (active) setSelected(pack); }).catch(cause => { if (active) { setDetailError(errorText(cause, 'PPAP 详情加载失败，请重试')); if (cause instanceof ApiError && [401, 403].includes(cause.status ?? 0)) { setRows([]); setSelected(undefined); setSelectedId(undefined); setPermissions(undefined); } } }).finally(() => { if (active) setDetailLoading(false); }); return () => { active = false; }; }, [selectedId, revision]);
   const refresh = () => setRevision(value => value + 1);
   return <main className="supplier-ppap-page">
@@ -32,16 +31,18 @@ export function SupplierPpapPage() {
     <section className="supplier-ppap-card" aria-label="PPAP 资料包台账">
       <LedgerTable<Package> ledgerId="supplier-ppap" requiredColumnKeys={['title', 'actions']} rowKey="id" dataSource={rows}
         bodyFallback={loading ? <Spin /> : error ? <Alert type="error" showIcon title={error} action={<Button onClick={refresh}>重试</Button>} /> : undefined}
-        actionBar={<Space wrap><Button onClick={refresh} loading={loading}>刷新</Button>{canWrite && <Button type="primary" onClick={() => setCreateOpen(true)}>新建 PPAP</Button>}</Space>}
+        actionBar={<Space wrap><Button onClick={refresh} loading={loading}>刷新</Button>{canWrite && <PpapCreate created={refresh} />}</Space>}
         pagination={loading || error ? false : { current: page, pageSize, total, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => { if (!detailBusy) requestLeave(() => { setPage(size === pageSize ? next : 1); setPageSize(size); }); } }} scroll={{ x: 680 }} locale={{ emptyText: error ? '—' : <Empty description="暂无 PPAP 资料包" /> }} columns={[{ key: 'title', title: '资料包', dataIndex: 'title' }, { key: 'partNumber', title: '零件号', dataIndex: 'partNumber' }, { key: 'level', title: '等级', render: (_, row) => `Level ${row.level}` }, { key: 'items', title: '条目', render: (_, row) => `${row.items.filter(item => ['PROVIDED', 'ACCEPTED'].includes(item.status)).length}/${row.items.length}` }, { key: 'status', title: '状态', dataIndex: 'status', render: (value: string) => <Tag>{statusLabels[value] ?? value}</Tag> }, { key: 'actions', title: '操作', render: (_, row) => <Button type="link" onClick={() => setSelectedId(row.id)}>查看与审核</Button> }]} />
     </section>
     <Drawer open={!!selectedId} title="PPAP 资料包详情" size="large" rootClassName="supplier-ppap-drawer" closable={!detailBusy} keyboard={!detailBusy} mask={{ closable: !detailBusy }} onClose={() => { if (!detailBusy) requestLeave(() => { setSelectedId(undefined); setSelected(undefined); }, true); }}>{detailLoading && <Spin />}{detailError && <Alert type="error" showIcon title={detailError} action={<Button onClick={refresh}>重试</Button>} />}{selected && selected.id === selectedId && <PpapDrawer key={selected.id} value={selected} canWrite={canWrite} canReview={canReview} busyChanged={setDetailBusy} changed={refresh} />}</Drawer>
-    <PpapCreateModal open={createOpen && canWrite} profiles={profiles} close={() => setCreateOpen(false)} created={() => { setCreateOpen(false); refresh(); }} />
   </main>;
 }
 
-function PpapCreateModal({ open, profiles, close, created }: { open: boolean; profiles: Profile[]; close: () => void; created: () => void }) {
+function PpapCreate({ created }: { created: () => void }) {
+  const [open, setOpen] = useState(false);
   const [form] = Form.useForm();
+  const [profileResult, setProfileResult] = useState<{ items: Profile[]; error?: string }>();
+  const [profileRevision, setProfileRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string>();
@@ -49,21 +50,40 @@ function PpapCreateModal({ open, profiles, close, created }: { open: boolean; pr
   const requestLeave = useNavigationGuard();
   useUnsavedChanges(open && dirty);
   useNavigationBusy(busy);
+  const profilesReady = !!profileResult && !profileResult.error;
+  const profilesLoading = open && !profileResult;
+  useEffect(() => {
+    setProfileResult(undefined);
+    if (!open) return;
+    const controller = new AbortController();
+    void apiRequest<ProfilePage>('/api/v1/supplier-quality/profiles?page=1&pageSize=100', { signal: controller.signal })
+      .then(result => {
+        if (!controller.signal.aborted) setProfileResult({ items: result.items });
+      }).catch(cause => {
+        if (!controller.signal.aborted) setProfileResult({ items: [], error: errorText(cause, '供应商资料加载失败，请重试') });
+      });
+    return () => controller.abort();
+  }, [open, profileRevision]);
   function cancel() {
     if (pending.current) return;
-    requestLeave(() => { form.resetFields(); setDirty(false); setError(undefined); close(); }, true);
+    requestLeave(() => { form.resetFields(); setDirty(false); setError(undefined); setOpen(false); }, true);
   }
   async function submit(values: { profileId: string; level: number; title: string; partNumber: string }) {
-    if (pending.current) return;
+    if (pending.current || !profilesReady) return;
     pending.current = true;
     setBusy(true); setError(undefined);
     try {
       await apiRequest('/api/v1/supplier-ppap', { method: 'POST', headers: { 'x-csrf-token': await csrfToken(), 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(values) });
-      form.resetFields(); setDirty(false); created();
+      form.resetFields(); setDirty(false); setOpen(false); created();
     } catch (cause) { setError(errorText(cause, 'PPAP 创建失败，请重试')); }
     finally { pending.current = false; setBusy(false); }
   }
-  return <Modal open={open} title="新建 PPAP 资料包" onCancel={cancel} closable={!busy} keyboard={!busy} mask={{ closable: !busy }} cancelButtonProps={{ disabled: busy }} okText="创建" onOk={() => void form.submit()} confirmLoading={busy}><Form form={form} layout="vertical" disabled={busy} onValuesChange={() => setDirty(true)} onFinish={(values) => void submit(values)}><Form.Item name="profileId" label="供应商资料" rules={[{ required: true, message: '请选择供应商资料' }]}><Select options={profiles.map((profile) => ({ value: profile.id, label: profile.displayName }))} /></Form.Item><Form.Item name="level" label="PPAP 等级" initialValue={3} rules={[{ required: true }]}><InputNumber min={1} max={5} /></Form.Item><Form.Item name="title" label="资料包名称" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="partNumber" label="零件号" rules={[{ required: true }]}><Input /></Form.Item></Form>{error ? <Alert type="error" showIcon title={error} /> : null}</Modal>;
+  return <><Button type="primary" onClick={() => setOpen(true)}>新建 PPAP</Button><Modal open={open} title="新建 PPAP 资料包" onCancel={cancel} closable={!busy} keyboard={!busy} mask={{ closable: !busy }} cancelButtonProps={{ disabled: busy }} okText="创建" onOk={() => void form.submit()} confirmLoading={busy} okButtonProps={{ disabled: !profilesReady }}><Form form={form} layout="vertical" disabled={busy} onValuesChange={() => setDirty(true)} onFinish={(values) => void submit(values)}>
+    <Form.Item name="profileId" label="供应商资料" rules={[{ required: true, message: '请选择供应商资料' }]} extra={profilesLoading ? <span role="status">正在加载供应商资料…</span> : undefined}>
+      <Select loading={profilesLoading} disabled={busy || !profilesReady} options={profileResult?.items.map(profile => ({ value: profile.id, label: profile.displayName }))} />
+    </Form.Item>
+    {profileResult?.error && <Alert type="error" showIcon title={profileResult.error} action={<Button onClick={() => setProfileRevision(value => value + 1)}>重试</Button>} />}
+    <Form.Item name="level" label="PPAP 等级" initialValue={3} rules={[{ required: true }]}><InputNumber min={1} max={5} /></Form.Item><Form.Item name="title" label="资料包名称" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="partNumber" label="零件号" rules={[{ required: true }]}><Input /></Form.Item></Form>{error ? <Alert type="error" showIcon title={error} /> : null}</Modal></>;
 }
 function PpapDrawer({ value, canWrite, canReview, busyChanged, changed }: { value: Package; canWrite: boolean; canReview: boolean; busyChanged: (busy: boolean) => void; changed: () => void }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string>(); const [reviewOpen, setReviewOpen] = useState(false); const [itemReviewOpen, setItemReviewOpen] = useState(false); const [requalifyOpen, setRequalifyOpen] = useState(false); const [reviewItem, setReviewItem] = useState<Package['items'][number]>(); const [itemOpen, setItemOpen] = useState(false); const [itemForm] = Form.useForm(); const [note, setNote] = useState(''); const [itemNote, setItemNote] = useState(''); const [requalifyNote, setRequalifyNote] = useState(''); const [itemDecision, setItemDecision] = useState<'ACCEPTED' | 'REJECTED'>('ACCEPTED'); const [decision, setDecision] = useState<'APPROVED' | 'REJECTED'>('APPROVED');

@@ -498,7 +498,7 @@
           },
           {
             "path": "apps/web/src/features/governance/StructureAdministration.tsx",
-            "sha256": "102bdd8ff1ca0020a1b529b3887fad00c646da5f7ecfa0d92f4294f78f6e9381"
+            "sha256": "71d92452d97182c4540f6690a28eacb9191b0da589c0feaddf49716a327432cc"
           },
           {
             "path": "apps/web/src/features/governance/OrganizationWorkspace.tsx",
@@ -506,7 +506,7 @@
           },
           {
             "path": "apps/web/src/features/governance/OrganizationWorkspace.test.tsx",
-            "sha256": "b5ce508f6e711248c1ee2a4192dcb2a55585b4b23b6eba44029ba3c158f75d91"
+            "sha256": "dc2d9f481957789471d1ff72e9fcbbfaf9931922ee24cba4ae2855d85bcaf734"
           },
           {
             "path": "apps/web/src/features/governance/OrganizationWorkspace.css",
@@ -522,7 +522,7 @@
           },
           {
             "path": "apps/web/src/features/governance/StructureAdministration.test.tsx",
-            "sha256": "37fb4efdb831e8b48df26920d3fea53135a0eedb6f254e0e497fac394a7feceb"
+            "sha256": "f82003e96ccae58833482d69d145d4b44d377e74bdcfb9f2830c095490b6985e"
           },
           {
             "path": "apps/web/src/features/governance/StructureAssignments.test.tsx",

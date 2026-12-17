@@ -74,6 +74,28 @@ it('distinguishes no cards from loading failure', async () => {
   expect(screen.queryByText('暂无月度绩效卡')).not.toBeInTheDocument();
 });
 
+it('reads supplier profiles only when the create selector opens and can retry a failed read', async () => {
+  const path = '/api/v1/supplier-quality/profiles?page=1&pageSize=100';
+  let attempts = 0;
+  vi.mocked(apiRequest).mockImplementation(async endpoint => {
+    if (endpoint !== path) return { items: [], total: 0 } as never;
+    attempts += 1;
+    if (attempts === 1) throw new Error('offline');
+    return { items: [{ id: 'profile-1', businessCode: 'SUP-1', displayName: '供应商甲' }], total: 1 } as never;
+  });
+  render(<SupplierPerformancePage />);
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/supplier-performance/cards?page=1&pageSize=20'));
+  expect(attempts).toBe(0);
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '供应商' }));
+  fireEvent.click(await screen.findByRole('button', { name: '重试加载供应商资料' }));
+  await waitFor(() => expect(attempts).toBe(2));
+  if (screen.getByRole('combobox', { name: '供应商' }).getAttribute('aria-expanded') !== 'true') {
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '供应商' }));
+  }
+  expect((await screen.findAllByText('SUP-1 · 供应商甲')).some(item => item.classList.contains('ant-select-item-option-content'))).toBe(true);
+  expect(attempts).toBe(2);
+});
+
 it('publishes a draft card with CAS and a stable idempotency key', async () => {
   vi.mocked(apiRequest).mockImplementation(async (path) => {
     if (path === '/api/v1/supplier-performance/cards?page=1&pageSize=20') return { items: [{ id: 'card-1', supplierName: '供应商甲', month: '2026-09', status: 'DRAFT', version: 2, inspectionCount: 4, passCount: 3, incomingScore: 75, cooperationScore: 90, incomingWeight: 60, cooperationWeight: 40, totalScore: 81, sourceInspections: [], cooperationNote: '按期回复' }], total: 1 } as never;

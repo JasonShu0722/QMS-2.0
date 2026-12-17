@@ -29,6 +29,49 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+it('loads supplier options only when ASN creation opens', async () => {
+  const user = userEvent.setup();
+  render(<SupplierAsnPage />);
+  const create = await screen.findByRole('button', { name: '新建 ASN' });
+  const profilePath = '/api/v1/supplier-quality/profiles?page=1&pageSize=100';
+  const profileReads = () => vi.mocked(apiRequest).mock.calls.filter(([path]) => path === profilePath);
+  expect(profileReads()).toHaveLength(0);
+
+  await user.click(create);
+  await waitFor(() => expect(profileReads()).toHaveLength(1));
+});
+
+it('aborts closed ASN supplier reads and ignores their late options after reopening', async () => {
+  const profilePath = '/api/v1/supplier-quality/profiles?page=1&pageSize=100';
+  let resolveObsolete!: (value: never) => void;
+  const obsolete = new Promise<never>(resolve => { resolveObsolete = resolve; });
+  const readProfiles = vi.fn().mockReturnValueOnce(obsolete).mockResolvedValue({ items: [{ id: 'current', displayName: '当前供应商' }] });
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path === profilePath) return readProfiles(init?.signal) as Promise<never>;
+    return String(path).includes('my-permissions') ? { permissions: ['supplier-asn:read', 'supplier-asn:write'] } as never : page as never;
+  });
+  const user = userEvent.setup();
+  render(<SupplierAsnPage />);
+  const create = await screen.findByRole('button', { name: '新建 ASN' });
+  await user.click(create);
+  const drawer = await screen.findByRole('dialog', { name: '新建 ASN' });
+  await waitFor(() => expect(readProfiles).toHaveBeenCalledWith(expect.any(AbortSignal)));
+  const signal = readProfiles.mock.calls[0][0] as AbortSignal;
+  await user.click(within(drawer).getByRole('button', { name: '关闭' }));
+  expect(signal.aborted).toBe(true);
+  await waitFor(() => expect(drawer).not.toBeVisible());
+
+  await user.click(create);
+  const reopened = await screen.findByRole('dialog', { name: '新建 ASN' });
+  await waitFor(() => expect(reopened).toBeVisible());
+  await waitFor(() => expect(readProfiles).toHaveBeenCalledTimes(2));
+  await act(async () => { resolveObsolete({ items: [{ id: 'obsolete', displayName: '旧供应商' }] } as never); await obsolete; });
+  await user.click(within(reopened).getByRole('combobox', { name: '供应商资料' }));
+  const supplier = await screen.findByText('当前供应商', { selector: '.ant-select-item-option-content' });
+  await waitFor(() => expect(supplier).toBeVisible());
+  expect(screen.queryByText('旧供应商')).not.toBeInTheDocument();
+});
+
 it('keeps an unsaved ASN draft until discard is confirmed and clears it after closing', async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><UnsavedChangesProvider><SupplierAsnPage /></UnsavedChangesProvider></MemoryRouter>);

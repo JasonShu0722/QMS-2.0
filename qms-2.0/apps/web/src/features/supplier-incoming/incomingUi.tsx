@@ -26,7 +26,7 @@ export function useIncomingRead<Result>(path?: string) {
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{ path: string; revision: number; data?: Result; error?: unknown }>();
   useEffect(() => {
-    if (!path) return;
+    if (!path) { setState(undefined); return; }
     const controller = new AbortController();
     void apiRequest<Result>(path, { signal: controller.signal }).then(data => {
       if (!controller.signal.aborted) setState({ path, revision, data });
@@ -39,11 +39,11 @@ export function useIncomingRead<Result>(path?: string) {
   return { data: current?.data, error: current?.error, loading: !!path && !current, reload: () => setRevision(value => value + 1) };
 }
 
-export function useIncomingGrants(organizationId?: string) {
+export function useIncomingGrants(organizationId?: string, enabled = true) {
   const sessionOrganization = useWorkTabsStore(state => state.sessionScope)?.split(':')[1];
   const organization = organizationId ?? sessionOrganization;
   const scoped = !!sessionOrganization && !!organizationId && organizationId !== sessionOrganization;
-  const response = useIncomingRead<components['schemas']['PermissionsResponseDto']>(scoped ? incomingUrl('/api/v1/system/permissions', organizationId) : '/api/v1/system/my-permissions');
+  const response = useIncomingRead<components['schemas']['PermissionsResponseDto']>(!enabled ? undefined : scoped ? incomingUrl('/api/v1/system/permissions', organizationId) : '/api/v1/system/my-permissions');
   return { ...response, has: (permission: string) => !!response.data && (!response.data.organizationId || !organization || response.data.organizationId === organization) && response.data.permissions.includes(permission) };
 }
 

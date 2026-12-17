@@ -74,7 +74,12 @@ it('resolves Reel master records, keeps conflicting manual input until confirmat
 
 it('uses the unsaved state when closing an incoming registration from its mask', async () => {
   mount(<IncomingDefectLedgerPage />, '/app/supplier-incoming/defects');
-  fireEvent.click(await screen.findByRole('button', { name: '登记来料不良' }));
+  const register = await screen.findByRole('button', { name: '登记来料不良' });
+  expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path).sort()).toEqual([
+    `${api}/defects/capabilities`,
+    `${api}/defects?page=1&pageSize=20`,
+  ]);
+  fireEvent.click(register);
   const dialog = screen.getByRole('dialog', { name: '登记来料不良' });
   fireEvent.change(within(dialog).getByRole('textbox', { name: '来料批次' }), { target: { value: 'LOT-1' } });
   fireEvent.click(dialog.closest('.ant-drawer')!.querySelector('.ant-drawer-mask')!);

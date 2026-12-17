@@ -32,6 +32,49 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+it('loads supplier options only when PPAP creation opens', async () => {
+  const user = userEvent.setup();
+  render(<SupplierPpapPage />);
+  const create = await screen.findByRole('button', { name: '新建 PPAP' });
+  const profilePath = '/api/v1/supplier-quality/profiles?page=1&pageSize=100';
+  const profileReads = () => vi.mocked(apiRequest).mock.calls.filter(([path]) => path === profilePath);
+  expect(profileReads()).toHaveLength(0);
+
+  await user.click(create);
+  await waitFor(() => expect(profileReads()).toHaveLength(1));
+});
+
+it('retries failed PPAP supplier reads without losing the draft and aborts on unmount', async () => {
+  const profilePath = '/api/v1/supplier-quality/profiles?page=1&pageSize=100';
+  const readProfiles = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ items: [{ id: 'pr1', displayName: '供应商甲' }] }).mockReturnValueOnce(new Promise(() => {}));
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path === profilePath) return readProfiles(init?.signal) as Promise<never>;
+    return String(path).includes('my-permissions') ? permissions as never : page as never;
+  });
+  const user = userEvent.setup();
+  const { unmount } = render(<MemoryRouter><UnsavedChangesProvider><SupplierPpapPage /></UnsavedChangesProvider></MemoryRouter>);
+  const create = await screen.findByRole('button', { name: '新建 PPAP' });
+  await user.click(create);
+  const modal = await screen.findByRole('dialog', { name: '新建 PPAP 资料包' });
+  const retry = await within(modal).findByRole('button', { name: /^重\s*试$/ });
+  fireEvent.change(within(modal).getByLabelText('资料包名称'), { target: { value: '待提交资料包' } });
+  await user.click(retry);
+  expect(within(modal).getByLabelText('资料包名称')).toHaveValue('待提交资料包');
+  await user.click(within(modal).getByRole('combobox', { name: '供应商资料' }));
+  expect(await screen.findByText('供应商甲', { selector: '.ant-select-item-option-content' })).toBeVisible();
+  await user.keyboard('{Escape}');
+  await user.click(within(modal).getByRole('button', { name: /^取\s*消$/ }));
+  await user.click(await screen.findByRole('button', { name: '放弃修改并关闭' }));
+  await waitFor(() => expect(modal).not.toBeVisible());
+
+  await user.click(create);
+  await waitFor(() => expect(readProfiles).toHaveBeenCalledTimes(3));
+  const signal = readProfiles.mock.calls[2][0] as AbortSignal;
+  expect(signal.aborted).toBe(false);
+  unmount();
+  expect(signal.aborted).toBe(true);
+});
+
 it('keeps unbound PPAP item evidence when closing the package is declined', async () => {
   const file = { id: 'f1', status: 'AVAILABLE', scanStatus: 'CLEAN' } as Parameters<NonNullable<Parameters<typeof AttachmentPanel>[0]['onReady']>>[0];
   vi.mocked(AttachmentPanel).mockImplementation(({ onReady }) => <button onClick={() => onReady?.(file)}>选择已扫描 PPAP 证据</button>);

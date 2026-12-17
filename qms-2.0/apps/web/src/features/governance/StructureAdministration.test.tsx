@@ -69,6 +69,33 @@ async function positionAction() {
 
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); useWorkTabsStore.getState().reset(); });
 
+it('defers position pages, categories and user options until their tabs are active', async () => {
+  const org = organization(['organization:structure:read', 'configuration:read', 'account:users:read']);
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path.endsWith('/positions?limit=100&offset=0')) return json(Array.from({ length: 100 }, (_, index) => ({ ...position, id: `other-${index}`, code: `OTHER-${index}`, departmentId: 'other' })));
+    if (path.endsWith('/positions?limit=100&offset=100')) return json([{ ...position, departmentId: null }]);
+    return json([]);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  render(<LanguageProvider><StructureAdministration organization={org} workspace={{ departments: [], organizationDetails: <span>组织基本信息</span>, onRefresh: vi.fn(), onChanged: vi.fn() }} /></LanguageProvider>);
+  expect(await screen.findByText('组织基本信息')).toBeVisible();
+  await waitFor(() => expect(screen.getByRole('button', { name: /^刷\s*新$/ })).toBeEnabled());
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole('tab', { name: '岗位' }));
+  expect(await screen.findByText(position.name, { selector: 'td' })).toBeVisible();
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(expect.arrayContaining([
+    '/api/v1/organizations/org-a/positions?limit=100&offset=0',
+    '/api/v1/organizations/org-a/positions?limit=100&offset=100',
+    '/api/v1/admin/configuration/position-categories?organizationId=org-a',
+  ]));
+  expect(fetchMock.mock.calls.some(([path]) => String(path).includes('/admin/users?'))).toBe(false);
+
+  await userEvent.click(screen.getByRole('tab', { name: '用户任职' }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/v1/admin/users?organizationId=org-a&search=', expect.anything()));
+});
+
 it('offers independent column settings for department and position ledgers', async () => {
   view(['organization:structure:read']);
   expect(await screen.findByRole('button', { name: '列设置' })).toBeVisible();

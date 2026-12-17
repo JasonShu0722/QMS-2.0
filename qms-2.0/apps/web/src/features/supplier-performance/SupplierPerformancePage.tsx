@@ -37,11 +37,13 @@ export function SupplierPerformancePage() {
   const [form] = Form.useForm<CreateCard>();
   const [cards, setCards] = useState<Card[]>([]);
   const [profiles, setProfiles] = useState<ProfilePage['items']>([]);
+  const [profilesRequested, setProfilesRequested] = useState(false);
+  const [profileRevision, setProfileRevision] = useState(0);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [profileError, setProfileError] = useState<string>();
   const [saveError, setSaveError] = useState<string>();
@@ -79,15 +81,23 @@ export function SupplierPerformancePage() {
   }, [canReadCards, page, pageSize, revision]);
 
   useEffect(() => {
-    if (!canCreateCard) return;
-    let active = true;
+    if (!canCreateCard) {
+      setProfilesRequested(false);
+      setProfiles([]);
+      setProfileError(undefined);
+      setProfileLoading(false);
+      return;
+    }
+    if (!profilesRequested) return;
+    const controller = new AbortController();
     setProfileLoading(true);
-    void apiRequest<ProfilePage>('/api/v1/supplier-quality/profiles?page=1&pageSize=100').then((result) => {
-      if (active) setProfiles(result.items);
-    }).catch((cause) => { if (active) setProfileError(errorText(cause, '供应商资料加载失败，请重试')); })
-      .finally(() => { if (active) setProfileLoading(false); });
-    return () => { active = false; };
-  }, [canCreateCard, revision]);
+    setProfileError(undefined);
+    void apiRequest<ProfilePage>('/api/v1/supplier-quality/profiles?page=1&pageSize=100', { signal: controller.signal }).then((result) => {
+      if (!controller.signal.aborted) setProfiles(result.items);
+    }).catch((cause) => { if (!controller.signal.aborted) setProfileError(errorText(cause, '供应商资料加载失败，请重试')); })
+      .finally(() => { if (!controller.signal.aborted) setProfileLoading(false); });
+    return () => controller.abort();
+  }, [canCreateCard, profilesRequested, profileRevision, revision]);
 
   useEffect(() => {
     if (!canReadAppeals) return;
@@ -178,19 +188,18 @@ export function SupplierPerformancePage() {
     {canCreateCard && <section className="supplier-performance-card" aria-label="新建月度绩效卡">
       <Typography.Title level={2}>记录本月绩效</Typography.Title>
 
-      {profileError ? <Alert type="warning" showIcon title={profileError} /> : null}
+      {profileError ? <Alert type="warning" showIcon title={profileError} action={<Button onClick={() => setProfileRevision(value => value + 1)}>重试加载供应商资料</Button>} /> : null}
       {saveError ? <Alert type="error" showIcon title={saveError} /> : null}
-      {profiles.length === 0 && !profileLoading && !profileError ? <Empty description="暂无可选供应商资料" /> : null}
-      <Form form={form} layout="vertical" disabled={saving || profileLoading || !!profileError || profiles.length === 0} initialValues={{ month: new Date().toISOString().slice(0, 7), incomingWeight: 60, cooperationWeight: 40 }} onValuesChange={() => setDirty(true)} onFinish={(values) => void create(values)}>
+      <Form form={form} layout="vertical" disabled={saving} initialValues={{ month: new Date().toISOString().slice(0, 7), incomingWeight: 60, cooperationWeight: 40 }} onValuesChange={() => setDirty(true)} onFinish={(values) => { if (!profileLoading && !profileError && profiles.length) void create(values); }}>
         <div className="supplier-performance-form-grid">
-          <Form.Item name="profileId" label="供应商" rules={[{ required: true, message: '请选择供应商' }]}><Select showSearch optionFilterProp="label" options={profiles.map((profile) => ({ value: profile.id, label: `${profile.businessCode} · ${profile.displayName}` }))} /></Form.Item>
+          <Form.Item name="profileId" label="供应商" rules={[{ required: true, message: '请选择供应商' }]}><Select showSearch optionFilterProp="label" loading={profileLoading} notFoundContent={profileLoading ? <Spin size="small" /> : profileError ?? '暂无可选供应商资料'} onOpenChange={open => { if (open) setProfilesRequested(true); }} options={profiles.map((profile) => ({ value: profile.id, label: `${profile.businessCode} · ${profile.displayName}` }))} /></Form.Item>
           <Form.Item name="month" label="评分月份" extra="每家供应商每月一张卡；需有已完成的 IQC 检验。" rules={[{ required: true, message: '请选择月份' }]}><Input type="month" /></Form.Item>
           <Form.Item name="cooperationScore" label="人工配合度（0–100）" rules={[{ required: true, message: '请填写配合度' }]}><InputNumber min={0} max={100} precision={0} /></Form.Item>
           <Form.Item name="incomingWeight" label="来料权重（%）" rules={[{ required: true, message: '请填写权重' }]}><InputNumber min={0} max={100} precision={0} /></Form.Item>
           <Form.Item name="cooperationWeight" label="配合度权重（%）" rules={[{ required: true, message: '请填写权重' }]}><InputNumber min={0} max={100} precision={0} /></Form.Item>
         </div>
         <Form.Item name="cooperationNote" label="配合度校核说明" rules={[{ required: true, whitespace: true, message: '请说明评分依据' }]}><Input.TextArea rows={3} maxLength={2000} showCount /></Form.Item>
-        <Space><Button type="primary" htmlType="submit" loading={saving}>保存绩效卡</Button>{dirty ? <Typography.Text type="secondary">有未保存内容</Typography.Text> : null}</Space>
+        <Space><Button type="primary" htmlType="submit" loading={saving} disabled={profileLoading || !!profileError || !profiles.length}>保存绩效卡</Button>{dirty ? <Typography.Text type="secondary">有未保存内容</Typography.Text> : null}</Space>
       </Form>
     </section>}
     <Modal title="绩效申诉复核" open={canReviewAppeal && Boolean(reviewAppeal)} onCancel={closeReview} closable={!reviewBusy} keyboard={!reviewBusy} mask={{ closable: !reviewBusy }} footer={null} destroyOnHidden>
