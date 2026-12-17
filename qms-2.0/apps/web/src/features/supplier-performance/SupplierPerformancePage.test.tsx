@@ -75,6 +75,7 @@ it('distinguishes no cards from loading failure', async () => {
 });
 
 it('reads supplier profiles only when the create selector opens and can retry a failed read', async () => {
+  grant('supplier-performance:cards:write', 'supplier-quality:profiles:read');
   const path = '/api/v1/supplier-quality/profiles?page=1&pageSize=100';
   let attempts = 0;
   vi.mocked(apiRequest).mockImplementation(async endpoint => {
@@ -84,7 +85,6 @@ it('reads supplier profiles only when the create selector opens and can retry a 
     return { items: [{ id: 'profile-1', businessCode: 'SUP-1', displayName: '供应商甲' }], total: 1 } as never;
   });
   render(<SupplierPerformancePage />);
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/supplier-performance/cards?page=1&pageSize=20'));
   expect(attempts).toBe(0);
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '供应商' }));
   fireEvent.click(await screen.findByRole('button', { name: '重试加载供应商资料' }));
