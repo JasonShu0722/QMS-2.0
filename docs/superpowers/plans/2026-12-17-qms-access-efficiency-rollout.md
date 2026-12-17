@@ -2,6 +2,13 @@
 
 ## 当前摘要
 
+- 压缩横展已获负责人批准：沿 #282 对候选分页接口用真实 PostgreSQL、授权 API 和独立 Nginx 做 identity/gzip 配对；#280 既有摘要试点一起交付。只纳入压缩至少 50%、每页至少节省 8 KiB（固定弱网 64 KiB/s 下约 125 ms 传输预算）、没有可复现首字节退化且边界通过的接口。先测再改允许清单；保留不达标或无代表性样本的记录。阶段依次为本地实测、配置与规范、最终测试和独立审查、单一 PR 检查、合并部署和线上核验。无飞书关联；不关闭 #280/#282，不改生产 DNS/CDN，回退采用上一版网关配置。用户已授权本轮通过检查后完成合并部署。
+- 本轮分配 `V0.0.107`，基线 `cda20e40`，分支 `codex/v0.0.107-list-gzip`。最终选 9 条新增列表及 1 条旧试点。独立审查未见授权、缓存或秘密边界改变；按反馈收紧路径匹配、加入不同供应商会话的空结果对照，并记录最终首字节。Nginx 网关用例由缺失压缩的红灯转绿；最大正文测试覆盖同路径写入不受影响。台账、配置和门户权限三套 36 项通过；来料套件先缺存储配置、再因测试桶未初始化失败，补齐真实一次性 RustFS 与 ClamAV 后 12/12 通过。生产用户体验仍须办公网与热点验收。
+- 发布后补记：[#281](https://github.com/JasonShu0722/QMS-2.0/pull/281) 与独立 [#283](https://github.com/JasonShu0722/QMS-2.0/pull/283) 已按授权顺序合并并部署。最终生产 `V0.0.106`（`cda20e40dcdb0a35e1e2065e9f569b2870b0e94b`）包含两批改动。联合候选 [Foundation 复跑 24/24](https://github.com/JasonShu0722/QMS-2.0/actions/runs/50074205233/attempts/2)，Codex 复审无发现；[最终主线 Foundation 24/24](https://github.com/JasonShu0722/QMS-2.0/actions/runs/50081335644)，[生产部署成功](https://github.com/JasonShu0722/QMS-2.0/actions/runs/50085221923)。
+- 生产核验：API、Worker、Web 健康，备用机仅准备同版镜像。公网登录页 HTTP 200，HTML 引用正式静态 CDN，入口 JS HEAD 200 且 `Cache-Control: public, max-age=31536000, immutable`。本地 `main` 与 `origin/main` 一致，既有未提交文档保留；本段只在本地补记。真实登录后的联合业务回归与办公网/移动热点测速待人工验收，#280/#282 保持开放。
+
+### 开工记录
+
 - 负责人在会话批准横展与规则沉淀；对应 [#282](https://github.com/JasonShu0722/QMS-2.0/issues/282)，无飞书记录。基线为本地 `main` 的 `d24b5ebc`。不良品台账 #280 / #281 独立验证，不将其候选改动混入本批。
 - 先盘点正式业务、控制台和供应商门户的入口依赖与页码，再按实际调用修复非必要读取。保留权限、可见加载、总数、筛选、选中项、写入和现有候选能力。不改 DNS、CDN 或会话策略。
 - 当前：首批本地实现、相关回归与规范已落地。负责人在本会话批准独立 PR 及与 #281 同批合并部署。2026-12-17（Asia/Taipei）核对远端 `main`、可见分支与标签、本地历史、开放 Issue / PR 和计划；最近使用或预留为 `V0.0.105`，#282 分配 `V0.0.106`，独立分支 `codex/v0.0.106-access-efficiency-rollout`。旧 PR #281 按原候选 `784ff9c3` 独立复跑 Foundation 24/24，Codex 审查无发现；该结果不是本批候选的 CI 证据。
@@ -23,6 +30,26 @@
 | 组织控制台 | 基本信息不读岗位、类别或任职用户；进入相关标签才读取。兼容授权只读可见列表；选择迁移模式后才读需要的目录。已打开的岗位/迁移目录仍有现有遍历语义，不把完整候选扫描伪装成列表预取。 |
 | 其余抽查 | 客诉默认列、重点物料候选、报告附件及 AI 编辑候选按现有可见列或用户动作触发。供应商门户抽查 Inbox、Corrections、PCN，PCN 档案服务于可见表单；不为减少请求删真实依赖。 |
 | 后续按证据分批 | 部分客诉、来料、新品及问题中心重复会话 / 权限读取，组织重配置翻页会重读可见名称目录。需单独核对切换组织、失权、刷新以及历史标签，再考虑复用当前范围的证据；本批不改共享鉴权、API、数据库索引、压缩或公开分发。 |
+
+## JSON 压缩横展（实测）
+
+在一次性 PostgreSQL 18、Nest SessionService 与 Nginx 1.29.8 中实际生成并读取每页 20 条非生产记录，固定组织和筛选；每条预热后交替 5 次 `identity`/`gzip`。内部、供应商门户用不同会话。以最终网关选定路由复验；以下为本地响应体字节，不是生产耗时。候选路径均省略 `/api/v1`。
+
+| 分页 GET | 未压缩 → gzip（B） | 本轮判定 |
+| --- | --- | --- |
+| `/process-quality/defects?projection=summary` | 42,952 → 2,695 | 纳入既有试点，见[不良品计划](2026-12-16-qms-process-defect-first-page.md#压缩与首字节跟进) |
+| `/supplier-incoming/inspections`、`/supplier-incoming/defects`、`/supplier-incoming/problems` | 16,713 → 2,231；46,973 → 5,906；10,973 → 2,409 | 纳入 |
+| `/supplier-incoming/key-material-checks`、`/process-quality/shipment-reports` | 19,601 → 4,086；44,561 → 6,094 | 纳入 |
+| `/problem-index/process-followup`、`/problem-index/customer-followup` | 19,222 → 2,925；19,234 → 2,804 | 纳入 |
+| `/supplier-quality/problems`、`/supplier-portal/problems` | 18,940 → 3,229；14,990 → 3,058 | 纳入；保留独立权限和数据范围 |
+| `/supplier-incoming/key-material-requirements`、`/supplier-incoming/solderability-records`、`/supplier-quality/profiles` | 8,963 → 1,764；10,031 → 1,898；4,090 → 1,330 | 不足 8 KiB |
+| `/my-inbox/tasks`、`/admin/console/api-observations` | 5,185 → 1,465；5,661 → 897 | 不足 8 KiB；待办单组通过，混合夹具两轮曾超过 8 秒，不算整体基准通过 |
+| `/problem-index` | 26,948 → 3,944 | 约 1.0 秒首字节占主导，留待按阶段定位 |
+| `/customer-quality/ledger`、`/admin/console/data-exchanges` | 50,246 → 3,861；13,521 → 2,057 | 有体积收益，暂缓；分别先审原始导入字段与集成诊断元数据 |
+
+工作台图谱的现有规则不变。入选条目保留同源、会话与现有缓存策略，解压正文一致；首字节波动没有稳定的同方向退化。`capabilities`、鉴权、小响应、写入、详情、附件和导出不随横展纳入。统一门槛见[发版性能防回退](../../../qms-2.0/docs/FRONTEND-DESIGN.md#发版性能防回退)。基准入口为 `apps/api/test/process-quality/gzip-matrix.benchmark.ts`，仅用一次性 PostgreSQL；从 `apps/api` 执行 `node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --silent=false --testRegex 'gzip-matrix\.benchmark\.ts$'`。默认测全部候选，也可用 `QMS_GZIP_MATRIX_GROUP` 分组；设置 `QMS_GZIP_VERIFY_ROUTES` 为逗号分隔的完整路径时，按最终网关复验指定路由。
+
+最终配置首字节中位数（identity → gzip，毫秒，按表内 9 条新增接口顺序）：来料检验 87.6 → 82.6，来料不良 87.8 → 83.1，来料跟进 179.7 → 184.8，重点物料检查 84.5 → 85.3，出货报告 151.4 → 151.3，制程跟进 158.1 → 162.6，客诉跟进 201.3 → 202.0，内部供应商问题 115.0 → 114.5，门户问题 89.2 → 87.8。这组最终实验同时用两个真实供应商会话验证：原供应商可见 20 行，另一供应商在两种编码下都看不到这些记录。
 
 ## 本地证据
 
