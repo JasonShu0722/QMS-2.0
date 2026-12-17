@@ -36,6 +36,7 @@ type LedgerFixture = Omit<typeof record, 'materials'> & { materials: Partial<Def
 let readCapabilities: () => Promise<unknown>;
 let writeMaintenance: () => Promise<unknown>;
 let detailRecord: typeof record;
+let supplierReference: Supplier;
 let readBatchDetail: ((id: string) => Promise<LedgerFixture>) | undefined;
 let writeRegistration: (body: Record<string, unknown>) => Promise<unknown>;
 
@@ -54,21 +55,22 @@ beforeEach(() => {
     return { ...detailRecord, ...body, version: 3 };
   };
   detailRecord = record;
+  supplierReference = { id: 'profile', displayName: '联创电子', businessCode: '2000428', supplierOrganizationId: null, version: 1 };
   readBatchDetail = undefined;
   vi.mocked(apiRequest).mockReset().mockImplementation(async (path, init) => {
     if (path.startsWith(capabilities)) return readCapabilities();
     if (path === maintenance) return writeMaintenance();
     if (init?.method === 'POST' || init?.method === 'PUT') return writeRegistration(JSON.parse(String(init.body)));
     if (path.includes('/my-permissions')) return { permissions: ['process-quality:defects:read', 'process-quality:defects:write', 'process-quality:defects:close', 'process-quality:materials:review', 'supplier-quality:profiles:read'] };
-    if (path.includes('/supplier-quality/profiles')) return { items: [{ id: 'profile', displayName: '联创电子', businessCode: '2000428', supplierOrganizationId: null }], total: 1 };
+    if (path.includes('/supplier-quality/profiles')) return { items: [supplierReference], total: 1 };
     if (path.includes('/material-masters')) return { items: [], total: 0 };
-    if (path.includes('/defects?')) return { items: [record, other], total: 2, page: 1, pageSize: 20 };
+    if (path.includes('/defects?')) return { items: [record, other], total: 2, page: 1, pageSize: 20, supplierReferences: [supplierReference] };
     if (path.includes('/material-sqes')) return { items: [], total: 0 };
     if (readBatchDetail && path.includes('/defects/') && init?.method !== 'PATCH') {
       const id = new URL(path, 'http://localhost').pathname.split('/').at(-1)!;
       return readBatchDetail(id);
     }
-    if (path.includes(`/defects/${record.id}`) && !path.includes('/issues')) return detailRecord;
+    if (path.includes(`/defects/${record.id}`) && !path.includes('/issues')) return { ...detailRecord, supplierReferences: [supplierReference] };
     return [];
   });
 });
@@ -163,7 +165,10 @@ it('uses delegated organization capabilities, supplier scope, and registration w
   const detail = within(await screen.findByRole('dialog', { name: '不良品详情' }));
   expect(detail.queryByRole('button', { name: '处置维护' })).not.toBeInTheDocument();
   expect(apiRequest).toHaveBeenCalledWith(`${capabilities}?organizationId=${otherOrganizationId}`, expect.anything());
-  expect(apiRequest).toHaveBeenCalledWith(`/api/v1/supplier-quality/profiles?page=1&pageSize=100&organizationId=${otherOrganizationId}`, expect.anything());
+  expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.startsWith('/api/v1/supplier-quality/profiles'))).toBe(false);
+  const listRequest = vi.mocked(apiRequest).mock.calls.find(([path]) => path.startsWith('/api/v1/process-quality/defects?'))?.[0];
+  expect(listRequest).toContain('projection=summary');
+  expect(listRequest).toContain(`organizationId=${otherOrganizationId}`);
   fireEvent.click(await detail.findByText('维护登记信息', { selector: 'button span' }));
   fireEvent.change(screen.getByLabelText('不良描述', { selector: 'textarea' }), { target: { value: '跨组织补充登记' } });
   fireEvent.click(screen.getByText('保存登记', { selector: 'button span' }));
@@ -172,6 +177,35 @@ it('uses delegated organization capabilities, supplier scope, and registration w
   const body = JSON.parse(String(vi.mocked(apiRequest).mock.calls.find(([url, init]) => url === path && init?.method === 'PUT')?.[1]?.body));
   expect(body).toEqual({ organizationId: otherOrganizationId, expectedVersion: record.version, description: '跨组织补充登记' });
 });
+
+it.each([false, true])('retains the selected supplier label after an off-page save (supplier changed: %s)', async changed => {
+  const replacement = { ...supplierReference, id: 'replacement-profile', displayName: '新供应商', businessCode: '2000429' };
+  const originalRead = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init, options) => {
+    if (path.includes('/supplier-quality/profiles?')) return { items: [replacement], total: 1 };
+    if (!path.includes('/defects?')) return originalRead(path, init, options);
+    const page = Number(new URL(path, 'http://localhost').searchParams.get('page'));
+    return { items: page === 1 ? [record] : [other], total: 40, page, pageSize: 20, supplierReferences: page === 1 ? [supplierReference] : [] };
+  });
+  mount();
+  const toolbar = await selectRecords(record);
+  fireEvent.click(within(document.querySelector<HTMLElement>('.ant-table-pagination')!).getByText('2'));
+  await screen.findByLabelText(`选择制程不良 ${other.description}`);
+  const board = changed ? '责任判定' : '分析进度维护';
+  const editor = await openBoard(board, toolbar);
+  if (changed) {
+    fireEvent.click(editor.getByRole('checkbox', { name: /^MAT-1/ }));
+    fireEvent.mouseDown(editor.getByLabelText('供应商名称 1'));
+    fireEvent.click(await screen.findByText('新供应商（2000429）', { selector: '.ant-select-item-option-content' }));
+    writeMaintenance = async () => ({ items: [{ ...record, version: 3, materials: [{ ...record.materials[0], supplierProfileId: replacement.id }, ...record.materials.slice(1)] }] });
+  } else fireEvent.change(editor.getByLabelText('分析进度'), { target: { value: '已复查' } });
+  await save(editor);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: board })).not.toBeInTheDocument());
+  const responsibility = await openBoard('责任判定', toolbar);
+  fireEvent.click(responsibility.getByRole('checkbox', { name: /^MAT-1/ }));
+  const label = changed ? '新供应商（2000429）' : '联创电子（2000428）';
+  expect(await responsibility.findByTitle(label)).toHaveTextContent(label);
+}, 30_000);
 
 it('updates analysis alone for both closed and open defects with their selected versions', async () => {
   mount();
@@ -247,9 +281,10 @@ async function fillSharedMaterial(dialog: ReturnType<typeof within>, batch: stri
 }
 
 function mountSharedMaterialDialog(records: LedgerFixture[], supplierOrganizationId: string | null = null) {
+  supplierReference = { ...supplierReference, supplierOrganizationId };
   readBatchDetail ??= async id => records.find(item => item.id === id)!;
   render(<ProcessDefectBoardDialog board="RESPONSIBILITY" records={records as unknown as Defect[]} organizationId={organizationId} userId="user"
-    suppliers={[{ id: 'profile', displayName: '联创电子', businessCode: '2000428', supplierOrganizationId, version: 1 }]} canReadSuppliers
+    suppliers={[supplierReference]} canReadSuppliers
     onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} />);
   return within(screen.getByText('责任判定', { selector: '.ant-modal-title' }).closest<HTMLElement>('[role="dialog"]')!);
 }

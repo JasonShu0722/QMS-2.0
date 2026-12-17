@@ -6,7 +6,7 @@ import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { useLanguage } from '../../i18n/Language';
 import { factoryIssue } from './process-factory';
 
-export type Defect = components['schemas']['ProcessDefectDto'];
+export type Defect = components['schemas']['ProcessDefectSummaryDto'];
 export const categoryLabels: Record<NonNullable<Defect['responsibilityCategory']>, string> = {
   MATERIAL: '物料', OPERATION: '作业', EQUIPMENT: '设备', PROCESS: '工艺', DESIGN: '设计', FALSE_POSITIVE: '误报',
 };

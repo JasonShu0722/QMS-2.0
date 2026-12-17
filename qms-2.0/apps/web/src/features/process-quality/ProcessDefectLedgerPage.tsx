@@ -24,9 +24,11 @@ import { ProcessAiDescription } from './ProcessAiDescription';
 import { categoryLabels, categoryOptions, CompletionStatus, denied, MappingHint, ProcessError, verificationLabels } from './process-ledger';
 import { factoryChoices, factoryFieldLabel, factoryLabel } from './process-factory';
 
-type Defect = components['schemas']['ProcessDefectDto'];
+type Defect = components['schemas']['ProcessDefectSummaryDto'];
+type FullDefect = components['schemas']['ProcessDefectDto'];
 type DefectDetail = components['schemas']['ProcessDefectDetailDto'];
-type DefectPage = components['schemas']['ProcessDefectPageDto'];
+type DefectPage = components['schemas']['ProcessDefectSummaryPageDto'];
+type SelectedDefect = Defect & Pick<DefectDetail, 'supplierReferences'>;
 type IssueResult = components['schemas']['ProcessIssueResultDto'];
 type ExistingEightD = Pick<components['schemas']['ProcessEightDReportDto'], 'problemId' | 'reportNumber' | 'organizationId'>;
 
@@ -168,7 +170,7 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<unknown>();
   const [revision, setRevision] = useState(0);
-  const [selected, setSelected] = useState<Record<string, Defect>>({});
+  const [selected, setSelected] = useState<Record<string, SelectedDefect>>({});
   const [detail, setDetail] = useState<DefectDetail>();
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -182,9 +184,7 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
   const [accessLost, setAccessLost] = useState(false);
   const [unauthorized, setUnauthorized] = useState(false);
   const [formalOpen, setFormalOpen] = useState(false);
-  const [editor, setEditor] = useState<Defect | 'new'>();
-  const [suppliers, setSuppliers] = useState<components['schemas']['SupplierProfileDto'][]>([]);
-  const [supplierError, setSupplierError] = useState<unknown>();
+  const [editor, setEditor] = useState<FullDefect | 'new'>();
   const [boardTarget, setBoardTarget] = useState<MaintenanceTarget>();
   const [boardDenied, setBoardDenied] = useState(false);
   const [capabilities, setCapabilities] = useState<{ revision: number; value: BoardCapabilities }>();
@@ -212,11 +212,12 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
   const canIssue = permissions.includes('process-quality:issues:issue');
   const canLinkExisting = canRead && !!targetOrganizationId && ['problem-index:read', 'process-quality:issues:read', 'process-quality:issues:sources'].every(permission => permissions.includes(permission));
   const canReadSuppliers = permissions.includes('supplier-quality:profiles:read');
+  const suppliers = canReadSuppliers ? [...detail?.supplierReferences ?? [], ...result?.supplierReferences ?? []] : [];
   function revoke(cause?: unknown) {
     if (!alive.current) return;
     detailController.current?.abort(); listController.current?.abort();
     detailRequest.current += 1; setAccessLost(true); setResult(undefined); setSelected({}); setDetail(undefined); setLinked([]);
-    setDetailOpen(false); setFormalOpen(false); setEditor(undefined); setBoardTarget(undefined); setSuppliers([]);
+    setDetailOpen(false); setFormalOpen(false); setEditor(undefined); setBoardTarget(undefined);
     setDeletionTargets(undefined); setDeletionOpen(false);
     setExistingSources(undefined); setLinkedEightD(undefined);
     if (cause instanceof ApiError && cause.status === 401) setUnauthorized(true);
@@ -248,34 +249,14 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
     return () => controller.abort();
   }, [revision, targetOrganizationId, accessLost]);
   const serializedFilters = serializeFilters(appliedFilters);
-  useEffect(() => {
-    if (!canReadSuppliers || accessLost) { setSuppliers([]); return; }
-    let active = true;
-    setSupplierError(undefined);
-    const controller = new AbortController();
-    async function readSuppliers() {
-      const items: components['schemas']['SupplierProfileDto'][] = [];
-      let page = 1;
-      while (active) {
-        const value = await apiRequest<components['schemas']['SupplierProfilePageDto']>(scoped(`/api/v1/supplier-quality/profiles?page=${page}&pageSize=100`, targetOrganizationId), { signal: controller.signal });
-        items.push(...value.items);
-        if (items.length >= value.total) return items;
-        if (!value.items.length) throw new Error('供应商资料分页不完整');
-        page += 1;
-      }
-      return [];
-    }
-    void readSuppliers().then(value => { if (active) setSuppliers(value); }).catch(cause => { if (active) { setSuppliers([]); setSupplierError(cause); } });
-    return () => { active = false; controller.abort(); };
-  }, [canReadSuppliers, revision, accessLost, targetOrganizationId]);
-  function supplierName(item: Defect['materials'][number]) {
+  function supplierName(item: Defect['materials'][number], references = suppliers) {
     const profile = item.supplierProfileId
-      ? suppliers.find(supplier => supplier.id === item.supplierProfileId)
-      : item.supplierOrganizationId ? suppliers.find(supplier => supplier.supplierOrganizationId === item.supplierOrganizationId) : undefined;
+      ? references.find(supplier => supplier.id === item.supplierProfileId)
+      : item.supplierOrganizationId ? references.find(supplier => supplier.supplierOrganizationId === item.supplierOrganizationId) : undefined;
     if (profile) return `${profile.displayName}（${profile.businessCode}）`;
     return item.supplierProfileId || item.supplierOrganizationId ? '供应商名称不可用' : '—';
   }
-  function saved(record: Defect) {
+  function saved(record: FullDefect) {
     if (detail?.id === record.id) {
       setDetail({ ...detail, ...record, evidence: record.evidence ?? detail.evidence });
       void openDetail(record.id, true);
@@ -298,7 +279,7 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
       }
     }
     const controller = new AbortController(); listController.current = controller;
-    const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize), projection: 'summary' });
     if (search) query.set('search', search);
     if (month) for (const [key, value] of Object.entries(month)) query.set(key, value);
     if (serializedFilters) query.set('filters', serializedFilters);
@@ -351,9 +332,20 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
     return () => { detailController.current?.abort(); detailRequest.current += 1; };
   }, [initialDefectId, permissionsChecked, canRead, accessLost]);
 
-  function toggle(record: Defect, checked: boolean) {
+  function selectedDefect(record: SelectedDefect, previous?: SelectedDefect): SelectedDefect {
+    const references = canReadSuppliers ? [...record.supplierReferences ?? [], ...result?.supplierReferences ?? [], ...previous?.supplierReferences ?? []] : [];
+    const ids = new Set(record.materials?.map(material => material.supplierProfileId).filter(Boolean));
+    const organizations = new Set(record.materials?.filter(material => !material.supplierProfileId).map(material => material.supplierOrganizationId).filter(Boolean));
+    const matching = new Map<string, typeof references[number]>();
+    for (const supplier of references) {
+      if (!matching.has(supplier.id) && (ids.has(supplier.id) || organizations.has(supplier.supplierOrganizationId))) matching.set(supplier.id, supplier);
+    }
+    return { ...record, supplierReferences: [...matching.values()] };
+  }
+
+  function toggle(record: SelectedDefect, checked: boolean) {
     setSelected((current) => {
-      if (checked) return current[record.id] || Object.keys(current).length >= selectionLimit ? current : { ...current, [record.id]: record };
+      if (checked) return current[record.id] || Object.keys(current).length >= selectionLimit ? current : { ...current, [record.id]: selectedDefect(record) };
       const next = { ...current };
       delete next[record.id];
       return next;
@@ -388,9 +380,12 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
     if (!boards.includes(board) || !targetOrganizationId || !records.length || records.length > maintenanceLimit || records.some(record => record.archivedAt || record.organizationId !== targetOrganizationId)) return;
     requestLeave(() => { setBoardDenied(false); setBoardTarget({ board, records, materialId }); });
   }
-  function saveBoard(items: Defect[]) {
+  function saveBoard(items: FullDefect[], supplierReferences: NonNullable<SelectedDefect['supplierReferences']>) {
     const updated = new Map(items.map(item => [item.id, item]));
-    setSelected(current => Object.fromEntries(Object.entries(current).map(([id, record]) => [id, updated.get(id) ?? record])));
+    setSelected(current => Object.fromEntries(Object.entries(current).map(([id, record]) => {
+      const next = updated.get(id);
+      return [id, next ? selectedDefect({ ...next, supplierReferences }, record) : record];
+    })));
     setDetail(current => {
       if (!current) return current;
       const next = updated.get(current.id);
@@ -426,7 +421,7 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
         let remaining = selectionLimit - Object.keys(current).length;
         for (const record of selectablePage) {
           if (!checked) delete next[record.id];
-          else if (!next[record.id] && remaining > 0) { next[record.id] = record; remaining -= 1; }
+          else if (!next[record.id] && remaining > 0) { next[record.id] = selectedDefect(record); remaining -= 1; }
         }
         return next;
       });
@@ -561,8 +556,7 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
         {canDelete ? <Button danger disabled={locked || filterOpen || !!deletionTargets || loading || !!listError || !!staleSelected.length} onClick={() => openDeletion(Object.values(selected))}>删除所选</Button> : null}
       </div> : <span className="sr-only" role="status">已选择 0 条来源</span>}
       {deletionTargets && !deletionOpen ? <Alert type="warning" title="删除结果尚待确认" action={<Button onClick={() => setDeletionOpen(true)}>恢复删除操作</Button>} /> : null}
-      {staleSelected.length ? <Alert type="warning" title="所选来源版本已更新。" action={<Button disabled={locked} onClick={() => requestLeave(() => setSelected(current => ({ ...current, ...Object.fromEntries(staleSelected.map(item => [item.id, item])) })))}>更新所选版本</Button>} /> : null}
-      <ProcessError cause={supplierError} fallback="供应商名称加载失败，请刷新重试。" />
+      {staleSelected.length ? <Alert type="warning" title="所选来源版本已更新。" action={<Button disabled={locked} onClick={() => requestLeave(() => setSelected(current => ({ ...current, ...Object.fromEntries(staleSelected.map(item => [item.id, selectedDefect(item, current[item.id])])) })))}>更新所选版本</Button>} /> : null}
       {boardDenied && !detailOpen ? <Alert showIcon type="warning" title="当前板块操作已被拒绝，正在刷新台账与操作权限。" /> : null}
       <ProcessError cause={capabilityError} fallback="维护权限加载失败，请刷新重试。" />
       <LedgerTable<Defect> pinnedHorizontalScroll actionBar={toolbar} bodyFallback={listError ? <Alert type={isDenied(listError) ? 'warning' : 'error'} showIcon title={isDenied(listError) ? '暂无制程不良访问权限' : errorText(listError, '台账加载失败，请重试。')} action={!isDenied(listError) ? <Button onClick={() => setRevision((value) => value + 1)}>重试</Button> : undefined} /> : undefined} compactHeaders compactLayout ledgerId="process-defects" organizationId={targetOrganizationId} viewId={viewId} className="process-quality-ledger" requiredColumnKeys={['select', 'description', 'actions']} defaultVisibleColumnKeys={['select', 'occurredAt', 'factoryCode', 'shift', 'project', 'productCategory', 'productSubcategory', 'projectStage', 'description', 'traceCode', 'lineName', 'operationName', 'operationSector', 'defectQuantity', 'actions']} insertNewColumnsBefore={[['factoryCode', 'shift', true], ['productCategory', 'productSubcategory'], ...maintenanceColumnKeys.map(key => [key, 'actions', false, true] as const)]} resetColumnsLabel="恢复录单默认列" rowKey="id" columns={columns} dataSource={result?.items ?? []} loading={loading} locale={{ emptyText: <Empty description={search || appliedFilters.currentMonth || appliedFilters.items.length ? '没有匹配的不良记录' : '暂无不良记录'} /> }} pagination={{ current: page, pageSize, total: result?.total ?? 0, showSizeChanger: true, pageSizeOptions, onChange: (next, size) => { if (!locked) requestLeave(() => { if (filterOpen && !saveAppliedFilters(completeDraft, undefined, false, false)) return; setPage(size === pageSize && !changesSelection ? next : 1); setPageSize(size); }); } }} />
@@ -669,8 +663,8 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
       onRefreshSources={() => refreshAfterExistingLink(existingSources.map(record => record.id))}
       onLinked={(report, ids) => { setLinkedEightD(report); refreshAfterExistingLink(ids); }} /> : null}
     {editor ? <ProcessDefectEditor key={editor === 'new' ? 'new' : editor.id} record={editor === 'new' ? undefined : editor} organizationId={organizationId} onClose={() => setEditor(undefined)} onSaved={saved} onDenied={revoke} onWriteDenied={denyBoard} /> : null}
-    {boardTarget && targetOrganizationId ? <ProcessDefectBoardDialog {...boardTarget} organizationId={targetOrganizationId} userId={sessionUserId} suppliers={suppliers} canReadSuppliers={canReadSuppliers}
-      onClose={() => setBoardTarget(undefined)} onSaved={result => saveBoard(result.items)} onDenied={denyBoard} /> : null}
+    {boardTarget && targetOrganizationId ? <ProcessDefectBoardDialog {...boardTarget} organizationId={targetOrganizationId} userId={sessionUserId} suppliers={canReadSuppliers ? [...suppliers, ...boardTarget.records.flatMap(record => selected[record.id]?.supplierReferences ?? [])] : []} canReadSuppliers={canReadSuppliers}
+      onClose={() => setBoardTarget(undefined)} onSaved={(result, references) => saveBoard(result.items, references)} onDenied={denyBoard} /> : null}
   </main>;
 }
 

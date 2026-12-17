@@ -1,8 +1,11 @@
+import type { components } from '@qms/contracts';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, apiRequest, csrfToken, getSession } from '../../api/client';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
-import { MappingHint, useProcessWrite, type Defect } from './process-ledger';
+import { MappingHint, useProcessWrite } from './process-ledger';
+
+type Defect = components['schemas']['ProcessDefectDto'];
 
 vi.mock('../../api/client', async () => ({ ...(await vi.importActual<typeof import('../../api/client')>('../../api/client')), apiRequest: vi.fn(), csrfToken: vi.fn(), getSession: vi.fn() }));
 const session = { userId: 'user', organizationId: 'org', accountType: 'INTERNAL' as const, landingPath: '/app/workbench' as const };

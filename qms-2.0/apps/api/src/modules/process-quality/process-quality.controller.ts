@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
-import { ApiCookieAuth, ApiCreatedResponse, ApiExtraModels, ApiHeader, ApiOkResponse, ApiResponse } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiCreatedResponse, ApiExtraModels, ApiHeader, ApiOkResponse, ApiResponse, getSchemaPath } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { ErrorResponse } from '../../common/contracts/error-response.js';
 import { requestTraceId } from '../../common/contracts/request-trace.js';
@@ -9,6 +9,7 @@ import { ProcessDefectLedgerService, processLedgerBoardPermission } from './proc
 import { ProcessIssueService } from './process-issue.service.js';
 import { ProcessProductionService } from './process-production.service.js';
 import { ProcessShipmentReportService } from './process-shipment-report.service.js';
+import { ProcessDefectSummaryPageDto } from './process-quality.dto.js';
 import { DeleteProcessDefectsDto, DeleteLegacyProcessDefectDto, PreviewProcessDefectDeletionDto, ProcessDefectDeletionPreviewDto, ProcessDefectDeletionResultDto, ProcessDefectDetailDto } from './process-quality.dto.js';
 import { BulkMaintainProcessDefectsDto, BulkMaintainProcessDefectsResultDto, ClassifyProcessDefectDto, ClassifyProcessDefectsDto, CloseProcessDefectDto, ReopenProcessDefectDto, VerifyProcessDefectMaterialDto, ProcessDefectClassificationResultDto, ProcessMaterialSqePageDto, ProcessMaterialSqeQueryDto } from './process-quality.dto.js';
 import { ArchiveProcessShipmentReportDto, AssociateProcessShipmentReportCustomerDto, CorrectProcessProductionDto, CreateProcessDefectDto, CreateProcessDefectTypeDto, CreateProcessProductionDto, CreateProcessShipmentReportDto, IssueProcessDefectsDto, LinkProcessShipmentReportIssueDto, ProcessDefectDto, ProcessDefectFiltersDto, ProcessDefectFilterDto, ProcessDefectPageDto, ProcessDefectQueryDto, ProcessDefectTypeDto, ProcessIssueProblemDto, ProcessIssueResultDto, ProcessProductionDetailDto, ProcessProductionDto, ProcessProductionPageDto, ProcessProductionPeriodQueryDto, ProcessProductionQueryDto, ProcessProductionSummaryDto, ProcessScopeDto, ProcessShipmentReportDto, ProcessShipmentReportPageDto, ProcessShipmentReportQueryDto, UpdateProcessDefectDto, UpdateProcessDefectTypeDto, UpdateProcessShipmentReportEvidenceDto } from './process-quality.dto.js';
@@ -23,7 +24,7 @@ const queryScope = { source: 'query', field: 'organizationId', optional: true } 
 const bodyScope = { source: 'body', field: 'organizationId', optional: true } as const;
 
 @Controller('api/v1/process-quality')
-@ApiExtraModels(ProcessDefectFiltersDto, ProcessDefectFilterDto)
+@ApiExtraModels(ProcessDefectFiltersDto, ProcessDefectFilterDto, ProcessDefectPageDto, ProcessDefectSummaryPageDto)
 @ApiCookieAuth('qms_session')
 @ApiResponse({ status: 'default', type: ErrorResponse })
 export class ProcessQualityController {
@@ -127,7 +128,7 @@ export class ProcessQualityController {
     return this.service.create(actor(request), body, requestTraceId(request), key);
   }
 
-  @Get('defects') @ApiOkResponse({ type: ProcessDefectPageDto })
+  @Get('defects') @ApiOkResponse({ schema: { anyOf: [{ $ref: getSchemaPath(ProcessDefectPageDto) }, { $ref: getSchemaPath(ProcessDefectSummaryPageDto) }] } })
   @RequireAccess({ featurePermission: 'process-quality:defects:read', organizationScope: queryScope })
   list(@Req() request: Request, @Query() query: ProcessDefectQueryDto) { return this.service.list(actor(request), query); }
 

@@ -148,6 +148,7 @@ function groupByDefect<Value extends { defectId: string }>(rows: Value[]) {
 }
 
 export interface ProcessDefectQuery {
+  projection?: 'summary';
   page: number;
   pageSize: number;
   search?: string;
@@ -967,7 +968,15 @@ export class ProcessDefectLedgerService {
         tx.$queryRaw<{ total: bigint }[]>`SELECT count(*) AS total FROM process_defects d WHERE ${where}`,
       ]);
       const items = await tx.processDefect.findMany({ where: { organizationId, id: { in: pageIds.map(item => item.id) } }, orderBy: [{ occurredAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'desc' }] });
-      return { items: await this.views(tx, organizationId, items), total: Number(count!.total), page: query.page, pageSize: query.pageSize };
+      const summary = query.projection === 'summary';
+      const views = await this.views(tx, organizationId, items, summary);
+      const result = { items: views, total: Number(count!.total), page: query.page, pageSize: query.pageSize };
+      if (!summary) return result;
+      const supplierReferences = canReadSuppliers ? await this.suppliers?.ledgerProfileReferences(tx, organizationId, views.flatMap(item => item.materials)) ?? [] : [];
+      return { ...result, supplierReferences,
+        items: views.map(({ materialVerificationHistory, ledgerHistory, classificationHistory, dispositionHistory,
+          materials, descriptionInput, descriptionAi, ...item }) => ({ ...item,
+          materials: materials.map(({ verificationHistory, ...material }) => material) })) };
     }, { isolationLevel: 'RepeatableRead' });
   }
 
@@ -975,15 +984,17 @@ export class ProcessDefectLedgerService {
     const organizationId = this.scope(actor);
     return this.prisma.$transaction(async (tx) => {
       await assertActiveAuthentication(tx, actor);
-      await assertAdminAccess(tx, actor, organizationId, 'process-quality:defects:read');
+      const granted = await assertAdminAccess(tx, actor, organizationId, 'process-quality:defects:read');
       const record = await this.find(tx, organizationId, id);
       const files = await tx.fileObject.findMany({
         where: { organizationId, resourceType: 'process-defect', resourceId: id, status: { not: 'DELETED' }, uploadCompletedAt: { not: null } },
         select: { id: true, originalName: true, scanStatus: true, status: true },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
+      const view = await this.view(tx, record);
       return {
-        ...await this.view(tx, record),
+        ...view,
+        supplierReferences: granted.includes('supplier-quality:profiles:read') ? await this.suppliers?.ledgerProfileReferences(tx, organizationId, view.materials) ?? [] : [],
         evidence: files.filter(file => file.status === 'AVAILABLE' && file.scanStatus === 'CLEAN'),
         attachmentIds: files.map(file => file.id),
         updateRecords: await processDefectUpdateRecords(this.audit, tx, organizationId, id),
@@ -1236,17 +1247,17 @@ export class ProcessDefectLedgerService {
     return item!;
   }
 
-  private async views(tx: AdminTransaction, organizationId: string, records: ProcessDefect[]) {
+  private async views(tx: AdminTransaction, organizationId: string, records: ProcessDefect[], summary = false) {
     if (records.length === 0) return [];
     const ids = Prisma.join(records.map(record => Prisma.sql`${record.id}::uuid`));
     const scope = Prisma.sql`organization_id = ${organizationId}::uuid AND defect_id IN (${ids})`;
     const registrantIds = [...new Set(records.filter(record => record.sourceKind !== 'IMS').map(record => record.createdById))];
     const [materialRows, verificationRows, ledgerRows, classificationRows, duplicateRows, registrants, dispositionRows] = await Promise.all([
       this.materialRows(tx, scope),
-      this.materialVerificationHistory(tx, scope),
-      tx.$queryRaw<(ProcessLedgerHistory & { defectId: string })[]>`SELECT id, defect_id AS "defectId", from_status AS "fromStatus", to_status AS "toStatus", actor_user_id AS "actorUserId", reason,
+      summary ? [] : this.materialVerificationHistory(tx, scope),
+      summary ? [] : tx.$queryRaw<(ProcessLedgerHistory & { defectId: string })[]>`SELECT id, defect_id AS "defectId", from_status AS "fromStatus", to_status AS "toStatus", actor_user_id AS "actorUserId", reason,
         recorded_at AS "recordedAt", defect_version AS "defectVersion" FROM process_defect_ledger_history WHERE ${scope} ORDER BY defect_version, id`,
-      tx.$queryRaw<(ProcessClassificationHistory & { defectId: string })[]>`SELECT id, defect_id AS "defectId", previous_category AS "previousCategory", category,
+      summary ? [] : tx.$queryRaw<(ProcessClassificationHistory & { defectId: string })[]>`SELECT id, defect_id AS "defectId", previous_category AS "previousCategory", category,
         actor_user_id AS "actorUserId", recorded_at AS "recordedAt", defect_version AS "defectVersion"
         FROM process_defect_classification_history WHERE ${scope} ORDER BY defect_version, id`,
       records.some(record => record.traceCode && record.operationCode) ? tx.$queryRaw<{ id: string; duplicateCount: bigint }[]>`WITH selected AS (
@@ -1258,7 +1269,7 @@ export class ProcessDefectLedgerService {
           WHERE organization_id = ${organizationId}::uuid AND archived_at IS NULL GROUP BY operation_code, trace_code
         ) SELECT selected.id, counts.total AS "duplicateCount" FROM selected JOIN counts USING (operation_code, trace_code)` : [],
       registrantIds.length ? tx.user.findMany({ where: { id: { in: registrantIds } }, select: { id: true, fullName: true, username: true } }) : [],
-      tx.processDefectDispositionHistory.findMany({ where: { organizationId, defectId: { in: records.map(record => record.id) } },
+      summary ? [] : tx.processDefectDispositionHistory.findMany({ where: { organizationId, defectId: { in: records.map(record => record.id) } },
         select: { id: true, defectId: true, dispositionPlan: true, dispositionProgress: true, dispositionCompletedAt: true, actorUserId: true, defectVersion: true, recordedAt: true },
         orderBy: { defectVersion: 'asc' } }),
     ]);
