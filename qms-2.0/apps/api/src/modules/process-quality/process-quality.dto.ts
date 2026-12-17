@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PickType } from '@nestjs/swagger';
 import { AiDescriptionInputSnapshotDto } from '../../common/contracts/ai-description.dto.js';
 import { Transform, Type } from 'class-transformer';
 import { Allow, ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsDate, IsIn, IsInt, IsISO8601, IsNotEmpty, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
@@ -281,6 +281,8 @@ export class ProcessDefectFiltersDto {
 }
 
 export class ProcessDefectQueryDto extends ProcessScopeDto {
+  @ApiPropertyOptional({ enum: ['summary'], description: '台账摘要省略办理历史，只返回当页供应商引用。默认保留完整列表。' })
+  @IsOptional() @IsIn(['summary']) projection?: 'summary';
   @ApiPropertyOptional({ default: 1, minimum: 1 }) @Type(() => Number) @IsInt() @Min(1) page = 1;
   @ApiPropertyOptional({ default: 20, minimum: 1, maximum: PROCESS_DEFECT_LEDGER_MAX_ROWS }) @Type(() => Number) @IsInt() @Min(1) @Max(PROCESS_DEFECT_LEDGER_MAX_ROWS) pageSize = 20;
   @ApiPropertyOptional({ maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) search?: string;
@@ -444,7 +446,16 @@ export class ProcessDefectUpdateRecordDto {
   @ApiProperty() actorName!: string;
 }
 
+export class ProcessDefectSupplierReferenceDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) supplierOrganizationId!: string | null;
+  @ApiProperty() businessCode!: string;
+  @ApiProperty() displayName!: string;
+  @ApiProperty() version!: number;
+}
+
 export class ProcessDefectDetailDto extends ProcessDefectDto {
+  @ApiPropertyOptional({ type: [ProcessDefectSupplierReferenceDto] }) supplierReferences?: ProcessDefectSupplierReferenceDto[];
   @ApiProperty({ type: [String] }) attachmentIds!: string[];
   @ApiProperty({ type: [ProcessDefectUpdateRecordDto] }) updateRecords!: ProcessDefectUpdateRecordDto[];
 }
@@ -454,6 +465,17 @@ export class ProcessDefectPageDto {
   @ApiProperty() total!: number;
   @ApiProperty() page!: number;
   @ApiProperty() pageSize!: number;
+}
+
+export class ProcessDefectSummaryMaterialDto extends OmitType(ProcessDefectMaterialDto, ['verificationHistory']) {}
+
+export class ProcessDefectSummaryDto extends OmitType(ProcessDefectDto, ['materials', 'materialVerificationHistory', 'ledgerHistory', 'classificationHistory', 'dispositionHistory', 'descriptionInput', 'descriptionAi']) {
+  @ApiProperty({ type: [ProcessDefectSummaryMaterialDto] }) materials!: ProcessDefectSummaryMaterialDto[];
+}
+
+export class ProcessDefectSummaryPageDto extends OmitType(ProcessDefectPageDto, ['items']) {
+  @ApiProperty({ type: [ProcessDefectSummaryDto] }) items!: ProcessDefectSummaryDto[];
+  @ApiProperty({ type: [ProcessDefectSupplierReferenceDto] }) supplierReferences!: ProcessDefectSupplierReferenceDto[];
 }
 
 export class ProcessDefectClassificationResultDto {

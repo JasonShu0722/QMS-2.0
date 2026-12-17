@@ -16094,63 +16094,6 @@ export interface components {
             logic: "ALL" | "ANY";
             items: components["schemas"]["ProcessDefectFilterDto"][];
         };
-        CreateProcessProductionDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            batchCode: string;
-            workOrderCode: string;
-            operationCode: string;
-            productCode: string;
-            lineCode?: string;
-            /** Format: date-time */
-            periodStart: string;
-            /** Format: date-time */
-            periodEnd: string;
-            totalQuantity: number;
-            goodQuantity: number;
-            firstPassQuantity: number;
-        };
-        ProcessProductionDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: string;
-            batchCode: string;
-            workOrderCode: string;
-            operationCode: string;
-            productCode: string;
-            lineCode?: string | null;
-            /** Format: date-time */
-            periodStart: string;
-            /** Format: date-time */
-            periodEnd: string;
-            totalQuantity: number;
-            goodQuantity: number;
-            firstPassQuantity: number;
-            /** @enum {string} */
-            sourceKind: "MANUAL";
-            yieldRate: number;
-            firstPassRate: number;
-            version: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        ProcessProductionPageDto: {
-            items: components["schemas"]["ProcessProductionDto"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        ProcessProductionSummaryDto: {
-            batchCount: number;
-            totalQuantity: number;
-            goodQuantity: number;
-            firstPassQuantity: number;
-            yieldRate?: number | null;
-            firstPassRate?: number | null;
-        };
         AiDescriptionInputSnapshotDto: {
             path: string;
             label: string;
@@ -16373,6 +16316,185 @@ export interface components {
             duplicateCount: number;
             issues: string[];
         };
+        ProcessDefectPageDto: {
+            items: components["schemas"]["ProcessDefectDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ProcessDefectSummaryMaterialDto: {
+            /** Format: uuid */
+            id?: string;
+            materialCode?: string | null;
+            materialName?: string | null;
+            /** Format: uuid */
+            supplierOrganizationId?: string | null;
+            /** Format: uuid */
+            supplierProfileId?: string | null;
+            materialBatch?: string | null;
+            /** Format: uuid */
+            sqeUserId?: string | null;
+            notes?: string | null;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            defectId: string;
+            position: number;
+            /** @enum {string} */
+            verification: "UNREVIEWED" | "CONFIRMED_DEFECT" | "NOT_MATERIAL" | "NEGOTIATED" | "RETURN_ANALYSIS";
+            verificationNotes: string | null;
+            /** Format: uuid */
+            verifiedById: string | null;
+            /** Format: date-time */
+            verifiedAt: string | null;
+        };
+        ProcessDefectSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            defectTypeCode: string | null;
+            description: string;
+            descriptionDirect?: string | null;
+            /** @enum {string} */
+            descriptionAiStatus?: "DISABLED" | "PENDING" | "PROCESSING" | "RETRY" | "FAILED" | "APPLIED" | "SUGGESTED" | "STALE";
+            /** @enum {string} */
+            descriptionSource?: "DIRECT" | "AI" | "MANUAL";
+            /** Format: uuid */
+            descriptionTaskId?: string | null;
+            defectQuantity: number | null;
+            /** Format: date-time */
+            occurredAt: string | null;
+            batchCode?: string | null;
+            workOrderCode?: string | null;
+            operationCode?: string | null;
+            lineCode?: string | null;
+            lineName: string | null;
+            operationName: string | null;
+            /** @enum {string|null} */
+            factoryCode: "FACTORY_1" | "FACTORY_2" | null;
+            /** @enum {string|null} */
+            shift: "DAY" | "NIGHT" | null;
+            operationSector: string | null;
+            productCategory: string | null;
+            productSubcategory: string | null;
+            projectName: string | null;
+            /** @enum {string|null} */
+            projectStage: "NEW_PRODUCT" | "MASS_PRODUCTION" | "DISCONTINUED" | null;
+            pendingCompletion: boolean;
+            pendingConfiguration: boolean;
+            registrationIssues: string[];
+            registeredByName: string | null;
+            projectCode?: string | null;
+            productCode?: string | null;
+            traceCode: string | null;
+            analysisProgress: string | null;
+            /** @enum {string|null} */
+            dispositionPlan: "REWORK" | "SCRAP" | "CONCESSION" | null;
+            dispositionProgress: string | null;
+            /** Format: date-time */
+            dispositionCompletedAt: string | null;
+            /** @enum {string} */
+            ledgerStatus: "FOLLOWING" | "CLOSED";
+            /** Format: uuid */
+            closedById: string | null;
+            /** Format: date-time */
+            closedAt: string | null;
+            materialCode?: string | null;
+            /** Format: uuid */
+            supplierOrganizationId?: string | null;
+            /** @enum {string|null} */
+            responsibilityCategory: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "FALSE_POSITIVE" | null;
+            /** @enum {string} */
+            sourceKind: "MANUAL" | "IMS";
+            externalSourceSystem?: string | null;
+            externalRecordKey?: string | null;
+            /** Format: date-time */
+            sourceObservedAt?: string | null;
+            /** @enum {string|null} */
+            ingestionStatus?: "PENDING_VERIFICATION" | null;
+            version: number;
+            /** Format: date-time */
+            archivedAt?: string | null;
+            evidence?: components["schemas"]["ProcessDefectEvidenceDto"][];
+            componentProject: components["schemas"]["ProcessDefectProjectResolutionDto"] | null;
+            duplicateCount: number;
+            issues: string[];
+            materials: components["schemas"]["ProcessDefectSummaryMaterialDto"][];
+        };
+        ProcessDefectSupplierReferenceDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            supplierOrganizationId: string | null;
+            businessCode: string;
+            displayName: string;
+            version: number;
+        };
+        ProcessDefectSummaryPageDto: {
+            total: number;
+            page: number;
+            pageSize: number;
+            items: components["schemas"]["ProcessDefectSummaryDto"][];
+            supplierReferences: components["schemas"]["ProcessDefectSupplierReferenceDto"][];
+        };
+        CreateProcessProductionDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            batchCode: string;
+            workOrderCode: string;
+            operationCode: string;
+            productCode: string;
+            lineCode?: string;
+            /** Format: date-time */
+            periodStart: string;
+            /** Format: date-time */
+            periodEnd: string;
+            totalQuantity: number;
+            goodQuantity: number;
+            firstPassQuantity: number;
+        };
+        ProcessProductionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            batchCode: string;
+            workOrderCode: string;
+            operationCode: string;
+            productCode: string;
+            lineCode?: string | null;
+            /** Format: date-time */
+            periodStart: string;
+            /** Format: date-time */
+            periodEnd: string;
+            totalQuantity: number;
+            goodQuantity: number;
+            firstPassQuantity: number;
+            /** @enum {string} */
+            sourceKind: "MANUAL";
+            yieldRate: number;
+            firstPassRate: number;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ProcessProductionPageDto: {
+            items: components["schemas"]["ProcessProductionDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ProcessProductionSummaryDto: {
+            batchCount: number;
+            totalQuantity: number;
+            goodQuantity: number;
+            firstPassQuantity: number;
+            yieldRate?: number | null;
+            firstPassRate?: number | null;
+        };
         ProcessProductionDetailDto: {
             /** Format: uuid */
             id: string;
@@ -16565,12 +16687,6 @@ export interface components {
             externalRecordKey?: string;
             /** Format: date-time */
             sourceObservedAt?: string;
-        };
-        ProcessDefectPageDto: {
-            items: components["schemas"]["ProcessDefectDto"][];
-            total: number;
-            page: number;
-            pageSize: number;
         };
         ProcessMaterialSqeDto: {
             /** Format: uuid */
@@ -16806,6 +16922,7 @@ export interface components {
             componentProject: components["schemas"]["ProcessDefectProjectResolutionDto"] | null;
             duplicateCount: number;
             issues: string[];
+            supplierReferences?: components["schemas"]["ProcessDefectSupplierReferenceDto"][];
             attachmentIds: string[];
             updateRecords: components["schemas"]["ProcessDefectUpdateRecordDto"][];
         };
@@ -35755,6 +35872,8 @@ export interface operations {
         parameters: {
             query?: {
                 organizationId?: string;
+                /** @description 台账摘要省略办理历史，只返回当页供应商引用。默认保留完整列表。 */
+                projection?: "summary";
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 search?: string;
@@ -35790,7 +35909,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProcessDefectPageDto"];
+                    "application/json": components["schemas"]["ProcessDefectPageDto"] | components["schemas"]["ProcessDefectSummaryPageDto"];
                 };
             };
             default: {

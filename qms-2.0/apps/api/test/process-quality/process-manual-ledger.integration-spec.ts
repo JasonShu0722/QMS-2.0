@@ -86,6 +86,49 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
     return send(who, 'patch', 'defects/bulk-maintenance', { organizationId, board, sources }, key);
   }
 
+  it('loads a lighter ledger page without changing filters, versions or detail history', async () => {
+    const batchCode = `SUMMARY-${randomUUID()}`;
+    for (let row = 0; row < 19; row += 1) await create({ batchCode, occurredAt: '2026-11-15T00:30:00Z' });
+    const defect = await create({ batchCode });
+    const saved = (await maintain('leader', 'RESPONSIBILITY', [{ defectId: defect.id, expectedVersion: defect.version,
+      fields: { responsibilityCategory: 'MATERIAL', materials: [{ materialCode: 'LIST-MATERIAL', supplierProfileId: profileId }] } }]).expect(200)).body.items[0];
+    const url = `/api/v1/process-quality/defects?page=1&pageSize=20&batchCode=${batchCode}`;
+    const readPage = (path: string, cookie = people.leader.cookie) => request(app.getHttpServer()).get(path).set('Cookie', cookie);
+    const full = (await readPage(url).expect(200)).body;
+    expect(full.items[0].classificationHistory).toHaveLength(1);
+    const summary = (await readPage(`${url}&projection=summary`).expect(200)).body;
+    expect(summary).toMatchObject({ total: 20, page: full.page, pageSize: full.pageSize, supplierReferences: [] });
+    expect(summary.items.map((item: ProcessDefectDto) => [item.id, item.version])).toEqual(full.items.map((item: ProcessDefectDto) => [item.id, item.version]));
+    expect(summary.items[0]).toMatchObject({ id: defect.id, version: saved.version, materials: [{ materialCode: 'LIST-MATERIAL', supplierProfileId: profileId }] });
+    for (const key of ['materialVerificationHistory', 'ledgerHistory', 'classificationHistory', 'dispositionHistory']) expect(summary.items[0]).not.toHaveProperty(key);
+    expect(summary.items[0].materials[0]).not.toHaveProperty('verificationHistory');
+    const bytes = { full: Buffer.byteLength(JSON.stringify(full)), summary: Buffer.byteLength(JSON.stringify(summary)) };
+    expect(bytes.summary).toBeLessThan(bytes.full);
+    if (process.env.QMS_REPORT_LEDGER_COMPARISON === 'true') {
+      const timings = { full: [] as number[], summary: [] as number[] };
+      for (const order of [['full', 'summary'], ['summary', 'full'], ['full', 'summary']] as const) {
+        for (const projection of order) {
+          const start = performance.now();
+          await readPage(projection === 'summary' ? `${url}&projection=summary` : url).expect(200);
+          timings[projection].push(Math.round(performance.now() - start));
+        }
+      }
+      console.info('ledger comparison:', { bytes, timings });
+    }
+    expect((await read(defect.id).expect(200)).body.classificationHistory).toHaveLength(1);
+    const permission = await prisma.permission.upsert({ where: { code: 'supplier-quality:profiles:read' },
+      create: { code: 'supplier-quality:profiles:read', name: 'Read suppliers' }, update: {} });
+    await prisma.rolePermission.create({ data: { roleId: people.pqc.roleId, permissionId: permission.id } });
+    try {
+      const authorized = (await readPage(`${url}&projection=summary`, people.pqc.cookie).expect(200)).body;
+      expect(authorized.supplierReferences).toEqual([expect.objectContaining({ id: profileId, displayName: 'Supplier without a portal account' })]);
+    } finally {
+      await prisma.rolePermission.deleteMany({ where: { roleId: people.pqc.roleId, permissionId: permission.id } });
+    }
+    await readPage(`${url}&projection=summary&organizationId=${otherOrganizationId}`).expect(403);
+    await readPage(`${url}&projection=summary`, '').expect(401);
+  }, 30_000);
+
   it('requires a material code and registered supplier for new material lines without requiring a master-data match', async () => {
     const defect = await create();
     const source = (material: ProcessDefectMaterialInputDto) => [{ defectId: defect.id, expectedVersion: defect.version,

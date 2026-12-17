@@ -139,6 +139,16 @@ export class SupplierQualityService {
     return profile;
   }
 
+  ledgerProfileReferences(transaction: AdminTransaction, organizationId: string, references: readonly { supplierProfileId?: string | null; supplierOrganizationId?: string | null }[]) {
+    const ids = [...new Set(references.flatMap(reference => reference.supplierProfileId ? [reference.supplierProfileId] : []))];
+    const organizationIds = [...new Set(references.flatMap(reference => !reference.supplierProfileId && reference.supplierOrganizationId ? [reference.supplierOrganizationId] : []))];
+    if (!ids.length && !organizationIds.length) return [];
+    return transaction.supplierBusinessProfile.findMany({ where: { ownerOrganizationId: organizationId,
+      OR: [{ id: { in: ids } }, { supplierOrganizationId: { in: organizationIds } }] },
+      orderBy: [{ businessCode: 'asc' }, { id: 'asc' }],
+      select: { id: true, supplierOrganizationId: true, displayName: true, businessCode: true, version: true } });
+  }
+
   async collaborationProfile(transaction: AdminTransaction, organizationId: string, profileId: string) {
     await transaction.$queryRaw`SELECT id FROM supplier_business_profiles WHERE id = ${profileId}::uuid AND owner_organization_id = ${organizationId}::uuid FOR SHARE`;
     const profile = await this.performanceProfile(transaction, organizationId, profileId);
