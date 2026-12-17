@@ -56,11 +56,11 @@ function docker(...args) {
   return execFileSync('docker', args, { encoding: 'utf8', timeout: 30_000 }).trim();
 }
 
-function request(port, path, acceptEncoding, authenticated = false) {
+function request(port, path, acceptEncoding, authenticated = false, method = 'GET') {
   return new Promise((resolve, reject) => {
     const headers = acceptEncoding ? { 'Accept-Encoding': acceptEncoding, Via: '1.1 proxy' } : {};
     if (authenticated) headers.Cookie = 'qms_session=fixture';
-    const outgoing = get({ host: '127.0.0.1', port, path, headers }, (response) => {
+    const outgoing = get({ host: '127.0.0.1', port, path, headers, method }, (response) => {
       const chunks = [];
       response.on('data', (chunk) => chunks.push(chunk));
       response.on('error', reject);
@@ -194,5 +194,56 @@ test('nginx negotiates gzip sidecars without exposing or caching excluded respon
     assert.equal(denied.status, 401);
     assert.equal(denied.headers['cache-control'], 'no-store');
     assert.equal(denied.headers['content-encoding'], undefined);
+  });
+
+  await context.test('only the defect summary GET negotiates JSON compression', async () => {
+    const list = '/api/v1/process-quality/defects';
+    const summary = `${list}?page=1&projection=summary`;
+    const encoded = await request(port, summary, 'gzip', true);
+    assert.equal(encoded.status, 200);
+    assert.equal(encoded.headers['content-encoding'], 'gzip');
+    assert.equal(encoded.headers.vary, 'Accept-Encoding');
+    assert.equal(encoded.headers['cache-control'], 'private, no-store');
+    assert.equal(gunzipSync(encoded.body).toString(), graph);
+
+    for (const [path, encoding, method] of [
+      [summary, undefined, 'GET'],
+      [summary, 'gzip;q=0', 'GET'],
+      [summary, 'gzip', 'POST'],
+      [list, 'gzip', 'GET'],
+      [`${list}/fixture?projection=summary`, 'gzip', 'GET'],
+    ]) {
+      const identity = await request(port, path, encoding, true, method);
+      assert.equal(identity.status, 200);
+      assert.equal(identity.headers['content-encoding'], undefined);
+      assert.equal(identity.headers['cache-control'], 'private, no-store');
+      assert.equal(identity.body.toString(), graph);
+    }
+  });
+
+  await context.test('only approved business list GETs negotiate gzip', async () => {
+    const approved = [
+      '/process-quality/shipment-reports', '/supplier-incoming/inspections', '/supplier-incoming/defects',
+      '/supplier-incoming/problems', '/supplier-incoming/key-material-checks', '/problem-index/process-followup',
+      '/problem-index/customer-followup', '/supplier-quality/problems', '/supplier-portal/problems',
+    ];
+    for (const route of approved) {
+      const path = `/api/v1${route}`;
+      const result = await request(port, `${path}?page=1&pageSize=20`, 'br, gzip', true);
+      assert.equal(result.status, 200);
+      assert.equal(result.headers['content-encoding'], 'gzip', route);
+      assert.equal(result.headers.vary, 'Accept-Encoding');
+      assert.equal(result.headers['cache-control'], 'private, no-store');
+      assert.equal(gunzipSync(result.body).toString(), graph);
+      for (const [url, method, encoding] of [[path, 'POST', 'gzip'], [path, 'HEAD', 'gzip'], [`${path}/fixture`, 'GET', 'gzip'], [`${path}:fixture`, 'GET', 'gzip'], [path, 'GET', 'gzip;q=0'], [path, 'GET', undefined]]) {
+        const unchanged = await request(port, url, encoding, true, method);
+        assert.equal(unchanged.headers['content-encoding'], undefined, `${method} ${url}`);
+        assert.equal(unchanged.headers['cache-control'], 'private, no-store');
+      }
+    }
+    for (const route of ['/problem-index', '/customer-quality/ledger', '/supplier-quality/profiles', '/supplier-incoming/solderability-records', '/admin/console/data-exchanges', '/my-inbox/tasks']) {
+      const result = await request(port, `/api/v1${route}`, 'gzip', true);
+      assert.equal(result.headers['content-encoding'], undefined, route);
+    }
   });
 });

@@ -1,5 +1,9 @@
 import 'reflect-metadata';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { get, type IncomingHttpHeaders } from 'node:http';
+import { gunzipSync } from 'node:zlib';
 import { Test } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -12,6 +16,96 @@ import { type ProcessDefectDto, type ProcessDefectMaterialInputDto } from '../..
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || new URL(databaseUrl).port === '55440') throw new Error('An independent disposable PostgreSQL database is required');
+
+async function checkSummaryGateway(apiPort: number, listPath: string, detailId: string, otherOrganizationId: string, cookie: string) {
+  const container = `qms-ledger-gzip-${randomUUID()}`;
+  const docker = (args: string[], input?: string) => execFileSync('docker', args, { encoding: 'utf8', input, timeout: 30_000 }).trim();
+  const config = readFileSync(new URL('../../../../deployment/nginx.conf', import.meta.url), 'utf8')
+    .replaceAll('http://api:3000', `http://host.docker.internal:${apiPort}`)
+    .replace('server_name _;', 'server_name _;\n    add_header X-Test-Upstream-Header-Time $upstream_header_time always;');
+  let probeError: unknown;
+  try {
+    docker(['run', '--detach', '--rm', '--pull=never', '--name', container, '--publish', '127.0.0.1::80', 'nginx:1.29-alpine', 'sleep', '300']);
+    docker(['exec', '-i', container, 'sh', '-c', 'cat > /etc/nginx/conf.d/default.conf && nginx -t && nginx'], config);
+    const base = `http://${docker(['port', container, '80/tcp'])}`;
+    const fetchRaw = (path: string, encoding: string, session = cookie, method = 'GET') => new Promise<{
+      status: number | undefined; headers: IncomingHttpHeaders; body: Buffer; firstByteMs: number; downloadMs: number;
+    }>((resolve, reject) => {
+      const started = performance.now();
+      const client = get(`${base}${path}`, { method, headers: { 'Accept-Encoding': encoding, Cookie: session, Via: '1.1 qms-test' } }, response => {
+        const firstByte = performance.now();
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('error', reject);
+        response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks),
+          firstByteMs: firstByte - started, downloadMs: performance.now() - firstByte }));
+      });
+      client.setTimeout(5_000, () => client.destroy(new Error('Ledger gateway timed out')));
+      client.on('error', reject);
+    });
+    const summaryPath = `${listPath}&projection=summary`;
+    const identity = await fetchRaw(summaryPath, 'identity');
+    const compressed = await fetchRaw(summaryPath, 'gzip');
+    expect(identity.status).toBe(200);
+    expect(compressed.status).toBe(200);
+    expect(compressed.headers['content-encoding']).toBe('gzip');
+    expect(compressed.headers.vary).toMatch(/\bAccept-Encoding\b/i);
+    expect(identity.headers['content-encoding']).toBeUndefined();
+    expect(compressed.headers['cache-control']).toBe(identity.headers['cache-control']);
+    expect(gunzipSync(compressed.body)).toEqual(identity.body);
+    expect(compressed.body.length).toBeLessThanOrEqual(identity.body.length / 2);
+    const expectedPage = JSON.parse(identity.body.toString('utf8'));
+    expect(expectedPage).toMatchObject({ page: 1, pageSize: 20, total: 20 });
+    expect(expectedPage.items).toHaveLength(20);
+    for (const [path, status, session, method] of [
+      [listPath, 200, cookie, 'GET'],
+      [`/api/v1/process-quality/defects/${detailId}`, 200, cookie, 'GET'],
+      [summaryPath, 401, '', 'GET'],
+      [`${summaryPath}&organizationId=${otherOrganizationId}`, 403, cookie, 'GET'],
+      [summaryPath, 403, '', 'POST'],
+    ] as const) {
+      const result = await fetchRaw(path, 'gzip', session, method);
+      expect(result.status).toBe(status);
+      expect(result.headers['content-encoding']).toBeUndefined();
+    }
+    const observations: Record<string, { firstByteMs: number; downloadMs: number }[]> = { identity: [], gzip: [] };
+    for (let round = 0; round < 10; round += 1) {
+      for (const encoding of round % 2 === 0 ? ['identity', 'gzip'] : ['gzip', 'identity']) {
+        const result = await fetchRaw(summaryPath, encoding);
+        expect(result.status).toBe(200);
+        observations[encoding]!.push({ firstByteMs: +result.firstByteMs.toFixed(1), downloadMs: +result.downloadMs.toFixed(1) });
+      }
+    }
+    const capabilitiesPath = `/api/v1/process-quality/ledger-workflow-configuration/capabilities?organizationId=${expectedPage.items[0].organizationId}`;
+    async function measureCapabilities(concurrent: boolean) {
+      const capabilities = fetchRaw(capabilitiesPath, 'identity');
+      if (concurrent) expect((await fetchRaw(summaryPath, 'gzip')).status).toBe(200);
+      const result = await capabilities;
+      expect(result.status).toBe(200);
+      const upstreamHeaderMs = Number(result.headers['x-test-upstream-header-time']) * 1000;
+      expect(Number.isFinite(upstreamHeaderMs)).toBe(true);
+      return upstreamHeaderMs;
+    }
+    const upstreamHeaderMs: { single: number[]; concurrent: number[] } = { single: [], concurrent: [] };
+    for (let round = 0; round < 10; round += 1) {
+      for (const mode of round % 2 === 0 ? ['single', 'concurrent'] as const : ['concurrent', 'single'] as const) {
+        upstreamHeaderMs[mode].push(await measureCapabilities(mode === 'concurrent'));
+      }
+    }
+    console.info('ledger gateway comparison:', JSON.stringify({ identityBytes: identity.body.length, gzipBytes: compressed.body.length, observations, capabilitiesUpstreamHeaderMs: upstreamHeaderMs }));
+  } catch (error) {
+    probeError = error;
+    throw error;
+  } finally {
+    try {
+      const present = docker(['ps', '--all', '--quiet', '--filter', `name=^/${container}$`]);
+      if (present) docker(['rm', '--force', container]);
+    } catch (cleanupError) {
+      if (!probeError) throw cleanupError;
+      console.error('Ledger gateway cleanup failed', cleanupError);
+    }
+  }
+}
 
 describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
   let app: INestApplication;
@@ -36,7 +130,8 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new GlobalExceptionFilter());
-    await app.init();
+    if (process.env.QMS_VERIFY_LEDGER_GZIP === 'true') await app.listen(0, '127.0.0.1');
+    else await app.init();
     prisma = app.get(PrismaService);
     ledger = app.get(ProcessDefectLedgerService);
     const [server] = await prisma.$queryRaw<{ server_version_num: string }[]>`SHOW server_version_num`;
@@ -127,7 +222,8 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
     }
     await readPage(`${url}&projection=summary&organizationId=${otherOrganizationId}`).expect(403);
     await readPage(`${url}&projection=summary`, '').expect(401);
-  }, 30_000);
+    if (process.env.QMS_VERIFY_LEDGER_GZIP === 'true') await checkSummaryGateway(app.getHttpServer().address().port, url, defect.id, otherOrganizationId, people.leader.cookie);
+  }, process.env.QMS_VERIFY_LEDGER_GZIP === 'true' ? 120_000 : 30_000);
 
   it('requires a material code and registered supplier for new material lines without requiring a master-data match', async () => {
     const defect = await create();
