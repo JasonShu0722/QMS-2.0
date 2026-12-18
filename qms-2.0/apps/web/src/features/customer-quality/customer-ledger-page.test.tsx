@@ -32,6 +32,7 @@ const preview = { items: [{ rowNumber: 2, outcome: 'PREVIEW', complaintId: null,
 beforeEach(() => {
   localStorage.clear();
   vi.stubEnv('NODE_ENV', 'development');
+  useWorkTabsStore.getState().reset();
   useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:user`);
   vi.mocked(getSession).mockReset().mockResolvedValue({ userId: 'user', organizationId: org, accountType: 'INTERNAL', landingPath: '/app/workbench' });
   vi.mocked(csrfToken).mockReset().mockResolvedValue('csrf');
