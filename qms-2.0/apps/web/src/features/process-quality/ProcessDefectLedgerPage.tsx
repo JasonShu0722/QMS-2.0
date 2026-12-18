@@ -174,7 +174,11 @@ function ScopedProcessLedger({ organizationId, defectId }: { organizationId: str
         const query = new URLSearchParams({ organizationId: target });
         const capability = await apiRequest<BoardCapabilities>(`/api/v1/process-quality/ledger-workflow-configuration/capabilities?${query}`, { signal, cache: 'no-store' }, { handleForbiddenLocally: true });
         if (!Array.isArray(capability?.boards)) throw new ApiError({ code: 'CLIENT_INVALID_RESPONSE', message: '台账能力响应无效' });
-        return ['process-quality:defects:read'];
+        const grants = ['process-quality:defects:read'];
+        if (capability.boards.some(board => ['REGISTRATION', 'ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION'].includes(board))) grants.push('process-quality:defects:write');
+        if (capability.boards.includes('CLOSURE')) grants.push('process-quality:defects:close');
+        if (capability.boards.includes('MATERIAL_REVIEW')) grants.push('process-quality:materials:review');
+        return grants;
       } }).then(result => {
         if (controller.signal.aborted) return;
         if (!result.permissions.includes('process-quality:defects:read')) {

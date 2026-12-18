@@ -78,7 +78,7 @@ it('uses only target authorization for the cross-organization defects deep link 
     if (path === scopedPermissions) throw new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: 'Missing system permission' }, 403);
     if (path === scopedCapabilities) {
       if (!targetAllowed) throw refusal();
-      return { boards: [] };
+      return { boards: ['REGISTRATION'] };
     }
     if (path === permissionsPath) return ownPermissions();
     if (path.startsWith('/api/v1/process-quality/defects?') && new URLSearchParams(path.split('?')[1]).get('organizationId') === target) return result([]);
@@ -86,6 +86,7 @@ it('uses only target authorization for the cross-organization defects deep link 
   });
   mount(`/app/process-quality?organizationId=${target}`);
   const draft = await content().findByLabelText('搜索制程不良', {}, { timeout: 5000 });
+  expect(await content().findByRole('button', { name: /登\s*记\s*不\s*良/ })).toBeVisible();
   expect(apiRequest).toHaveBeenCalledWith(scopedPermissions, expect.anything(), expect.anything());
   expect(apiRequest).toHaveBeenCalledWith(scopedCapabilities, expect.anything(), { handleForbiddenLocally: true });
   fireEvent.change(draft, { target: { value: '保留的目标组织草稿' } });
