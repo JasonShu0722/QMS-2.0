@@ -40,10 +40,11 @@ it('shares the provider permissions through refresh, pagination, and review revo
   const permissionPath = '/api/v1/system/my-permissions';
   const permissionReads = () => vi.mocked(apiRequest).mock.calls.filter(([path]) => path === permissionPath);
   const sessionScope = 'INTERNAL:org-1:user-1';
-  let grants = permissions.permissions;
+  const granted = { organizationId: 'org-1', permissions: permissions.permissions };
+  let permissionResponse = Promise.resolve(granted);
   const submitted = { ...pack, status: 'SUBMITTED' };
   vi.mocked(apiRequest).mockImplementation(async path => {
-    if (path === permissionPath) return { organizationId: 'org-1', permissions: grants } as never;
+    if (path === permissionPath) return await permissionResponse as never;
     if (path === '/api/v1/supplier-ppap/p1') return submitted as never;
     return { ...page, items: [submitted], total: 40 } as never;
   });
@@ -67,9 +68,18 @@ it('shares the provider permissions through refresh, pagination, and review revo
     const review = await screen.findByRole('dialog', { name: '确认审核结论' });
     await waitFor(() => expect(review).toBeVisible());
 
-    grants = ['supplier-ppap:read'];
+    let resolvePermissions!: (value: typeof granted) => void;
+    permissionResponse = new Promise(resolve => { resolvePermissions = resolve; });
+    act(() => publishSessionSignal('revalidate'));
+    expect(review).toBeInTheDocument();
+    expect(within(review).getByRole('button', { name: /^确\s*定$/ })).toBeDisabled();
+    await act(async () => { resolvePermissions(granted); });
+    expect(screen.getByRole('dialog', { name: '确认审核结论' })).toBe(review);
+    expect(within(drawer).getByLabelText('审核意见')).toHaveValue('文件有效');
+
+    permissionResponse = Promise.resolve({ ...granted, permissions: ['supplier-ppap:read'] });
     await act(async () => { publishSessionSignal('revalidate'); });
-    expect(permissionReads()).toHaveLength(2);
+    expect(permissionReads()).toHaveLength(3);
     expect(drawer).toBeVisible();
     expect(within(drawer).getByText('M-1')).toBeVisible();
     expect(screen.queryByRole('button', { name: '新建 PPAP' })).not.toBeInTheDocument();
@@ -174,6 +184,58 @@ it('aborts a pending PPAP supplier read on unmount', async () => {
   expect(signal.aborted).toBe(false);
   unmount();
   expect(signal.aborted).toBe(true);
+});
+
+it('preserves PPAP detail drafts during revalidation but clears them on write revocation', async () => {
+  const sessionScope = 'INTERNAL:org-1:user-1';
+  const granted = { organizationId: 'org-1', permissions: permissions.permissions };
+  let permissionResponse = Promise.resolve(granted);
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path === '/api/v1/system/my-permissions') return await permissionResponse as never;
+    return String(path).endsWith('/p1') ? pack as never : page as never;
+  });
+  const file = { id: 'unbound', status: 'AVAILABLE', scanStatus: 'CLEAN' } as Parameters<NonNullable<Parameters<typeof AttachmentPanel>[0]['onReady']>>[0];
+  vi.mocked(AttachmentPanel).mockImplementation(({ fileIds, readOnly, onReady }) => <><span>{fileIds?.join(',')}</span><button disabled={readOnly} onClick={() => onReady?.(file)}>选择证据</button></>);
+  useWorkTabsStore.getState().bindSession(sessionScope);
+  const view = render(<InternalAccessProvider sessionScope={sessionScope}><SupplierPpapPage /></InternalAccessProvider>);
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: '查看与审核' }));
+    const drawer = within(await screen.findByRole('dialog', { name: 'PPAP 资料包详情' }));
+    fireEvent.click(await drawer.findByRole('button', { name: '选择证据' }));
+    const bind = drawer.getByRole('button', { name: '绑定扫描证据' });
+    expect(bind).toBeEnabled();
+    fireEvent.click(drawer.getByRole('button', { name: '新增检查项' }));
+    const draft = await screen.findByLabelText('检查项编码');
+    fireEvent.change(draft, { target: { value: 'CUSTOM' } });
+
+    let resolvePermissions!: (value: typeof granted) => void;
+    permissionResponse = new Promise(resolve => { resolvePermissions = resolve; });
+    act(() => publishSessionSignal('revalidate'));
+    expect(bind).toBeInTheDocument();
+    expect(bind).toBeDisabled();
+    expect(drawer.getByRole('button', { name: '选择证据' })).toBeDisabled();
+    expect(drawer.getByText('unbound')).toBeInTheDocument();
+    expect(draft).toBeDisabled();
+    await act(async () => { resolvePermissions(granted); });
+    expect(bind).toBeEnabled();
+    expect(draft).toHaveValue('CUSTOM');
+    expect(draft).toBeEnabled();
+
+    permissionResponse = Promise.resolve({ ...granted, permissions: ['supplier-ppap:read', 'supplier-ppap:review'] });
+    await act(async () => { publishSessionSignal('revalidate'); });
+    expect(bind).not.toBeInTheDocument();
+    expect(draft).not.toBeInTheDocument();
+    expect(drawer.queryByText('unbound')).not.toBeInTheDocument();
+
+    permissionResponse = Promise.resolve(granted);
+    await act(async () => { publishSessionSignal('revalidate'); });
+    expect(drawer.getByRole('button', { name: '绑定扫描证据' })).toBeDisabled();
+    fireEvent.click(drawer.getByRole('button', { name: '新增检查项' }));
+    expect(await screen.findByLabelText('检查项编码')).toHaveValue('');
+  } finally {
+    view.unmount();
+    useWorkTabsStore.getState().reset();
+  }
 });
 
 it('keeps unbound PPAP item evidence when closing the package is declined', async () => {

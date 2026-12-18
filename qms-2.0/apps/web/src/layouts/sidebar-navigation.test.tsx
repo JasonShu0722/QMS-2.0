@@ -32,19 +32,14 @@ const context: ConsoleContext = {
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const session = { user: { id: 'actor', organizationId: 'a', accountType: 'INTERNAL' }, landingPath: '/app/workbench', securityState: 'AUTHENTICATED' };
 const getContext = vi.mocked(getConsoleContext);
-let finishSession: (value: Response) => void;
 const originalNodeEnvironment = process.env.NODE_ENV;
 
 beforeEach(() => {
   process.env.NODE_ENV = 'development';
   localStorage.clear(); sessionStorage.clear(); useWorkTabsStore.getState().reset();
   getContext.mockReset(); getContext.mockResolvedValue(context);
-  let reads = 0;
   vi.stubGlobal('fetch', vi.fn(async (path: string) => {
-    if (path.endsWith('/auth/session')) {
-      if (++reads === 1) return response(session);
-      return new Promise<Response>(resolve => { finishSession = resolve; });
-    }
+    if (path.endsWith('/auth/session')) return response(session);
     return response({ items: [], organizationId: 'a', permissions: ['supplier-pcn:requests:read', 'supplier-quality:problems:read'] });
   }));
 });
@@ -65,7 +60,7 @@ function GuardProbe() {
   return <div>Workbench<button onClick={() => setDirty(value => !value)}>Toggle dirty</button><button onClick={() => setBusy(value => !value)}>Toggle busy</button></div>;
 }
 
-it('restores business scroll and expanded domains only after the real route session gate succeeds', async () => {
+it('retains business scroll and expanded domains without reverifying on ordinary navigation', async () => {
   mount();
   await screen.findByRole('navigation', { name: '内部领域导航' });
   fireEvent.click(businessNavigation().getByRole('button', { name: '质量数据' }));
@@ -73,39 +68,35 @@ it('restores business scroll and expanded domains only after the real route sess
   const sidebar = document.querySelector<HTMLElement>('.qms-primary-navigation')!;
   sidebar.scrollTop = 240; fireEvent.scroll(sidebar);
   fireEvent.click(businessNavigation().getByRole('link', { name: '供应商问题台账' }));
-  expect(sidebar.isConnected).toBe(false);
-  expect(screen.queryByRole('navigation', { name: '内部领域导航' })).not.toBeInTheDocument();
-  await act(async () => finishSession(response(session)));
-  await screen.findByRole('navigation', { name: '内部领域导航' });
+  await screen.findByText('Supplier ledger');
+  expect(sidebar.isConnected).toBe(true);
+  expect(vi.mocked(fetch).mock.calls.filter(([path]) => typeof path === 'string' && path.endsWith('/auth/session'))).toHaveLength(1);
   expect(businessNavigation().getByRole('button', { name: '质量数据' })).toHaveAttribute('aria-expanded', 'true');
   expect(await businessNavigation().findByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'true');
   expect(document.querySelector<HTMLElement>('.qms-primary-navigation')!.scrollTop).toBe(240);
 });
 
-it('restores the collapsed business rail after a verified route remount', async () => {
+it('retains the collapsed business rail on ordinary navigation', async () => {
   mount('business', '/app/supplier-pcn');
   fireEvent.click(await screen.findByRole('button', { name: '收起业务菜单' }));
   const sidebar = document.querySelector<HTMLElement>('.qms-primary-navigation')!;
   sidebar.scrollTop = 90; fireEvent.scroll(sidebar);
   fireEvent.click(within(sidebar).getByRole('link', { name: '综合工作台' }));
-  await act(async () => finishSession(response(session)));
+  await screen.findByText('Workbench');
   expect(await screen.findByRole('button', { name: '展开业务菜单' })).toBeInTheDocument();
   expect(document.querySelector<HTMLElement>('.qms-primary-navigation')!.scrollTop).toBe(90);
 });
 
-it('restores console scroll after both gates without caching the old menu or a pending clamp', async () => {
+it('restores console scroll after the target gate without caching the old menu or a pending clamp', async () => {
   mount('console');
   await screen.findByText('Verified console page');
   const sidebar = document.querySelector<HTMLElement>('.qms-console-menu')!;
   fireEvent.click(within(sidebar).getByRole('button', { name: '平台与流程配置' }));
   sidebar.scrollTop = 220; fireEvent.scroll(sidebar);
-  fireEvent.click(within(sidebar).getByRole('link', { name: '流程管理' }));
-  expect(sidebar.isConnected).toBe(false);
-  expect(screen.queryByRole('link', { name: '用户与任职' })).not.toBeInTheDocument();
   let finishContext!: (value: ConsoleContext) => void;
   getContext.mockReturnValueOnce(new Promise(resolve => { finishContext = resolve; }));
-  await act(async () => finishSession(response(session)));
-  await waitFor(() => expect(finishContext).toBeDefined());
+  fireEvent.click(within(sidebar).getByRole('link', { name: '流程管理' }));
+  expect(screen.queryByRole('link', { name: '用户与任职' })).not.toBeInTheDocument();
   const pendingSidebar = document.querySelector<HTMLElement>('.qms-console-menu')!;
   expect(within(pendingSidebar).queryByRole('link', { name: '用户与任职' })).not.toBeInTheDocument();
   pendingSidebar.scrollTop = 0; fireEvent.scroll(pendingSidebar);
@@ -116,12 +107,11 @@ it('restores console scroll after both gates without caching the old menu or a p
   expect(screen.getByRole('link', { name: '流程管理' })).toHaveAttribute('aria-current', 'page');
 });
 
-it('retains console collapse through a verified route remount', async () => {
+it('retains console collapse through route context verification', async () => {
   mount('console');
   await screen.findByText('Verified console page');
   fireEvent.click(screen.getByRole('button', { name: '折叠导航' }));
   fireEvent.click(within(document.querySelector<HTMLElement>('.qms-console-menu')!).getByRole('link', { name: '管理首页' }));
-  await act(async () => finishSession(response(session)));
   await screen.findByText('Verified console page');
   expect(screen.getByRole('button', { name: '展开导航' })).toBeInTheDocument();
 });

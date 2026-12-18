@@ -734,7 +734,7 @@
           },
           {
             "path": "apps/web/src/layouts/sidebar-navigation.test.tsx",
-            "sha256": "4ee5489edf61065039ef0434142c09f95ed86fdff6041af5b96db50015bc15fc"
+            "sha256": "eddb2a6838a8f1d88fb4006438ad3e9578e4f6049681bd33fc1d9866a33463e5"
           },
           {
             "path": "apps/web/src/interaction-preview/console/ConsolePreview.test.tsx",

@@ -20,7 +20,7 @@ it.each([false, true])('retains the real issuer attempt and freezes sibling edit
   vi.mocked(csrfToken).mockResolvedValue('csrf');
   let writes = 0;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
-    if (path === '/api/v1/system/my-permissions') return { permissions: ['supplier-quality:issues:read', 'supplier-quality:issues:issue'] } as never;
+    if (path === '/api/v1/system/my-permissions') return { organizationId: 'org', permissions: ['supplier-quality:issues:read', 'supplier-quality:issues:issue'] } as never;
     if (path.includes('reference-options')) return { items: [], total: 0 } as never;
     if (path.includes('assignment-options')) return { items: [{ assignmentId, userId: 'sqe', username: 'sqe', fullName: 'SQE', departmentId: 'section', departmentName: 'Supplier quality', positionName: 'Engineer' }], total: 1 } as never;
     if (init?.method === 'POST') { if (writes++ === 0) throw new TypeError('Response lost'); return { supplierProblemId: id } as never; }

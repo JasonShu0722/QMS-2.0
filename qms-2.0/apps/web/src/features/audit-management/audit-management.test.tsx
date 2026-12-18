@@ -140,7 +140,7 @@ it('loads organization permissions and keeps Excel import available when the led
     : Promise.resolve(emptyPage) as never);
   render(<AuditManagementPage />);
   expect(await screen.findByText('Excel 逐行导入')).toBeVisible();
-  expect(apiRequest).toHaveBeenCalledWith('/api/v1/system/my-permissions', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(apiRequest).toHaveBeenCalledWith('/api/v1/system/my-permissions', expect.objectContaining({ cache: 'no-store' }), { handleForbiddenLocally: true });
 });
 
 it('submits a version-checked review decision', async () => {
@@ -259,7 +259,7 @@ it('hides review actions for a read-only user', async () => {
   vi.mocked(apiRequest).mockImplementation((path) => String(path).includes('/my-permissions') ? Promise.resolve(readOnly) as never : Promise.resolve(importPage) as never);
   render(<AuditManagementPage />);
   await screen.findByText('cust-001');
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/system/my-permissions', expect.any(Object)));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/system/my-permissions', expect.objectContaining({ cache: 'no-store' }), { handleForbiddenLocally: true }));
   expect(screen.queryByRole('button', { name: /接\s*受/ })).toBeNull();
   expect(screen.queryByRole('button', { name: /拒\s*绝/ })).toBeNull();
 });
@@ -340,6 +340,6 @@ it.each([
   vi.mocked(apiRequest).mockImplementation((path) => String(path).includes('/my-permissions') ? Promise.resolve(permissions) as never : Promise.resolve(acceptedPage) as never);
   render(<AuditManagementPage />);
   await screen.findByText('cust-001');
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/system/my-permissions', expect.any(Object)));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/system/my-permissions', expect.objectContaining({ cache: 'no-store' }), { handleForbiddenLocally: true }));
   expect(screen.queryByRole('button', { name: '发起正式问题' })).toBeNull();
 });
