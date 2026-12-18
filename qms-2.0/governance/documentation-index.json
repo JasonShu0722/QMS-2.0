@@ -630,7 +630,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "3673ade8a4c21398621784974b1866eed62fcf563eb42208211c8f5fb47c8519"
+            "sha256": "0d58d2f5beb90003fa724eca39c9d1f0e949cdc78358288b35aa268b4bb456a3"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
@@ -722,7 +722,7 @@
           },
           {
             "path": "apps/web/src/layouts/InternalLayout.tsx",
-            "sha256": "aa9f260d564f7e441dc6a8d281bcd1757e3a655d5d8ff8a2ab5fd6dd37cb3232"
+            "sha256": "f5b6765201dd63e9c504aabb0fe3512a8f1b1728e058e2fd26f4e3eaa0d9f806"
           },
           {
             "path": "apps/web/src/layouts/sidebarState.ts",
@@ -746,7 +746,7 @@
           },
           {
             "path": "apps/web/src/layouts/shell.css",
-            "sha256": "de02bf94009df6ebe1afa487581ce3524d755baed0261049305a78fcf7dce1f2"
+            "sha256": "7aada0eaef8994f77055cd139d9e8a60c91ca5d33528de8054b01ea517a04dbd"
           },
           {
             "path": "apps/web/src/console/console.css",

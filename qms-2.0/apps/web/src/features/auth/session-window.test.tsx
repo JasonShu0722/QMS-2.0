@@ -181,20 +181,23 @@ it('never revives a stale A session over a batched A to B to A store transition'
   expect(await screen.findByRole('textbox')).toHaveValue('');
 });
 
-it('does not remount an old authorization projection across a path A to B to A round trip', async () => {
-  const pending: ((value: Response) => void)[] = [];
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(session())).mockImplementation(() => new Promise(resolve => pending.push(resolve))));
+it('keeps the current verified session across ordinary navigation, but blocks on explicit revalidation', async () => {
+  let finish!: (value: Response) => void;
+  const fetcher = vi.fn().mockResolvedValueOnce(response(session())).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  vi.stubGlobal('fetch', fetcher);
   function Navigation() { const navigate = useNavigate(); return <><button onClick={() => navigate('/app/b')}>go B</button><button onClick={() => navigate('/app/a')}>go A</button></>; }
   render(<MemoryRouter initialEntries={['/app/a']}><Navigation /><AuthenticatedRoute accountType="INTERNAL"><Draft /></AuthenticatedRoute></MemoryRouter>);
-  await screen.findByRole('textbox');
+  const draft = await screen.findByRole('textbox');
+  fireEvent.change(draft, { target: { value: 'retained draft' } });
   fireEvent.click(screen.getByRole('button', { name: 'go B' }));
-  expect(screen.queryByLabelText('draft')).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox')).toBe(draft);
   fireEvent.click(screen.getByRole('button', { name: 'go A' }));
-  expect(screen.queryByLabelText('draft')).not.toBeInTheDocument();
-  await act(async () => pending[0]!(response(session('obsolete'))));
-  expect(screen.queryByLabelText('draft')).not.toBeInTheDocument();
-  await act(async () => pending[1]!(response(session())));
-  expect(await screen.findByRole('textbox')).toHaveValue('');
+  expect(screen.getByRole('textbox')).toHaveValue('retained draft');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  act(() => publishSessionSignal('revalidate'));
+  expect(await screen.findByRole('dialog')).toBeVisible();
+  await act(async () => finish(response(session())));
+  expect(await screen.findByRole('textbox')).toHaveValue('retained draft');
 });
 
 it.each(['regenerate', 'enroll'] as const)('retains actual one-time codes after the embedded security %s POST triggers session revalidation', async kind => {

@@ -19,7 +19,7 @@ export function AuthenticatedRoute({ accountType, children }: AuthenticatedRoute
   const { t, locale } = useLanguage();
   const location = useLocation();
   const [retryCount, setRetryCount] = useState(0);
-  const scope = useMemo(() => Symbol('authenticated-route'), [location.pathname]);
+  const scope = useMemo(() => Symbol('authenticated-route'), [accountType]);
   const currentScope = useRef(scope); currentScope.current = scope;
   const [verified, setVerified] = useState<{ scope: symbol; session: SessionView }>();
   const active = useRef<{ generation: number; controller?: AbortController; pending?: boolean }>({ generation: 0 });

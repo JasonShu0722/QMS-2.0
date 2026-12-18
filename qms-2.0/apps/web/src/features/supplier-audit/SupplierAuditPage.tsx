@@ -3,6 +3,7 @@ import { Alert, Button, Descriptions, Drawer, Empty, Form, Input, InputNumber, S
 import { useEffect, useRef, useState } from 'react';
 import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
 import { ApiError, apiRequest, csrfToken, safeAccountError } from '../../api/client';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
 import { AuditPlanSelect } from './AuditPlanSelect';
@@ -35,7 +36,7 @@ export function SupplierAuditPage() {
   const [rows, setRows] = useState<RecordItem[]>([]); const [total, setTotal] = useState(0); const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true); const [error, setError] = useState<string>(); const [revision, setRevision] = useState(0); const [selected, setSelected] = useState<RecordItem>();
   const can = (key: string) => permissions?.permissions.includes(key) ?? false;
-  useEffect(() => { let active = true; void apiRequest<Permissions>('/api/v1/system/my-permissions').then((value) => { if (active) { setPermissions(value); setPermissionError(undefined); } }, (cause) => { if (active) { setPermissions(undefined); setPermissionError(errorText(cause, '权限加载失败，请重试')); } }); return () => { active = false; }; }, [revision]);
+  useEffect(() => { let active = true; void readOrganizationPermissions(undefined, { force: revision > 0 }).then((value) => { if (active) { setPermissions(value); setPermissionError(undefined); } }, (cause) => { if (active) { setPermissions(undefined); setPermissionError(errorText(cause, '权限加载失败，请重试')); } }); return () => { active = false; }; }, [revision]);
   useEffect(() => { if (!permissions) return; let active = true; setLoading(true); setError(undefined); void Promise.all([can('supplier-audit:records:read') ? apiRequest<RecordPage>(`/api/v1/supplier-audit/records?page=${page}&pageSize=${pageSize}`) : Promise.resolve({ items: [], total: 0, page, pageSize }), can('supplier-audit:plans:read') ? apiRequest<PlanPage>(`/api/v1/supplier-audit/plans?page=${planPage}&pageSize=${planPageSize}`) : Promise.resolve({ items: [], total: 0, page: planPage, pageSize: planPageSize })]).then(([records, planResult]) => { if (active) { setRows(records.items); setTotal(records.total); setPlans(planResult.items); setPlanTotal(planResult.total); } }).catch((cause) => { if (active) { setRows([]); setPlans([]); setError(errorText(cause, '供应商审核加载失败，请重试')); } }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [page, pageSize, planPage, planPageSize, permissions, revision]);
   async function submitPlan(plan: Plan) { setPlanBusy(true); setPlanError(undefined); try { await mutation(`/api/v1/supplier-audit/plans/${plan.id}/submit`, 'PUT', { expectedVersion: plan.version }); setRevision((value) => value + 1); } catch (cause) { setPlanError(errorText(cause, '提交计划失败，请重试')); } finally { setPlanBusy(false); } }
   const canReadPlans = can('supplier-audit:plans:read');

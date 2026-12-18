@@ -1,10 +1,10 @@
 {
   "internal-account": {
     "reviewedOn": "2026-12-11",
-    "reason": "V0.0.104 首轮复核，已对照正式页面的入口、代表步骤和脱敏截图。",
+    "reason": "V0.0.104 首轮复核入口、代表步骤和脱敏截图。#282 复核：新增制程目标组织判定不改变个人账号入口与操作。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "523ed7890ce205e3bc05fdd94cbaf82b7cb880aefcf3be5ed193136ba04b1db5",
-      "apps/web/src/features/navigation/internal-route-access.ts": "e9863d46e6ea7b82e73433540df844d1540027c501756d8890ac4fee63f31150",
+      "apps/web/src/features/navigation/internal-route-access.ts": "60056e9a9f4403b5f056d821fc8d9573c7bca3f3bd328fd61db178578d146481",
       "apps/web/src/features/account/AccountMenu.tsx": "1db8ef17f5d6f57b375719ff3fe1a79328de6baad70090d59e6782de5ce7bf92",
       "apps/web/src/features/account/AccountCenterPage.tsx": "eddbd7340db37e57bac38d7ac65838284e703c78168d6d87af8b08c3848a2b2b",
       "apps/web/src/features/account/AccountSettingsDialog.tsx": "221022fccd0c225e3defae24e3f06e3aa86c00c25d8aad9450e2801d31fef677",
@@ -25,46 +25,46 @@
   },
   "process-defect-ledger": {
     "reviewedOn": "2026-12-11",
-    "reason": "#280 复核：分页只读目标页，历史和供应商选择改为按需；入口、搜索、点开详情和按权限办理等指南步骤不变。",
+    "reason": "#280 复核：分页只读目标页，历史和供应商选择按需。#282 复核：目标组织深链核验和附件延迟加载不改变入口、搜索、详情及办理步骤。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "523ed7890ce205e3bc05fdd94cbaf82b7cb880aefcf3be5ed193136ba04b1db5",
-      "apps/web/src/features/navigation/internal-route-access.ts": "e9863d46e6ea7b82e73433540df844d1540027c501756d8890ac4fee63f31150",
-      "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "c428813e8d440b32e7ed416eb0d3fcb1cb69e1993d691b688e707a355d79d078",
+      "apps/web/src/features/navigation/internal-route-access.ts": "60056e9a9f4403b5f056d821fc8d9573c7bca3f3bd328fd61db178578d146481",
+      "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "7c2fd7de3d0993dc53b5b3bc6f0bff49550c059f22c025e38d1593abb6f649fb",
       "apps/api/src/modules/process-quality/process-defect-ledger.service.ts": "0814ac5fff384784ea891b4888807017f78185c62f1bb39925a2b1f5999dd2b9"
     }
   },
   "process-followup": {
     "reviewedOn": "2026-12-11",
-    "reason": "#280 复核：台账减负保留来源记录标识、版本及勾选入口，发起 8D 和跟进指南步骤不变。",
+    "reason": "#280 及 #282 复核：台账减负和目标授权调整保留来源标识、版本及勾选入口，发起 8D 和跟进指南步骤不变。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "523ed7890ce205e3bc05fdd94cbaf82b7cb880aefcf3be5ed193136ba04b1db5",
-      "apps/web/src/features/navigation/internal-route-access.ts": "e9863d46e6ea7b82e73433540df844d1540027c501756d8890ac4fee63f31150",
+      "apps/web/src/features/navigation/internal-route-access.ts": "60056e9a9f4403b5f056d821fc8d9573c7bca3f3bd328fd61db178578d146481",
       "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "e8b42f69834d15407987ded3b635632c18681bb0d3e33a1756379f7f6a2faf64",
       "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "f7685df2ae47bf71a5f1cf24413458826b6f04b89038e74ce2860768a579dbf0",
-      "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "c428813e8d440b32e7ed416eb0d3fcb1cb69e1993d691b688e707a355d79d078",
+      "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "7c2fd7de3d0993dc53b5b3bc6f0bff49550c059f22c025e38d1593abb6f649fb",
       "apps/web/src/features/process-quality/ProcessEightDIssueDrawer.tsx": "b062f9258dd29248d3b3fe91361b94caad60bb86038a5488b87b845997bd2d86",
       "apps/api/src/modules/process-quality/process-eight-d.service.ts": "1b047676d0c0f5a0d835f2c5ccf1950841834519b557951af879e478eef92638"
     }
   },
   "customer-ledger": {
     "reviewedOn": "2026-12-11",
-    "reason": "V0.0.104 首轮复核，已对照正式页面的入口、代表步骤和脱敏截图。",
+    "reason": "V0.0.104 首轮复核入口、代表步骤和脱敏截图。#282 复核：客诉目标组织重验不改变有权用户的办理步骤。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "523ed7890ce205e3bc05fdd94cbaf82b7cb880aefcf3be5ed193136ba04b1db5",
-      "apps/web/src/features/navigation/internal-route-access.ts": "e9863d46e6ea7b82e73433540df844d1540027c501756d8890ac4fee63f31150",
-      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "3673ade8a4c21398621784974b1866eed62fcf563eb42208211c8f5fb47c8519",
+      "apps/web/src/features/navigation/internal-route-access.ts": "60056e9a9f4403b5f056d821fc8d9573c7bca3f3bd328fd61db178578d146481",
+      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "0d58d2f5beb90003fa724eca39c9d1f0e949cdc78358288b35aa268b4bb456a3",
       "apps/api/src/modules/customer-quality/customer-complaint-ledger.service.ts": "90b94cdb3228790a3762f3ad911f69ed66261ee901b4491a03eccd53004e6168"
     }
   },
   "customer-followup": {
     "reviewedOn": "2026-12-11",
-    "reason": "V0.0.104 首轮复核，已对照正式页面的入口、代表步骤和脱敏截图。",
+    "reason": "V0.0.104 首轮复核入口、代表步骤和脱敏截图。#282 复核：台账目标组织重验不改变问题跟进入口与步骤。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "523ed7890ce205e3bc05fdd94cbaf82b7cb880aefcf3be5ed193136ba04b1db5",
-      "apps/web/src/features/navigation/internal-route-access.ts": "e9863d46e6ea7b82e73433540df844d1540027c501756d8890ac4fee63f31150",
+      "apps/web/src/features/navigation/internal-route-access.ts": "60056e9a9f4403b5f056d821fc8d9573c7bca3f3bd328fd61db178578d146481",
       "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "e8b42f69834d15407987ded3b635632c18681bb0d3e33a1756379f7f6a2faf64",
       "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "f7685df2ae47bf71a5f1cf24413458826b6f04b89038e74ce2860768a579dbf0",
-      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "3673ade8a4c21398621784974b1866eed62fcf563eb42208211c8f5fb47c8519",
+      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "0d58d2f5beb90003fa724eca39c9d1f0e949cdc78358288b35aa268b4bb456a3",
       "apps/api/src/modules/customer-quality/customer-eight-d.service.ts": "0621016f3d8c9c94855a16e87b8f5ef0d2151ea01ffbb74fa994e143458d72da"
     }
   }

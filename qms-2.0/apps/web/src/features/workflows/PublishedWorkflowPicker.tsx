@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiRequest } from '../../api/client';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { getWorkflow, getWorkflows, getWorkflowVersion, type WorkflowGraph } from './workflow-api';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
+import { subscribeSessionSignals } from '../auth/session-invalidation';
 
 type Binding = Pick<components['schemas']['StartSupplierPcnWorkflowDto'], 'workflowDefinitionId' | 'workflowVersionId'>;
 type PickerProps = {
@@ -35,7 +37,7 @@ function eligible({ nodes, transitions }: WorkflowGraph, kind: PickerProps['kind
 }
 
 async function loadOptions(organizationId: string, kind: PickerProps['kind'], signal: AbortSignal): Promise<Lookup> {
-  const access = await apiRequest<components['schemas']['PermissionsResponseDto']>('/api/v1/system/my-permissions', { signal });
+  const access = await readOrganizationPermissions(undefined, { signal });
   signal.throwIfAborted();
   if (access.organizationId !== organizationId || !access.permissions.includes('workflow:manage')) return { status: 'denied' };
 
@@ -75,7 +77,13 @@ export function PublishedWorkflowPicker(props: PickerProps) {
 function ScopedPicker({ organizationId, kind, disabled, onSelect }: PickerProps) {
   const [lookup, setLookup] = useState<Lookup>();
   const request = useRef<AbortController | undefined>(undefined);
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    const stop = subscribeSessionSignals(() => {
+      request.current?.abort();
+      setLookup(undefined);
+    });
+    return () => { stop(); request.current?.abort(); };
+  }, []);
 
   async function load() {
     request.current?.abort();

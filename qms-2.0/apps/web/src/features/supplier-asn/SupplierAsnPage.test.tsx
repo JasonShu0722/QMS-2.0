@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { apiRequest } from '../../api/client';
+import { ApiError, apiRequest, csrfToken } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
+import { publishSessionSignal } from '../auth/session-invalidation';
 import { SupplierAsnPage } from './SupplierAsnPage';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -28,6 +29,24 @@ beforeEach(() => {
   vi.mocked(apiRequest).mockReset().mockImplementation(async (path) => String(path).includes('my-permissions') ? { permissions: ['supplier-asn:read', 'supplier-asn:write', 'supplier-asn:submit', 'supplier-quality:profiles:read'] } as never : String(path).includes('profiles') ? { items: [] } as never : String(path).endsWith('/a1') ? asn as never : page as never);
 });
 afterEach(() => vi.unstubAllEnvs());
+
+it('clears the unwrapped ASN list and actions when a permission refresh is forbidden', async () => {
+  render(<SupplierAsnPage />);
+  await screen.findByRole('button', { name: '新建 ASN' });
+  fireEvent.click(screen.getByRole('button', { name: '查看与提交' }));
+  await screen.findByRole('dialog', { name: 'ASN 详情' });
+
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path === '/api/v1/system/my-permissions') throw new ApiError({ code: 'HTTP_403', message: '无权限' }, 403);
+    return String(path).endsWith('/a1') ? asn as never : page as never;
+  });
+  fireEvent.click(screen.getByRole('button', { name: /^刷\s*新$/ }));
+
+  expect(await screen.findByRole('button', { name: /^重\s*试$/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '查看与提交' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '新建 ASN' })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'ASN 详情' })).not.toBeInTheDocument());
+});
 
 it('loads supplier options only when ASN creation opens', async () => {
   const user = userEvent.setup();
@@ -133,6 +152,34 @@ it('blocks closing an ASN creation in progress and retains the draft after failu
   expect(await within(drawer).findByText('ASN 创建失败，请重试')).toBeVisible();
   expect(within(drawer).getByLabelText('ASN 编号')).toHaveValue('ASN-PENDING');
   expect(within(drawer).getByLabelText('ASN 编号')).toBeEnabled();
+});
+
+it('keeps the ASN draft without posting when revalidation supersedes its CSRF wait', async () => {
+  let resolveToken!: (value: string) => void;
+  const token = new Promise<string>(resolve => { resolveToken = resolve; });
+  vi.mocked(csrfToken).mockClear().mockReturnValueOnce(token);
+  const fixture = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, ...options) => String(path).includes('profiles')
+    ? Promise.resolve({ items: [{ id: 'pr1', displayName: '供应商甲' }] }) as never
+    : fixture(path, ...options));
+  const user = userEvent.setup();
+  render(<SupplierAsnPage />);
+  fireEvent.click(await screen.findByRole('button', { name: '新建 ASN' }));
+  const drawer = within(await screen.findByRole('dialog', { name: '新建 ASN' }));
+  await user.click(drawer.getByRole('combobox', { name: '供应商资料' }));
+  await user.click(await screen.findByText('供应商甲', { selector: '.ant-select-item-option-content' }));
+  const number = drawer.getByLabelText('ASN 编号');
+  fireEvent.change(number, { target: { value: 'ASN-DRAFT' } });
+  fireEvent.change(drawer.getByLabelText('物料编码'), { target: { value: 'MAT-01' } });
+  fireEvent.change(drawer.getByLabelText('计划到货日期'), { target: { value: '2026-10-25' } });
+  fireEvent.change(drawer.getByLabelText('数量'), { target: { value: '5' } });
+  fireEvent.click(drawer.getByRole('button', { name: /^创\s*建$/ }));
+  await waitFor(() => expect(csrfToken).toHaveBeenCalledTimes(1));
+
+  await act(async () => { publishSessionSignal('revalidate'); resolveToken('stale-csrf'); });
+  expect(apiRequest).not.toHaveBeenCalledWith('/api/v1/supplier-asn', expect.objectContaining({ method: 'POST' }));
+  expect(number).toHaveValue('ASN-DRAFT');
+  expect(number).toBeEnabled();
 });
 
 it('prevents submission until scanned evidence has been bound to the ASN', async () => {

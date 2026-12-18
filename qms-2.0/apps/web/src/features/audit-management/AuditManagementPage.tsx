@@ -12,6 +12,7 @@ import { ListToolbar } from '../../ui/list/ListToolbar';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { useLedgerPageSize } from '../../ui/ledger';
 import { PublishedWorkflowPicker } from '../workflows/PublishedWorkflowPicker';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
 
 type AuditPlan = components['schemas']['AuditPlanResponseDto'];
 type AuditImportPage = components['schemas']['AuditImportRowPageDto'];
@@ -184,7 +185,7 @@ export function AuditManagementPage({ planId: initialPlanId }: { planId?: string
       .then((page) => {
         if (!current()) return;
         setImports(page);
-        void apiRequest<Permissions>('/api/v1/system/my-permissions', { signal: controller.signal })
+        void readOrganizationPermissions(undefined, { signal: controller.signal })
           .then((value) => { if (current()) {
             setPermissions(value);
             setPermissionError(undefined);

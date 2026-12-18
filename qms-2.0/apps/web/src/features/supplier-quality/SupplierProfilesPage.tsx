@@ -10,6 +10,7 @@ import { SupplierMasterImport } from './SupplierMasterImport';
 import { SupplierUsersPanel } from './SupplierUsersPanel';
 import { useMasterDataBulkDelete } from '../imports/MasterDataBulkDelete';
 import { useLedgerSessionEpoch } from '../../ui/ledger/preferences';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
 
 type Props = { organizationId?: string; organizationPermissions?: string[]; onDenied?: (cause: ApiError) => void };
 const base = `${supplierApi(false)}/profiles`;
@@ -57,7 +58,7 @@ function ProfilesContent({ organizationId, organizationPermissions, onDenied }: 
   }
   useEffect(() => {
     alive.current = true;
-    if (!organizationPermissions) void apiRequest<components['schemas']['PermissionsResponseDto']>(`/api/v1/system/my-permissions${organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : ''}`).then((result) => { if (alive.current) setPermissions(result.permissions); }, (cause) => { if (alive.current) setError(cause); });
+    if (!organizationPermissions) void readOrganizationPermissions(organizationId).then((result) => { if (alive.current) setPermissions(result.permissions); }, (cause) => { if (alive.current) setError(cause); });
     return () => { alive.current = false; sequence.current++; };
   }, []);
   useEffect(() => { if (canRead) void reload(); else { sequence.current++; setData(undefined); } }, [page, pageSize, search, canRead]);

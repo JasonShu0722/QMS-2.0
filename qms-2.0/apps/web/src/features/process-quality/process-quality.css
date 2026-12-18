@@ -40,6 +40,8 @@
 @media (pointer: coarse) {
   .process-quality-compact-ledger { --qms-ledger-dock-height: 44px; }
 }
+.process-quality-ledger .ant-table-container > :is(.ant-table-content, .ant-table-body) { min-block-size: min(192px, 45dvh); }
+.process-quality-compact-ledger .qms-ledger--native-pagination:not(:has(> .ant-table-wrapper .ant-table-pagination)) > .qms-ledger__tools { min-block-size: 48px; box-sizing: border-box; }
 .process-quality-ledger.ant-table-wrapper .ant-table-container > :is(.ant-table-content, .ant-table-body) > table > .ant-table-tbody > tr:not(.ant-table-expanded-row) > td { height: 48px; max-height: 48px; white-space: nowrap; overflow: hidden; }
 .process-quality-ledger.ant-table-wrapper .ant-table-container > :is(.ant-table-content, .ant-table-body) > table > .ant-table-tbody > tr:not(.ant-table-expanded-row) > td > * { max-height: 40px; overflow: hidden; }
 .process-quality-loading { min-height: 180px; display: grid; place-items: center; }

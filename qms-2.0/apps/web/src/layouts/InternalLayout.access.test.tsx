@@ -70,6 +70,31 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('uses only target authorization for the cross-organization defects deep link and hides its ledger on revocation', async () => {
+  const scopedPermissions = `/api/v1/system/permissions?organizationId=${target}`;
+  let targetAllowed = true;
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path === scopedPermissions) return { organizationId: target, permissions: targetAllowed ? ['process-quality:defects:read'] : [] };
+    if (path === permissionsPath) return ownPermissions();
+    if (path.startsWith('/api/v1/process-quality/defects?') && new URLSearchParams(path.split('?')[1]).get('organizationId') === target) return result([]);
+    return { boards: [] };
+  });
+  mount(`/app/process-quality?organizationId=${target}`);
+  const draft = await content().findByLabelText('搜索制程不良', {}, { timeout: 5000 });
+  expect(apiRequest).toHaveBeenCalledWith(scopedPermissions, expect.anything(), expect.anything());
+  fireEvent.change(draft, { target: { value: '保留的目标组织草稿' } });
+  const gate = document.querySelector<HTMLDialogElement>('dialog.qms-session-verification')!;
+  Object.assign(gate, { showModal: () => gate.setAttribute('open', ''), close: () => gate.removeAttribute('open') });
+  await act(async () => publishSessionSignal('revalidate'));
+  expect(content().getByLabelText('搜索制程不良')).toBe(draft);
+  expect(draft).toHaveValue('保留的目标组织草稿');
+  targetAllowed = false;
+  await act(async () => publishSessionSignal('revalidate'));
+  expect(await content().findByText('暂无制程不良访问权限')).toBeVisible();
+  expect(content().queryByLabelText('台账工具栏')).not.toBeInTheDocument();
+  expect(screen.queryByDisplayValue('保留的目标组织草稿')).not.toBeInTheDocument();
+});
+
 it('places default My Tasks after Workbench and shows the Quality Data Statistics shortcut for a restricted account', async () => {
   mount('/app/workbench');
   expect(menu().getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/app/workbench', '/app/my-tasks']);

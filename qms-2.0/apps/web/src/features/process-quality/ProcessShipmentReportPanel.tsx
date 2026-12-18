@@ -6,6 +6,7 @@ import { ApiError, apiRequest, csrfToken, safeAccountError } from '../../api/cli
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
 import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
 import { RecordList } from '../../ui/list/RecordList';
 
@@ -44,7 +45,7 @@ export function ProcessShipmentReportPanel() {
   useEffect(() => {
     let active = true;
     setLoading(true); setError(undefined);
-    void Promise.all([apiRequest<ReportPage>(`${base}?page=${page}&pageSize=${pageSize}`), apiRequest<Permissions>('/api/v1/system/my-permissions')]).then(([result, access]) => {
+    void Promise.all([apiRequest<ReportPage>(`${base}?page=${page}&pageSize=${pageSize}`), readOrganizationPermissions()]).then(([result, access]) => {
       if (active) { setReports(result.items); setTotal(result.total); setPermissions(access); }
     }).catch((cause) => { if (active) { setReports([]); if (denied(cause)) { setReport(undefined); setPermissions(undefined); } setError(cause); } }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };

@@ -65,6 +65,15 @@ export function scopedProblemDestination(pathname: string, search: string, sessi
   return { endpoint: route === '/app/problem-center' ? '/api/v1/problem-index' : '/api/v1/problem-index/process-followup', organizationId };
 }
 
+export function scopedProcessLedgerOrganization(pathname: string, search: string, sessionScope?: string) {
+  if (internalRoute(pathname) !== '/app/process-quality') return undefined;
+  const organizations = new URLSearchParams(search).getAll('organizationId');
+  const organizationId = organizations[0];
+  const home = /^INTERNAL:([^:]+):[^:]+$/.exec(sessionScope ?? '')?.[1];
+  return home && organizations.length === 1 && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(organizationId)
+    && home.toLowerCase() !== organizationId.toLowerCase() ? organizationId.toLowerCase() : undefined;
+}
+
 export function internalRoute(pathname: string): InternalRoute | undefined {
   const path = pathname.replace(/\/$/, '');
   if (path === '/app') return '/app/workbench';
