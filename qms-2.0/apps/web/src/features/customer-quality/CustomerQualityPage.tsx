@@ -31,6 +31,16 @@ type FilterKey = keyof typeof filterLabels;
 type Filters = Partial<Record<FilterKey, string>>;
 const filterKeys = Object.keys(filterLabels) as FilterKey[];
 
+async function readLedgerGrants(organizationId: string, signal?: AbortSignal) {
+  const capabilities = await apiRequest<LedgerCapabilities>(scopedLedger(`${ledgerBase}/capabilities`, organizationId), { signal, cache: 'no-store' }, { handleForbiddenLocally: true });
+  if (!Array.isArray(capabilities?.stages)) throw new ApiError({ code: 'CLIENT_INVALID_RESPONSE', message: '台账能力响应无效' });
+  const grants = ['customer-quality:complaints:read'];
+  if (capabilities.stages.length) grants.push('customer-quality:complaints:write');
+  if (capabilities.stages.includes('CLOSURE')) grants.push('customer-quality:complaints:close');
+  if (capabilities.canDelete === true) grants.push('customer-quality:complaints:delete');
+  return grants;
+}
+
 export function CustomerQualityPage() {
   const scope = useWorkTabsStore(state => state.sessionScope);
   const [query] = useSearchParams();
@@ -112,7 +122,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
       const controller = new AbortController();
       request = controller;
       setRevalidating(true);
-      void readOrganizationPermissions(organizationId, { signal: controller.signal }).then(access => {
+      void readOrganizationPermissions(organizationId, { signal: controller.signal, readDomainGrants: readLedgerGrants }).then(access => {
         if (controller.signal.aborted) return;
         if (!access.permissions.includes('customer-quality:complaints:read')) {
           revoke(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403));
@@ -140,7 +150,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
       try {
         const actor = await getSession(); controller.signal.throwIfAborted();
         if (actor.accountType !== 'INTERNAL' || useWorkTabsStore.getState().sessionScope !== scope || scope && scope !== `${actor.accountType}:${actor.organizationId}:${actor.userId}`) throw new ApiError({ code: 'AUTH_SESSION_REQUIRED', message: '' }, 401);
-        const access = await readOrganizationPermissions(organizationId, { signal: controller.signal });
+        const access = await readOrganizationPermissions(organizationId, { signal: controller.signal, readDomainGrants: readLedgerGrants });
         controller.signal.throwIfAborted();
         if (!access.permissions.includes('customer-quality:complaints:read')) throw new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403);
         setSession(actor); setPermissions(access.permissions); setAuthorized(true);

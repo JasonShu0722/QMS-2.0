@@ -7,7 +7,6 @@ import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { ledgerDenied, useCustomerLedgerWrite } from '../customer-quality/customer-ledger-write';
 import { InternalEightDIssueDrawer } from '../internal-eight-d/InternalEightDIssueDrawer';
-import { readOrganizationPermissions } from '../navigation/organization-permissions';
 import { SupplierSourceCopyDialog } from '../supplier-eight-d-source/SupplierSourceCopyDialog';
 
 type Selection = components['schemas']['NewProductDefectSelectionDto'];
@@ -58,7 +57,7 @@ function SourcePanel({ projectId, organizationId, projectContext, active, onDeni
     void (async () => {
       const actor = await getSession(); controller.signal.throwIfAborted();
       if (actor.accountType !== 'INTERNAL' || useWorkTabsStore.getState().sessionScope !== scope || scope && scope !== `${actor.accountType}:${actor.organizationId}:${actor.userId}`) throw new ApiError({ code: 'AUTH_SESSION_REQUIRED', message: '' }, 401);
-      const access = await readOrganizationPermissions(organizationId, { signal: controller.signal });
+      const access = await apiRequest<components['schemas']['PermissionsResponseDto']>(`/api/v1/system/my-permissions?organizationId=${encodeURIComponent(organizationId)}`, { signal: controller.signal });
       controller.signal.throwIfAborted();
       if (!access.permissions?.includes('new-product-quality:projects:read') || !access.permissions.includes('process-quality:defects:read')) throw new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403);
       const rows = await apiRequest<Selection[]>(`${base}?organizationId=${encodeURIComponent(organizationId)}`, { signal: controller.signal });

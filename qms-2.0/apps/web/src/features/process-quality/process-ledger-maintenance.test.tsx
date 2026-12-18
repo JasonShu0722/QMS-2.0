@@ -61,7 +61,7 @@ beforeEach(() => {
     if (path.startsWith(capabilities)) return readCapabilities();
     if (path === maintenance) return writeMaintenance();
     if (init?.method === 'POST' || init?.method === 'PUT') return writeRegistration(JSON.parse(String(init.body)));
-    if (path.includes('/my-permissions')) return { permissions: ['process-quality:defects:read', 'process-quality:defects:write', 'process-quality:defects:close', 'process-quality:materials:review', 'supplier-quality:profiles:read'] };
+    if (path.includes('/my-permissions')) return { organizationId, permissions: ['process-quality:defects:read', 'process-quality:defects:write', 'process-quality:defects:close', 'process-quality:materials:review', 'supplier-quality:profiles:read'] };
     if (path.includes('/supplier-quality/profiles')) return { items: [supplierReference], total: 1 };
     if (path.includes('/material-masters')) return { items: [], total: 0 };
     if (path.includes('/defects?')) return { items: [record, other], total: 2, page: 1, pageSize: 20, supplierReferences: [supplierReference] };
@@ -158,6 +158,10 @@ it('waits for scoped capabilities and excludes unauthorized boards from the batc
 
 it('uses delegated organization capabilities, supplier scope, and registration write scope', async () => {
   const otherOrganizationId = '44444444-4444-4444-8444-444444444444';
+  const original = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, ...args) => path === `/api/v1/system/permissions?organizationId=${otherOrganizationId}`
+    ? { organizationId: otherOrganizationId, permissions: ['process-quality:defects:read', 'process-quality:defects:write', 'supplier-quality:profiles:read'] } as never
+    : original(path, ...args));
   readCapabilities = async () => ({ boards: ['REGISTRATION'] });
   detailRecord = { ...record, organizationId: otherOrganizationId };
   mount(`/app/process-quality?organizationId=${otherOrganizationId}`);

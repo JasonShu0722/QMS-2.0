@@ -90,7 +90,8 @@ function MaterialMasterContent({ organizationId, organizationPermissions }: Prop
   }
   useEffect(() => {
     mounted.current = true;
-    if (!organizationPermissions) void readOrganizationPermissions(organizationId).then((result) => {
+    if (!organizationPermissions) void (organizationId
+      ? apiRequest<Permissions>(scoped('/api/v1/system/my-permissions')) : readOrganizationPermissions()).then((result) => {
       if (!mounted.current) return; setPermissions(result.permissions);
     }, (cause) => { if (mounted.current) { setPermissions([]); setMaterials([]); setError(cause); } });
     return () => { mounted.current = false; sequence.current++; };

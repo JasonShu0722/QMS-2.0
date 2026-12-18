@@ -170,7 +170,12 @@ function ScopedProcessLedger({ organizationId, defectId }: { organizationId: str
       const controller = new AbortController();
       request = controller;
       setAccess('loading');
-      void readOrganizationPermissions(organizationId, { signal: controller.signal }).then(result => {
+      void readOrganizationPermissions(organizationId, { signal: controller.signal, readDomainGrants: async (target, signal) => {
+        const query = new URLSearchParams({ organizationId: target });
+        const capability = await apiRequest<BoardCapabilities>(`/api/v1/process-quality/ledger-workflow-configuration/capabilities?${query}`, { signal, cache: 'no-store' }, { handleForbiddenLocally: true });
+        if (!Array.isArray(capability?.boards)) throw new ApiError({ code: 'CLIENT_INVALID_RESPONSE', message: '台账能力响应无效' });
+        return ['process-quality:defects:read'];
+      } }).then(result => {
         if (controller.signal.aborted) return;
         if (!result.permissions.includes('process-quality:defects:read')) {
           setConfirmed(undefined);
@@ -390,9 +395,9 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
     }
     if (!permissionsChecked || accessLost) return;
     if (!canRead) { revoke(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403)); return; }
+    if (linkedTarget.current === initialDefectId) return;
     linkedTarget.current = initialDefectId;
     void openDetail(initialDefectId);
-    return () => { detailController.current?.abort(); detailRequest.current += 1; };
   }, [initialDefectId, permissionsChecked, canRead, accessLost]);
 
   function selectedDefect(record: SelectedDefect, previous?: SelectedDefect): SelectedDefect {

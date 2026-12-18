@@ -13,11 +13,12 @@ const defect = { id: '11111111-1111-4111-8111-111111111111', organizationId: '22
 const task = { id: 'task-1', defectId: defect.id, status: 'SUGGESTED', result: '<b>AI建议</b>', version: 2, ruleVersion: 3, attempts: 1, connectionVersion: 2, errorCode: null, updatedAt: '2026-11-16T00:00:00Z' };
 beforeEach(() => {
   vi.stubEnv('NODE_ENV', 'development'); localStorage.clear();
+  useWorkTabsStore.getState().reset();
   useWorkTabsStore.getState().bindSession(`INTERNAL:${defect.organizationId}:actor`);
   vi.mocked(csrfToken).mockResolvedValue('csrf');
   vi.mocked(getSession).mockResolvedValue({ userId: 'actor', organizationId: defect.organizationId, accountType: 'INTERNAL', landingPath: '/app/workbench' });
   vi.mocked(apiRequest).mockReset().mockImplementation(async path => {
-    if (path.includes('/my-permissions')) return { permissions: ['process-quality:defects:read', 'process-quality:defects:write', 'ingestion:read', 'ingestion:run'] } as never;
+    if (path.includes('/my-permissions')) return { organizationId: defect.organizationId, permissions: ['process-quality:defects:read', 'process-quality:defects:write', 'ingestion:read', 'ingestion:run'] } as never;
     if (path.includes('/ledger-workflow-configuration/capabilities')) return { boards: ['REGISTRATION'] } as never;
     if (path.includes('/ai-tasks?')) return { items: [task], total: 1 } as never;
     if (path.endsWith('/issues')) return [] as never;
@@ -42,7 +43,7 @@ it('AI description keeps manual text as the ledger body and exposes late AI only
 });
 it('AI description source inspection has no retry or adoption for an unauthorized reader', async () => {
   const original = vi.mocked(apiRequest).getMockImplementation()!;
-  vi.mocked(apiRequest).mockImplementation(async (path, ...args) => path.includes('/my-permissions') ? { permissions: ['process-quality:defects:read', 'ingestion:read'] } as never : original(path, ...args));
+  vi.mocked(apiRequest).mockImplementation(async (path, ...args) => path.includes('/my-permissions') ? { organizationId: defect.organizationId, permissions: ['process-quality:defects:read', 'ingestion:read'] } as never : original(path, ...args));
   mount(); await screen.findByText('人工保留的描述');
   fireEvent.click(screen.getByLabelText('查看详情', { selector: 'button' }));
   const sources = within(await screen.findByLabelText('描述来源'));
@@ -52,7 +53,7 @@ it('AI description source inspection has no retry or adoption for an unauthorize
 });
 it('omits the registration refresh without ingestion read permission', async () => {
   const original = vi.mocked(apiRequest).getMockImplementation()!;
-  vi.mocked(apiRequest).mockImplementation(async (path, ...args) => path.includes('/my-permissions') ? { permissions: ['process-quality:defects:read'] } as never : original(path, ...args));
+  vi.mocked(apiRequest).mockImplementation(async (path, ...args) => path.includes('/my-permissions') ? { organizationId: defect.organizationId, permissions: ['process-quality:defects:read'] } as never : original(path, ...args));
   mount(); await screen.findByText('人工保留的描述');
   fireEvent.click(screen.getByLabelText('查看详情', { selector: 'button' }));
   await screen.findByLabelText('描述来源');

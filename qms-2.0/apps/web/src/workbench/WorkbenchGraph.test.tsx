@@ -449,7 +449,7 @@ it('keeps ledger guidance available but hides the entry when the session lacks t
   await user.click(detail.getByText('使用指南'));
   expect(detail.getByText('确认映射')).toBeVisible();
   expect(detail.queryByRole('link')).not.toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledWith('/api/v1/system/my-permissions', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(fetchMock).toHaveBeenCalledWith('/api/v1/system/my-permissions', expect.objectContaining({ cache: 'no-store' }));
 });
 
 it.each([[], ['supplier-barcode:scan'], ['supplier-barcode:read'], ['supplier-barcode:scan', 'supplier-barcode:read']].map(permissions => ({ permissions })))('checks barcode page permissions ($permissions)', async ({ permissions }) => {

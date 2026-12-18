@@ -84,6 +84,8 @@ it('rechecks cross-organization deletion and read grants despite stale capabilit
   show(`/app/customer-quality?organizationId=${org}`);
   fireEvent.click(await findDescription());
   expect(await screen.findByRole('button', { name: /删除台账/ })).toBeVisible();
+  const gate = document.querySelector<HTMLDialogElement>('dialog.qms-session-verification')!;
+  Object.assign(gate, { showModal: () => gate.setAttribute('open', ''), close: () => gate.removeAttribute('open') });
   targetPermissions = permissions;
   await act(async () => publishSessionSignal('revalidate'));
   expect(await findDescription()).toBeVisible();

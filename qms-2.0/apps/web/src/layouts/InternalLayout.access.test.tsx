@@ -72,9 +72,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('uses only target authorization for the cross-organization defects deep link and hides its ledger on revocation', async () => {
   const scopedPermissions = `/api/v1/system/permissions?organizationId=${target}`;
+  const scopedCapabilities = `/api/v1/process-quality/ledger-workflow-configuration/capabilities?organizationId=${target}`;
   let targetAllowed = true;
   vi.mocked(apiRequest).mockImplementation(async path => {
-    if (path === scopedPermissions) return { organizationId: target, permissions: targetAllowed ? ['process-quality:defects:read'] : [] };
+    if (path === scopedPermissions) throw new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: 'Missing system permission' }, 403);
+    if (path === scopedCapabilities) {
+      if (!targetAllowed) throw refusal();
+      return { boards: [] };
+    }
     if (path === permissionsPath) return ownPermissions();
     if (path.startsWith('/api/v1/process-quality/defects?') && new URLSearchParams(path.split('?')[1]).get('organizationId') === target) return result([]);
     return { boards: [] };
@@ -82,6 +87,7 @@ it('uses only target authorization for the cross-organization defects deep link 
   mount(`/app/process-quality?organizationId=${target}`);
   const draft = await content().findByLabelText('搜索制程不良', {}, { timeout: 5000 });
   expect(apiRequest).toHaveBeenCalledWith(scopedPermissions, expect.anything(), expect.anything());
+  expect(apiRequest).toHaveBeenCalledWith(scopedCapabilities, expect.anything(), { handleForbiddenLocally: true });
   fireEvent.change(draft, { target: { value: '保留的目标组织草稿' } });
   const gate = document.querySelector<HTMLDialogElement>('dialog.qms-session-verification')!;
   Object.assign(gate, { showModal: () => gate.setAttribute('open', ''), close: () => gate.removeAttribute('open') });
@@ -93,6 +99,24 @@ it('uses only target authorization for the cross-organization defects deep link 
   expect(await content().findByText('暂无制程不良访问权限')).toBeVisible();
   expect(content().queryByLabelText('台账工具栏')).not.toBeInTheDocument();
   expect(screen.queryByDisplayValue('保留的目标组织草稿')).not.toBeInTheDocument();
+});
+
+it('does not reopen a consumed home-organization defect link on same-grant revalidation', async () => {
+  const listPath = '/api/v1/process-quality/defects';
+  const detailPath = `${listPath}/${problem.sourceId}`;
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path === permissionsPath) return ownPermissions('process-quality:defects:read');
+    if (path === detailPath) return { id: problem.sourceId, organizationId: home, description: '已查看的制程详情', materials: [], history: [] };
+    if (path === `${detailPath}/issues`) return [];
+    if (path.startsWith(`${listPath}?`)) return result([]);
+    return { boards: [] };
+  });
+  mount(`/app/process-quality?defectId=${problem.sourceId}`);
+  const drawer = await screen.findByRole('dialog', { name: '不良品详情' });
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Close' }));
+  await act(async () => publishSessionSignal('revalidate'));
+  expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path === detailPath)).toHaveLength(1);
+  expect(screen.queryByRole('dialog', { name: '不良品详情' })).not.toBeInTheDocument();
 });
 
 it('places default My Tasks after Workbench and shows the Quality Data Statistics shortcut for a restricted account', async () => {

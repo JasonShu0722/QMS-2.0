@@ -37,7 +37,7 @@ function forCaller(request: Promise<PermissionsResponse>, signal?: AbortSignal) 
   });
 }
 
-export function readOrganizationPermissions(organizationId?: string, options: { force?: boolean; signal?: AbortSignal } = {}) {
+export function readOrganizationPermissions(organizationId?: string, options: { force?: boolean; signal?: AbortSignal; readDomainGrants?: (organizationId: string, signal?: AbortSignal) => Promise<string[]> } = {}) {
   if (options.signal?.aborted) return Promise.reject(options.signal.reason);
   const started = generation;
   const verifyGeneration = () => {
@@ -48,8 +48,14 @@ export function readOrganizationPermissions(organizationId?: string, options: { 
     const scopedPath = organizationId
       ? `${home ? '/api/v1/system/permissions' : path}?organizationId=${encodeURIComponent(organizationId)}`
       : path;
-    return apiRequest<PermissionsResponse>(scopedPath, { signal: options.signal, cache: 'no-store' }, { handleForbiddenLocally: true }).then(result => {
+    return apiRequest<PermissionsResponse>(scopedPath, { signal: options.signal, cache: 'no-store' }, { handleForbiddenLocally: true }).catch(async cause => {
       verifyGeneration();
+      options.signal?.throwIfAborted();
+      if (!(home && organizationId && options.readDomainGrants && cause instanceof ApiError && cause.status === 403 && cause.code === 'FEATURE_PERMISSION_DENIED')) throw cause;
+      return { organizationId, permissions: await options.readDomainGrants(organizationId, options.signal) };
+    }).then(result => {
+      verifyGeneration();
+      options.signal?.throwIfAborted();
       return home && organizationId ? validate(result, organizationId) : result;
     });
   }

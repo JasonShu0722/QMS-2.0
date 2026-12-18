@@ -58,7 +58,9 @@ function ProfilesContent({ organizationId, organizationPermissions, onDenied }: 
   }
   useEffect(() => {
     alive.current = true;
-    if (!organizationPermissions) void readOrganizationPermissions(organizationId).then((result) => { if (alive.current) setPermissions(result.permissions); }, (cause) => { if (alive.current) setError(cause); });
+    if (!organizationPermissions) void (organizationId
+      ? apiRequest<components['schemas']['PermissionsResponseDto']>(`/api/v1/system/my-permissions?organizationId=${encodeURIComponent(organizationId)}`)
+      : readOrganizationPermissions()).then((result) => { if (alive.current) setPermissions(result.permissions); }, (cause) => { if (alive.current) setError(cause); });
     return () => { alive.current = false; sequence.current++; };
   }, []);
   useEffect(() => { if (canRead) void reload(); else { sequence.current++; setData(undefined); } }, [page, pageSize, search, canRead]);

@@ -630,7 +630,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "0d58d2f5beb90003fa724eca39c9d1f0e949cdc78358288b35aa268b4bb456a3"
+            "sha256": "c5187e1851e297b718c3ea57e79d6be7d80846ba1de50ffaae4522c155c47539"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
