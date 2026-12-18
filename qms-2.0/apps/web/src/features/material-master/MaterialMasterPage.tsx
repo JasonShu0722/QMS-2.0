@@ -8,6 +8,7 @@ import { useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { useLanguage } from '../../i18n/Language';
 import { useMasterDataBulkDelete } from '../imports/MasterDataBulkDelete';
 import { useLedgerSessionEpoch } from '../../ui/ledger/preferences';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
 
 type Material = components['schemas']['MaterialMasterDto'];
 type MaterialPage = components['schemas']['MaterialMasterPageDto'];
@@ -89,7 +90,8 @@ function MaterialMasterContent({ organizationId, organizationPermissions }: Prop
   }
   useEffect(() => {
     mounted.current = true;
-    if (!organizationPermissions) void apiRequest<Permissions>(scoped('/api/v1/system/my-permissions')).then((result) => {
+    if (!organizationPermissions) void (organizationId
+      ? apiRequest<Permissions>(scoped('/api/v1/system/my-permissions')) : readOrganizationPermissions()).then((result) => {
       if (!mounted.current) return; setPermissions(result.permissions);
     }, (cause) => { if (mounted.current) { setPermissions([]); setMaterials([]); setError(cause); } });
     return () => { mounted.current = false; sequence.current++; };

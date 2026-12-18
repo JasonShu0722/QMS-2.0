@@ -41,7 +41,7 @@ beforeEach(() => {
   vi.mocked(getSession).mockReset().mockResolvedValue({ userId: 'user', organizationId, accountType: 'INTERNAL', landingPath: '/app/workbench' });
   vi.mocked(csrfToken).mockReset().mockResolvedValue('csrf');
   vi.mocked(apiRequest).mockReset().mockImplementation(async path => {
-    if (path.includes('/my-permissions')) return { permissions };
+    if (path.includes('/my-permissions')) return { organizationId, permissions };
     if (path.includes('/ledger-workflow-configuration/capabilities')) return { boards: ['REGISTRATION'] };
     if (path.includes('/defects?')) return { items, total: items.length, page: 1, pageSize: 20 };
     return [];
@@ -339,7 +339,7 @@ it('shows the compact registration fields and keeps permitted record actions in 
   items = [pending];
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
-    if (path.includes('/my-permissions')) return { permissions: [...permissions, 'process-quality:defects:close', 'process-quality:defects:delete'] };
+    if (path.includes('/my-permissions')) return { organizationId, permissions: [...permissions, 'process-quality:defects:close', 'process-quality:defects:delete'] };
     if (path.includes('/ledger-workflow-configuration/capabilities')) return { boards: ['REGISTRATION', 'CLOSURE'] };
     if (path.endsWith(`/defects/${pending.id}`)) return pending;
     return read(path, init);

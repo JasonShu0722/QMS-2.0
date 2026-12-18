@@ -3,6 +3,7 @@ import { Alert, Button, Descriptions, Drawer, Empty, Form, Input, InputNumber, S
 import { useEffect, useRef, useState } from 'react';
 import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
 import { ApiError, apiRequest, csrfToken, safeAccountError } from '../../api/client';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import './supplier-quality-targets.css';
@@ -20,7 +21,7 @@ export function SupplierQualityTargetsPage() {
   const [permissions, setPermissions] = useState<Permissions>(); const [permissionError, setPermissionError] = useState<string>(); const [createOpen, setCreateOpen] = useState(false);
   const [rows, setRows] = useState<Target[]>([]); const [total, setTotal] = useState(0); const [page, setPage] = useState(1); const [loading, setLoading] = useState(true); const [error, setError] = useState<string>(); const [revision, setRevision] = useState(0); const [selected, setSelected] = useState<Target>();
   const can = (key: string) => permissions?.permissions.includes(key) ?? false;
-  useEffect(() => { let active = true; void apiRequest<Permissions>('/api/v1/system/my-permissions').then((value) => { if (active) { setPermissions(value); setPermissionError(undefined); } }, (cause) => { if (active) { setPermissions(undefined); setPermissionError(errorText(cause, '权限加载失败，请重试')); } }); return () => { active = false; }; }, [revision]);
+  useEffect(() => { let active = true; void readOrganizationPermissions(undefined, { force: revision > 0 }).then((value) => { if (active) { setPermissions(value); setPermissionError(undefined); } }, (cause) => { if (active) { setPermissions(undefined); setPermissionError(errorText(cause, '权限加载失败，请重试')); } }); return () => { active = false; }; }, [revision]);
   useEffect(() => { if (!permissions) return; if (!permissions.permissions.includes('supplier-quality:targets:read')) { setRows([]); setLoading(false); return; } let active = true; setLoading(true); setError(undefined); void apiRequest<TargetPage>(`/api/v1/supplier-quality-targets?page=${page}&pageSize=${pageSize}`).then((result) => { if (active) { setRows(result.items); setTotal(result.total); } }).catch((cause) => { if (active) { setRows([]); setError(errorText(cause, '供应商质量目标加载失败，请重试')); } }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [page, pageSize, permissions, revision]);
   const canRead = can('supplier-quality:targets:read');
   const refresh = () => setRevision((value) => value + 1);

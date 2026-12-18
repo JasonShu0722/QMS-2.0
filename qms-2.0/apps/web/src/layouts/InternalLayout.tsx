@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { useLocation } from 'react-router-dom';
 import { activeInternalDomain, internalDomains } from '../features/navigation/navigation';
 import { InternalAccessProvider, useInternalAccess, useScopedProblemAccess } from '../features/navigation/InternalAccess';
-import { internalEntryAccess, internalRoute, scopedProblemDestination, type EntryAccess, type InternalRoute, type ScopedProblemDestination } from '../features/navigation/internal-route-access';
+import { internalEntryAccess, internalRoute, scopedProblemDestination, scopedProcessLedgerOrganization, type EntryAccess, type InternalRoute, type ScopedProblemDestination } from '../features/navigation/internal-route-access';
 import { FeedbackButton } from '../features/feedback/FeedbackButton';
 import { useWorkTabsStore } from '../work-tabs/workTabsStore';
 import { lazyRoute as lazy, RouteContent } from '../components/RouteContent';
@@ -108,11 +108,12 @@ export function InternalLayout() {
 }
 function InternalShell({ sessionScope }: { sessionScope?: string }) {
   const { t } = useLanguage();
-  const { snapshot, retry } = useInternalAccess();
+  const { snapshot, retry, permissionEpoch } = useInternalAccess();
   const location = useLocation();
   const openTab = useWorkTabsStore((state) => state.openTab);
   const route = internalRoute(location.pathname);
   const destination = scopedProblemDestination(location.pathname, location.search, sessionScope);
+  const scopedDefects = scopedProcessLedgerOrganization(location.pathname, location.search, sessionScope);
   const access = destination ? 'denied' : internalEntryAccess(location.pathname, snapshot, 'route');
   const authorizedLocation = useRef<string | undefined>(undefined);
   const preservingPage = access === 'loading' && authorizedLocation.current === location.key;
@@ -191,8 +192,8 @@ function InternalShell({ sessionScope }: { sessionScope?: string }) {
       <ShellHeader onOpenNavigation={() => setMobileOpen(true)} />
       <main className="qms-content" id="main-content" tabIndex={-1}>
         <RouteContent key={location.pathname}>
-          {destination && destination !== 'invalid' ? <ScopedProblemRoute key={destination.organizationId} destination={destination} /> : <>
-            {(access === 'allowed' || preservingPage) && route && <div ref={pageElement} hidden={preservingPage} inert={preservingPage}><ConfigProvider getPopupContainer={pagePopupContainer}>
+          {destination && destination !== 'invalid' ? <ScopedProblemRoute key={destination.organizationId} destination={destination} /> : scopedDefects ? <ProcessDefectLedgerPage key={scopedDefects} /> : <>
+            {(access === 'allowed' || preservingPage) && route && <div key={permissionEpoch} ref={pageElement} hidden={preservingPage} inert={preservingPage}><ConfigProvider getPopupContainer={pagePopupContainer}>
               {route === '/app/problem-workspace' ? <ProblemWorkspacePage key={problemId} problemId={problemId} />
                 : route === '/app/quality-data' ? <QualityDataPage access={internalEntryAccess(route, snapshot, 'data')} retry={retry} />
                 : pages[route]}

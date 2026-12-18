@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { components } from '@qms/contracts';
 import { ApiError, apiRequest, csrfToken, getSession, safeAccountError } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
 
 type AuditNc = components['schemas']['AuditNcResponseDto'];
 type Action = 'assign' | 'response' | 'verify' | 'close';
@@ -39,7 +40,7 @@ export function AuditNcClosurePanel() {
     try {
       const [ncs, permissions, session] = await Promise.all([
         apiRequest<AuditNc[]>(`/api/v1/audit-management/executions/${encodeURIComponent(value)}/ncs`),
-        apiRequest<components['schemas']['PermissionsResponseDto']>('/api/v1/system/my-permissions'),
+        readOrganizationPermissions(),
         getSession(),
       ]);
       setExecutionId(value);

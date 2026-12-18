@@ -32,7 +32,7 @@ const other = { ...record, id: '33333333-3333-4333-8333-333333333333', descripti
 const permissions = ['process-quality:defects:read', 'process-quality:defects:write', 'process-quality:defects:delete'];
 const preview = { count: 1, canDelete: true, items: [{ defectId: record.id, expectedVersion: record.version, description: record.description, blocked: false, blockers: [] }] };
 function response(path: string) {
-  if (path.includes('/my-permissions')) return { permissions };
+  if (path.includes('/my-permissions')) return { organizationId, permissions };
   if (path.includes('/ledger-workflow-configuration/capabilities')) return { boards: ['REGISTRATION'] };
   if (path.includes('/defects?')) return { items: [record], total: 1, page: 1, pageSize: 20 };
   if (path.endsWith('/deletion-preview')) return preview;
@@ -140,7 +140,7 @@ it('selects and deletes one 1000-row page in one request, then moves back from t
   const expected = sources.slice(1000).map(source => ({ defectId: source.id, expectedVersion: source.version }));
   let total = sources.length;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
-    if (path.includes('/my-permissions')) return { permissions: [...permissions, 'process-quality:issues:issue'] };
+    if (path.includes('/my-permissions')) return { organizationId, permissions: [...permissions, 'process-quality:issues:issue'] };
     if (path.includes('/defects?')) {
       const query = new URL(path, 'http://localhost').searchParams;
       const page = Number(query.get('page'));
@@ -202,7 +202,7 @@ it('keeps current-page selection separate from preserved pages and previews the 
 });
 
 it.each(['delete', 'read'])('requires %s permission without granting deletion through ordinary write', async missing => {
-  vi.mocked(apiRequest).mockImplementation(async path => path.includes('/my-permissions') ? { permissions: permissions.filter(permission => !permission.endsWith(`:${missing}`)) } : response(path));
+  vi.mocked(apiRequest).mockImplementation(async path => path.includes('/my-permissions') ? { organizationId, permissions: permissions.filter(permission => !permission.endsWith(`:${missing}`)) } : response(path));
   mount(); const selection = await screen.findByLabelText(`选择制程不良 ${record.description}`);
   fireEvent.click(selection);
   expect(within(screen.getByLabelText('台账批量操作')).queryByRole('button', { name: '删除所选' })).not.toBeInTheDocument();

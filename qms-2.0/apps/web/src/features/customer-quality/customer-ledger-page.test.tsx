@@ -7,6 +7,7 @@ import { ApiError, apiRequest, csrfToken, getSession } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
+import { publishSessionSignal } from '../auth/session-invalidation';
 import { CustomerQualityPage } from './CustomerQualityPage';
 import { CustomerLedgerDetail } from './customer-ledger-detail';
 import { CustomerLedgerEditor } from './customer-ledger-editor';
@@ -31,6 +32,7 @@ const preview = { items: [{ rowNumber: 2, outcome: 'PREVIEW', complaintId: null,
 beforeEach(() => {
   localStorage.clear();
   vi.stubEnv('NODE_ENV', 'development');
+  useWorkTabsStore.getState().reset();
   useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:user`);
   vi.mocked(getSession).mockReset().mockResolvedValue({ userId: 'user', organizationId: org, accountType: 'INTERNAL', landingPath: '/app/workbench' });
   vi.mocked(csrfToken).mockReset().mockResolvedValue('csrf');
@@ -66,6 +68,34 @@ it('loads the first ledger page without eagerly loading customer or engineer pic
   expect(await findDescription()).toBeVisible();
   expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('/candidates') || path.includes('/customers'))).toBe(false);
   expect(screen.queryByText('重试候选人员与客户')).not.toBeInTheDocument();
+});
+
+it('rechecks cross-organization deletion and read grants despite stale capabilities', async () => {
+  const home = '33333333-3333-4333-8333-333333333333';
+  useWorkTabsStore.getState().bindSession(`INTERNAL:${home}:user`);
+  vi.mocked(getSession).mockResolvedValue({ userId: 'user', organizationId: home, accountType: 'INTERNAL', landingPath: '/app/workbench' });
+  const targetPath = `/api/v1/system/permissions?organizationId=${org}`;
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  let targetPermissions = [...permissions, 'customer-quality:complaints:delete'];
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path === targetPath) return { organizationId: org, permissions: targetPermissions };
+    if (path.includes('/capabilities')) return { stages: [], canIssue: false, canDelete: true };
+    return read(path, init);
+  });
+  show(`/app/customer-quality?organizationId=${org}`);
+  fireEvent.click(await findDescription());
+  expect(await screen.findByRole('button', { name: /删除台账/ })).toBeVisible();
+  const gate = document.querySelector<HTMLDialogElement>('dialog.qms-session-verification')!;
+  Object.assign(gate, { showModal: () => gate.setAttribute('open', ''), close: () => gate.removeAttribute('open') });
+  targetPermissions = permissions;
+  await act(async () => publishSessionSignal('revalidate'));
+  expect(await findDescription()).toBeVisible();
+  expect(screen.queryByRole('button', { name: /删除台账/ })).not.toBeInTheDocument();
+  targetPermissions = [];
+  await act(async () => publishSessionSignal('revalidate'));
+  expect(await screen.findByText(/访问已失效/)).toBeVisible();
+  expect(screen.queryByText('真实故障', { selector: 'button' })).not.toBeInTheDocument();
+  expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path === targetPath)).toHaveLength(3);
 });
 
 it('does not fall back to legacy reports when the formal detail is missing', async () => {

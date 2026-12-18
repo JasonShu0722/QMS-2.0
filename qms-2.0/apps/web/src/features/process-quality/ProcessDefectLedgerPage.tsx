@@ -2,7 +2,7 @@ import type { components } from '@qms/contracts';
 import { Alert, Button, Checkbox, Descriptions, Drawer, Empty, Input, Space, Spin, Table, Tag, Typography, type TableColumnsType } from 'antd';
 import { Eye, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError, apiRequest, safeAccountError } from '../../api/client';
 import { useLanguage } from '../../i18n/Language';
 import './process-quality.css';
@@ -14,7 +14,7 @@ import { LedgerFilterCondition, LedgerFilterHeader, LedgerFilterPanel, LedgerFil
 import { RecordList } from '../../ui/list/RecordList';
 import { preferenceKey } from '../../ui/ledger/model';
 import { useLedgerScope, usePreference } from '../../ui/ledger/preferences';
-import { AttachmentPanel } from '../attachments/AttachmentPanel';
+import { lazyRoute, RouteContent } from '../../components/RouteContent';
 import { ProcessEightDIssueDrawer } from './ProcessEightDIssueDrawer';
 import { ProcessExistingEightDDialog } from './ProcessExistingEightDDialog';
 import { ProcessDefectEditor } from './ProcessDefectEditor';
@@ -23,6 +23,13 @@ import { boardLabels, dispositionLabels, maintenanceLimit, ProcessDefectBoardDia
 import { ProcessAiDescription } from './ProcessAiDescription';
 import { categoryLabels, categoryOptions, CompletionStatus, denied, MappingHint, ProcessError, verificationLabels } from './process-ledger';
 import { factoryChoices, factoryFieldLabel, factoryLabel } from './process-factory';
+import { useInternalAccess } from '../navigation/InternalAccess';
+import { scopedProcessLedgerOrganization } from '../navigation/internal-route-access';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
+import { subscribeSessionSignals } from '../auth/session-invalidation';
+import { SessionVerificationGate } from '../auth/SessionVerificationGate';
+
+const AttachmentPanel = lazyRoute(() => import('../attachments/AttachmentPanel').then(module => ({ default: module.AttachmentPanel })));
 
 type Defect = components['schemas']['ProcessDefectSummaryDto'];
 type FullDefect = components['schemas']['ProcessDefectDto'];
@@ -139,18 +146,80 @@ function errorText(cause: unknown, fallback: string) {
 
 export function ProcessDefectLedgerPage() {
   const scope = useWorkTabsStore(state => state.sessionScope);
+  const location = useLocation();
   const [query] = useSearchParams();
   const organizationId = query.get('organizationId') ?? undefined;
   const defectId = query.get('defectId') ?? undefined;
-  if (organizationId !== undefined && !uuidPattern.test(organizationId) || defectId !== undefined && !uuidPattern.test(defectId)) return <Alert type="error" showIcon title="制程来源链接参数无效" />;
+  if (query.getAll('organizationId').length > 1 || organizationId !== undefined && !uuidPattern.test(organizationId) || defectId !== undefined && !uuidPattern.test(defectId)) return <Alert type="error" showIcon title="制程来源链接参数无效" />;
+  const scopedOrganization = scopedProcessLedgerOrganization(location.pathname, location.search, scope);
+  if (scopedOrganization) return <ScopedProcessLedger key={`${scope}:${scopedOrganization}`} organizationId={scopedOrganization} defectId={defectId} />;
   const targetOrganizationId = organizationId ?? scope?.split(':')[1];
   return <ProcessLedgerContent key={`${scope ?? 'unbound'}:${targetOrganizationId ?? 'current'}`} organizationId={organizationId} targetOrganizationId={targetOrganizationId} initialDefectId={defectId} />;
 }
 
-function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDefectId }: { organizationId?: string; targetOrganizationId?: string; initialDefectId?: string }) {
+function ScopedProcessLedger({ organizationId, defectId }: { organizationId: string; defectId?: string }) {
+  const [access, setAccess] = useState<'loading' | 'allowed' | 'denied' | 'unavailable'>('loading');
+  const [confirmed, setConfirmed] = useState<{ grants: string[]; epoch: number }>();
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let request: AbortController | undefined;
+    let invalidated = false;
+    function read() {
+      if (invalidated) return;
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      setAccess('loading');
+      void readOrganizationPermissions(organizationId, { signal: controller.signal, readDomainGrants: async (target, signal) => {
+        const query = new URLSearchParams({ organizationId: target });
+        const capability = await apiRequest<BoardCapabilities>(`/api/v1/process-quality/ledger-workflow-configuration/capabilities?${query}`, { signal, cache: 'no-store' }, { handleForbiddenLocally: true });
+        if (!Array.isArray(capability?.boards)) throw new ApiError({ code: 'CLIENT_INVALID_RESPONSE', message: '台账能力响应无效' });
+        const grants = ['process-quality:defects:read'];
+        if (capability.boards.some(board => ['REGISTRATION', 'ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION'].includes(board))) grants.push('process-quality:defects:write');
+        if (capability.boards.includes('CLOSURE')) grants.push('process-quality:defects:close');
+        if (capability.boards.includes('MATERIAL_REVIEW')) grants.push('process-quality:materials:review');
+        return grants;
+      } }).then(result => {
+        if (controller.signal.aborted) return;
+        if (!result.permissions.includes('process-quality:defects:read')) {
+          setConfirmed(undefined);
+          setAccess('denied');
+          return;
+        }
+        setConfirmed(previous => ({ grants: result.permissions, epoch: (previous?.epoch ?? 0) + Number(previous?.grants.some(grant => !result.permissions.includes(grant)) ?? false) }));
+        setAccess('allowed');
+      }).catch(cause => {
+        if (!controller.signal.aborted) { setConfirmed(undefined); setAccess(denied(cause) ? 'denied' : 'unavailable'); }
+      });
+    }
+    const stop = subscribeSessionSignals(signal => {
+      if (signal === 'revalidate') { read(); return; }
+      invalidated = true;
+      request?.abort();
+      setConfirmed(undefined);
+      setAccess('denied');
+    });
+    read();
+    return () => { request?.abort(); stop(); };
+  }, [organizationId, retry]);
+  if (access === 'denied') return <Alert type="warning" showIcon title="暂无制程不良访问权限" />;
+  if (access === 'unavailable') return <Alert type="error" showIcon title="暂时无法核验目标组织权限" action={<Button onClick={() => setRetry(value => value + 1)}>重试</Button>} />;
+  const pending = access === 'loading';
+  const loading = <Spin aria-label="正在核验目标组织权限" />;
+  if (!confirmed) return loading;
+  return <>
+    <SessionVerificationGate open={pending} onUnavailable={() => setConfirmed(undefined)}>{loading}</SessionVerificationGate>
+    <div hidden={pending} inert={pending}><ProcessLedgerContent key={confirmed.epoch} organizationId={organizationId} targetOrganizationId={organizationId} initialDefectId={defectId} targetPermissions={confirmed.grants} /></div>
+  </>;
+}
+
+function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDefectId, targetPermissions }: { organizationId?: string; targetOrganizationId?: string; initialDefectId?: string; targetPermissions?: string[] }) {
   const english = useLanguage().locale === 'en-US';
   const factoryTitle = factoryFieldLabel[english ? 1 : 0];
   const sessionScope = useWorkTabsStore(state => state.sessionScope);
+  const { snapshot: internalPermissions, provided: internalAccessProvided } = useInternalAccess();
+  const homeOrganizationId = sessionScope?.split(':')[1];
+  const usesHomePermissions = internalAccessProvided && !!targetOrganizationId && targetOrganizationId.toLowerCase() === homeOrganizationId?.toLowerCase();
   const sessionUserId = sessionScope?.split(':')[2];
   const [pageSize, setPageSize] = useLedgerPageSize('process-defects', targetOrganizationId, deletionLimit);
   const ledgerScope = useLedgerScope(targetOrganizationId);
@@ -179,8 +248,8 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
   const [issued, setIssued] = useState<IssueResult>();
   const [existingSources, setExistingSources] = useState<Defect[]>();
   const [linkedEightD, setLinkedEightD] = useState<ExistingEightD>();
-  const [permissions, setPermissions] = useState<string[]>([]);
-  const [permissionsChecked, setPermissionsChecked] = useState(false);
+  const [scopedPermissions, setScopedPermissions] = useState<string[]>();
+  const [scopedPermissionsChecked, setScopedPermissionsChecked] = useState(false);
   const [accessLost, setAccessLost] = useState(false);
   const [unauthorized, setUnauthorized] = useState(false);
   const [formalOpen, setFormalOpen] = useState(false);
@@ -203,6 +272,8 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
   const requestedMonthStart = useRef<string>(undefined);
   const linkedTarget = useRef<string>(undefined);
   useEffect(() => { alive.current = true; return () => { alive.current = false; detailController.current?.abort(); detailRequest.current += 1; }; }, []);
+  const permissions = targetPermissions ?? (usesHomePermissions ? (internalPermissions.status === 'ready' ? [...internalPermissions.grants] : []) : scopedPermissions ?? []);
+  const permissionsChecked = !!targetPermissions || (usesHomePermissions ? internalPermissions.status === 'ready' : scopedPermissionsChecked);
   const canRead = permissions.includes('process-quality:defects:read');
   const canWrite = permissions.includes('process-quality:defects:write');
   const canDelete = canRead && permissions.includes('process-quality:defects:delete');
@@ -228,10 +299,11 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
   const requestLeave = useNavigationGuard();
 
   useEffect(() => {
+    if (usesHomePermissions || targetPermissions) return;
     const controller = new AbortController();
-    void apiRequest<components['schemas']['PermissionsResponseDto']>(scoped('/api/v1/system/my-permissions'), { signal: controller.signal }).then(value => { if (!controller.signal.aborted) { setPermissions(value.permissions ?? []); setPermissionsChecked(true); } }).catch(cause => { if (!controller.signal.aborted) { setPermissions([]); setPermissionsChecked(false); if (denied(cause)) revoke(cause); } });
+    void readOrganizationPermissions(organizationId, { force: revision > 0, signal: controller.signal }).then(value => { if (!controller.signal.aborted) { setScopedPermissions(value.permissions ?? []); setScopedPermissionsChecked(true); } }).catch(cause => { if (!controller.signal.aborted) { setScopedPermissions([]); setScopedPermissionsChecked(false); if (denied(cause)) revoke(cause); } });
     return () => controller.abort();
-  }, [revision, organizationId]);
+  }, [usesHomePermissions, targetPermissions, organizationId, revision]);
   function scoped(path: string, scopeId = organizationId) {
     return scopeId ? `${path}${path.includes('?') ? '&' : '?'}organizationId=${encodeURIComponent(scopeId)}` : path;
   }
@@ -327,9 +399,9 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
     }
     if (!permissionsChecked || accessLost) return;
     if (!canRead) { revoke(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403)); return; }
+    if (linkedTarget.current === initialDefectId) return;
     linkedTarget.current = initialDefectId;
     void openDetail(initialDefectId);
-    return () => { detailController.current?.abort(); detailRequest.current += 1; };
   }, [initialDefectId, permissionsChecked, canRead, accessLost]);
 
   function selectedDefect(record: SelectedDefect, previous?: SelectedDefect): SelectedDefect {
@@ -634,8 +706,8 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
           extra={!detail.archivedAt && boards.includes('CLOSURE') ? <Button size="small" disabled={locked || !!deletionTargets} onClick={() => openBoard('CLOSURE', [detail])}>{detail.ledgerStatus === 'CLOSED' ? '恢复跟进' : '问题关闭'}</Button> : null}
           items={[{ key: 'ledgerStatus', label: '台账状态', children: detail.ledgerStatus === 'CLOSED' ? '已关闭' : '跟进中' }]} />
         </section>
-        <AttachmentPanel variant="standard" resource={{ resourceType: 'process-defect', resourceId: detail.id }} fileIds={detail.attachmentIds ?? (detail.evidence ?? []).map(evidence => evidence.id)} readOnly={!canWrite || !!detail.archivedAt}
-          onUploadCompleted={() => { void openDetail(detail.id, true); }} onRemoved={() => { void openDetail(detail.id, true); }} onAccessDenied={revoke} onWriteAccessDenied={denyBoard} />
+        <RouteContent><AttachmentPanel variant="standard" resource={{ resourceType: 'process-defect', resourceId: detail.id }} fileIds={detail.attachmentIds ?? (detail.evidence ?? []).map(evidence => evidence.id)} readOnly={!canWrite || !!detail.archivedAt}
+          onUploadCompleted={() => { void openDetail(detail.id, true); }} onRemoved={() => { void openDetail(detail.id, true); }} onAccessDenied={revoke} onWriteAccessDenied={denyBoard} /></RouteContent>
         <section className="process-quality-detail-section">
           <Typography.Title level={5}>已关联问题</Typography.Title>
           {canLinkExisting && validExistingSources([detail]) ? <Button size="small" disabled={locked || !!deletionTargets || !!detailError} onClick={() => openExistingEightD([detail])}>关联已有问题</Button> : null}

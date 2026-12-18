@@ -7,6 +7,7 @@ import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { ledgerDenied, useCustomerLedgerWrite } from '../customer-quality/customer-ledger-write';
 import { supplierError } from './supplierQuality';
 import { personLabel } from '../../ui/personLabel';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
 
 type Props = { id: string; version: number; disabled?: boolean; onIssued: () => void; onDenied: (cause: unknown) => void; onLockChange?: (locked: boolean) => void };
 type Page = components['schemas']['SupplierEightDAssignmentPageDto'];
@@ -51,7 +52,7 @@ function IssueScope({ id, version, disabled, onIssued, onDenied, onLockChange, s
   }), [scope]);
   useEffect(() => {
     const controller = new AbortController();
-    apiRequest<components['schemas']['PermissionsResponseDto']>('/api/v1/system/my-permissions', { signal: controller.signal })
+    readOrganizationPermissions(undefined, { signal: controller.signal })
       .then(value => { if (current() && !controller.signal.aborted) setAllowed(value.permissions.includes('supplier-quality:issues:issue')); })
       .catch(cause => { if (current() && !controller.signal.aborted) { if (ledgerDenied(cause)) revoke(cause); else setError(supplierError(cause)); } });
     return () => controller.abort();

@@ -43,7 +43,7 @@ it('shows the approved default columns and applies incomplete and unconfigured c
   const { container } = mount();
   await screen.findByLabelText(`选择制程不良 ${defect.description}`);
   const headers = within(container.querySelector('.qms-ledger thead') as HTMLElement);
-  const names = headers.getAllByRole('columnheader').map(header => header.getAttribute('aria-label'));
+  const names = headers.getAllByRole('columnheader', { hidden: true }).map(header => header.getAttribute('aria-label'));
   expect(names).toEqual(expect.arrayContaining(['发生时间', '工厂', '班次', '项目号', '产品类型', '细分类型', '项目状态', '生产线名称', '工序名称', '板块', '追溯码', '不良描述', '不良数量']));
   expect(names).not.toContain('成品编码');
   fireEvent.click(screen.getByLabelText('筛选条件', { selector: 'button' }));
@@ -135,7 +135,7 @@ it('hides supplier copy without its real copy permission', async () => {
 });
 
 function baseResponse(path: string) {
-  if (path.includes('/my-permissions')) return { permissions };
+  if (path.includes('/my-permissions')) return { organizationId, permissions };
   if (path.includes('/ledger-workflow-configuration/capabilities')) return { boards: ['REGISTRATION'] };
   if (path.includes('/defects?')) return list;
   if (path.endsWith('/defects')) return { ...defect, version: 1 };
@@ -307,7 +307,7 @@ it('aborts a replaced source deep-link and identity, ignores late data, and pres
   let identityChanged = false;
   vi.mocked(apiRequest).mockImplementation(async path => {
     const url = new URL(path, 'https://qms.invalid');
-    if (identityChanged && path.includes('/my-permissions')) return new Promise(() => {});
+    if (identityChanged && url.pathname === '/api/v1/system/permissions') return new Promise(() => {});
     if (url.pathname === `/api/v1/process-quality/defects/${defect.id}`) return new Promise(done => { resolveOld = done; });
     if (url.pathname === `/api/v1/process-quality/defects/${nextId}`) return { ...defect, id: nextId, description: '当前链接目标' };
     if (url.pathname === '/api/v1/process-quality/defects') return identityChanged ? { ...list, items: [] } : list;
@@ -333,7 +333,8 @@ it('aborts a replaced source deep-link and identity, ignores late data, and pres
   act(() => useWorkTabsStore.getState().bindSession('INTERNAL:another-org:another-user'));
   await waitFor(() => expect(nextSignal?.aborted).toBe(true));
   expect(screen.queryByText('当前链接目标')).not.toBeInTheDocument();
-  expect(screen.getByText('已选择 0 条来源')).toBeVisible();
+  expect(screen.getByLabelText('正在核验目标组织权限')).toBeVisible();
+  expect(screen.queryByLabelText('台账批量操作')).not.toBeInTheDocument();
   expect(nextCalls()).toHaveLength(1);
   expect(vi.mocked(apiRequest).mock.calls.some(([, options]) => options?.method)).toBe(false);
 });

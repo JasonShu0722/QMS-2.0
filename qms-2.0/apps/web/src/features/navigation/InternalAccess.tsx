@@ -1,13 +1,15 @@
 import type { components } from '@qms/contracts';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, apiRequest } from '../../api/client';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { subscribeSessionSignals } from '../auth/session-invalidation';
 import type { EntryAccess, PermissionSnapshot, ScopedProblemDestination } from './internal-route-access';
+import { readOrganizationPermissions } from './organization-permissions';
 
 const loading: PermissionSnapshot = { status: 'loading' };
 const unavailable: PermissionSnapshot = { status: 'unavailable' };
-const InternalAccessContext = createContext({ snapshot: loading as PermissionSnapshot, retry: () => {} });
+type InternalAccessValue = { snapshot: PermissionSnapshot; retry: () => void; provided?: boolean; permissionEpoch?: number };
+const InternalAccessContext = createContext<InternalAccessValue>({ snapshot: loading, retry: () => {}, provided: false, permissionEpoch: 0 });
 
 export function useInternalAccess() { return useContext(InternalAccessContext); }
 
@@ -47,6 +49,8 @@ export function useScopedProblemAccess({ endpoint, organizationId }: ScopedProbl
 export function InternalAccessProvider({ sessionScope, children }: { sessionScope?: string; children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<PermissionSnapshot>(loading);
   const [revision, setRevision] = useState(0);
+  const [permissionEpoch, setPermissionEpoch] = useState(0);
+  const confirmed = useRef<Extract<PermissionSnapshot, { status: 'ready' }>>(undefined);
   useEffect(() => {
     const organizationId = /^INTERNAL:([^:]+):[^:]+$/.exec(sessionScope ?? '')?.[1];
     if (!organizationId) return;
@@ -59,27 +63,29 @@ export function InternalAccessProvider({ sessionScope, children }: { sessionScop
       request = controller;
       setSnapshot(loading);
       const isCurrent = () => !controller.signal.aborted && useWorkTabsStore.getState().sessionScope === sessionScope;
-      void apiRequest<components['schemas']['PermissionsResponseDto']>('/api/v1/system/my-permissions', { signal: controller.signal, cache: 'no-store' }, { handleForbiddenLocally: true }).then(result => {
+      void readOrganizationPermissions(undefined, { force: true }).then(result => {
         if (!isCurrent()) return;
-        setSnapshot(result?.organizationId === organizationId && Array.isArray(result.permissions) && result.permissions.every(permission => typeof permission === 'string')
-          ? { status: 'ready', grants: new Set(result.permissions) }
-          : unavailable);
+        const grants = new Set(result.permissions);
+        if (confirmed.current && [...confirmed.current.grants].some(permission => !grants.has(permission))) setPermissionEpoch(value => value + 1);
+        confirmed.current = { status: 'ready', grants };
+        setSnapshot(confirmed.current);
       }).catch(() => { if (isCurrent()) setSnapshot(unavailable); }).finally(() => { if (request === controller) request = undefined; });
     }
     const stopSession = subscribeSessionSignals(signal => {
       if (signal === 'revalidate') { read(); return; }
       invalidated = true;
       request?.abort();
+      confirmed.current = undefined;
       setSnapshot(unavailable);
     });
     const stopIdentity = useWorkTabsStore.subscribe((next, previous) => {
       if (next.sessionScope === previous.sessionScope) return;
       request?.abort();
       if (next.sessionScope === sessionScope) read();
-      else setSnapshot(unavailable);
+      else { confirmed.current = undefined; setSnapshot(unavailable); }
     });
     read();
     return () => { request?.abort(); stopSession(); stopIdentity(); };
   }, [sessionScope, revision]);
-  return <InternalAccessContext.Provider value={{ snapshot: sessionScope?.startsWith('INTERNAL:') ? snapshot : unavailable, retry: () => setRevision(value => value + 1) }}>{children}</InternalAccessContext.Provider>;
+  return <InternalAccessContext.Provider value={{ snapshot: sessionScope?.startsWith('INTERNAL:') ? snapshot : unavailable, retry: () => setRevision(value => value + 1), provided: true, permissionEpoch }}>{children}</InternalAccessContext.Provider>;
 }

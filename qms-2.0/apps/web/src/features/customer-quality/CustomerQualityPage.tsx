@@ -15,6 +15,9 @@ import { customerResponsibilityOptions, maintenanceTitles, responsibilityLabel, 
 import { CustomerLedgerBatchDialog, type CustomerBatchStage } from './CustomerLedgerBatchDialog';
 import { CustomerExistingEightDDialog } from './CustomerExistingEightDDialog';
 import { ledgerDenied } from './customer-ledger-write';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
+import { subscribeSessionSignals } from '../auth/session-invalidation';
+import { SessionVerificationGate } from '../auth/SessionVerificationGate';
 import { customerIssueSource, InternalEightDIssueDrawer } from '../internal-eight-d/InternalEightDIssueDrawer';
 import { candidateLabel, LedgerError, LedgerWarnings, ledgerBarcodes, ledgerBase, ledgerProjectLabel, scopedLedger, stageLabel, typeLabel, uuid, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 import './customer-quality.css';
@@ -28,12 +31,22 @@ type FilterKey = keyof typeof filterLabels;
 type Filters = Partial<Record<FilterKey, string>>;
 const filterKeys = Object.keys(filterLabels) as FilterKey[];
 
+async function readLedgerGrants(organizationId: string, signal?: AbortSignal) {
+  const capabilities = await apiRequest<LedgerCapabilities>(scopedLedger(`${ledgerBase}/capabilities`, organizationId), { signal, cache: 'no-store' }, { handleForbiddenLocally: true });
+  if (!Array.isArray(capabilities?.stages)) throw new ApiError({ code: 'CLIENT_INVALID_RESPONSE', message: '台账能力响应无效' });
+  const grants = ['customer-quality:complaints:read'];
+  if (capabilities.stages.length) grants.push('customer-quality:complaints:write');
+  if (capabilities.stages.includes('CLOSURE')) grants.push('customer-quality:complaints:close');
+  if (capabilities.canDelete === true) grants.push('customer-quality:complaints:delete');
+  return grants;
+}
+
 export function CustomerQualityPage() {
   const scope = useWorkTabsStore(state => state.sessionScope);
   const [query] = useSearchParams();
   const organizationId = query.get('organizationId') ?? undefined;
   const complaintId = query.get('complaintId') ?? undefined;
-  if (organizationId !== undefined && !uuid.test(organizationId) || complaintId !== undefined && !uuid.test(complaintId)) return <Alert type="error" showIcon title="客诉链接参数无效" />;
+  if (query.getAll('organizationId').length > 1 || organizationId !== undefined && !uuid.test(organizationId) || complaintId !== undefined && !uuid.test(complaintId)) return <Alert type="error" showIcon title="客诉链接参数无效" />;
   return <CustomerLedgerContent key={`${scope ?? 'unbound'}:${organizationId ?? 'current'}`} organizationId={organizationId} initialComplaintId={complaintId} />;
 }
 
@@ -41,8 +54,10 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
   const scope = useWorkTabsStore(state => state.sessionScope);
   const [session, setSession] = useState<SessionView>(); const [permissions, setPermissions] = useState<string[]>([]);
   const targetOrganizationId = organizationId ?? session?.organizationId;
+  const scopedTarget = !!organizationId && !!scope?.startsWith('INTERNAL:') && organizationId.toLowerCase() !== scope.split(':')[1]?.toLowerCase();
   const [pageSize, setPageSize] = useLedgerPageSize('customer-quality-ledger', targetOrganizationId);
   const [authorized, setAuthorized] = useState(false); const [accessLost, setAccessLost] = useState(false);
+  const [revalidating, setRevalidating] = useState(false);
   const [error, setError] = useState<unknown>(); const [permissionError, setPermissionError] = useState<unknown>(); const [detailError, setDetailError] = useState<unknown>();
   const [loading, setLoading] = useState(true); const [detailLoading, setDetailLoading] = useState(false);
   const [result, setResult] = useState<LedgerPage>(); const [detail, setDetail] = useState<LedgerDetail>();
@@ -96,13 +111,46 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
     setSearchDraft(''); setSearch(''); setError(cause); setDetailError(undefined); setPermissionError(undefined); setLoading(false); setDetailLoading(false);
   }, []);
   useEffect(() => {
+    if (!scopedTarget || !authorized) return;
+    let request: AbortController | undefined;
+    const stop = subscribeSessionSignals(signal => {
+      request?.abort();
+      if (signal === 'invalidate') {
+        revoke(new ApiError({ code: 'AUTH_SESSION_REQUIRED', message: '' }, 401));
+        return;
+      }
+      const controller = new AbortController();
+      request = controller;
+      setRevalidating(true);
+      void readOrganizationPermissions(organizationId, { signal: controller.signal, readDomainGrants: readLedgerGrants }).then(access => {
+        if (controller.signal.aborted) return;
+        if (!access.permissions.includes('customer-quality:complaints:read')) {
+          revoke(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403));
+          return;
+        }
+        if (permissions.some(permission => !access.permissions.includes(permission))) {
+          detailController.current?.abort(); detailSequence.current++;
+          selectedId.current = undefined;
+          setDetail(undefined); setDetailOpen(false); setEditorOpen(false); setImportOpen(false);
+          setSelectedSources([]); setIssueOpen(false); setBatch(undefined); setExistingSources(undefined);
+          setIssued(undefined); setNotice(undefined); setDetailLoading(false);
+          setCapabilities(undefined);
+        }
+        setPermissions(access.permissions);
+        setCapabilityRevision(value => value + 1);
+        setRevalidating(false);
+      }).catch(cause => { if (!controller.signal.aborted) revoke(cause); });
+    });
+    return () => { request?.abort(); stop(); };
+  }, [authorized, organizationId, permissions, revoke, scopedTarget]);
+  useEffect(() => {
     const controller = new AbortController(); life.current = controller;
     setAuthorized(false); setPermissionError(undefined);
     async function initialize() {
       try {
         const actor = await getSession(); controller.signal.throwIfAborted();
         if (actor.accountType !== 'INTERNAL' || useWorkTabsStore.getState().sessionScope !== scope || scope && scope !== `${actor.accountType}:${actor.organizationId}:${actor.userId}`) throw new ApiError({ code: 'AUTH_SESSION_REQUIRED', message: '' }, 401);
-        const access = await apiRequest<Permissions>(scopedLedger('/api/v1/system/my-permissions', organizationId), { signal: controller.signal });
+        const access = await readOrganizationPermissions(organizationId, { signal: controller.signal, readDomainGrants: readLedgerGrants });
         controller.signal.throwIfAborted();
         if (!access.permissions.includes('customer-quality:complaints:read')) throw new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403);
         setSession(actor); setPermissions(access.permissions); setAuthorized(true);
@@ -265,7 +313,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
     </Space>
   </LedgerFilterPanel>;
   const canIssue = capabilities?.canIssue === true;
-  const canDelete = capabilities?.canDelete === true;
+  const canDelete = capabilities?.canDelete === true && (!scopedTarget || permissions.includes('customer-quality:complaints:delete'));
   const canLink = !!targetOrganizationId && ['problem-index:read', 'customer-quality:issues:read', 'customer-quality:issues:sources'].every(permission => permissions.includes(permission));
   const batchStages = (['ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION', 'CLOSURE'] as const).filter(stage => stages.includes(stage)
     && permissions.includes('customer-quality:complaints:write') && (stage !== 'CLOSURE' || permissions.includes('customer-quality:complaints:close')));
@@ -344,6 +392,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
   ];
   if (accessLost) return <main className="customer-quality-page"><Alert type="warning" showIcon title="访问已失效，当前列表、详情和草稿已清除。请重新登录或确认目标组织权限后重新进入。" /><LedgerError cause={error} /></main>;
   return <main className="customer-quality-page process-quality-page">
+    <SessionVerificationGate open={revalidating} onUnavailable={() => revoke(new ApiError({ code: 'CLIENT_INVALID_RESPONSE', message: '暂时无法核验目标组织权限' }))}><Spin aria-label="正在核验目标组织权限" /></SessionVerificationGate>
     <h1 className="sr-only">客诉台账</h1>
     <LedgerError cause={permissionError} /><LedgerError cause={error} />
     {issued ? <Alert type="success" showIcon title={`问题 ${issued.problem.reportNumber} 已发起`} action={<Space wrap>

@@ -7,6 +7,7 @@ import { useLanguage } from '../../i18n/Language';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
 import { useLedgerSessionEpoch } from '../../ui/ledger/preferences';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
 import { useMasterDataBulkDelete } from '../imports/MasterDataBulkDelete';
 
 type Customer = components['schemas']['CustomerMasterDto'];
@@ -73,7 +74,8 @@ function CustomerMasterContent({ organizationId, organizationPermissions, embedd
     const request = ++customerRequest.current;
     setCustomersLoaded(false);
     try {
-      const currentPermissions = organizationPermissions ? undefined : await apiRequest<Permissions>(scoped('/api/v1/system/my-permissions'));
+      const currentPermissions = organizationPermissions ? undefined : await (organizationId
+        ? apiRequest<Permissions>(scoped('/api/v1/system/my-permissions')) : readOrganizationPermissions());
       if (!mounted.current || request !== customerRequest.current) return;
       if (currentPermissions) setPermissions(currentPermissions);
       if (!(organizationPermissions ?? currentPermissions?.permissions)?.includes('customer-quality:complaints:read')) {

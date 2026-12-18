@@ -4,6 +4,7 @@ import type { components } from '@qms/contracts';
 import { useLanguage } from '../../i18n/Language';
 import { QmsLoading } from '../../components/QmsLoading';
 import { ApiError, apiRequest, csrfToken, safeAccountError } from '../../api/client';
+import { readOrganizationPermissions } from '../navigation/organization-permissions';
 import { useNavigationBusy } from '../../layouts/UnsavedChanges';
 import './site-scanning.css';
 
@@ -30,7 +31,7 @@ export function SiteScanningPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([apiRequest<components['schemas']['PermissionsResponseDto']>('/api/v1/system/my-permissions'), apiRequest<RulePage>('/api/v1/supplier-barcode?page=1&pageSize=100')])
+    Promise.all([readOrganizationPermissions(), apiRequest<RulePage>('/api/v1/supplier-barcode?page=1&pageSize=100')])
       .then(([permissions, page]) => {
         if (!active) return;
         if (!permissions.permissions?.includes('supplier-barcode:scan')) { setError(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '暂无现场扫码权限' }, 403)); return; }

@@ -9,11 +9,12 @@ const assignment = { assignmentId: '11111111-1111-4111-8111-111111111111', userI
 const issued = vi.fn(), denied = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
+  useWorkTabsStore.getState().reset();
   useWorkTabsStore.getState().bindSession('INTERNAL:org:actor');
   vi.mocked(getSession).mockResolvedValue({ accountType: 'INTERNAL', organizationId: 'org', userId: 'actor', landingPath: '/app/workbench' });
   vi.mocked(csrfToken).mockResolvedValue('csrf-real-session');
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
-    if (path === '/api/v1/system/my-permissions') return { permissions: ['supplier-quality:issues:issue'] } as never;
+    if (path === '/api/v1/system/my-permissions') return { organizationId: 'org', permissions: ['supplier-quality:issues:issue'] } as never;
     if (String(path).includes('assignment-options')) return { items: [assignment], total: 1 } as never;
     if (init?.method === 'POST') return { supplierProblemId: 'draft' } as never;
     throw new Error(`Unexpected request: ${path}`);
