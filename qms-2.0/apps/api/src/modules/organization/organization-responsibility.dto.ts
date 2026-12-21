@@ -65,7 +65,7 @@ export class ManagementResponsibilitiesQueryDto {
 }
 
 export class PositionMembersQueryDto {
-  @ApiPropertyOptional({ format: 'uuid', description: 'Omit for positions reporting directly to the organization.' }) @ValidateIf((_object, value) => value !== undefined) @IsUUID() departmentId?: string;
+  @ApiPropertyOptional({ format: 'uuid', description: 'Includes all descendant departments. Omit for the entire authorized organization.' }) @ValidateIf((_object, value) => value !== undefined) @IsUUID() departmentId?: string;
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 }) @ValidateIf((_object, value) => value !== undefined) @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
   @ApiPropertyOptional({ minimum: 0, maximum: 2147483647, default: 0 }) @ValidateIf((_object, value) => value !== undefined) @Type(() => Number) @IsInt() @Min(0) @Max(2147483647) offset?: number;
 }
@@ -75,11 +75,19 @@ export class PositionMemberDto {
   @ApiProperty() username!: string;
   @ApiProperty({ type: String, nullable: true }) fullName!: string | null;
   @ApiProperty({ type: [String] }) positionNames!: string[];
+  @ApiProperty({ type: [String] }) departmentNames!: string[];
+  @ApiProperty() organizationDirect!: boolean;
+}
+
+export class PositionMemberCountsDto {
+  @ApiProperty() organizationTotal!: number;
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'integer' }, description: 'Distinct people by department UUID, including descendants. Missing keys mean zero.' }) departmentTotals!: Record<string, number>;
 }
 
 export class PositionMembersDto {
   @ApiProperty({ type: [PositionMemberDto] }) items!: PositionMemberDto[];
   @ApiProperty() total!: number;
+  @ApiProperty({ type: PositionMemberCountsDto }) counts!: PositionMemberCountsDto;
 }
 
 export class ResponsibilityAssignmentsQueryDto extends ManagementPaginationQueryDto {

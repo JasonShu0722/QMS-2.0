@@ -5,7 +5,12 @@ import { LanguageProvider, LanguageSwitcher, useLanguage } from '../src/i18n/Lan
 import { ConsoleTheme, useConsoleAppearance } from '../src/console/ConsoleTheme';
 import { AppearanceButton } from '../src/theme/AppearanceButton';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
-import { LedgerScopeProvider, LedgerTable, useLedgerPageSize } from '../src/ui/ledger';
+import { LedgerImportAction, LedgerRefreshAction, LedgerScopeProvider, LedgerTable, useLedgerPageSize } from '../src/ui/ledger';
+import { FeedbackButton } from '../src/features/feedback/FeedbackButton';
+import { Filter } from 'lucide-react';
+import '../src/layouts/shell.css';
+import '../src/features/process-quality/process-quality.css';
+import '../src/features/customer-quality/customer-quality.css';
 import { useWorkTabsStore } from '../src/work-tabs/workTabsStore';
 import '../src/styles/global.css';
 import { ListToolbar } from '../src/ui/list/ListToolbar';
@@ -97,10 +102,34 @@ function CardListFixture() {
     <ul>{stickyRows.slice(0, 20).map(row => <li key={row.id} style={{ minHeight: 100 }}><button type="button">查看版本 {row.id}</button></li>)}</ul>
   </section>;
 }
+function PhoneLedgerFixture() {
+  const [selected, setSelected] = useState(false);
+  return <div className="qms-shell"><main className="qms-content"><div className="process-quality-page">
+    <section className="process-quality-card process-quality-compact-ledger">
+      {selected && <div className="qms-ledger__floating-actions" role="toolbar"><span>已选择 1 条来源</span><Button onClick={() => setSelected(false)}>取消选择</Button><Button>关联已有问题</Button><Button>批量维护</Button><Button danger>删除所选</Button></div>}
+      <LedgerTable ledgerId="phone-test" compactHeaders compactLayout pinnedHorizontalScroll rowKey="id" dataSource={stickyRows.slice(0, 20)}
+        actionBar={<div className="process-quality-toolbar-main">
+          <div className="customer-ledger-views"><Button type="primary">全部</Button><Button>零公里</Button><Button>售后</Button></div>
+          <Input.Search placeholder="客户、描述或原填写" />
+          <Button type="primary">人工登记客诉</Button><LedgerImportAction onClick={() => {}} />
+          <Button icon={<Filter size={14} />}>筛选条件 1</Button><Button className={selected ? 'qms-ledger-issue' : 'qms-ledger-issue--empty'}>发起客户8D</Button>
+          <LedgerRefreshAction onClick={() => {}} loading={false} />
+        </div>}
+        pagination={{ total: 3041, pageSize: 20, showSizeChanger: true }}
+        columns={[
+          { key: 'select', title: '选择', width: 64, fixed: 'left', render: () => <button onClick={() => setSelected(true)}>勾选</button> },
+          { key: 'title', title: '问题描述', width: 180, dataIndex: 'title' },
+          { key: 'status', title: '状态', width: 150, dataIndex: 'status' },
+          { key: 'notes', title: '备注', width: 320, dataIndex: 'notes' },
+        ]} />
+    </section>
+  </div></main><FeedbackButton /></div>;
+}
 function Fixture() {
   const [organization, setOrganization] = useState('fixture-target-a');
   const params = new URLSearchParams(window.location.search);
   const [consoleHost, setConsoleHost] = useState(params.has('console'));
+  if (params.has('phone')) return <LanguageProvider><ThemeProvider><PhoneLedgerFixture /></ThemeProvider></LanguageProvider>;
   const content = <main className={consoleHost ? 'qms-console-content' : 'qms-content'} style={{ padding: 8, color: 'var(--qms-text)', background: 'var(--qms-background)' }}>
     <Space wrap style={{ marginBottom: 8 }}><strong>正式组件验证 · 仅模拟数据</strong><span>{organization}</span>
       <Button onClick={() => setOrganization(current => current === 'fixture-target-a' ? 'fixture-target-b' : 'fixture-target-a')}>切换演示目标组织</Button>

@@ -68,10 +68,14 @@ describe('organization-direct positions with real PostgreSQL and HTTP', () => {
     expect(grants.some(({ role }) => role.id === subject.role.roleId)).toBe(allowed);
   }
 
-  it('pages by active person, retaining all posts on exactly the selected node and enforcing both read grants', async () => {
+  it('counts distinct active people through every descendant, pages by person and enforces both read grants', async () => {
     const organizationId = f.organization.id;
     const dept = await department();
     const other = await department();
+    const child = await f.prisma.department.create({ data: { organizationId, code: randomUUID(), parentId: dept.id, name: '质量科' } });
+    const grandchild = await f.prisma.department.create({ data: { organizationId, code: randomUUID(), parentId: child.id, name: '化验组' } });
+    const laboratory = await f.prisma.position.create({ data: { organizationId, code: 'sub-lab', departmentId: grandchild.id, name: '化验员' } });
+    const third = await f.target();
     const first = await f.target();
     const second = await f.target();
     const active = new Date(Date.now() - 60000);
@@ -83,17 +87,23 @@ describe('organization-direct positions with real PostgreSQL and HTTP', () => {
     const ended = await f.target();
     const future = await f.target();
     await f.prisma.userPosition.createMany({ data: [
-      ...[...posts, direct, outside].map(p => ({ organizationId, positionId: p.id, userId: first.id, startedAt: active })),
+      ...[...posts, direct, outside, laboratory].map(p => ({ organizationId, positionId: p.id, userId: first.id, startedAt: active })),
+      { organizationId, positionId: laboratory.id, userId: third.id, startedAt: active },
       { organizationId, positionId: posts[0]!.id, userId: second.id, startedAt: active },
       { organizationId, positionId: posts[0]!.id, userId: ended.id, startedAt: active, endedAt: new Date(Date.now() - 1000) },
       { organizationId, positionId: posts[0]!.id, userId: future.id, startedAt: new Date(Date.now() + 3600000) },
     ] });
     const url = '/position-members?departmentId=' + dept.id;
     const page = (await get(url).expect(200)).body;
-    expect(page.total).toBe(2);
-    expect(page.items).toContainEqual({ userId: first.id, username: first.username, fullName: null, positionNames: posts.map(p => p.name) });
-    expect((await get(url + '&limit=1&offset=1').expect(200)).body).toEqual({ total: 2, items: [page.items[1]] });
-    expect((await get('/position-members').expect(200)).body.items).toContainEqual(expect.objectContaining({ userId: first.id, positionNames: ['Platform administrator'] }));
+    expect(page.total).toBe(3);
+    expect(page.items).toContainEqual({ userId: first.id, username: first.username, fullName: null, positionNames: [...posts.map(p => p.name), laboratory.name], departmentNames: expect.arrayContaining([dept.name, grandchild.name]), organizationDirect: false });
+    expect((await get(url + '&limit=1&offset=1').expect(200)).body).toEqual({ total: 3, items: [page.items[1]], counts: page.counts });
+    const root = (await get('/position-members').expect(200)).body;
+    expect(root.items).toContainEqual(expect.objectContaining({ userId: first.id, organizationDirect: true, positionNames: expect.arrayContaining(['Platform administrator', laboratory.name]) }));
+    expect(root.counts).toEqual(page.counts);
+    expect(root.counts).toMatchObject({ organizationTotal: root.total, departmentTotals: { [dept.id]: 3, [child.id]: 2, [grandchild.id]: 2, [other.id]: 1 } });
+    expect((await get('/position-member-counts').expect(200)).body).toEqual(root.counts);
+    expect((await get('/position-members?departmentId=' + child.id).expect(200)).body.total).toBe(2);
     await get(url + '&limit=101').expect(400);
     const foreign = await f.prisma.organization.create({ data: { code: randomUUID(), name: 'Other roster', type: 'INTERNAL' } });
     foreignOrganizations.push(foreign.id);
@@ -103,7 +113,8 @@ describe('organization-direct positions with real PostgreSQL and HTTP', () => {
       const token = await f.app.get(SessionService).create(actor.user.id, f.prisma, { mfaVerified: true, reauthenticated: true });
       const response = await request(f.app.getHttpServer()).get(path(url)).set('Cookie', 'qms_session=' + token)
         .expect(grant === PLATFORM_ADMINISTRATOR_PERMISSION ? 200 : 403);
-      if (grant === PLATFORM_ADMINISTRATOR_PERMISSION) expect(response.body).toEqual(page);
+      await request(f.app.getHttpServer()).get(path('/position-member-counts')).set('Cookie', 'qms_session=' + token).expect(grant === PLATFORM_ADMINISTRATOR_PERMISSION ? 200 : 403);
+      if (grant === PLATFORM_ADMINISTRATOR_PERMISSION) expect(response.body).toMatchObject({ items: page.items, total: page.total });
       else expect(response.body.items).toBeUndefined();
     }
   });

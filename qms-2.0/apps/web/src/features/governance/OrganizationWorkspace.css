@@ -6,6 +6,8 @@
 .organization-workspace-tree li ul { padding-inline-start: 14px; border-inline-start: 1px solid var(--qms-border); }
 .organization-workspace-tree li > button { height: auto; width: 100%; justify-content: start; padding: 6px; white-space: normal; text-align: start; }
 .organization-workspace-tree button small { color: var(--qms-muted); overflow-wrap: anywhere; }
+.organization-workspace-tree li > button > span { min-width: 0; overflow-wrap: anywhere; }
+.organization-workspace-tree .organization-member-count { flex: none; margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 .organization-workspace-tree button[aria-pressed="true"] { background: var(--qms-accent-soft); color: var(--qms-accent); }
 .organization-workspace-tree button:focus-visible { outline: 2px solid var(--qms-accent); outline-offset: 1px; }
 @media (max-width: 760px) { .organization-workspace { grid-template-columns: minmax(0, 1fr); } .organization-workspace-tree nav { max-height: 35vh; } }

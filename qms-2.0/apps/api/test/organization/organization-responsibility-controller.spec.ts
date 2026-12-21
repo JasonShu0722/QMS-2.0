@@ -42,11 +42,11 @@ describe('management responsibility HTTP boundary metadata', () => {
     }
   });
 
-  it('requires both structure and account visibility for the selected node roster', () => {
-    const handler = (OrganizationResponsibilityController.prototype as unknown as Record<string, object>).positionMembers;
+  it.each([['positionMembers', 'position-members'], ['positionMemberCounts', 'position-member-counts']])('requires both structure and account visibility for %s', (name, path) => {
+    const handler = (OrganizationResponsibilityController.prototype as unknown as Record<string, object>)[name];
     expect(handler).toEqual(expect.any(Function));
     expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.GET);
-    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe('position-members');
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
     const access = Reflect.getMetadata(ACCESS_CONTEXT_METADATA, handler);
     expect(access.organizationScope).toEqual({ source: 'params', field: 'organizationId', optional: false });
     expect(access.featurePermissions({})).toEqual(['organization:structure:read', 'account:users:read']);
@@ -94,7 +94,9 @@ describe('management responsibility HTTP boundary metadata', () => {
         expect.objectContaining({ name: 'limit', in: 'query', required: false }),
         expect.objectContaining({ name: 'offset', in: 'query', required: false }),
       ]));
-      expect(schemas.PositionMemberDto).toMatchObject({ required: ['userId', 'username', 'fullName', 'positionNames'] });
+      expect(schemas.PositionMemberDto).toMatchObject({ required: ['userId', 'username', 'fullName', 'positionNames', 'departmentNames', 'organizationDirect'] });
+      expect(schemas.PositionMemberCountsDto).toMatchObject({ required: ['organizationTotal', 'departmentTotals'] });
+      expect(schemas.PositionMembersDto).toMatchObject({ required: ['items', 'total', 'counts'] });
       expect(schemas.CreateManagementBindingDto).toMatchObject({ required: ['departmentId', 'responsibility', 'positionId'] });
       expect(schemas.ResolvedManagementResponsibilityDto).toMatchObject({
         properties: {

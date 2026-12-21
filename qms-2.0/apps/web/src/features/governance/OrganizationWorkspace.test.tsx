@@ -124,54 +124,133 @@ function rosterView(grants: string[]) {
   </UnsavedChangesProvider></LanguageProvider></MemoryRouter></ConfigProvider>);
 }
 
-it('lists assigned people directly, keeps the tab on node switch and refresh, and opens user management on demand', async () => {
+it('shows tree counts and opens the full editor for only the clicked member while retaining the selected node', async () => {
   const { requests, fetchMock } = stub();
   const original = fetchMock.getMockImplementation()!;
-  const member = { userId: 'user-1', username: 'zhangsan', fullName: '张三', positionNames: ['质检岗', '复核岗'] };
+  const member = { userId: '20000000-0000-4000-8000-000000000001', username: 'zhangsan', fullName: '张三', positionNames: ['质检岗', '复核岗'], departmentNames: [child.name], organizationDirect: false };
+  const counts = { organizationTotal: 1, departmentTotals: { [department.id]: 1, [child.id]: 1 } };
+  const userPath = '/api/v1/admin/users/' + member.userId + '?organizationId=' + org.id;
+  let saved = false;
   let updates = 0;
   fetchMock.mockImplementation(async (input, init) => {
     const path = String(input);
+    if (path.endsWith('/position-member-counts')) return json(counts);
+    if (path === userPath) {
+      if (init?.method === 'PATCH') saved = true;
+      return json({ id: member.userId, username: member.username, fullName: '张三新', organizationId: org.id, organization: org, accountType: 'INTERNAL', status: 'ACTIVE', profileVersion: 1 });
+    }
     if (path.includes('/position-members?')) {
       const node = new URL(path, 'https://test.invalid').searchParams.get('departmentId');
-      if (node === department.id) return json({ total: 1, items: [{ ...member, fullName: updates++ === 0 ? '张三' : '张三新' }] });
-      if (node === sibling.id) return json({ total: 0, items: [] });
-      return json({ total: 1, items: [{ ...member, fullName: '直属人员' }] });
+      if (node === department.id) return json({ counts, total: 1, items: [{ ...member, fullName: saved ? '张三改' : updates++ === 0 ? '张三' : '张三新' }] });
+      if (node === sibling.id) return json({ counts, total: 0, items: [] });
+      return json({ counts, total: 1, items: [{ ...member, fullName: '直属人员' }] });
     }
     return original(input, init);
   });
-  rosterView([...permissions, 'account:users:read', 'account:roles:read', 'account:roles:assign']);
-  await userEvent.click(await screen.findByRole('tab', { name: '用户任职' }));
+  rosterView([...permissions, 'account:users:read', 'account:users:update', 'account:roles:read', 'account:roles:assign']);
+  const nav = within(await screen.findByLabelText('可读组织与部门'));
+  expect(await within(nav.getByLabelText('甲公司 · 组织')).findByText('1')).toBeVisible();
+  expect(within(nav.getByLabelText('质量部 · 部门/科室')).getByText('1')).toBeVisible();
+  expect(within(nav.getByLabelText('质量科 · 部门/科室')).getByText('1')).toBeVisible();
+  expect(within(nav.getByLabelText('采购部 · 部门/科室')).getByText('0')).toBeVisible();
+  fireEvent.click(await screen.findByRole('tab', { name: '用户任职' }));
   await screen.findByText('直属人员');
-  await selectDepartment();
+  fireEvent.click(nav.getByLabelText('质量部 · 部门/科室'));
   expect(await screen.findByText('张三')).toBeVisible();
   expect(screen.getByText('质检岗、复核岗')).toBeVisible();
   expect(screen.queryByText('直属人员')).not.toBeInTheDocument();
   expect(requests.some(([path]) => path.includes('/admin/users?'))).toBe(false);
   await userEvent.click(within(screen.getByRole('region', { name: '部门岗位' })).getByRole('button', { name: /^刷 *新$/ }));
   await screen.findByText('张三新');
-  await userEvent.click(screen.getByRole('button', { name: '管理用户' }));
-  expect(await screen.findByRole('combobox', { name: '用户' })).toBeVisible();
-  await selectDepartment('采购部');
+  const row = screen.getByText('张三新').closest('tr')!;
+  expect(within(row).getByText('质量科')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '历史任职' })).not.toBeInTheDocument();
+  fireEvent.click(within(row.lastElementChild as HTMLElement).getByRole('button', { name: '管理用户' }));
+  const dialog = within(await screen.findByRole('dialog', { name: '管理用户' }));
+  await waitFor(() => expect(dialog.getByText('zhangsan')).toBeVisible(), { timeout: 5000 });
+  for (const name of ['基本资料', '任职与授权', '账号安全', '状态与删除']) expect(dialog.getByRole('tab', { name })).toBeVisible();
+  fireEvent.change(dialog.getByLabelText('姓名'), { target: { value: '张三改' } });
+  fireEvent.click(dialog.getByRole('button', { name: '保存用户' }));
+  await waitFor(() => expect(saved).toBe(true), { timeout: 5000 });
+  await screen.findByText('张三改', { selector: 'td' }, { timeout: 5000 });
+  expect(requests.some(([path]) => path.includes('/admin/users?'))).toBe(false);
+  expect(screen.getByRole('tab', { name: '用户任职' })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(screen.getByLabelText('采购部 · 部门/科室'));
   expect(await screen.findByText('暂无任职人员')).toBeVisible();
   expect(screen.queryByText('张三新')).not.toBeInTheDocument();
   expect(screen.queryByRole('combobox', { name: '用户' })).not.toBeInTheDocument();
-}, 30000);
+}, 60000);
+
+it('does not use stale directory grants for the selected organization', async () => {
+  const { fetchMock } = stub();
+  const directory = { ...org, permissions: [...org.permissions, 'account:users:read'] };
+  render(<MemoryRouter><OrganizationWorkspace organization={org} organizations={[directory]} onSelectOrganization={vi.fn()} /></MemoryRouter>);
+  await screen.findByLabelText('可读组织与部门');
+  expect(fetchMock.mock.calls.some(([path]) => String(path).includes('/position-member'))).toBe(false);
+});
+
+it('keeps the latest count on late responses, falls back from an empty last page after disable and clears on denial', async () => {
+  const { fetchMock } = stub();
+  const original = fetchMock.getMockImplementation()!;
+  const id = '20000000-0000-4000-8000-000000000002';
+  let release!: (response: Response) => void;
+  const pendingCounts = new Promise<Response>(resolve => { release = resolve; });
+  let disabled = false;
+  const offsets: number[] = [];
+  fetchMock.mockImplementation(async (input, init) => {
+    const path = String(input);
+    if (path.endsWith('/position-member-counts')) return pendingCounts;
+    if (path.startsWith('/api/v1/admin/users/' + id + '?')) {
+      if (init?.method === 'PATCH') disabled = true;
+      else if (disabled) return json({ code: 'ACCESS_DENIED' }, 403);
+      return json({ id, username: 'editable', organizationId: org.id, organization: org, accountType: 'INTERNAL', status: disabled ? 'DISABLED' : 'ACTIVE', profileVersion: 1 });
+    }
+    if (path.includes('/position-members?')) {
+      const offset = Number(new URL(path, 'https://test.invalid').searchParams.get('offset'));
+      offsets.push(offset);
+      const total = disabled ? 20 : 21;
+      return json({ counts: { organizationTotal: total, departmentTotals: {} }, total, items: offset && disabled ? [] : [{ userId: id, username: offset ? 'editable' : 'first-page', fullName: null, positionNames: ['质检岗'], departmentNames: [], organizationDirect: true }] });
+    }
+    return original(input, init);
+  });
+  rosterView(['organization:structure:read', 'account:users:read', 'account:users:status']);
+  fireEvent.click(await screen.findByRole('tab', { name: '用户任职' }));
+  await screen.findByText('first-page');
+  await act(async () => release(json({ organizationTotal: 999, departmentTotals: {} })));
+  const root = within(screen.getByLabelText('甲公司 · 组织'));
+  expect(root.getByText('21')).toBeVisible();
+  fireEvent.click(screen.getByTitle('2'));
+  await screen.findByText('editable');
+  fireEvent.click(screen.getByRole('button', { name: '管理用户' }));
+  const dialog = within(await screen.findByRole('dialog', { name: '管理用户' }));
+  fireEvent.click(dialog.getByRole('tab', { name: '状态与删除' }));
+  fireEvent.click(dialog.getByText(/^停 *用$/, { selector: 'button > span' }));
+  await screen.findByText('first-page', {}, { timeout: 5000 });
+  expect(offsets).toEqual([0, 20, 20, 0]);
+  expect(root.getByText('20')).toBeVisible();
+  fireEvent.click(dialog.getByRole('button', { name: /Close|关闭/ }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '管理用户' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '管理用户' }));
+  await waitFor(() => expect(screen.queryByText('first-page')).not.toBeInTheDocument());
+  expect(root.queryByText('20')).not.toBeInTheDocument();
+}, 60000);
 
 it('hides management for read-only members and does not request a roster without user access', async () => {
   const { fetchMock } = stub();
   const original = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation(async (input, init) => String(input).includes('/position-members?')
-    ? json({ total: 1, items: [{ userId: 'person', username: 'employee', fullName: null, positionNames: ['检查员'] }] })
+    ? json({ counts: { organizationTotal: 1, departmentTotals: {} }, total: 1, items: [{ userId: 'person', username: 'employee', fullName: null, positionNames: ['检查员'], departmentNames: [], organizationDirect: true }] })
     : original(input, init));
   const result = rosterView(['organization:structure:read', 'account:users:read']);
   await userEvent.click(await screen.findByRole('tab', { name: '用户任职' }));
   await screen.findByText('employee');
   expect(screen.queryByRole('button', { name: '管理用户' })).not.toBeInTheDocument();
+  expect(screen.getByText('组织直属')).toBeVisible();
   result.unmount(); fetchMock.mockClear();
   rosterView(permissions);
   await userEvent.click(await screen.findByRole('tab', { name: '用户任职' }));
   expect(await screen.findByLabelText('用户 ID')).toBeVisible();
-  expect(fetchMock.mock.calls.some(([path]) => String(path).includes('/position-members'))).toBe(false);
+  expect(fetchMock.mock.calls.some(([path]) => String(path).includes('/position-member'))).toBe(false);
 }, 30000);
 
 it('treats reselecting the current department as a no-op instead of pretending to discard a draft', async () => {

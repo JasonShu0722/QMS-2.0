@@ -3,6 +3,10 @@ services:
     restart: unless-stopped
 
   api:
+    build:
+      labels:
+        io.ics-quality.qms.sha: "${QMS_IMAGE_TAG:-local}"
+        io.ics-quality.qms.service: api
     restart: unless-stopped
     extra_hosts:
       - "${QMS_DEPLOY_SITE_HOST:-qms.bigshuaibee.cn}:host-gateway"
@@ -13,6 +17,10 @@ services:
       - "${QMS_DEPLOY_SITE_HOST:-qms.bigshuaibee.cn}:host-gateway"
 
   web:
+    build:
+      labels:
+        io.ics-quality.qms.sha: "${QMS_IMAGE_TAG:-local}"
+        io.ics-quality.qms.service: web
     restart: unless-stopped
     environment:
       QMS_WEB_CDN_ENABLED: ${QMS_WEB_CDN_ENABLED:-0}

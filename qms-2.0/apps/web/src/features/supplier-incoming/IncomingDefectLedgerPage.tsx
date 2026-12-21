@@ -14,6 +14,10 @@ import { IncomingError, IncomingTable, incomingCalendarLabel, isIncomingDenied, 
 import { IncomingFilters, referencePath, type IncomingFilter } from './IncomingFilters';
 import { findIncomingMaterial, MaterialMasterSelect } from './MaterialMasterSelect';
 import { useIncomingBatchActions } from './IncomingBatchActions';
+import { LedgerImportAction } from '../../ui/ledger';
+import { DefectImportPanel } from '../imports/DefectImportPanel';
+import { arrivalLabels, materialLabels, severityLabels, dispositionLabels } from '../imports/defect-import';
+export { arrivalLabels, materialLabels, severityLabels };
 
 type Schemas = components['schemas'];
 type Defect = Schemas['IncomingDefectDto'];
@@ -26,10 +30,6 @@ type ReelSupplierQuery = operations['IncomingDefectIssueController_references'][
 const reelFields = ['profileId', 'materialCode', 'incomingBatch'] as const;
 const base = `${incomingApi}/defects`;
 const id = 'incoming-defects';
-export const arrivalLabels = { MASS_PRODUCTION: '量产', NEW_PRODUCT: '新品' };
-export const materialLabels = { STRUCTURE: '结构料', ELECTRONIC: '电子料' };
-export const severityLabels = { LOW: '低', MEDIUM: '中', HIGH: '高', CRITICAL: '严重' };
-const dispositionLabels = { OPEN: '待处置', CONCESSION: '特采', RETURN: '退货', SORT: '挑选', SCRAP: '报废', CLOSED: '已结束' };
 const statusLabels = { DRAFT: '草稿', SUBMITTED: '已提交' };
 const sourceLabels = { IQC: 'IQC 检验', KEY_MATERIAL_CHECK: '重点物料检查' };
 const issueReasons: Record<string, string> = {
@@ -77,6 +77,7 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
   const [search, setSearch] = useState(query.get('search') ?? '');
   const [filterParams, setFilterParams] = useState(new URLSearchParams());
   const [manual, setManual] = useState(false);
+  const [importing, setImporting] = useState(false);
   const requestLeave = useNavigationGuard();
   const read = useIncomingLedger<Defect>(id, base, organizationId, filterParams);
   const detail = useIncomingRead<Defect>(defectId ? incomingUrl(`${base}/${defectId}`, organizationId) : undefined);
@@ -115,6 +116,7 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
         actionBar={<Space wrap>
           <Input.Search aria-label="搜索来料不良" placeholder="OA 单号、供应商、物料或描述" allowClear maxLength={160} value={search} disabled={batch.locked} onChange={event => setSearch(event.target.value)} onSearch={value => { const next = new URLSearchParams(filterParams); if (value.trim()) next.set('search', value.trim()); else next.delete('search'); setFilterParams(next); batch.clear(); read.resetPage(); }} />
           {canEdit && canOpen ? <Button type="primary" disabled={batch.locked} onClick={() => setManual(true)}>登记来料不良</Button> : null}
+          {canEdit && canOpen ? <LedgerImportAction disabled={batch.locked} onClick={() => requestLeave(() => setImporting(true))} /> : null}
           {control}<Button disabled={batch.locked} onClick={() => { batch.clear(); read.reload(); }}>刷新</Button>
         </Space>} columns={[
           { key: 'createdOn', title: header('createdOn'), render: (_, row) => incomingCalendarLabel(row.createdAt), width: 120 },
@@ -142,6 +144,8 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
       close={() => select()} saved={saved} onDenied={refreshAccess} /> : null}
     {canOpen && canEdit && !defectId && (source || manual) ? <DefectEditor key={source?.id ?? 'manual'} organizationId={organizationId} source={source} canEdit close={() => select()} saved={saved} onDenied={refreshAccess} /> : null}
     {source && capabilities.data?.canRegister === false ? <Alert type="warning" showIcon title="当前账号无权登记来料不良" /> : null}
+    {canOpen && canEdit && importing && <DefectImportPanel kind="incoming" organizationId={organizationId} onClose={() => setImporting(false)}
+      onCommitted={() => { batch.clear(); read.reload(); }} onDenied={() => { setImporting(false); refreshAccess(); read.reload(); }} />}
     {batch.dialog}
   </main>;
 }

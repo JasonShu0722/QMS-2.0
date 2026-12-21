@@ -1,7 +1,8 @@
 import { Button } from 'antd';
 import { Menu } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { useLanguage } from '../i18n/Language';
+import { LanguageSwitcher, useLanguage } from '../i18n/Language';
+import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { TopbarLanguageSwitcher } from '../i18n/TopbarLanguageSwitcher';
 import { AppearanceButton } from '../theme/AppearanceButton';
 import { WorkTabs } from '../work-tabs/WorkTabs';
@@ -11,6 +12,7 @@ import { AccountMenu } from '../features/account/AccountMenu';
 
 export function ShellHeader({ onOpenNavigation, supplier = false }: { onOpenNavigation: () => void; supplier?: boolean }) {
   const { t } = useLanguage();
+  const compactLanguage = usePhoneLayout(389);
   const location = useLocation();
   const isWorkbench = location.pathname === '/app' || location.pathname === '/app/workbench';
   const hasTabs = useWorkTabsStore((state) => state.tabs.length > 0);
@@ -25,6 +27,6 @@ export function ShellHeader({ onOpenNavigation, supplier = false }: { onOpenNavi
       {!supplier && activeTab && !shouldShowStrip && !isWorkbench && <span className="qms-home-label" title={activeLabel}>{activeLabel}</span>}
       <WorkTabs mode="auto" homePath={supplier ? '/supplier/inbox' : undefined} />
     </div>
-    <div className="qms-topbar-actions">{!supplier && <AnnouncementReminder />}<TopbarLanguageSwitcher /><AppearanceButton /><AccountMenu supplier={supplier} /></div>
+    <div className="qms-topbar-actions">{!supplier && <AnnouncementReminder />}{compactLanguage ? <LanguageSwitcher /> : <TopbarLanguageSwitcher />}<AppearanceButton /><AccountMenu supplier={supplier} /></div>
   </header>;
 }

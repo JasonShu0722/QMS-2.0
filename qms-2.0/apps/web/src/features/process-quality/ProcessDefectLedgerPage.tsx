@@ -8,7 +8,8 @@ import { useLanguage } from '../../i18n/Language';
 import './process-quality.css';
 import { useCompletedSessionNavigation, useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
-import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
+import { LedgerImportAction, LedgerRefreshAction, LedgerTable, useLedgerPageSize } from '../../ui/ledger';
+import { DefectImportPanel } from '../imports/DefectImportPanel';
 import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { LedgerFilterCondition, LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
 import { RecordList } from '../../ui/list/RecordList';
@@ -254,6 +255,7 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
   const [unauthorized, setUnauthorized] = useState(false);
   const [formalOpen, setFormalOpen] = useState(false);
   const [editor, setEditor] = useState<FullDefect | 'new'>();
+  const [importing, setImporting] = useState(false);
   const [boardTarget, setBoardTarget] = useState<MaintenanceTarget>();
   const [boardDenied, setBoardDenied] = useState(false);
   const [capabilities, setCapabilities] = useState<{ revision: number; value: BoardCapabilities }>();
@@ -607,9 +609,10 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
   const toolbar = <div className="process-quality-toolbar-main" role="group" aria-label="台账工具栏">
     <Input.Search aria-label="搜索制程不良" placeholder="搜索追溯码、成品编码、工单、不良描述或批次" value={searchInput} allowClear maxLength={200} disabled={locked || !!deletionTargets} onChange={event => setSearchInput(event.target.value)} onSearch={value => requestLeave(() => saveAppliedFilters(filterOpen ? completeDraft : appliedFilters, value.trim()))} />
     {canRegister ? <Button type="primary" disabled={locked} onClick={() => requestLeave(() => setEditor('new'))}>登记不良</Button> : null}
+    {canRegister ? <LedgerImportAction disabled={locked} onClick={() => requestLeave(() => setImporting(true))} /> : null}
     <LedgerFilterPopover open={filterOpen} trigger={filterTrigger} label="筛选条件" count={appliedFilters.items.length + Number(appliedFilters.currentMonth)} disabled={locked || !!deletionTargets} onOpen={openFilters} onDismiss={dismissFilters} onFocus={() => filterControl.current?.focus()}>{filterPanel}</LedgerFilterPopover>
-    {canIssue ? <Button aria-label="发起 8D" disabled={locked || filterOpen || !selectedCount || exceedsFormalIssueLimit || !!listError || loading || !!staleSelected.length} onClick={() => requestLeave(() => setFormalOpen(true))}>发起 8D</Button> : null}
-    <Button aria-label="刷新" disabled={locked} onClick={() => requestLeave(() => { if (!filterOpen || saveAppliedFilters(completeDraft, undefined, false, false)) setRevision(value => value + 1); })} loading={loading}>刷新</Button>
+    {canIssue ? <Button className={selectedCount ? 'qms-ledger-issue' : 'qms-ledger-issue--empty'} aria-label="发起 8D" disabled={locked || filterOpen || !selectedCount || exceedsFormalIssueLimit || !!listError || loading || !!staleSelected.length} onClick={() => requestLeave(() => setFormalOpen(true))}>发起 8D</Button> : null}
+    <LedgerRefreshAction disabled={locked} onClick={() => requestLeave(() => { if (!filterOpen || saveAppliedFilters(completeDraft, undefined, false, false)) setRevision(value => value + 1); })} loading={loading} />
   </div>;
 
   return <main className="process-quality-page">
@@ -734,6 +737,8 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
       onClose={() => setExistingSources(undefined)} onSessionExpired={revoke}
       onRefreshSources={() => refreshAfterExistingLink(existingSources.map(record => record.id))}
       onLinked={(report, ids) => { setLinkedEightD(report); refreshAfterExistingLink(ids); }} /> : null}
+    {canRegister && importing && <DefectImportPanel kind="process" key={targetOrganizationId} organizationId={organizationId} onClose={() => setImporting(false)}
+      onCommitted={() => setRevision(value => value + 1)} onDenied={cause => { setImporting(false); denyBoard(cause); }} />}
     {editor ? <ProcessDefectEditor key={editor === 'new' ? 'new' : editor.id} record={editor === 'new' ? undefined : editor} organizationId={organizationId} onClose={() => setEditor(undefined)} onSaved={saved} onDenied={revoke} onWriteDenied={denyBoard} /> : null}
     {boardTarget && targetOrganizationId ? <ProcessDefectBoardDialog {...boardTarget} organizationId={targetOrganizationId} userId={sessionUserId} suppliers={canReadSuppliers ? [...suppliers, ...boardTarget.records.flatMap(record => selected[record.id]?.supplierReferences ?? [])] : []} canReadSuppliers={canReadSuppliers}
       onClose={() => setBoardTarget(undefined)} onSaved={(result, references) => saveBoard(result.items, references)} onDenied={denyBoard} /> : null}

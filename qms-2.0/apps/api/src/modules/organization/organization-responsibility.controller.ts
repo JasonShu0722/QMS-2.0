@@ -8,7 +8,7 @@ import { RequireAccess } from '../authorization/access.decorator.js';
 import {
   CreateManagementBindingDto, CreateMinisterScopeDto, ManagementBindingDto,
   ManagementConfigurationQueryDto, ManagementResponsibilitiesDto, ManagementResponsibilitiesQueryDto,
-  PositionMembersDto, PositionMembersQueryDto,
+  PositionMemberCountsDto, PositionMembersDto, PositionMembersQueryDto,
   MinisterScopeDto, ResponsibilityAssignmentsDto, ResponsibilityAssignmentsQueryDto, ResponsibleAppointmentsDto, UpdateResponsibleAppointmentsDto,
   UpdateManagementBindingDto, UpdateMinisterScopeDto,
 } from './organization-responsibility.dto.js';
@@ -93,6 +93,13 @@ export class OrganizationResponsibilityController {
   @RequireAccess({ featurePermission: 'organization:structure:read', organizationScope: scope })
   managementResponsibilities(@Param('organizationId', ParseUUIDPipe) organizationId: string, @Query() query: ManagementResponsibilitiesQueryDto) {
     return this.responsibilities.managementResponsibilities(organizationId, query.sectionDepartmentId);
+  }
+
+  @Get('position-member-counts')
+  @ApiOkResponse({ type: PositionMemberCountsDto })
+  @RequireAccess({ featurePermission: 'organization:structure:read', featurePermissions: () => ['organization:structure:read', 'account:users:read'], organizationScope: scope })
+  positionMemberCounts(@Param('organizationId', ParseUUIDPipe) organizationId: string) {
+    return this.responsibilities.positionMemberCounts(organizationId);
   }
 
   @Get('position-members')

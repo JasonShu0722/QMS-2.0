@@ -2,7 +2,7 @@ import { act, fireEvent, render, renderHook, screen, within } from '@testing-lib
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
-import { LedgerScopeProvider, LedgerTable, useLedgerPageSize } from './index';
+import { LedgerImportAction, LedgerScopeProvider, LedgerTable, useLedgerPageSize } from './index';
 import { preferenceKey } from './model';
 import { readFileSync } from 'node:fs';
 import { Pagination, Typography } from 'antd';
@@ -41,6 +41,18 @@ it('uses the caller reset label with existing preferences and restores each stat
 });
 
 describe('ledger page size', () => {
+  it('keeps the import action accessible with a compact phone label and respects its disabled state', async () => {
+    const media = window.matchMedia('(max-width: 576px)');
+    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({ ...media, media: query, matches: query === media.media }));
+    const onClick = vi.fn();
+    const { rerender } = render(<LedgerImportAction disabled onClick={onClick} />);
+    const button = screen.getByRole('button', { name: '粘贴 / Excel 导入' });
+    expect(button).toBeDisabled();
+    expect(button).not.toHaveTextContent('Excel');
+    rerender(<LedgerImportAction onClick={onClick} />);
+    await userEvent.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
   it('defaults to twenty, persists legal sizes and isolates target organization on the first render', () => {
     const { result, rerender } = renderHook(({ organizationId }) => useLedgerPageSize('sizes', organizationId), { initialProps: { organizationId: 'a' } });
     expect(result.current[0]).toBe(20);
@@ -273,6 +285,21 @@ describe('LedgerTable', () => {
       rerender(<LedgerTable ledgerId="compact-native" columns={columns} dataSource={data} pagination={{ hideOnSinglePage: true, total: 30, pageSize: 10 }} />);
       expect(rules.some(rule => ledger.matches(rule.selectorText) && rule.style.getPropertyValue('display') === 'grid')).toBe(true);
     } finally { style.remove(); }
+  });
+  it('keeps a compact editable pager, totals, settings and page size on a phone', async () => {
+    const media = window.matchMedia('(max-width: 576px)');
+    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({ ...media, media: query, matches: query === media.media }));
+    const onChange = vi.fn();
+    const { container } = render(<LedgerTable ledgerId="phone" columns={columns} dataSource={data} pagination={{ total: 3041, pageSize: 20, showSizeChanger: true, onChange }} />);
+    const pager = container.querySelector('.ant-pagination')!;
+    expect(pager).toHaveClass('ant-pagination-simple');
+    expect(pager.querySelector('.ant-pagination-simple-pager input')).toBeEnabled();
+    expect(pager.querySelector('.ant-pagination-options-quick-jumper')).toBeNull();
+    expect(pager.querySelector('.ant-pagination-total-text')).toHaveTextContent('3041');
+    expect(screen.getByRole('button', { name: '列设置' })).toBeEnabled();
+    await userEvent.click(within(pager as HTMLElement).getByRole('combobox'));
+    await userEvent.click(document.querySelectorAll<HTMLElement>('.ant-select-item-option-content')[2]!);
+    expect(onChange).toHaveBeenCalledWith(1, 50);
   });
   it('defaults native totals and small controls while respecting explicit pagination choices', () => {
     const props = { ledgerId: 'compact-defaults', columns, dataSource: data };

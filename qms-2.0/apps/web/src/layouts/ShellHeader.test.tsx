@@ -29,6 +29,22 @@ beforeEach(() => {
 });
 
 describe('internal current page identity', () => {
+  it('frees space below 390px while keeping language and tab actions reachable', async () => {
+    const media = window.matchMedia('(max-width: 389px)');
+    const mock = vi.spyOn(window, 'matchMedia').mockImplementation(query => ({ ...media, media: query, matches: query === media.media }));
+    try {
+      const store = useWorkTabsStore.getState();
+      store.openTab({ id: 'a', title: '不良品台账', path: '/app/a' });
+      store.openTab({ id: 'b', title: '客诉台账', path: '/app/b' });
+      mount();
+      const header = within(screen.getByRole('banner'));
+      expect(header.getByRole('link', { name: '客诉台账' })).toBeVisible();
+      expect(header.getByRole('button', { name: '全部标签' })).toBeEnabled();
+      await userEvent.click(header.getByRole('button', { name: 'Language / 语言' }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: 'English' }));
+      expect(header.getByRole('button', { name: 'All tabs' })).toBeEnabled();
+    } finally { mock.mockRestore(); }
+  });
   const problemId = '3fe4f86d-0000-4000-8000-000000000001';
   const problem = { id: `problem:${problemId}`, path: `/app/problem-workspace/${problemId}` };
 

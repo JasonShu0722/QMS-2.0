@@ -163,23 +163,55 @@ if [[ "$target" == main ]]; then
   fi
 fi
 docker_root=$(docker info --format '{{.DockerRootDir}}')
-minimum_free_bytes=8589934592
+minimum_free_bytes=$((10 * 1024 ** 3))
 for storage in "$docker_root" /opt/qms2; do
-  available=$(df -B1 --output=avail -- "$storage" | tail -n 1 | tr -d '[:space:]')
-  if [[ ! "$available" =~ ^[0-9]+$ ]] || (( available < minimum_free_bytes )); then
+  if ! available=$(df -B1 --output=avail -- "$storage" | tail -n 1 | tr -d '[:space:]') ||
+     [[ ! "$available" =~ ^[0-9]+$ ]] || (( available < minimum_free_bytes )); then
     echo "Insufficient deployment disk space: $storage available=${available:-unknown} required=$minimum_free_bytes bytes" >&2
-    if [[ "$target" == main ]]; then
-      DRY_RUN=1 bash deployment/deploy-cleanup.sh --lock-held </dev/null || :
-    fi
+    DRY_RUN=1 bash deployment/deploy-cleanup.sh --lock-held </dev/null || :
     exit 1
+  elif (( available < 20 * 1024 ** 3 )); then
+    echo "::warning::Less than 20 GiB free on $target $storage ($available bytes)" >&2
   fi
 done
-if [[ "$sha" == "$previous_sha" ]]; then
-  docker image inspect "qms2-foundation-api:$sha" "qms2-foundation-web:$sha" >/dev/null
-else
-  "${compose[@]}" build api
-  "${compose[@]}" build web
+source deployment/deploy-builder.sh
+export QMS_DEPLOY_TARGET=$target
+ledger=/opt/qms2/successful-images
+last_success=
+if [[ -s "$ledger" && -f "$ledger" && ! -L "$ledger" ]]; then
+  read -r last_success last_api last_web < <(tail -n 1 -- "$ledger")
 fi
+if [[ "$sha" != "$previous_sha" && "$sha" != "$last_success" ]]; then
+  if ! { prepare_builder &&
+         "${compose[@]}" build --builder "$builder_name" api &&
+         "${compose[@]}" build --builder "$builder_name" web; } </dev/null; then
+    echo '::warning::QMS dedicated build unavailable, retrying standard Compose build with cache cleanup disabled' >&2
+    export QMS_BUILD_FALLBACK=1
+    "${compose[@]}" build api </dev/null
+    "${compose[@]}" build web </dev/null
+  fi
+fi
+docker image inspect "qms2-foundation-api:$sha" "qms2-foundation-web:$sha" >/dev/null
+api_id=$(docker image inspect --format '{{.Id}}' "qms2-foundation-api:$sha")
+web_id=$(docker image inspect --format '{{.Id}}' "qms2-foundation-web:$sha")
+[[ "$api_id" =~ ^sha256:[a-f0-9]{64}$ && "$web_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+if [[ "$sha" == "$last_success" && ( "$api_id" != "$last_api" || "$web_id" != "$last_web" ) ]]; then
+  echo "Refusing to reuse $sha because successful image IDs changed" >&2
+  exit 1
+fi
+
+record_and_clean() {
+  if [[ -L "$ledger" || ( -e "$ledger" && ! -f "$ledger" ) ]] ||
+     [[ $(docker image inspect --format '{{.Id}}' "qms2-foundation-api:$sha") != "$api_id" ||
+        $(docker image inspect --format '{{.Id}}' "qms2-foundation-web:$sha") != "$web_id" ]] ||
+     ! (umask 077; printf '%s %s %s\n' "$sha" "$api_id" "$web_id" >> "$ledger"); then
+    echo "::warning::Unable to record $target success, storage cleanup skipped for $sha" >&2
+    return 0
+  fi
+  if ! bash deployment/deploy-cleanup.sh --lock-held </dev/null; then
+    echo "::warning::Storage cleanup failed on $target, successful SHA $sha retained" >&2
+  fi
+}
 
 # A newer main commit must pass its own CI before it can reach production.
 fetch_main
@@ -191,6 +223,7 @@ fi
 
 if [[ "$target" == legacy ]]; then
   echo "Standby images prepared: $sha"
+  record_and_clean
   exit 0
 fi
 
@@ -389,7 +422,5 @@ verify_application "${compose[@]}"
 printf '%s\n' "$sha" > "$work_directory/marker"
 mv -- "$work_directory/marker" /opt/qms2/deployed-sha
 rm -f -- /opt/qms2/migration-started-sha
-if ! bash deployment/deploy-cleanup.sh --lock-held </dev/null; then
-  echo "Deployment healthy: $sha; storage cleanup failed; deployed SHA retained" >&2
-fi
+record_and_clean
 echo "Deployment successful: $sha"

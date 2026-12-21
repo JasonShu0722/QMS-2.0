@@ -18,7 +18,11 @@ import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { PositionMembers } from './PositionMembers';
 import { AdministrativeForceDeleteDialog } from './AdministrativeForceDeleteDialog';
 
-type StructureProps = { organization: AdminOrganization; onDenied?: (error: ApiError) => void; workspace?: { departments: Department[]; departmentId?: string; organizationDetails?: ReactNode; onRefresh: () => void; onChanged: () => void; showAssignments?: boolean; onShowAssignments?: (show: boolean) => void } };
+type StructureProps = { organization: AdminOrganization; onDenied?: (error: ApiError) => void; workspace?: {
+  organizations?: AdminOrganization[]; onCounts?: (value?: components['schemas']['PositionMemberCountsDto']) => void;
+  departments: Department[]; departmentId?: string; organizationDetails?: ReactNode; onRefresh: () => void;
+  onChanged: () => void; showAssignments?: boolean; onShowAssignments?: (show: boolean) => void;
+} };
 type DirectoryRead<Row> = { revision: number; items?: Row[]; error?: unknown };
 
 function structureRead() {
@@ -51,8 +55,6 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
   const [categoryRead, setCategoryRead] = useState<DirectoryRead<PositionCategory>>();
   const [revision, setRevision] = useState(0);
   const [activeTab, setActiveTab] = useState(workspace?.showAssignments ? 'assignments' : 'departments');
-  const [showEditor, setShowEditor] = useState(false);
-  const [membersRevision, setMembersRevision] = useState(0);
   const [departmentsLoading, setDepartmentsLoading] = useState(!workspace);
   const [error, setError] = useState<unknown>();
   const [editor, setEditor] = useState<{ kind: 'department' | 'position'; record?: Department | Position }>();
@@ -90,8 +92,8 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
   const writeRoles = readRoles && manage && organization.permissions.includes('account:roles:update') && organization.permissions.includes('account:roles:assign');
   const readUsers = organization.permissions.includes('account:users:read');
   const showRoster = !!workspace && readUsers && organization.type === 'INTERNAL' && organization.permissions.includes('organization:structure:read');
-  const showUserPicker = !showRoster || showEditor;
-  const needsPositions = activeTab === 'positions' || activeTab === 'assignments' || activeTab === 'management';
+  const showUserPicker = !showRoster;
+  const needsPositions = activeTab === 'positions' || (activeTab === 'assignments' && showUserPicker) || activeTab === 'management';
   const needsCategories = activeTab === 'positions' && organization.permissions.includes('configuration:read');
   const workspaceDepartments = workspace?.departments;
   const departments = useMemo(() => workspaceDepartments ? workspaceDepartments.filter(entry => entry.organizationId === organization.id) : standaloneDepartments, [workspaceDepartments, standaloneDepartments, organization.id]);
@@ -232,7 +234,6 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
       const saved = await mutate<UserPosition[]>(organizationPath(organization.id, `/users/${encodeURIComponent(loadedUserId)}/positions`), 'PUT', body);
       if (!current()) return;
       acceptAssignments(saved);
-      setMembersRevision(value => value + 1);
       try {
         const result = await allPages<UserPosition>(organizationPath(organization.id, `/users/${encodeURIComponent(loadedUserId)}/positions`), lifetime.current?.signal);
         if (current()) acceptAssignments(result);
@@ -288,18 +289,8 @@ function StructureScope({ organization, workspace, onDenied }: StructureProps) {
       ]} /></> },
       ...(selectedDepartment && organization.type === 'INTERNAL' ? [{ key: 'management', label: t('管理职责'), children: activeTab !== 'management' ? null : loading ? <Spin /> : directoryFailed ? null : <DepartmentResponsibilities organization={organization} departmentId={selectedDepartment.id} departments={departments} positions={positions} /> }] : []),
       { key: 'assignments', label: t('用户任职'), children: <div className="governance-panel">
-        {showRoster && activeTab === 'assignments' && <>
-          <div className="governance-toolbar">
-            <Button type={assign ? 'primary' : 'default'} disabled={saving || loading || directoryFailed} aria-expanded={showEditor}
-              onClick={() => requestLeave(() => {
-                setSelectedPositions(expectedPositions); setLoadedUserId(undefined); setAssignmentPreview(undefined);
-                setAssignmentRefreshError(undefined); setUserId(''); setUserSearch(''); setShowEditor(value => !value);
-              })}>
-              {showEditor ? (locale === 'en-US' ? 'Hide details' : '收起详情') : assign ? (locale === 'en-US' ? 'Manage users' : '管理用户') : t('历史任职')}
-            </Button>
-          </div>
-          {!showEditor && <PositionMembers organizationId={organization.id} departmentId={workspace.departmentId} revision={membersRevision} disabled={saving} onSessionError={reportError} />}
-        </>}
+        {showRoster && activeTab === 'assignments' && <PositionMembers organization={organization} organizations={workspace.organizations ?? [organization]}
+          departmentId={workspace.departmentId} onCounts={workspace.onCounts} onDenied={onDenied} onSessionError={reportError} />}
         {showUserPicker && <>
         <GovernanceFeedback error={usersError} retry={() => setUserRevision(value => value + 1)} />
         {readUsers ? <Select aria-label={t('用户')} showSearch={{ filterOption: false, onSearch: setUserSearch }} value={userId || undefined} onChange={selectUser} loading={usersLoading} disabled={saving} placeholder={t('用户')} options={users.map((user) => ({ value: user.id, label: `${user.username}${user.email ? ` · ${user.email}` : ''}`, disabled: user.status !== 'ACTIVE' }))} />

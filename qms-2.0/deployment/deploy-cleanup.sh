@@ -1,322 +1,296 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export LC_ALL=C
-shopt -s dotglob nullglob
-
+source "$(dirname -- "$0")/deploy-builder.sh"
 qms_root=/opt/qms2
 lock_file=$qms_root/deploy.lock
+history=$qms_root/successful-images
+receipt=$qms_root/cleanup-approved-v1
 sha_pattern='[0-9a-f]{40}'
 id_pattern='sha256:[0-9a-f]{64}'
-snapshot_pattern='snapshot\.[a-zA-Z0-9]{8}'
+target=${QMS_DEPLOY_TARGET:-}
 dry_run=${DRY_RUN:-1}
-
-warn() { printf 'Warning: %s\n' "$*" >&2; }
+review=
+verified=()
+warn() { printf '::warning::%s\n' "$*" >&2; }
+fail() { warn "$*"; exit 1; }
 usage() {
-  echo 'Usage: DRY_RUN=1 bash deploy-cleanup.sh | bash deploy-cleanup.sh --apply | bash deploy-cleanup.sh --lock-held' >&2
+  echo 'Usage: QMS_DEPLOY_TARGET=main|legacy bash deploy-cleanup.sh [--lock-held | --apply <review_sha256>] [--verified-history <oldest SHA> ... <newest SHA>]. Set DRY_RUN=1 for preview.' >&2
   exit 2
 }
-
 case "${1:-}" in
   --lock-held) [[ $# -eq 1 ]] || usage ;;
   --apply)
-    [[ $# -eq 1 ]] || usage
+    [[ $# -ge 2 && $2 =~ ^[a-f0-9]{64}$ ]] || usage
+    review=$2
+    shift 2
     dry_run=${DRY_RUN:-0}
     ;;
-  '') [[ $# -eq 0 && ${DRY_RUN:-} == 1 ]] || usage ;;
+  ''|--verified-history) [[ ${DRY_RUN:-} == 1 ]] || usage ;;
   *) usage ;;
 esac
-[[ "$dry_run" == 0 || "$dry_run" == 1 ]] || usage
-
-safe_directory() {
-  [[ -d "$1" && ! -L "$1" && $(realpath -- "$1" 2>/dev/null) == "$1" &&
-     $(stat -c %u -- "$1" 2>/dev/null) == 0 && $(stat -c %a -- "$1" 2>/dev/null) =~ ^($2)$ ]]
-}
-
-if [[ $(id -u) != 0 ]] || ! safe_directory "$qms_root" '700|750|755'; then
-  warn 'Cleanup requires root and a trusted QMS directory'
-  exit 1
+if [[ ${1:-} == --verified-history ]]; then
+  shift
+  (( $# >= 1 && $# <= 4 )) || usage
+  verified=("$@")
+elif (( $# )) && [[ $1 != --lock-held || -n "$review" ]]; then
+  usage
 fi
+[[ "$dry_run" == 0 || "$dry_run" == 1 ]] || usage
+[[ "$target" == main || "$target" == legacy ]] || usage
+
+safe_file() {
+  [[ -f "$1" && ! -L "$1" && $(stat -c %u -- "$1") == 0 && $(stat -c %a -- "$1") =~ ^(600|640|644)$ ]]
+}
+[[ $(id -u) == 0 && -d "$qms_root" && $(realpath -- "$qms_root") == "$qms_root" &&
+   $(stat -c %u -- "$qms_root") == 0 && $(stat -c %a -- "$qms_root") =~ ^(700|750|755)$ ]] || fail 'Unsafe QMS directory or user'
 if [[ -L "$lock_file" || ( -e "$lock_file" && ( ! -f "$lock_file" || $(stat -c %u -- "$lock_file") != 0 ) ) ]]; then
-  warn 'Unsafe deployment lock'
-  exit 1
+  fail 'Unsafe deployment lock'
 fi
 if [[ ${1:-} == --lock-held ]]; then
-  if [[ ! /dev/fd/9 -ef "$lock_file" ]] || ! flock -n 9; then
-    warn 'Cleanup requires the inherited deployment lock on descriptor 9'
-    exit 1
-  fi
+  [[ /dev/fd/9 -ef "$lock_file" ]] && flock -n 9 || fail 'Missing inherited deployment lock'
 else
   exec 9<>"$lock_file"
-  flock -w 600 9 || { warn 'Another deployment holds the lock'; exit 1; }
+  flock -w 600 9 || fail 'Another deployment holds the lock'
+fi
+local_engine || fail 'Cannot establish a local Docker context'
+if [[ "$dry_run" == 0 && -z "$review" ]]; then
+  if ! safe_file "$receipt" || ! grep -qxE '[a-f0-9]{64}' "$receipt"; then
+    warn 'Initial review required, preview only'
+    dry_run=1
+  fi
 fi
 
-cleanup_images() {
-  local container_list inspected inventory repo sha image_id created ref reason deployed_sha=
-  local marker=$qms_root/deployed-sha ranked kept=0 failed=0
-  local -a containers=() refs=() pairs=()
-  local -A used_ids=() runtime_shas=() image_ids=() api_created=() web_created=() recent=()
+declare -A disk_free=() disk_paths=()
+space() { df -B1 --output=avail -- "$1" | tail -n 1 | tr -d '[:space:]'; }
+docker_root=$(docker info --format '{{.DockerRootDir}}')
+[[ "$docker_root" == /* && -d "$docker_root" ]] || fail 'Docker data directory is not accessible locally'
+for path in "$qms_root" "$docker_root"; do
+  fs=$(stat -c %d -- "$path")
+  [[ -z ${disk_paths[$fs]:-} ]] || continue
+  disk_paths[$fs]=$path
+  disk_free[$fs]=$(space "$path")
+  [[ ${disk_free[$fs]} =~ ^[0-9]+$ ]] || fail 'Invalid free space reading'
+  echo "Disk $path before_bytes=${disk_free[$fs]}"
+done
 
-  if [[ -e "$marker" || -L "$marker" ]]; then
-    if [[ ! -f "$marker" || -L "$marker" ]] || ! deployed_sha=$(cat -- "$marker" 2>/dev/null) ||
-       [[ ! "$deployed_sha" =~ ^$sha_pattern$ ]]; then
-      warn 'Skipping image cleanup because the deployed SHA marker is invalid'
-      return 1
-    fi
-    runtime_shas[$deployed_sha]=1
-  fi
-
-  if ! container_list=$(docker container ls --all --quiet --no-trunc 2>/dev/null); then
-    warn 'Could not list all containers; skipping image cleanup'
-    return 1
-  fi
-  if [[ -n "$container_list" ]]; then
-    mapfile -t containers <<< "$container_list"
-    if ! inspected=$(docker container inspect --format '{{.Image}}|{{.Config.Image}}' "${containers[@]}" 2>/dev/null); then
-      warn 'Could not inspect all containers; skipping image cleanup'
-      return 1
-    fi
-    local inspected_count=0
-    while IFS='|' read -r image_id ref; do
-      if [[ ! "$image_id" =~ ^$id_pattern$ || -z "$ref" ]]; then
-        warn 'Invalid container image inspection; skipping image cleanup'
-        return 1
-      fi
-      used_ids[$image_id]=1
-      ((inspected_count+=1))
-      if [[ "$ref" =~ ^((docker\.io/)?library/)?qms2-foundation-(api|web):($sha_pattern)$ ]]; then
-        runtime_shas[${BASH_REMATCH[4]}]=1
-      fi
-    done <<< "$inspected"
-    if (( inspected_count != ${#containers[@]} )); then
-      warn 'Incomplete container image inspection; skipping image cleanup'
-      return 1
-    fi
-  fi
-
-  if ! inventory=$(TZ=UTC docker image ls --no-trunc --format '{{.Repository}}|{{.Tag}}|{{.ID}}|{{.CreatedAt}}' 2>/dev/null); then
-    warn 'Could not list images; skipping image cleanup'
-    return 1
-  fi
-  while IFS='|' read -r repo sha image_id created; do
-    [[ "$repo" == qms2-foundation-api || "$repo" == qms2-foundation-web ]] || continue
-    [[ "$sha" =~ ^$sha_pattern$ ]] || continue
-    ref=$repo:$sha
-    if [[ ! "$image_id" =~ ^$id_pattern$ || ! "$created" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}\ \+0000\ UTC$ ||
-          -v image_ids[$ref] ]]; then
-      warn 'Invalid QMS image inventory; skipping image cleanup'
-      return 1
-    fi
-    refs+=("$ref")
-    image_ids[$ref]=$image_id
-    if [[ "$repo" == qms2-foundation-api ]]; then
-      api_created[$sha]=$created
-    else
-      web_created[$sha]=$created
-    fi
-  done <<< "$inventory"
-
-  for sha in "${!api_created[@]}"; do
-    [[ -v web_created[$sha] && ! -v runtime_shas[$sha] ]] || continue
-    created=${api_created[$sha]}
-    if [[ ${web_created[$sha]} > "$created" ]]; then created=${web_created[$sha]}; fi
-    pairs+=("$created|$sha")
-  done
-  if ((${#pairs[@]})); then
-    ranked=$(printf '%s\n' "${pairs[@]}" | sort -t '|' -k1,1r -k2,2) || return 1
-    while IFS='|' read -r created sha; do
-      recent[$sha]=1
-      ((kept+=1))
-      if (( kept == 3 )); then break; fi
-    done <<< "$ranked"
-  fi
-
-  for ref in "${refs[@]}"; do
-    sha=${ref#*:}
-    image_id=${image_ids[$ref]}
-    reason=
-    if [[ -v used_ids[$image_id] ]]; then
-      reason='container image ID'
-    elif [[ -v runtime_shas[$sha] ]]; then
-      reason='runtime SHA'
-    elif [[ -v recent[$sha] ]]; then
-      reason='recent complete history'
-    fi
-    if [[ -n "$reason" ]]; then
-      printf 'Skip image %s (%s)\n' "$ref" "$reason"
-    else
-      printf 'Candidate image %s\n' "$ref"
-      if [[ "$dry_run" == 0 ]]; then
-        if docker image rm --no-prune "$ref" >/dev/null 2>&1; then
-          printf 'Removed image tag %s\n' "$ref"
-        else
-          warn "Could not remove image tag $ref"
-          failed=1
-        fi
-      fi
-    fi
-  done
-  return "$failed"
-}
-
-safe_backup_file() {
-  [[ -f "$1" && ! -L "$1" && $(stat -c %u -- "$1" 2>/dev/null) == 0 &&
-     $(stat -c %a -- "$1" 2>/dev/null) == 600 && $(stat -c %h -- "$1" 2>/dev/null) == 1 ]]
-}
-
-valid_snapshot() {
-  local directory=$1 key=$2 size
-  local -a contents=("$directory"/*)
-  (( ${#contents[@]} == 2 )) && safe_backup_file "$directory/database.dump.enc" &&
-    safe_backup_file "$directory/database.sha256" && safe_backup_file "$key" &&
-    size=$(stat -c %s -- "$directory/database.dump.enc" 2>/dev/null) &&
-    (( size >= 32 && (size - 16) % 16 == 0 )) &&
-    head -c 8 -- "$directory/database.dump.enc" 2>/dev/null | cmp -s - <(printf Salted__) &&
-    [[ $(stat -c %s -- "$directory/database.sha256" 2>/dev/null) == 65 &&
-       $(stat -c %s -- "$key" 2>/dev/null) == 65 ]] &&
-    grep -qxE '[0-9a-f]{64}' "$directory/database.sha256" 2>/dev/null &&
-    grep -qxE '[A-Za-z0-9+/]{64}' "$key" 2>/dev/null
-}
-
-cleanup_backups() {
-  local backups=$qms_root/migration-backups-v1 keys=$qms_root/migration-backup-keys-v1
-  local parent directory sha name key label modified newest= latest=-1 now cutoff failed=0
-  local -a contents=()
-  local -A valid=()
-  if [[ ! -e "$backups" && ! -L "$backups" && ! -e "$keys" && ! -L "$keys" ]]; then
-    echo 'Skip backups (no migration backup directories)'
-    return 0
-  fi
-  if ! safe_directory "$backups" 700 || ! safe_directory "$keys" 700; then
-    warn 'Missing or unsafe migration backup directories; skipping backup cleanup'
-    return 1
-  fi
-  now=$(date +%s) || return 1
-  cutoff=$((now - 14 * 86400))
-  for parent in "$backups"/*; do
-    sha=${parent##*/}
-    if [[ ! "$sha" =~ ^$sha_pattern$ ]] || ! safe_directory "$parent" 700; then
-      warn 'Skipping unexpected entry in migration backup root'
-      continue
-    fi
-    contents=("$parent"/*)
-    if (( ${#contents[@]} == 0 )); then warn "No snapshots in migration backup directory $sha"; fi
-    for directory in "${contents[@]}"; do
-      name=${directory##*/}
-      if [[ ! "$name" =~ ^$snapshot_pattern$ ]]; then
-        warn "Skipping unexpected snapshot entry for $sha"
-        continue
-      fi
-      label=$sha/$name
-      key=$keys/$sha.$name.key
-      if ! safe_directory "$directory" 700 || ! valid_snapshot "$directory" "$key" ||
-         ! modified=$(stat -c %Y -- "$directory/database.dump.enc" 2>/dev/null); then
-        warn "Skipping partial or unsafe snapshot $label"
-        continue
-      fi
-      valid[$label]=1
-      if (( modified > latest )) || { (( modified == latest )) && [[ "$label" < "$newest" ]]; }; then
-        newest=$label
-        latest=$modified
-      fi
-    done
-  done
-
-  for key in "$keys"/*; do
-    name=${key##*/}
-    if [[ "$name" =~ ^($sha_pattern)\.($snapshot_pattern)\.key$ ]]; then
-      label=${BASH_REMATCH[1]}/${BASH_REMATCH[2]}
-      if [[ ! -v valid[$label] ]]; then warn "Orphan or invalid snapshot key for $label"; fi
-    else
-      warn 'Skipping unexpected entry in migration backup key directory'
-    fi
-  done
-
-  for label in "${!valid[@]}"; do
-    directory=$backups/$label
-    parent=${directory%/*}
-    key=$keys/${label/\//.}.key
-    if [[ "$label" == "$newest" ]]; then
-      printf 'Skip snapshot %s (latest valid snapshot)\n' "$label"
-      continue
-    fi
-    if ! safe_directory "$parent" 700 || ! safe_directory "$directory" 700 || ! valid_snapshot "$directory" "$key" ||
-       ! modified=$(stat -c %Y -- "$directory" "$directory/database.dump.enc" "$directory/database.sha256" "$key" 2>/dev/null); then
-      warn "Could not recheck snapshot $label"
-      failed=1
-      continue
-    fi
-    local timestamp expired=1
-    for timestamp in $modified; do
-      if (( timestamp >= cutoff )); then expired=0; fi
-    done
-    if (( expired == 0 )); then
-      printf 'Skip snapshot %s (within 14 days)\n' "$label"
-      continue
-    fi
-    printf 'Candidate snapshot %s and matching key\n' "$label"
-    if [[ "$dry_run" == 0 ]]; then
-      if rm -- "$directory/database.dump.enc" "$directory/database.sha256" 2>/dev/null &&
-         rmdir -- "$directory" 2>/dev/null && rm -- "$key" 2>/dev/null; then
-        printf 'Removed snapshot %s and matching key\n' "$label"
-        contents=("$parent"/*)
-        if (( ${#contents[@]} == 0 )) && ! rmdir -- "$parent" 2>/dev/null; then
-          warn "Could not remove empty snapshot directory for ${label%/*}"
-          failed=1
-        fi
-      else
-        warn "Could not remove snapshot pair $label"
-        failed=1
-      fi
-    fi
-  done
-  return "$failed"
-}
-
-confirmed_builder() {
-  [[ "$1" == default &&
-     $(docker context inspect default --format '{{.Endpoints.docker.Host}}' 2>/dev/null) == unix:///var/run/docker.sock ]] || return 1
-  local details
-  details=$(docker buildx inspect default 2>/dev/null) || return 1
-  awk '
-    /^Name:/ { names++; if (NF != 2 || $2 != "default") invalid = 1 }
-    /^Driver:/ { drivers++; if (NF != 2 || $2 != "docker") invalid = 1 }
-    /^Endpoint:/ { endpoints++; if (NF != 2 || $2 != "default") invalid = 1 }
-    /^Status:/ { running++; if (NF != 2 || $2 != "running") invalid = 1 }
-    END { exit !(names == 2 && drivers == 1 && endpoints == 1 && running == 1 && !invalid) }
-  ' <<< "$details"
-}
-
-cleanup_builder() {
-  local context scope='existing dangling cache scope on the context builder'
-  if [[ -n ${DOCKER_HOST:-} && -z ${DOCKER_CONTEXT:-} ]] ||
-     ! context=$(docker context show 2>/dev/null) || [[ ! "$context" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
-    warn 'Could not identify the Docker context builder; skipping builder cache cleanup'
-    return 1
-  fi
-  local -a prune=(docker --context "$context" builder prune --builder "$context" --force)
-  if [[ ${QMS_DEDICATED_BUILDER:-0} == 1 ]]; then
-    if confirmed_builder "$context"; then
-      prune=(docker --context default buildx prune --builder default --all --force)
-      scope='all unused cache on the confirmed default local builder'
-    else
-      warn 'Dedicated builder scope could not be confirmed; using existing builder prune scope'
-    fi
-  fi
-  printf 'Candidate builder cache (%s)\n' "$scope"
-  if [[ "$dry_run" == 0 ]] && ! "${prune[@]}" 2>/dev/null; then
-    warn 'Builder cache cleanup failed'
-    return 1
-  fi
-}
-
-docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || { warn 'Could not identify Docker data directory'; exit 1; }
-[[ "$docker_root" == /* && -d "$docker_root" ]] || { warn 'Docker data directory is not accessible locally'; exit 1; }
-echo 'Disk usage before cleanup (KiB)'
-df -k --output=size,used,avail,pcent,target -- "$qms_root" "$docker_root" || exit 1
+declare -A runtime=() used=() retained=() ids=() names=() records=() candidates=()
+declare -a order=() cache=()
+kept=0
 status=0
-cleanup_images || status=1
-cleanup_backups || status=1
-cleanup_builder || status=1
-echo 'Disk usage after cleanup (KiB)'
-df -k --output=size,used,avail,pcent,target -- "$qms_root" "$docker_root" || status=1
+removed=0
+cache_removed=0
+skip_count=0
+
+read_containers() {
+  local listed details image_id ref count=0
+  local -a containers
+  listed=$(docker container ls --all --quiet --no-trunc) || return 1
+  [[ -n "$listed" ]] || return 0
+  mapfile -t containers <<< "$listed"
+  details=$(docker container inspect --format '{{.Image}}|{{.Config.Image}}' "${containers[@]}") || return 1
+  while IFS='|' read -r image_id ref; do
+    [[ "$image_id" =~ ^$id_pattern$ && -n "$ref" ]] || return 1
+    used[$image_id]=1
+    ((count+=1))
+    if [[ "$ref" =~ ^((docker\.io/)?library/)?qms2-foundation-(api|web):($sha_pattern)$ ]]; then
+      runtime[${BASH_REMATCH[4]}]=1
+    fi
+  done <<< "$details"
+  (( count == ${#containers[@]} ))
+}
+
+# Success order belongs to this host. Build time never attests a healthy release.
+current=
+if [[ -e "$history" || -L "$history" ]]; then
+  safe_file "$history" || fail 'Unsafe deployment history'
+  while read -r sha api web extra; do
+    [[ "$sha" =~ ^$sha_pattern$ && "$api" =~ ^$id_pattern$ && "$web" =~ ^$id_pattern$ && -z "$extra" ]] || fail 'Invalid success record'
+    order+=("$sha")
+    records[qms2-foundation-api:$sha]=$api
+    records[qms2-foundation-web:$sha]=$web
+    current=$sha
+  done < "$history"
+fi
+marker=$qms_root/deployed-sha
+if [[ -e "$marker" || -L "$marker" ]]; then
+  safe_file "$marker" && deployed=$(cat -- "$marker") && [[ "$deployed" =~ ^$sha_pattern$ ]] || fail 'Invalid deployed SHA'
+  runtime[$deployed]=1
+elif [[ "$target" == main ]]; then
+  fail 'Missing deployed SHA on main'
+fi
+if [[ -e "$qms_root/migration-started-sha" || -L "$qms_root/migration-started-sha" ]]; then
+  fail 'Unresolved migration, storage cleanup skipped'
+fi
+read_containers || fail 'Could not inspect all containers'
+inventory=$(docker image ls --no-trunc --format '{{.Repository}}|{{.Tag}}|{{.ID}}')
+while IFS='|' read -r repo sha image_id; do
+  [[ -n "$repo" ]] || continue
+  [[ "$image_id" =~ ^$id_pattern$ ]] || fail 'Incomplete image inventory'
+  names[$image_id]=$((${names[$image_id]:-0}+1))
+  if [[ "$repo" == '<none>' && "$sha" == '<none>' ]]; then
+    ids[$image_id]=$image_id
+  elif [[ "$repo" =~ ^qms2-foundation-(api|web)$ && "$sha" =~ ^$sha_pattern$ ]]; then
+    ids[$repo:$sha]=$image_id
+  fi
+done <<< "$inventory"
+
+# Only a human-verified older history can bootstrap an existing host. Never infer
+# prior success from a tag, timestamp or a complete but otherwise unverified pair.
+bootstrap=()
+if (( ${#verified[@]} )); then
+  [[ ! -e "$receipt" && ! -L "$receipt" ]] || fail 'History import is for initial review only'
+  for sha in "${verified[@]}"; do
+    [[ "$sha" =~ ^$sha_pattern$ ]] || usage
+    api=qms2-foundation-api:$sha
+    web=qms2-foundation-web:$sha
+    [[ -v ids[$api] && -v ids[$web] && ! -v records[$api] ]] || fail "Missing or duplicate historical pair $sha"
+    records[$api]=${ids[$api]}
+    records[$web]=${ids[$web]}
+    bootstrap+=("$sha ${ids[$api]} ${ids[$web]}")
+    echo "Verified history $sha ${ids[$api]} ${ids[$web]}"
+  done
+  order=("${verified[@]}" "${order[@]}")
+  current=${order[-1]}
+fi
+if [[ -n "$current" ]]; then runtime[$current]=1; fi
+for ((i=${#order[@]}-1; i>=0 && kept<3; i--)); do
+  sha=${order[i]}
+  [[ ! -v runtime[$sha] && ! -v retained[$sha] ]] || continue
+  api=qms2-foundation-api:$sha
+  web=qms2-foundation-web:$sha
+  if [[ ${ids[$api]:-} == "${records[$api]}" && ${ids[$web]:-} == "${records[$web]}" ]]; then
+    retained[$sha]=1
+    ((kept+=1))
+    echo "Retain rollback $sha"
+  fi
+done
+if (( kept < 3 )); then warn "Rollback history $kept/3, retaining all images pending verified history"; fi
+echo "Cleanup target=$target sha=${current:-unknown} dry_run=$dry_run"
+
+# Require the original label pair on legacy Compose builds or the new exact QMS labels.
+# A dangling digest needs the latter and no remaining tags or repository digests.
+image_format='{{.Id}}|{{range .RepoTags}}{{.}}{{end}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "io.ics-quality.qms.sha"}}|{{index .Config.Labels "io.ics-quality.qms.service"}}|{{range .RepoDigests}}{{.}}{{end}}'
+check_image() {
+  local ref=$1 image_id=${ids[$1]} details observed tags project service revision component digests sha
+  reason='container image ID'
+  [[ ! -v used[$image_id] ]] || return 1
+  reason='multiple tags or foreign project'
+  [[ ${names[$image_id]} == 1 ]] || return 1
+  reason='ownership or identity not established'
+  details=$(docker image inspect --format "$image_format" "$ref" 2>/dev/null) || return 1
+  [[ "$details" != *$'\n'* ]] || return 1
+  IFS='|' read -r observed tags project service revision component digests <<< "$details"
+  [[ "$observed" == "$image_id" ]] || return 1
+  if [[ "$ref" == "$image_id" ]]; then
+    [[ -z "$tags$digests" && "$revision" =~ ^$sha_pattern$ && "$component" =~ ^(api|web)$ ]] || return 1
+    sha=$revision
+  else
+    sha=${ref#*:}
+    [[ "$tags" == "$ref" || "$tags" == "docker.io/library/$ref" ]] || return 1
+    if [[ -n "$revision$component" ]]; then
+      [[ "$revision" == "$sha" && "$ref" == "qms2-foundation-$component:$sha" ]] || return 1
+    else
+      [[ "$project" == qms2-foundation && "$ref" == "qms2-foundation-$service:$sha" ]] || return 1
+    fi
+  fi
+  reason='runtime SHA'
+  [[ ! -v runtime[$sha] ]] || return 1
+  reason='recent successful history'
+  [[ ! -v retained[$sha] ]] || return 1
+  reason='insufficient rollback evidence'
+  (( kept == 3 ))
+}
+for ref in "${!ids[@]}"; do
+  if check_image "$ref"; then
+    candidates[$ref]=${ids[$ref]}
+    echo "Candidate image $ref ${ids[$ref]}"
+  elif [[ "$reason" == 'insufficient rollback evidence' ]]; then
+    echo "Pending history $ref ${ids[$ref]}"
+    ((skip_count+=1))
+  else
+    echo "Skip image $ref ($reason)"
+    ((skip_count+=1))
+  fi
+done
+
+collect_cache() {
+  local listing id reclaimable
+  cache=()
+  dedicated_builder || return 1
+  listing=$(docker buildx du --builder "$builder_name" --format '{{.ID}}|{{.Reclaimable}}') || return 1
+  while IFS='|' read -r id reclaimable; do
+    [[ -n "$id" ]] || continue
+    [[ "$id" =~ ^[a-z0-9]+$ && "$reclaimable" =~ ^(true|false)$ ]] || return 1
+    if [[ "$reclaimable" == true ]]; then cache+=("$id"); fi
+  done <<< "$listing"
+}
+if [[ ${QMS_BUILD_FALLBACK:-} == 1 ]] || ! collect_cache; then
+  cache=()
+  status=1
+  warn 'Skipping cache cleanup, isolated QMS builder unavailable'
+fi
+cache_count=${#cache[@]}
+for id in "${cache[@]}"; do echo "Candidate cache $id"; done
+
+# Bind the initial human review to the exact per-host immutable image and cache IDs.
+digest=$({
+  echo "target=$target current=$current"
+  for i in "${!bootstrap[@]}"; do echo "history $i ${bootstrap[i]}"; done
+  for sha in "${!retained[@]}"; do echo "rollback $sha ${records[qms2-foundation-api:$sha]} ${records[qms2-foundation-web:$sha]}"; done
+  for ref in "${!candidates[@]}"; do echo "image $ref ${candidates[$ref]}"; done
+  for id in "${cache[@]}"; do echo "cache $id"; done
+} | sort | sha256sum | cut -d ' ' -f 1)
+echo "review_sha256=$digest"
+[[ -z "$review" || "$review" == "$digest" ]] || fail 'Inventory changed, review the new candidates before applying'
+
+if [[ "$dry_run" == 0 ]]; then
+  if [[ -n "$review" ]]; then
+    (( kept == 3 )) || fail 'Insufficient rollback evidence for first cleanup'
+    if (( ${#bootstrap[@]} )); then
+      imported=$(mktemp "$qms_root/.history.XXXXXXXX")
+      trap 'rm -f -- "$imported"' EXIT
+      printf '%s\n' "${bootstrap[@]}" > "$imported"
+      if [[ -e "$history" ]]; then cat -- "$history" >> "$imported"; fi
+      mv -T -- "$imported" "$history"
+      trap - EXIT
+    fi
+  fi
+  for ref in "${!candidates[@]}"; do
+    if ! read_containers || ! check_image "$ref"; then
+      warn "References changed or inaccessible, skipping $ref"
+      status=1
+      ((skip_count+=1))
+    elif docker image rm --no-prune "$ref" >/dev/null 2>&1; then
+      echo "Removed image $ref"
+      ((removed+=1))
+    else
+      warn "Could not remove $ref"
+      status=1
+    fi
+  done
+  if (( cache_count )); then
+    filter=$(IFS='|'; echo "id~=^(${cache[*]})$")
+    selected=("${cache[@]}")
+    if dedicated_builder && docker buildx prune --builder "$builder_name" --force --filter "$filter" && collect_cache; then
+      for id in "${selected[@]}"; do
+        if [[ " ${cache[*]} " != *" $id "* ]]; then ((cache_removed+=1)); fi
+      done
+    else
+      warn 'Could not clean or remeasure QMS cache'
+      status=1
+    fi
+  fi
+  if [[ -n "$review" && ! -e "$receipt" && ! -L "$receipt" && "$status" == 0 ]]; then
+    (umask 077; set -o noclobber; echo "$digest" > "$receipt")
+  fi
+fi
+printf 'image_candidates=%d images_removed=%d cache_candidates=%d cache_removed=%d skipped=%d\n' \
+  "${#candidates[@]}" "$removed" "$cache_count" "$cache_removed" "$skip_count"
+for fs in "${!disk_paths[@]}"; do
+  path=${disk_paths[$fs]}
+  after=$(space "$path")
+  [[ "$after" =~ ^[0-9]+$ ]] || fail 'Invalid space after cleanup'
+  echo "Disk $path net_free_bytes=$((after - disk_free[$fs])) remaining_bytes=$after"
+done
 exit "$status"

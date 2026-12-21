@@ -49,9 +49,10 @@ function preparePositionAppend(organizationId: string, user: AdminUser, addition
   });
 }
 
-export function UserAdministration({ organization, organizations, targetUserId, onDenied, onOpenPendingUsers }: {
+export function UserAdministration({ organization, organizations, targetUserId, onDenied, onOpenPendingUsers, memberDialog }: {
   organization: AdminOrganization; organizations: AdminOrganization[]; targetUserId?: string;
   onDenied?: (error: ApiError) => void; onOpenPendingUsers?: () => void;
+  memberDialog?: { user: AdminUser; onClose: () => void; onChanged: () => void };
 }) {
   const [pageSize, setPageSize] = useLedgerPageSize('admin-users', organization.id);
   const [page, setPage] = useState(1);
@@ -188,10 +189,19 @@ export function UserAdministration({ organization, organizations, targetUserId, 
     return () => { current = false; };
   }, [organization.id, targetUserId, canRead, revision, requestLeave, form, sessionScope]);
 
+  // The organization roster supplies a single scoped record and refreshes its own paginated rows.
+  const member = memberDialog?.user;
+  const onMemberChanged = memberDialog?.onChanged;
+  useEffect(() => {
+    if (member && canRead && member.organizationId === organization.id) edit(member);
+  }, [member, canRead, sourceScopeKey]);
+  useEffect(() => {
+    if (revision > 0) onMemberChanged?.();
+  }, [revision, onMemberChanged]);
   // Only a manual refresh may retain rows from the same authorized query.
   useLayoutEffect(() => { setUsers([]); }, [sourceScopeKey, search, status, revision]);
   useEffect(() => {
-    if (!canRead || sessionEnding.current || lifecycleDenied) { setLoading(false); return; }
+    if (member || !canRead || sessionEnding.current || lifecycleDenied) { setLoading(false); return; }
     const controller = new AbortController();
     const { signal } = controller;
     setLoading(true); setError(undefined);
@@ -209,7 +219,7 @@ export function UserAdministration({ organization, organizations, targetUserId, 
       }
     }).finally(() => { if (!signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [organization.id, search, status, revision, listRefresh, canRead, sourceScopeKey, lifecycleDenied]);
+  }, [organization.id, search, status, revision, listRefresh, canRead, sourceScopeKey, lifecycleDenied, member]);
 
   async function perform(action: (mutation: UserMutation) => Promise<void>, message: string, retry = false) {
     const organizationId = organization.id;
@@ -440,6 +450,7 @@ export function UserAdministration({ organization, organizations, targetUserId, 
     </section> : <QmsLoading label={t('正在加载目标账号')} />)}
     {error && !editing && !assignment && !reset && <Alert type="error" title={t(error)} description={errorDescription} showIcon />}
     {success && <Alert type="success" title={t(success)} showIcon />}
+    {!member && <>
     {!canRead && actionBar}
     {canRead && <LedgerTable<AdminUser> className={canSelectUsers ? "admin-user-list-bulk-space" : undefined} actionBar={actionBar} ledgerId="admin-users" organizationId={organization.id} requiredColumnKeys={['username', 'actions']} rowKey="id" loading={loading} dataSource={users} scroll={{ x: 850 }} rowSelection={canSelectUsers ? {
       fixed: true, selectedRowKeys: selectedUserIds, preserveSelectedRowKeys: true,
@@ -455,6 +466,7 @@ export function UserAdministration({ organization, organizations, targetUserId, 
       { key: 'actions', title: t('操作'), width: 128, fixed: 'right', render: (_, user) => <Button className="admin-user-manage-action" size="small" disabled={busy || batchBusy || commandPending || mutationUnknown || !!bulk} onClick={() => requestLeave(() => edit(user))}>{t('管理用户')}</Button> },
     ]} />}
     {floatingActions}
+    </>}
     {bulk && <Modal title={bulkLabel} open onCancel={clearBulk} closable={!busy && !bulkUnknown} keyboard={!busy && !bulkUnknown} mask={{ closable: !busy && !bulkUnknown }}
       styles={{ body: { maxHeight: 'min(60vh, 480px)', overflowY: 'auto' } }}
       footer={bulkFinished ? <Space wrap>
@@ -490,7 +502,7 @@ export function UserAdministration({ organization, organizations, targetUserId, 
     <Modal zIndex={1100} title={temporary ? `${temporary.username} · ${t('临时密码')}` : t('临时密码')} open={!!temporary && canReset} closable={!temporaryBusy} keyboard={!temporaryBusy} mask={{ closable: !temporaryBusy }} onCancel={() => { if (!temporaryBusy) requestLeave(() => setTemporary(undefined)); }} footer={null} destroyOnHidden>
       {temporary && canReset && <UserTemporaryPassword key={`${sessionScope}:${organization.id}:${temporary.id}`} user={temporary} organizationId={organization.id} busyChanged={setTemporaryBusy} />}
     </Modal>
-    <Modal title={editing === 'new' ? t('创建用户') : t('管理用户')} open={!!editing} width={editing === 'new' ? 520 : 800} keyboard={!busy && !actionLock.current && !commandPending && !mutationUnknown} closable={!busy && !actionLock.current && !commandPending && !mutationUnknown} mask={{ closable: !busy && !actionLock.current && !commandPending && !mutationUnknown }} onCancel={() => { if (busy || actionLock.current ||commandPending || mutationUnknown) return; requestLeave(() => { setEditing(undefined); setDirty(false); form.resetFields(); mutate.current = createAdminMutation(); }, true); }} footer={null} destroyOnHidden>
+    <Modal title={editing === 'new' ? t('创建用户') : t('管理用户')} open={!!editing} afterClose={memberDialog?.onClose} width={editing === 'new' ? 520 : 800} keyboard={!busy && !actionLock.current && !commandPending && !mutationUnknown} closable={!busy && !actionLock.current && !commandPending && !mutationUnknown} mask={{ closable: !busy && !actionLock.current && !commandPending && !mutationUnknown }} onCancel={() => { if (busy || actionLock.current ||commandPending || mutationUnknown) return; requestLeave(() => { setEditing(undefined); setDirty(false); form.resetFields(); mutate.current = createAdminMutation(); }, true); }} footer={null} destroyOnHidden>
       {editing && editing !== 'new' && <>
         <Descriptions className="admin-user-identity" column={{ xs: 1, sm: 2 }} size="small" items={[
           { key: 'name', label: t('姓名'), children: editing.fullName || t('未填写') }, { key: 'username', label: t('用户名'), children: editing.username },

@@ -82,9 +82,18 @@
 .qms-ledger__setting input[type='number'] { width: 64px; }
 @media (max-width: 480px) { .qms-ledger__setting { flex-wrap: wrap; } .qms-ledger__setting > .ant-checkbox-wrapper { flex-basis: 100%; } }
 @media (max-width: 576px) {
-  .qms-ledger--native-pagination:has(> .ant-table-wrapper > .ant-spin > .ant-spin-container > .ant-table-pagination:first-child + .ant-table:last-child) { --qms-ledger-table-row: calc(var(--qms-ledger-first-controls-row) + 2); }
-  .qms-ledger--native-pagination:has(> .ant-table-wrapper > .ant-spin > .ant-spin-container > .ant-table-pagination:first-child + .ant-table:last-child) > .qms-ledger__tools { grid-row: calc(var(--qms-ledger-first-controls-row) + 1); min-height: 0; padding-block: 0; }
-  .qms-ledger--native-pagination > .ant-table-wrapper > .ant-spin > .ant-spin-container > .ant-table-pagination:first-child:not(:last-child) { grid-column: 1 / -1; }
+  /* Keep both opaque grid cells in one sticky row, even if the pager wraps. */
+  .qms-ledger--native-pagination > .qms-ledger__tools { padding-inline-start: 0; }
+  .qms-ledger--native-pagination > .qms-ledger__tools > .ant-btn { min-width: 44px; min-height: 44px; }
+  .qms-ledger--native-pagination > .qms-ledger__tools > .ant-btn > span:not(.ant-btn-icon) { display: none; }
+  .qms-ledger--native-pagination .ant-table-pagination.ant-pagination-simple { justify-content: space-between; padding-inline-end: 4px; }
+  .qms-ledger--native-pagination .ant-pagination.ant-pagination-simple .ant-pagination-simple-pager input { width: 4ch; min-width: 36px; margin: 0; padding-inline: 2px; }
+  .qms-ledger--native-pagination .ant-pagination-simple .ant-pagination-slash { margin-inline: 4px; }
+  .qms-ledger--native-pagination .ant-pagination.ant-pagination-simple > li { margin-inline: 0; }
+  .qms-ledger--native-pagination .ant-pagination.ant-pagination-simple .ant-pagination-total-text { font-size: 12px; color: var(--qms-muted); white-space: nowrap; }
+  .qms-ledger--native-pagination .ant-pagination.ant-pagination-simple :is(.ant-pagination-simple-pager, .ant-pagination-prev, .ant-pagination-next, .ant-pagination-options) { height: 44px; align-content: center; }
+  .qms-ledger--native-pagination .ant-pagination.ant-pagination-simple :is(.ant-pagination-prev, .ant-pagination-next) button { min-height: 44px; }
+  .qms-ledger--native-pagination .ant-pagination-simple .ant-pagination-options-size-changer { min-width: 0; margin-inline-end: 0; }
   :is(.qms-content, .qms-console-content) .ant-pagination { flex-wrap: wrap; row-gap: 8px; max-width: 100%; }
   :is(.qms-content, .qms-console-content) .ant-pagination .ant-pagination-options { display: inline-flex; margin-inline-start: 0; }
 }
@@ -100,6 +109,10 @@
 
 .qms-ledger__floating-actions { position: fixed; z-index: 30; inset-inline-start: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); padding: 8px 12px; border: 1px solid var(--qms-border); border-radius: 8px; background: var(--qms-surface); color: var(--qms-text); box-shadow: 0 3px 12px rgb(0 0 0 / 12%); }
 .qms-ledger__floating-actions > span { white-space: nowrap; }
+@media (max-width: 720px), (max-height: 480px) {
+  .qms-ledger__floating-actions { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 6px; gap: 6px; }
+  .qms-ledger__floating-actions > * { flex-shrink: 0; }
+}
 @media (pointer: coarse) {
   .qms-ledger__floating-actions button { min-height: 44px; min-width: 44px; }
 }

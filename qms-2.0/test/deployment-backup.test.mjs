@@ -125,10 +125,10 @@ test('standby path terminates before infrastructure, migration and recovery', ()
   const main = source.indexOf('backup_environment=$(systemctl');
   assert.ok(main > 0);
   const preparation = source.slice(0, main);
-  assert.match(preparation, /if \[\[ "\$target" == legacy \]\]; then\s+echo "Standby images prepared: \$sha"\s+exit 0\s+fi/);
+  assert.match(preparation, /if \[\[ "\$target" == legacy \]\]; then\s+echo "Standby images prepared: \$sha"\s+record_and_clean\s+exit 0\s+fi/);
   const standby = preparation.indexOf('echo "Standby images prepared:');
   assert.ok(source.indexOf("trap 'finish_deployment $?' EXIT") > main);
-  assert.ok(preparation.indexOf('"${compose[@]}" build web') < standby);
+  assert.match(preparation.slice(0, standby), /build .*web[^]*image inspect "qms2-foundation-api:\$sha" "qms2-foundation-web:\$sha"/);
 });
 
 test('main checks the active API database before the backup and migration', () => {
