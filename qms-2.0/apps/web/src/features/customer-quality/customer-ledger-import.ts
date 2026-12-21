@@ -1,3 +1,4 @@
+import { parseTsv } from '../imports/ledger-sheet';
 import type { components } from '@qms/contracts';
 import { readXlsxFile } from '../imports/read-xlsx';
 
@@ -46,26 +47,7 @@ export function parseLedgerSheet(sheet: readonly (readonly unknown[])[]): compon
   return rows;
 }
 
-export function parseLedgerTsv(text: string) {
-  if (new TextEncoder().encode(text).length > 6 * 1024 * 1024) throw new Error('粘贴内容过大，请分批处理。');
-  const sheet: string[][] = []; let row: string[] = []; let cell = ''; let quoted = false; let closed = false;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (quoted) {
-      if (char === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (char === '"') { quoted = false; closed = true; }
-      else cell += char;
-    } else if (char === '\t' || char === '\n' || char === '\r') {
-      row.push(cell); cell = ''; closed = false;
-      if (char !== '\t') { sheet.push(row); row = []; if (char === '\r' && text[i + 1] === '\n') i++; }
-    } else if (closed) throw new Error('粘贴内容引号结构无效，请直接复制 Excel 单元格。');
-    else if (char === '"' && cell === '') quoted = true;
-    else cell += char;
-  }
-  if (quoted) throw new Error('粘贴内容引号未闭合。');
-  row.push(cell); sheet.push(row);
-  return parseLedgerSheet(sheet);
-}
+export function parseLedgerTsv(text: string) { return parseLedgerSheet(parseTsv(text)); }
 
 // Count after discarding wholly blank rows; retain the reader's ZIP, byte and physical-row safety limits.
 export async function readLedgerWorkbook(file: File) { return parseLedgerSheet(await readXlsxFile(file, { mode: 'master-data' })); }

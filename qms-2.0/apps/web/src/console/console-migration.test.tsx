@@ -246,7 +246,9 @@ it.each([true, false])('reopens the roster after a tree switch only with fresh t
     const id = new URL(path, 'https://qms.test').searchParams.get('organizationId')!;
     if (path.includes('/organizations/context?')) return { ...management(id), permissions: id === homeId ? homeGrants : grants };
     if (path.includes('/departments?') || path.includes('/positions?')) return [];
-    if (path.includes('/position-members?')) return { total: 1, items: [{ userId, username: path.includes(homeId) ? 'home-member' : 'target-member', fullName: null, positionNames: ['QE'] }] };
+    const counts = { organizationTotal: 1, departmentTotals: {} };
+    if (path.endsWith('/position-member-counts')) return counts;
+    if (path.includes('/position-members?')) return { counts, total: 1, items: [{ userId, username: path.includes(homeId) ? 'home-member' : 'target-member', fullName: null, positionNames: ['QE'], departmentNames: [], organizationDirect: true }] };
     throw new Error('Unexpected workspace request ' + path);
   });
   const page = view('/console/organizations');

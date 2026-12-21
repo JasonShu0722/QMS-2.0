@@ -113,10 +113,9 @@ export function useLedgerStickyLayout(rootRef: RefObject<HTMLDivElement | null>,
       const pagerHeight = height(nextPager);
       const gridTools = tools && getComputedStyle(tools);
       const sharedGrid = nextPager && gridTools?.gridColumnStart === '2';
-      const pagerFirst = sharedGrid && gridTools.gridRowStart !== getComputedStyle(nextPager).gridRowStart;
-      const headerTop = actionHeight + (sharedGrid && !pagerFirst ? Math.max(toolsHeight, pagerHeight) : toolsHeight + pagerHeight);
+      const headerTop = actionHeight + (sharedGrid ? Math.max(toolsHeight, pagerHeight) : toolsHeight + pagerHeight);
       const stackHeight = headerTop + height(header);
-      root.style.setProperty('--qms-ledger-tools-top', `${actionHeight + (pagerFirst ? pagerHeight : 0)}px`);
+      root.style.setProperty('--qms-ledger-tools-top', `${actionHeight}px`);
       root.style.setProperty('--qms-ledger-pagination-top', `${actionHeight + (sharedGrid ? 0 : toolsHeight)}px`);
       root.style.setProperty('--qms-ledger-header-top', `${headerTop}px`);
       root.style.setProperty('--qms-ledger-stack-height', `${stackHeight}px`);

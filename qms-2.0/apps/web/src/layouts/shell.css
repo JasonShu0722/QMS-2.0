@@ -80,6 +80,20 @@ button.qms-domain-toggle { width: 100%; border: 0; background: transparent; font
     .qms-topbar .qms-account-menu-name, .qms-topbar .qms-account-menu-chevron { display: none; }
 }
 
+@media (max-width: 576px) {
+  .qms-topbar:has(.qms-topbar-work), .qms-topbar-actions, .qms-topbar-work { gap: 0; }
+  .qms-topbar .qms-account-menu-trigger .ant-space-item:has(.qms-account-menu-name, .qms-account-menu-chevron) { display: none; }
+  .qms-topbar .qms-account-menu-trigger { padding-inline: 4px; }
+  .qms-topbar .qms-work-tabs { gap: 0; }
+  .qms-topbar .qms-topbar-work:has(.qms-home-label) > .qms-home-label { display: block; }
+  .qms-topbar .qms-topbar-work:has(.qms-home-label) > .qms-work-tabs { flex: none; margin-inline-start: auto; }
+  .qms-topbar .qms-topbar-work:has(.qms-home-label) .qms-visible-tabs { display: none; }
+  .qms-topbar .qms-work-tab:not(.active), .qms-topbar .qms-work-tab > button { display: none; }
+  .qms-topbar .qms-work-tab.active { border: 0; background: transparent; color: var(--qms-text); }
+  .qms-topbar .qms-work-tab.active > a { font-weight: 600; font-size: 14px; padding-inline: 0; }
+  .qms-topbar .qms-all-tabs { padding-inline: 0; }
+}
+
 @media (pointer: coarse) {
   .qms-topbar .ant-btn, .qms-context-link, .qms-context-current { min-height: 44px; }
   .qms-topbar .ant-btn { min-width: 44px; }

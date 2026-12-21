@@ -1139,6 +1139,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/position-member-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrganizationResponsibilityController_positionMemberCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/position-members": {
         parameters: {
             query?: never;
@@ -11093,16 +11109,26 @@ export interface components {
             responsibilities: components["schemas"]["ResolvedManagementResponsibilityDto"][];
             issues: components["schemas"]["ManagementResponsibilityIssueDto"][];
         };
+        PositionMemberCountsDto: {
+            organizationTotal: number;
+            /** @description Distinct people by department UUID, including descendants. Missing keys mean zero. */
+            departmentTotals: {
+                [key: string]: number;
+            };
+        };
         PositionMemberDto: {
             /** Format: uuid */
             userId: string;
             username: string;
             fullName: string | null;
             positionNames: string[];
+            departmentNames: string[];
+            organizationDirect: boolean;
         };
         PositionMembersDto: {
             items: components["schemas"]["PositionMemberDto"][];
             total: number;
+            counts: components["schemas"]["PositionMemberCountsDto"];
         };
         ResponsibilityAssignmentDto: {
             /** Format: uuid */
@@ -24200,10 +24226,40 @@ export interface operations {
             };
         };
     };
+    OrganizationResponsibilityController_positionMemberCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionMemberCountsDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     OrganizationResponsibilityController_positionMembers: {
         parameters: {
             query?: {
-                /** @description Omit for positions reporting directly to the organization. */
+                /** @description Includes all descendant departments. Omit for the entire authorized organization. */
                 departmentId?: string;
                 limit?: number;
                 offset?: number;

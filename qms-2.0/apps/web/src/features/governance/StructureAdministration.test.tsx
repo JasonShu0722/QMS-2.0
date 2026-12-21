@@ -69,7 +69,7 @@ async function positionAction() {
 
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); useWorkTabsStore.getState().reset(); });
 
-it('loads the roster on tab activation and defers user options until opening history', async () => {
+it('loads the roster on tab activation without a second user picker or history toolbar', async () => {
   const org = organization(['organization:structure:read', 'configuration:read', 'account:users:read']);
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const path = String(input);
@@ -96,8 +96,8 @@ it('loads the roster on tab activation and defers user options until opening his
   await userEvent.click(screen.getByRole('tab', { name: '用户任职' }));
   await screen.findByText('暂无任职人员');
   expect(fetchMock.mock.calls.some(([path]) => String(path).includes('/admin/users?'))).toBe(false);
-  await userEvent.click(screen.getByRole('button', { name: '历史任职' }));
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/v1/admin/users?organizationId=org-a&search=', expect.anything()));
+  expect(screen.queryByRole('button', { name: '历史任职' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: '用户' })).not.toBeInTheDocument();
 });
 
 it('offers independent column settings for department and position ledgers', async () => {

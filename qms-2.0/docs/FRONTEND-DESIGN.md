@@ -1,5 +1,11 @@
 # 前端设计实施与参考代码
 
+## 组织名单、移动台账与批量导入（2026-12-22）
+
+- [后续优化](../../docs/superpowers/plans/2026-12-21-qms-registration-user-optimization.md#下一轮反馈)调整下方历史口径。组织树的数字和任职名单均按所选范围及其下级部门的有效内部任职去重。人员行末复用用户管理弹窗，按权限查看或管理。无用户目录读取权限时不披露名单与人数，保留按 ID 核对任职的原独立权限路径。
+- 手机台账在共享 LedgerTable 内处理吸顶工具区整行背景、表头偏移、紧凑分页和列设置。制程与客诉收拢标签和工具栏，图标按钮保留无障碍名称。表格横向滚动和反馈入口不遮挡选中后的操作。
+- 台账模板从对应解析列生成，录入工作表保留文本编码，说明另页展示。导入沿用现有 Excel 安全读取、TSV 解析和各自登记权限。制程与来料逐行确认，已成功行不再提交。来料只新增草稿。参考 features/imports/DefectImportPanel.tsx、LedgerTemplate.tsx 及 features/customer-quality/customer-ledger-import-panel.tsx。
+
 ## 登记与人员管理（2026-12-21 本地候选）
 
 - [五项优化](../../docs/superpowers/plans/2026-12-21-qms-registration-user-optimization.md)沿用统一弹窗与附件面板。拍照和扫码等待预览节点挂载后请求相机，退出时释放媒体流。手机端保留手工输入追溯码和文件选择。制程不良新建时本地暂存附件，成功登记后再上传，重试仅处理未上传文件。

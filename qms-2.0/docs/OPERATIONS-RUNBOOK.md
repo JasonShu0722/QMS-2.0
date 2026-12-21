@@ -97,15 +97,45 @@ corepack pnpm check:governance
 5. 按授权执行目标环境发布，验证登录、权限拒绝、Worker 与附件关键链；失败根据预定条件回退镜像或进入隔离恢复。不可逆迁移不能只靠旧镜像恢复。
 6. 记录最终环境、结果与未覆盖项，清理本任务一次性资源；失败恢复目标不切入业务流量。
 
-### 成功部署后的构建缓存回收（CP-1 候选，未发布）
+### 双服务器部署与磁盘治理（Issue #291）
 
-`deployment/deploy.sh` 在 Worker READY、公网检查及 deployed SHA 记录成功后，持有原部署锁执行一次 `docker builder prune --force`，再输出最终部署成功。仅回收默认 builder 的 dangling cache；它不是按 Compose 项目隔离的缓存，后续构建可能需要重建缓存。不加 `--all`，不执行 system/image/container/volume prune，不删除运行镜像、回退镜像、数据卷、上传或加密快照。失败或被更新提交取代的部署不会到达该成功后回收步骤。
+Foundation 完整核验通过后，部署工作流分别运行 `legacy`（`qms.bigshuaibee.cn`）和 `main`（`qms.ics-quality.com`）两个目标。两台服务器使用同一受检 SHA，在本机部署锁内独立检查、构建、判定成功和清理。过期任务与失败部署不执行删除。一台失败不扩大另一台的清理范围。
 
-清理输出保留 Docker 回收量；清理失败时 stderr 明确“Deployment healthy / builder cache cleanup failed / deployed SHA retained”，脚本非零退出，服务健康及 deployed-sha 不回滚。此时应先核实实际服务 SHA 与磁盘分类，不把 CD 失败自动解释成生产服务回滚。默认 dangling cache 回收不能保证所有磁盘占用下降；本次只交付脚本、控制流测试和文档，未执行生产清理或测量云端回收量。
+- `main` 在 API、Worker、Web 健康，公网登录页、OpenAPI 及 HTML 核对通过，`/opt/qms2/deployed-sha` 更新并解除迁移标记后记录成功。核对 `Deployment successful`、版本标记及公网入口。
+- `legacy` 在 API 和 Web 备镜完成、核实本机标签可读及受检 SHA 仍有效后记录成功。核对 `Standby images prepared`。不启动业务、不迁移数据库、不更新主站部署标记。镜像就绪不代表应急站已恢复或备份已同步。
+- 每台构建前检查 Docker 数据目录和 `/opt/qms2` 所在文件系统。低于 20 GiB 预警，低于 10 GiB 或读数异常阻止本机构建，尝试打印清理预览。空间不足时不绕过门槛，可在锁内先处理已核准存量，见下文。
 
-### 部署存储保留与失败处理（Issue #171）
+#### GitHub Actions 配置与首次治理
 
-Foundation 核验通过后，部署工作流分别运行 `legacy`（`qms.bigshuaibee.cn`）和 `main`（`qms.ics-quality.com`）两个目标。两台使用同一受检 SHA。`legacy` 只更新 checkout、准备 API/Worker 和 Web 镜像，日志为 `Standby images prepared`；不会启动服务、迁移、回滚、清理或更新 `/opt/qms2/deployed-sha`。镜像就绪不等于应急站已恢复，也不代表备份已同步。`main` 才部署生产服务；核对 `Deployment successful`、`/opt/qms2/deployed-sha` 和主域名的登录页与 OpenAPI。日志若显示提交已被更新版本取代，核对之后一次发布的证据。
+在仓库 Settings → Secrets and variables → Actions → Variables 仅使用仓库变量 `QMS_DEPLOY_CLEANUP_APPLY`。两台服务器的镜像与构建缓存共用此值。未设或 `0` 仅预览，非法值告警并仅预览，精确值 `1` 在首次审核已完成的主机上启用后续自动清理。旧的 `QMS_DEDICATED_BUILDER` 不再读取。改回 `0` 对后续工作流生效，不中断已经启动的任务。
+
+1. 新版本首次合并前保持未配置或 `0`。两个部署任务会分别输出本机清单。即使原值为 `1`，缺少本机首次审核回执也强制预览。先检查 `target`、`sha`、`dry_run`、`Retain rollback`、`Pending history`、`Candidate image`、`Candidate cache`、`Skip image`、告警及磁盘读数。核实共享机其他服务未出现在候选中。
+2. 每台的 `/opt/qms2/successful-images` 按成功顺序记录 SHA 和两个镜像 ID。仅按本机记录与真实镜像配对选取最近三套完整历史，不按镜像创建时间推断成功。少于三套时仅列出待核对镜像，不能首次执行。可以等待更多成功部署，或用对应主机 Actions 历史、完整 SHA、当前镜像 ID 和版本核验资料补录，证据不足时保留。仅在首次治理前补录，按由旧到新提供 1 至 4 个早于本机记录的成功 SHA。若尚无本机记录，需包括最近一次成功版本及其前三套完整历史。不能把失败、过期或仅构建完成的主站版本当作成功版本。
+3. 在每台机器的受审 `qms-2.0` 目录以 root 运行预览。示例中的 `target` 换成本机实际角色。若本次构建前即因空间不足中止，可先使用同一受审版本的 `deploy-cleanup.sh` 与 `deploy-builder.sh` 进行独立预览。这两个脚本必须同目录，不能用旧版清理命令。
+
+```bash
+export QMS_DEPLOY_TARGET=main  # 备用站填写 legacy
+history_args=()
+# 仅在补录历史时改用下行，替换为已逐个复核的完整提交号
+# history_args=(--verified-history "$oldest_sha" "$middle_sha" "$newest_sha")
+DRY_RUN=1 bash deployment/deploy-cleanup.sh "${history_args[@]}"
+```
+
+4. 将两台的候选明细、保留版本、历史补录及各自 `review_sha256` 提交负责人确认。首次实际删除必须另行批准。仅在批准后，用同一目标、相同历史参数及该机已确认的摘要执行一次。脚本重新取得部署锁并重算候选，摘要不同就停止。若出现部分失败，先重新预览，已补录记录无需重复传入，按新清单重新核对。
+
+```bash
+DRY_RUN=0 bash deployment/deploy-cleanup.sh --apply "$approved_review_sha256" "${history_args[@]}"
+```
+
+5. 核查每台的清理数量、保留镜像可读性、业务健康及空间变化。首次成功执行会留下 `/opt/qms2/cleanup-approved-v1` 审核回执，不手工创建。两个目标完成审核并获准启用后，将唯一仓库变量设为 `1`。核查后续多轮成功部署中两个目标均按预期执行。
+
+#### 清理范围与告警
+
+只考虑本机 `qms2-foundation-api` 和 `qms2-foundation-web` 的完整提交号标签，Worker 共用 API。保护现役、最新成功备镜、已部署标记、所有容器（含停止容器）按 ID 或配置引用的镜像及另三套完整可回滚历史。失败或残缺镜像须核实项目和服务标识，无标签镜像还须核实专属版本标识且无其他标签和仓库引用。逐项复查后精确移除，引用不明则跳过。不得执行全局清理。数据库、卷、业务文件、备份、密钥与其他服务均不参与，保留部署前快照和校验。
+
+部署使用现有 Buildx 创建或复用本机专属 `qms2-deploy` 构建器（`docker-container` 驱动，单节点，显式加载到本机），不更改默认构建器。仅 QMS 部署可使用该名称。准备或构建失败时退回原 Compose 构建，本次禁用缓存回收并告警。仅在核实本机上下文、节点、驱动、运行状态及专用标识后按可回收记录 ID 清理。旧共享缓存保持原状。构建器拉取失败时先排查本机镜像来源和 Buildx 版本，不得用默认构建器清理替代。
+
+Actions 对清理失败单独告警，保留已成功的业务部署。`image_candidates`、`images_removed`、`cache_candidates`、`cache_removed`、`skipped` 分别报告镜像候选、移除数、缓存候选、回收数及跳过的镜像数。按文件系统输出 `before_bytes`、`net_free_bytes` 和 `remaining_bytes`，同一文件系统不重复累计。并发写入可能导致净增为负，不能用镜像逻辑大小推算物理回收量。回滚时先确认目标镜像 ID、备份与数据库兼容性，执行既有获批恢复流程，不能因镜像存在而直接降级数据库。
 
 批量账号迁移 "20261210113000_batch_accounts_ready_for_appointment" 首次执行前会停止旧 API，随后启动包含任职校验的新 API。若迁移或启动失败，保留旧 API 停止状态。值班人员核对正式库、Prisma 迁移记录及加密快照，解决失败后按现有流程解除迁移标记，再重跑部署。脚本读取现存 API 容器的连接配置，并通过只执行数据库探测命令的候选镜像验证目标库。需要回退到迁移前的 API 时，须先核对数据库回退范围与迁移后写入，使用经批准的数据恢复方案。
 
@@ -121,13 +151,9 @@ Foundation 核验通过后，部署工作流分别运行 `legacy`（`qms.bigshua
 
 CDN 故障时可保留当前已部署镜像，只用生产 Compose 参数和 `QMS_WEB_CDN_ENABLED=0` 重建 `web` 容器（`up -d --no-deps --no-build --force-recreate web`），核对 `/login` 恢复同源；不触碰数据库、API、Worker 或正式 DNS。若要在下一次发布也保持同源，先把 CDN 凭据文件移出该固定路径。旧哈希不可随发版清理，另行盘点已打开的旧页面和回滚保留范围。
 
-某一目标失败时按该主机的日志、迁移标记和最近成功 SHA 恢复。前置问题解决后可重跑该部署任务，脚本仍重新验证源分支 SHA。新主机上 Docker builder 由其他业务共享时，使用默认回收范围。
+某一目标失败时按该主机的日志、迁移标记和最近成功 SHA 恢复。前置问题解决后可重跑该部署任务，脚本仍重新验证源分支 SHA。
 
-部署前检查 Docker 数据目录和 `/opt/qms2` 所在文件系统，任一可用空间低于 8 GiB 时阻断构建，主站另打印清理预览。主站日常发布要求 `qms-pg-backup.service` 已固定正式库；核对在线 API 实际连接、候选 API/Worker 数据库和本机 PostgreSQL，不匹配即中止。加密快照显式备份已核对的目标库，不使用 PostgreSQL 容器的旧默认库。不重建 PostgreSQL、RustFS 或 ClamAV；仅在快照成功后迁移并更新 API、Worker、Web。首次安装及基础设施变更另按运维流程执行。进入迁移前若已有未解决的 `migration-started-sha` 则中止；迁移、启动或探活失败时保留迁移标记与快照，交由值班人员核查。新部署完全健康后更新 `deployed-sha` 并移除迁移标记。
-
-发布工作流默认只打印清理预览。负责人审阅 Actions 日志中的实际候选后，通过仓库变量 `QMS_DEPLOY_CLEANUP_APPLY=1` 让后续健康发布执行清理。核实默认 builder 只供 QMS 使用后，设置 `QMS_DEDICATED_BUILDER=1` 回收其所有未使用缓存。共享或无法核实的 builder 沿用现有缓存回收范围。清理告警和磁盘前后读数见部署日志，健康发布仍返回成功。
-
-在生产主机部署目录可运行 `DRY_RUN=1 bash deployment/deploy-cleanup.sh`。初次实际清理经候选清单审阅后可在同目录运行 `bash deployment/deploy-cleanup.sh --apply`，与部署共用锁。清理仅考虑 QMS 的 API、Web 两个 SHA 镜像仓库，保护容器实际镜像引用、最后成功 SHA 和最近 3 套完整历史镜像。快照与配对密钥按每份快照的 14 天保留期处理，保留最近一份有效快照与异常条目。磁盘结果以文件系统读数为准。
+主站日常发布要求 `qms-pg-backup.service` 已固定正式库；核对在线 API 实际连接、候选 API/Worker 数据库和本机 PostgreSQL，不匹配即中止。加密快照显式备份已核对的目标库，不使用 PostgreSQL 容器的旧默认库。不重建 PostgreSQL、RustFS 或 ClamAV；仅在快照成功后迁移并更新 API、Worker、Web。首次安装及基础设施变更另按运维流程执行。进入迁移前若已有未解决的 `migration-started-sha` 则中止；迁移、启动或探活失败时保留迁移标记与快照，交由值班人员核查。新部署完全健康后更新 `deployed-sha` 并移除迁移标记。
 
 ## 维护触发条件
 

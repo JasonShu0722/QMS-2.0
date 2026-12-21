@@ -10,7 +10,7 @@ import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import type {
   CreateManagementBindingDto, CreateMinisterScopeDto, ManagementBindingDto,
   ManagementConfigurationQueryDto, ManagementResponsibilitiesDto, MinisterScopeDto,
-  PositionMembersDto, PositionMembersQueryDto,
+  PositionMemberCountsDto, PositionMembersDto, PositionMembersQueryDto,
   ResponsibilityAssignmentsDto, ResponsibilityAssignmentsQueryDto, ResponsibleAppointmentsDto, UpdateResponsibleAppointmentsDto,
   UpdateManagementBindingDto, UpdateMinisterScopeDto, ResponsibilityAssignmentDto,
 } from './organization-responsibility.dto.js';
@@ -340,25 +340,56 @@ export class OrganizationResponsibilityService {
     }
   }
 
-  async positionMembers(organizationId: string, query: PositionMembersQueryDto): Promise<PositionMembersDto> {
-    await this.assertWorkflowOrganizationActive(this.prisma, organizationId);
-    // Page by person after grouping every effective appointment; the account summary is truncated.
-    const [page] = await this.prisma.$queryRaw<PositionMembersDto[]>(Prisma.sql`
-      WITH members AS (
-        SELECT u.id AS "userId", u.username, u.full_name AS "fullName",
-          array_agg(p.name ORDER BY p.code, p.id) AS "positionNames"
+  // Both endpoints use the same eligibility, lineage and counts. UNION also bounds a malformed cycle.
+  private memberScope(organizationId: string) {
+    return Prisma.sql`WITH RECURSIVE departments_in_scope AS (
+        SELECT id, parent_id, name FROM departments WHERE organization_id = ${organizationId}::uuid
+          AND status = 'ACTIVE' AND deleted_at IS NULL AND NOT configuration_required
+      ), lineage AS (
+        SELECT id AS department_id, id AS ancestor_id FROM departments_in_scope
+        UNION
+        SELECT l.department_id, parent.id FROM lineage l
+        JOIN departments_in_scope d ON d.id = l.ancestor_id
+        JOIN departments_in_scope parent ON parent.id = d.parent_id
+      ), appointments AS (
+        SELECT u.id AS user_id, u.username, u.full_name, p.id, p.code, p.name, d.id AS department_id, d.name AS department_name
         FROM (${this.identity.activeDirectoryUsers(organizationId, 'INTERNAL')}) u
         JOIN user_positions a ON a.user_id = u.id AND a.organization_id = ${organizationId}::uuid
         JOIN positions p ON p.organization_id = a.organization_id AND p.id = a.position_id
-        LEFT JOIN departments d ON d.organization_id = p.organization_id AND d.id = p.department_id
+        LEFT JOIN departments_in_scope d ON d.id = p.department_id
         WHERE a.started_at <= statement_timestamp() AND (a.ended_at IS NULL OR a.ended_at > statement_timestamp())
           AND p.status = 'ACTIVE' AND p.deleted_at IS NULL AND NOT p.configuration_required
-          AND ${query.departmentId ? Prisma.sql`d.id = ${query.departmentId}::uuid AND d.status = 'ACTIVE' AND d.deleted_at IS NULL AND NOT d.configuration_required` : Prisma.sql`p.department_id IS NULL`}
-        GROUP BY u.id, u.username, u.full_name
+          AND (p.department_id IS NULL OR d.id IS NOT NULL)
+      ), department_counts AS (
+        SELECT l.ancestor_id, count(DISTINCT a.user_id)::int AS total
+        FROM appointments a JOIN lineage l USING (department_id) GROUP BY l.ancestor_id
+      ), counts AS (
+        SELECT (SELECT count(DISTINCT user_id)::int FROM appointments) AS "organizationTotal",
+          COALESCE(jsonb_object_agg(ancestor_id, total), '{}'::jsonb) AS "departmentTotals" FROM department_counts
+      )`;
+  }
+
+  async positionMemberCounts(organizationId: string): Promise<PositionMemberCountsDto> {
+    await this.assertWorkflowOrganizationActive(this.prisma, organizationId);
+    const [counts] = await this.prisma.$queryRaw<PositionMemberCountsDto[]>(Prisma.sql`${this.memberScope(organizationId)} SELECT * FROM counts`);
+    return counts!;
+  }
+
+  async positionMembers(organizationId: string, query: PositionMembersQueryDto): Promise<PositionMembersDto> {
+    await this.assertWorkflowOrganizationActive(this.prisma, organizationId);
+    const [page] = await this.prisma.$queryRaw<PositionMembersDto[]>(Prisma.sql`
+      ${this.memberScope(organizationId)}, members AS (
+        SELECT user_id AS "userId", username, full_name AS "fullName",
+          array_agg(name ORDER BY code, id) AS "positionNames",
+          COALESCE(array_agg(DISTINCT department_name ORDER BY department_name) FILTER (WHERE department_id IS NOT NULL), ARRAY[]::text[]) AS "departmentNames",
+          bool_or(department_id IS NULL) AS "organizationDirect"
+        FROM appointments
+        ${query.departmentId ? Prisma.sql`WHERE department_id IN (SELECT department_id FROM lineage WHERE ancestor_id = ${query.departmentId}::uuid)` : Prisma.empty}
+        GROUP BY user_id, username, full_name
       ), page AS (
         SELECT * FROM members ORDER BY username, "userId" LIMIT ${query.limit ?? 20} OFFSET ${query.offset ?? 0}
       )
-      SELECT (SELECT count(*)::int FROM members) AS total,
+      SELECT (SELECT count(*)::int FROM members) AS total, (SELECT to_jsonb(counts) FROM counts) AS counts,
         COALESCE(jsonb_agg(page ORDER BY username, "userId"), '[]'::jsonb) AS items FROM page
     `);
     return page!;

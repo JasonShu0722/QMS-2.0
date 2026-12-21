@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError, apiRequest, getSession, type SessionView } from '../../api/client';
 import { useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
-import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
+import { LedgerImportAction, LedgerRefreshAction, LedgerTable, useLedgerPageSize } from '../../ui/ledger';
 import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { LedgerFilterCondition, LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
 import { CustomerLedgerDetail } from './customer-ledger-detail';
@@ -413,10 +413,10 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
         <LedgerTable<LedgerItem> compactHeaders compactLayout pinnedHorizontalScroll actionBar={<div className="process-quality-toolbar-main" role="group" aria-label="台账工具栏">
         <div className="customer-ledger-views" role="group" aria-label="台账视图">{([['ALL', '全部'], ['ZERO_KM', '零公里'], ['AFTER_SALES', '售后']] as const).map(([value, label]) => <Button key={value} aria-label={label} type={view === value ? 'primary' : 'default'} aria-pressed={view === value} onClick={() => chooseView(value)}>{label}</Button>)}</div>
         <Input.Search aria-label="搜索客诉" placeholder="客户、描述或原填写" allowClear value={searchDraft} onChange={event => setSearchDraft(event.target.value)} onSearch={value => requestLeave(() => { if (search !== value.trim()) setSelectedSources([]); setSearch(value.trim()); setPage(1); })} />
-          {canRegister ? <><Button aria-label="人工登记客诉" type="primary" onClick={() => requestLeave(() => setEditorOpen(true))}>人工登记客诉</Button><Button aria-label="粘贴 / Excel 导入" onClick={() => requestLeave(() => setImportOpen(true))}>粘贴 / Excel 导入</Button></> : null}
+        {canRegister ? <><Button aria-label="人工登记客诉" type="primary" onClick={() => requestLeave(() => setEditorOpen(true))}>人工登记客诉</Button><LedgerImportAction onClick={() => requestLeave(() => setImportOpen(true))} /></> : null}
         <LedgerFilterPopover open={filterSource === 'toolbar'} trigger={filterTrigger} label="筛选条件" count={Object.keys(filters).length} onOpen={openFilters} onDismiss={closeFilters} onFocus={focusFilter} placement="bottom">{filterContents}</LedgerFilterPopover>
-        {canIssue ? <Button disabled={!selectedSources.length || actionsDisabled || selectedArchived} onClick={() => requestLeave(() => setIssueOpen(true))}>发起客户8D</Button> : null}
-        <Button aria-label="刷新" onClick={refresh} loading={loading}>刷新</Button>
+        {canIssue ? <Button className={selectedSources.length ? 'qms-ledger-issue' : 'qms-ledger-issue--empty'} disabled={!selectedSources.length || actionsDisabled || selectedArchived} onClick={() => requestLeave(() => setIssueOpen(true))}>发起客户8D</Button> : null}
+        <LedgerRefreshAction onClick={refresh} loading={loading} />
         {capabilityError ? <Button onClick={() => setCapabilityRevision(value => value + 1)}>重试操作权限</Button> : null}
         {engineerColumnVisible ? lookupRetry('重试工程师选项', candidateError) : null}
         </div>} loading={loading && !!result} bodyFallback={loading && !result ? <div className="process-quality-loading"><Spin aria-label="加载客诉台账" /></div> : error ? <Button onClick={refresh}>重试台账读取</Button> : undefined} ledgerId="customer-quality-ledger" organizationId={targetOrganizationId} viewId={`${view}:registration`} requiredColumnKeys={['defectDescription']} defaultVisibleColumnKeys={defaultColumns} onResolvedVisibleColumnKeys={updateVisibleColumns} selectionColumn={selectionColumn} className="process-quality-ledger customer-ledger-table" tableLayout="fixed" rowKey="id" dataSource={result?.items ?? []} columns={columns.map(column => ({ ...column, align: column.key === 'defectDescription' ? 'left' : 'center' }))} locale={{ emptyText: <Empty description="权限范围内暂无符合条件的客诉" /> }} pagination={{ current: page, pageSize, total: result?.total ?? 0, showTotal: total => <Typography.Text>共 {total} 条</Typography.Text>, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => requestLeave(() => { setPage(size === pageSize ? next : 1); setPageSize(size); }) }} />

@@ -29,7 +29,7 @@ export function useProcessWrite(onDenied: (cause?: unknown) => void) {
     controller.current = new AbortController();
     return () => controller.current?.abort();
   }, []);
-  async function write<T>(path: string, body: unknown, method = 'PUT'): Promise<T> {
+  async function write<T>(path: string, body: unknown, method = 'PUT', validReceipt?: (value: T) => boolean): Promise<T> {
     const signal = controller.current!.signal;
     signal.throwIfAborted();
     if (inFlight.current) throw new Error('请求正在处理中，请勿重复操作。');
@@ -50,6 +50,7 @@ export function useProcessWrite(onDenied: (cause?: unknown) => void) {
       signal.throwIfAborted();
       const result = await apiRequest<T>(attempt.path, { method: attempt.method, signal, headers: { 'x-csrf-token': token, 'Idempotency-Key': attempt.key }, body: attempt.body }, { replayAfterReauthentication: false });
       signal.throwIfAborted();
+      if (validReceipt && !validReceipt(result)) throw new Error('登记结果无法确认，请使用原请求重试。');
       pending.current = undefined; setUncertain(false);
       return result;
     } catch (cause) {

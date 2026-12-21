@@ -68,6 +68,63 @@ test('card actions keep their position on click and reveal covered keyboard focu
   })).toBe(true);
 });
 
+test.describe('mobile ledger controls', () => {
+  test.use({ hasTouch: true });
+  test('large totals keep the phone toolbar compact and the feedback button clear of scrolling and selection', async ({ page }, info) => {
+    await page.goto('/playwright/ledger-fixture.html?phone');
+    const pager = page.locator('.ant-pagination');
+    const feedback = page.getByRole('button', { name: '需求反馈' });
+    const scrollbar = page.getByRole('slider');
+    for (const width of [360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(pager.locator('.ant-pagination-simple-pager')).toBeVisible();
+      await expect(scrollbar).toBeVisible();
+      await expect(page.getByRole('button', { name: '发起客户8D' })).toBeHidden();
+      await page.screenshot({ path: info.outputPath('phone-' + width + '.png') });
+      const bounds = await pager.boundingBox();
+      expect(bounds!.height).toBeLessThanOrEqual(62);
+      expect((await feedback.boundingBox())!.y + 48).toBeLessThanOrEqual((await scrollbar.boundingBox())!.y);
+      await page.getByRole('button', { name: '勾选' }).first().click();
+      await expect(page.getByRole('button', { name: '发起客户8D' })).toBeVisible();
+      const toolbar = await page.getByRole('toolbar').boundingBox();
+      expect(toolbar!.height).toBeLessThanOrEqual(64);
+      expect((await feedback.boundingBox())!.y + 48).toBeLessThanOrEqual(toolbar!.y);
+      expect(toolbar!.y + toolbar!.height).toBeLessThanOrEqual((await scrollbar.boundingBox())!.y);
+      await page.getByRole('button', { name: '取消选择' }).click();
+    }
+  });
+  test('fixed cells never surface above the sticky heading during vertical and horizontal scroll', async ({ page }, info) => {
+    await page.goto('/playwright/ledger-fixture.html?sticky&pinned');
+    const ledger = page.locator('.qms-ledger');
+    await expect(ledger.locator('tbody tr[data-row-key]')).toHaveCount(50);
+    for (const [width, height] of [[360, 800], [390, 844], [430, 932], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await ledger.evaluate(element => {
+        window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY + 360);
+        element.querySelector('.ant-table-body')!.scrollLeft = 225;
+      });
+      await expect.poll(() => ledger.locator('.ant-table-header').evaluate(header => header.scrollLeft)).toBe(225);
+      await page.screenshot({ path: info.outputPath('scrolled-' + width + '.png') });
+      const geometry = await ledger.evaluate(element => {
+        const tools = element.querySelector('.qms-ledger__tools')!.getBoundingClientRect();
+        const pager = element.querySelector('.ant-table-pagination')!.getBoundingClientRect();
+        const heading = element.querySelector('.ant-table-header')!.getBoundingClientRect();
+        const exposed = [];
+        for (let y = 1; y < Math.floor(heading.top); y += 4) {
+          for (let x = heading.left + 2; x < heading.right; x += 16) {
+            if (document.elementFromPoint(x, y)?.closest('.ant-table-body')) exposed.push([x, y]);
+          }
+        }
+        return { exposed, offset: Math.abs(tools.top - pager.top), top: heading.top, overflow: document.documentElement.scrollWidth - innerWidth };
+      });
+      expect(geometry.exposed, 'body cells above the sticky heading at ' + width).toEqual([]);
+      expect(geometry.top).toBeGreaterThan(0);
+      expect(geometry.offset).toBeLessThan(1);
+      expect(geometry.overflow).toBe(0);
+    }
+  });
+});
+
 test('shared ledger keeps native controls and aligned columns during document scrolling', async ({ page }) => {
   for (const width of [1024, 320]) {
     await test.step(`${width}px viewport`, async () => {

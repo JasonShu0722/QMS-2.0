@@ -7,6 +7,7 @@ import test from 'node:test';
 
 const source = (await readFile(new URL('../deployment/deploy.sh', import.meta.url), 'utf8')).replaceAll('\r', '');
 const workflow = await readFile(new URL('../../.github/workflows/qms-2-deploy.yml', import.meta.url), 'utf8');
+const builder = await readFile(new URL('../deployment/deploy-builder.sh', import.meta.url), 'utf8');
 const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
 const posix = (path) => path.replaceAll('\\', '/').replace(/^([a-z]):/i, (_, drive) => `/${drive.toLowerCase()}`);
 const sha = 'a'.repeat(40);
@@ -22,6 +23,9 @@ async function deploy(context, scenario = '') {
   });
   await writeFile(join(directory, 'deployed-sha'), `${scenario === 'same-sha' ? sha : previous}\n`);
   await writeFile(join(directory, 'trace'), '');
+  if (scenario === 'legacy-retagged') {
+    await writeFile(join(directory, 'successful-images'), `${sha} sha256:${'1'.padStart(64, '0')} sha256:${'3'.padStart(64, '0')}\n`);
+  }
   if (scenario === 'pending') await writeFile(join(directory, 'migration-started-sha'), `${sha}\n`);
   const root = posix(directory);
   const checkpointStart = source.indexOf('# Migration backup checkpoint:');
@@ -63,6 +67,14 @@ git() {
 docker() {
   printf 'docker %s\\n' "$*" >> '${root}/trace'
   case "$*" in
+    'context show') printf 'default\n';;
+    'context inspect default '*) printf 'unix:///var/run/docker.sock\n';;
+    'buildx inspect '*)
+      [[ "$SCENARIO" != unavailable ]] || return 1
+      printf 'Name: qms2-deploy\nDriver: docker-container\nNodes:\nName: qms2-deploy0\nEndpoint: default\nStatus: running\n';;
+    'buildx create '*) return 1;;
+    'container inspect '*buildx_buildkit_qms2-deploy0*) printf 'QMS_DEPLOY_BUILDER=qms2-deploy\n';;
+    'image inspect qms2-foundation-api:'*) [[ "$SCENARIO" != legacy-missing ]];;
     'create '*) printf 'candidate\n' ;;
     'cp candidate:'*) printf '<html>candidate</html>\n' > "\${@: -1}" ;;
     'cp fixture:'*) mkdir -p -- "\${@: -1}"; printf 'old bytes\n' > "\${@: -1}/index-oldHash1.js" ;;
@@ -84,7 +96,8 @@ docker() {
     'exec -i fixture node '*) cat >/dev/null; [[ "$SCENARIO" != wrong-database ]] && printf '17|123\n' ;;
     'exec fixture sh '*) printf '17|123\n' ;;
     'inspect '*State.StartedAt*) printf 'running|time\\n' ;;
-    'image inspect --format '*) printf 'sha256:previous\\n' ;;
+    'image inspect --format '*qms2-foundation-api:*) printf 'sha256:%064x\n' 1 ;;
+    'image inspect --format '*qms2-foundation-web:*) printf 'sha256:%064x\n' 2 ;;
     'inspect '*'.Image'*)
       if [[ "$SCENARIO" == restore && ! -f '${root}/restored' ]]; then
         printf 'sha256:other|running|healthy\\n'
@@ -102,7 +115,14 @@ docker() {
     *) : ;;
   esac
 }
-df() { printf 'Available\\n%s\\n' "$([[ "$SCENARIO" == disk ]] && printf 100 || printf 99999999999)"; }
+df() {
+  case "$SCENARIO" in
+    disk) printf 'Available\n10737418239\n';;
+    threshold) printf 'Available\n10737418240\n';;
+    unreadable) return 1;;
+    *) printf 'Available\n21474836480\n';;
+  esac
+}
 curl() {
   printf 'curl %s\n' "$*" >> '${root}/trace'
   if [[ "$SCENARIO" == health ]]; then printf 503
@@ -112,10 +132,11 @@ curl() {
 }
 bash() {
   printf 'cleanup %s\\n' "$*" >> '${root}/trace'
-  [[ $(cat '${root}/deployed-sha') == '${sha}' ]] || return 65
+  [[ "$QMS_DEPLOY_TARGET" == legacy || $(cat '${root}/deployed-sha') == '${sha}' ]] || return 65
   [[ "$SCENARIO" != cleanup ]] || return 73
 }
 ${(source.slice(0, checkpointStart) + '[[ "$SCENARIO" != backup && "$SCENARIO" != pending && "$SCENARIO" != restore ]]\n' + source.slice(checkpointEnd))
+    .replace('source deployment/deploy-builder.sh', () => builder.replaceAll('\r', ''))
     .replaceAll('/opt/qms2', root)
     .replace('cd "$app"', ':')
     .replace('test -f "$env_file"', ':')}
@@ -131,7 +152,11 @@ ${(source.slice(0, checkpointStart) + '[[ "$SCENARIO" != backup && "$SCENARIO" !
     if (error.code !== 'ENOENT') throw error;
     return null;
   });
-  return { result, marker, pending: pending.trim(), trace, retainedAsset };
+  const history = await readFile(join(directory, 'successful-images'), 'utf8').catch(e => {
+    if (e.code !== 'ENOENT') throw e;
+    return '';
+  });
+  return { result, marker, pending: pending.trim(), trace, retainedAsset, history };
 }
 
 test('retains previous origin chunks and refuses to record a release when the public HTML is stale', async (context) => {
@@ -145,6 +170,9 @@ test('retains previous origin chunks and refuses to record a release when the pu
 });
 
 test('each host deploys independently with its own credential names', () => {
+  assert.doesNotMatch(workflow, /DEDICATED_BUILDER/);
+  assert.deepEqual(workflow.match(/vars\.QMS_\w+/g), ['vars.QMS_DEPLOY_CLEANUP_APPLY']);
+  assert.match(workflow, /cleanup_dry_run=1[^]*CLEANUP_APPLY[^]*cleanup_dry_run=0[^]*DRY_RUN=\$cleanup_dry_run/);
   assert.match(workflow, /fail-fast: false/);
   assert.match(workflow, /group: qms-2-production-\$\{\{ matrix\.target \}\}/);
   assert.match(workflow, /target: legacy/);
@@ -160,9 +188,14 @@ test('fetches a fresh ref at both checkpoints with HTTPS first and probes the ta
   assert.equal(legacy.result.status, 0, legacy.result.stderr);
   assert.deepEqual(legacy.trace.match(/^git .*fetch .*https:\/\/github\.com.*:refs\/remotes\/origin\/main$/gm)?.length, 2);
   assert.match(legacy.result.stdout, /Standby images prepared:/);
-  assert.match(legacy.trace, /build api[^]*build web/);
+  assert.match(legacy.trace, /build --builder qms2-deploy api[^]*build --builder qms2-deploy web[^]*image inspect qms2-foundation-api:[a-f0-9]+ qms2-foundation-web:[a-f0-9]+[^]*cleanup .*--lock-held/);
+  assert.equal(legacy.history, `${sha} sha256:${'1'.padStart(64, '0')} sha256:${'2'.padStart(64, '0')}\n`);
   assert.equal(legacy.marker, previous);
-  assert.doesNotMatch(legacy.trace, / up | run | exec |cleanup|curl/);
+  assert.doesNotMatch(legacy.trace, / up | run | exec |curl/);
+  const missing = await deploy(context, 'legacy-missing');
+  assert.notEqual(missing.result.status, 0);
+  assert.equal(missing.history, '');
+  assert.doesNotMatch(missing.trace, /cleanup/);
   const legacyFailure = await deploy(context, 'legacy-build-failed');
   assert.notEqual(legacyFailure.result.status, 0);
   assert.equal(legacyFailure.marker, previous);
@@ -228,6 +261,24 @@ test('successful deployment and cleanup warning both retain the healthy SHA and 
   }
 });
 
+test('builder outages preserve Compose build and explicitly disable cache cleanup', async (context) => {
+  const { result, trace } = await deploy(context, 'unavailable');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(trace, /build api[^]*build web/);
+  assert.match(result.stderr, /::warning::.*cache cleanup disabled/);
+});
+
+test('10 GiB warns, 20 GiB is normal and failed disk probes block builds', async (context) => {
+  const warn = await deploy(context, 'threshold');
+  assert.equal(warn.result.status, 0, warn.result.stderr);
+  assert.match(warn.result.stderr, /::warning::.*20 GiB/);
+  const normal = await deploy(context);
+  assert.doesNotMatch(normal.result.stderr, /20 GiB/);
+  const failed = await deploy(context, 'unreadable');
+  assert.notEqual(failed.result.status, 0);
+  assert.doesNotMatch(failed.trace, / build | migrate /);
+});
+
 test('low disk aborts before building, migrating or pruning', async (context) => {
   const { result, marker, trace } = await deploy(context, 'disk');
   assert.notEqual(result.status, 0);
@@ -235,6 +286,14 @@ test('low disk aborts before building, migrating or pruning', async (context) =>
   assert.doesNotMatch(trace, / build | migrate /);
   assert.match(trace, /cleanup .*deploy-cleanup\.sh --lock-held/);
   assert.match(result.stderr, /Insufficient deployment disk space/);
+});
+
+test('retagging one of the standby images invalidates a same-SHA retry', async context => {
+  const { result, history, trace } = await deploy(context, 'legacy-retagged');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /image IDs changed/);
+  assert.equal(history.trim().split('\n').length, 1);
+  assert.doesNotMatch(trace, / build |cleanup/);
 });
 
 test('retrying the current successful SHA never rebuilds its rollback tags', async (context) => {

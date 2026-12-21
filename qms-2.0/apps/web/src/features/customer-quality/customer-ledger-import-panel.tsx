@@ -6,6 +6,7 @@ import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../
 import { ledgerFields, ledgerRegions, parseLedgerTsv, rawText, readLedgerWorkbook } from './customer-ledger-import';
 import { LedgerError, LedgerWarnings, ledgerBase, scopedLedger, type LedgerItem } from './customer-ledger-ui';
 import { ledgerDenied, useCustomerLedgerWrite } from './customer-ledger-write';
+import { LedgerTemplate } from '../imports/LedgerTemplate';
 
 type ImportBody = components['schemas']['CustomerLedgerImportDto'];
 type ImportRow = components['schemas']['CustomerLedgerImportRowDto'];
@@ -97,6 +98,7 @@ export function CustomerLedgerImportPanel({ organizationId, existing, customers 
   }
   return <Modal open title="粘贴 / Excel 导入" width={1120} onCancel={close} closable={!writer.busy && !reading} keyboard={!writer.busy && !reading} mask={{ closable: !writer.busy && !reading }} footer={<Button onClick={close} disabled={writer.busy || reading}>关闭导入窗口</Button>}>
     <div className="customer-quality-import">
+      <LedgerTemplate name="客诉" headers={ledgerFields.filter(([key]) => key !== 'productModel').map(([, label]) => label)} notes={['客诉类型填写零公里或售后，件数填写正整数。', '发生区域可选 ' + ledgerRegions.join('、'), '日期使用 YYYY-MM-DD。请核对客户、详细故障描述及疑似重复条目。']} />
       <Typography.Paragraph>首行为中文表头，每次最多 100 行；每行默认新增，请核对疑似重复条目。</Typography.Paragraph>
       <details><summary>中文列说明与选项</summary><p>{ledgerFields.filter(([key]) => key !== 'productModel').map(([, label]) => label).join('、')}</p><p>类型：零公里 / 售后。发生区域：{ledgerRegions.join('、')}。日期：YYYY-MM-DD。旧表头「产品型号」保存为历史型号。</p></details>
       <label>中文 TSV 粘贴<Input.TextArea aria-label="中文 TSV 粘贴" rows={4} value={text} disabled={locked || !!result} placeholder={'客户\t客诉类型\t件数\t详细故障描述\n客户原文\t售后\t2\t故障原文'} onChange={event => { setText(event.target.value); setRows([]); setFilename(''); setPreview(undefined); setResult(undefined); setConfirmed(new Set()); }} /></label>

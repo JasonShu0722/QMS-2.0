@@ -1,12 +1,28 @@
 import { Button, Checkbox, Popover, Table, type TableColumnType, type TableProps } from 'antd';
-import { ArrowDown, ArrowUp, GripVertical, RotateCcw, Settings2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, FileSpreadsheet, GripVertical, RefreshCw, RotateCcw, Settings2 } from 'lucide-react';
 import { createContext, isValidElement, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type ElementType, type ReactNode } from 'react';
 import { useLanguage } from '../../i18n/Language';
+import { usePhoneLayout } from '../usePhoneLayout';
 import { boundedWidth, columnKey, DEFAULT_WIDTH, MAX_WIDTH, MIN_SELECTION_WIDTH, MIN_WIDTH, moveColumn, normalizePreferences, preferenceKey, SELECTION_WIDTH_KEY, type ColumnInsertion, type Fixed, type Preferences } from './model';
 import { getLedgerSessionEpoch, useLedgerScope, useLedgerSessionEpoch, usePreference } from './preferences';
 import { useLedgerStickyLayout } from './stickyLayout';
 import './ledger.css';
 export { LedgerScopeProvider, useLedgerPageSize } from './preferences';
+type ActionProps = { disabled?: boolean; onClick: () => void };
+
+export function LedgerImportAction({ disabled, onClick }: ActionProps) {
+  const phone = usePhoneLayout();
+  const { locale } = useLanguage();
+  const label = locale === 'en-US' ? 'Paste / Excel import' : '粘贴 / Excel 导入';
+  return <Button aria-label={label} title={label} disabled={disabled} onClick={onClick} icon={phone ? <FileSpreadsheet size={17} /> : undefined}>{phone ? null : label}</Button>;
+}
+
+export function LedgerRefreshAction({ disabled, onClick, loading }: ActionProps & { loading: boolean }) {
+  const phone = usePhoneLayout();
+  const { t } = useLanguage();
+  const label = t('刷新');
+  return <Button aria-label={label} title={label} disabled={disabled} onClick={onClick} loading={loading} icon={phone ? <RefreshCw size={16} /> : undefined}>{phone ? null : label}</Button>;
+}
 export type LedgerTableProps<RecordType extends object> = TableProps<RecordType> & {
   selectionColumn?: TableColumnType<RecordType>;
   ledgerId: string; organizationId?: string; viewId?: string; requiredColumnKeys?: string[];
@@ -44,6 +60,7 @@ function WidthInput({ value, minimum, label, onCommit }: { value: number; minimu
 export function LedgerTable<RecordType extends object>({ ledgerId, organizationId, viewId, requiredColumnKeys = [], columnOrder, visibleColumnKeys, defaultVisibleColumnKeys, insertNewColumnsBefore, resetColumnsLabel, onColumnOrderChange, onVisibleColumnKeysChange, onResolvedVisibleColumnKeys, columns = [], scroll, sticky, className, components, expandable, selectionColumn, rowSelection, resizableSelection = false, compactHeaders = false, compactLayout = false, fillWidth = false, pinnedHorizontalScroll = false, actionBar, bodyFallback, toolbarContent, ...tableProps }: LedgerTableProps<RecordType>) {
   const { locale } = useLanguage();
   const text = (chinese: string, english: string) => locale === 'en-US' ? english : chinese;
+  const phone = usePhoneLayout();
   const scope = useLedgerScope(organizationId);
   const sessionEpoch = useLedgerSessionEpoch();
   const storageKey = preferenceKey(scope, ledgerId, 'columns', viewId);
@@ -275,8 +292,8 @@ export function LedgerTable<RecordType extends object>({ ledgerId, organizationI
   else if (fitSelection) tableScroll.x = `max(100%, ${businessWidth + selectionWidth}px)`;
   return <div ref={tableRoot} className={`qms-ledger${compactHeaders ? ' qms-ledger--compact-headers' : ''}${compactLayout ? ' qms-ledger--compact-layout' : ''}${toolbarContent == null && tableProps.pagination !== false ? ' qms-ledger--native-pagination' : ''}${manageSticky ? ' qms-ledger--sticky' : ''}`}>
     {hasActionBar && <div className="qms-ledger__action-bar">{actionBar}</div>}
-    {hasTable ? <><div className="qms-ledger__tools">{toolbarContent}<Popover content={settings} trigger="click" placement="bottomRight"><Button size="small" icon={<Settings2 size={13} />} disabled={!keys.length && !selection}>{text('列设置', 'Columns')}</Button></Popover></div>
-    <HeaderCellComponent value={{ Cell: (components?.header?.cell ?? 'th') as ElementType, selectionResize: selection ? resizeHandle(SELECTION_WIDTH_KEY, selectionName) : undefined }}><Table<RecordType> {...tableProps} sticky={manageSticky ? true : sticky} pagination={tableProps.pagination === false ? false : { placement: tableProps.pagination?.position ? undefined : ['topStart'], size: 'small', showTotal: total => text(`共 ${total} 条`, `${total} records`), showQuickJumper: true, ...tableProps.pagination }} tableLayout={compactLayout || fitSelection ? 'fixed' : tableProps.tableLayout} className={className} columns={tableColumns} rowSelection={selection ?? rowSelection} scroll={tableScroll} expandable={expansion} components={{ ...components, header: { ...components?.header, cell: LedgerHeaderCell } }} /></HeaderCellComponent>
+    {hasTable ? <><div className="qms-ledger__tools">{toolbarContent}<Popover content={settings} trigger="click" placement="bottomRight"><Button size="small" aria-label={text('列设置', 'Columns')} title={text('列设置', 'Columns')} icon={<Settings2 size={phone ? 17 : 13} />} disabled={!keys.length && !selection}>{text('列设置', 'Columns')}</Button></Popover></div>
+    <HeaderCellComponent value={{ Cell: (components?.header?.cell ?? 'th') as ElementType, selectionResize: selection ? resizeHandle(SELECTION_WIDTH_KEY, selectionName) : undefined }}><Table<RecordType> {...tableProps} sticky={manageSticky ? true : sticky} pagination={tableProps.pagination === false ? false : { placement: tableProps.pagination?.position ? undefined : ['topStart'], size: 'small', showTotal: total => text(`共 ${total} 条`, `${total} records`), simple: phone, showQuickJumper: !phone, ...tableProps.pagination }} tableLayout={compactLayout || fitSelection ? 'fixed' : tableProps.tableLayout} className={className} columns={tableColumns} rowSelection={selection ?? rowSelection} scroll={tableScroll} expandable={expansion} components={{ ...components, header: { ...components?.header, cell: LedgerHeaderCell } }} /></HeaderCellComponent>
     </> : <>{toolbarContent}{bodyFallback}</>}
     {manageSticky && pinnedHorizontalScroll && <input type="range" className="qms-ledger__horizontal-scroll" aria-label={text('横向滚动台账', 'Scroll ledger horizontally')} hidden />}
   </div>;

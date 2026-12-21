@@ -94,7 +94,7 @@ export function FeedbackButton() {
     className="qms-feedback-button"
     title={t('需求反馈')}
     aria-label={t('需求反馈')}
-    style={{ left: position.x, top: position.y }}
+    style={{ left: position.x, top: position.y, '--feedback-y': position.y + 'px' } as React.CSSProperties}
     onPointerDown={event => {
       if (gesture.current || !event.isPrimary || event.button !== 0) return;
       suppressPointerClick.current = false;
