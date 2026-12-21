@@ -6,6 +6,7 @@ import { ApiError, apiRequest } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
+import { ProcessTraceScanner } from '../process-quality/ProcessTraceScanner';
 import { useAttachmentStaging } from '../attachments/useAttachmentStaging';
 import { ledgerFields, ledgerRegions, rawText, type LedgerFields } from './customer-ledger-import';
 import { CustomerLedgerMasterSelect } from './customer-ledger-master-select';
@@ -73,6 +74,8 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
   const [refreshing, setRefreshing] = useState(false);
   const [created, setCreated] = useState<LedgerItem>();
   const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [invalidScan, setInvalidScan] = useState(false);
   const [uploading, setUploading] = useState(false);
   const uploadActive = useRef(false);
   const attachments = useAttachmentStaging('CustomerComplaint');
@@ -148,6 +151,12 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
   const incompatibleProject = !!mappedCode && changed.projectCode !== undefined && rawText(changed.projectCode).trim() !== mappedCode;
   const saveDisabled = attachments.preparing || !created && (refreshing || conflictPending || sourcePending || incompatibleProject || !!hiddenDrafts.length || !!record && version === undefined);
   function markDirty() { setConfirmed(false); setDirty(true); }
+  const barcodes = Array.isArray(fields.barcode) ? fields.barcode.filter((code): code is string => typeof code === 'string')
+    : rawText(fields.barcode) ? [rawText(fields.barcode)] : [];
+  function updateBarcodes(codes: string[]) {
+    setInvalidScan(false);
+    changeField('barcode', [...new Set(codes.map(code => code.trim()).filter(Boolean))]);
+  }
   function changeField(key: keyof LedgerFields, value: LedgerFields[keyof LedgerFields]) {
     setFields(current => ({ ...current, [key]: value }));
     markDirty();
@@ -277,10 +286,15 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
         {options.map(([option, text]) => <option key={option} value={option}>{text}</option>)}
       </select> : key === 'defectDescription' ? <Input.TextArea {...attributes} rows={2} value={value} onChange={event => changeField(key, event.target.value)} />
       : dateField ? <DatePicker {...attributes} disabled={locked} format={dateFormat} value={date} onChange={next => changeField(key, next?.format(dateFormat) ?? null)} />
-      : key === 'barcode' ? <Select {...attributes} mode="tags" allowClear maxCount={100} disabled={locked} value={Array.isArray(fields.barcode) ? fields.barcode.filter((code): code is string => typeof code === 'string') : value ? [value] : []}
-        placeholder="输入后按 Enter 添加" onChange={(codes: string[]) => changeField('barcode', [...new Set(codes.map(code => code.trim()).filter(Boolean))])} />
+      : key === 'barcode' ? <div className="customer-ledger-barcodes">
+        <Select {...attributes} mode="tags" allowClear maxCount={100} disabled={locked} value={barcodes}
+          placeholder="输入后按 Enter 添加" onChange={updateBarcodes} />
+        {!record && <Button disabled={locked || barcodes.length >= 100} onClick={() => { setInvalidScan(false); setScanning(true); }}>手机扫码</Button>}
+      </div>
       : <Input {...attributes} value={value} inputMode={key === 'mileage' || key === 'quantity' ? 'numeric' : undefined} onChange={event => changeField(key, event.target.value)} />;
-    return field(key, label, control, { wide: key === 'defectDescription' || key === 'barcode', hint: dateField && !date && value ? <span>原填写：{value}</span> : undefined });
+    const hint = key === 'barcode' && invalidScan ? <span role="alert" className="customer-ledger-editor-error">追溯码无效，请重新扫码或手动输入 1 至 200 个字符。</span>
+      : dateField && !date && value ? <span>原填写：{value}</span> : undefined;
+    return field(key, label, control, { wide: key === 'defectDescription' || key === 'barcode', hint });
   }
   const mainFields = ledgerFields.filter(([key]) => !['complaintType', 'customerName', 'componentCode', 'projectCode', 'productModel'].includes(key) && !supplemental.has(key) && visible(key));
   const saveLabel = created ? attachments.hasFiles ? '重试附件上传' : '完成' : record ? '保存台账' : '登记';
@@ -343,6 +357,11 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
         <div className="customer-ledger-form customer-ledger-editor-grid">{ledgerFields.filter(([key]) => supplemental.has(key)).map(renderField)}</div></details> : null}
       {record && canInvestigate ? field('investigation', '调查情况', <Input.TextArea aria-label="调查情况" rows={3} value={rawText(fields.investigation)} onChange={event => changeField('investigation', event.target.value)} />, { wide: true }) : null}
     </fieldset>
+    {scanning && !locked && !record && <ProcessTraceScanner onClose={() => setScanning(false)} onScan={value => {
+      const code = value.trim();
+      if (!code || code.length > 200 || code.includes('\0')) setInvalidScan(true);
+      else if (barcodes.length < 100 && !barcodes.includes(code)) updateBarcodes([...barcodes, code]);
+    }} />}
     {!record ? <details open={attachmentOpen} onToggle={event => setAttachmentOpen(event.currentTarget.open)}>
       <summary>客诉来源附件</summary>
       <AttachmentPanel heading={null} staging={attachments} readOnly={saving || writer.uncertain} />

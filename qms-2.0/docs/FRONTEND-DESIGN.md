@@ -1,5 +1,10 @@
 # 前端设计实施与参考代码
 
+## 登记与人员管理（2026-12-21 本地候选）
+
+- [五项优化](../../docs/superpowers/plans/2026-12-21-qms-registration-user-optimization.md)沿用统一弹窗与附件面板。拍照和扫码等待预览节点挂载后请求相机，退出时释放媒体流。手机端保留手工输入追溯码和文件选择。制程不良新建时本地暂存附件，成功登记后再上传，重试仅处理未上传文件。
+- 「组织与岗位」的「用户任职」显示所选节点的直属有效任职，按人分页并合并同节点岗位。组织树切换仅延续页签选择，按新组织权限重新加载。任职编辑仍保留跨节点岗位。用户与任职名单可按用户名、姓名、邮箱搜索，刷新保留当前条件，同范围网络失败可重试，拒绝访问时清空旧名单。
+
 ## 正式台账与制程参考
 
 按照[正式问题台账基准](../../docs/superpowers/specs/2026-09-21-qms-frontend-design-standard.md#正式问题台账的制程基准)落地。制程列表和详情参考 `ProcessDefectLedgerPage.tsx`，分区及批量维护参考 `ProcessDefectBoardDialog.tsx`，关联参考 `ProcessExistingEightDDialog.tsx`。表格、筛选和选择优先复用 `apps/web/src/ui/ledger/`，问题跟进报告删除复用 `FollowupDeletion.tsx`，附件复用 `AttachmentPanel.tsx`。

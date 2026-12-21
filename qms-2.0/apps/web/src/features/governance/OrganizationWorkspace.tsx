@@ -14,13 +14,15 @@ import { canReadAuthorizationSources, useAuthorizationLanguage } from './Authori
 import { LegacyAuthorizationAdministration } from './LegacyAuthorizationAdministration';
 import './OrganizationWorkspace.css';
 
-type Props = { organization: AdminOrganization; organizations: AdminOrganization[]; onSelectOrganization: (id: string) => void; onChanged?: () => void; onDenied?: (error: ApiError) => void };
+type Props = { organization: AdminOrganization; organizations: AdminOrganization[]; initialAssignments?: boolean; onSelectOrganization: (id: string, showAssignments?: boolean) => void; onChanged?: () => void; onDenied?: (error: ApiError) => void };
 export function OrganizationWorkspace(props: Props) {
   const session = useWorkTabsStore(state => state.sessionScope);
-  return <WorkspaceScope key={JSON.stringify([session, props.organization.id, [...props.organization.permissions].sort()])} {...props} />;
+  const [showAssignments, setShowAssignments] = useState(() => props.initialAssignments === true && props.organization.type === 'INTERNAL'
+    && props.organization.permissions.includes('organization:structure:read') && props.organization.permissions.includes('account:users:read'));
+  return <WorkspaceScope key={JSON.stringify([session, props.organization.id, [...props.organization.permissions].sort()])} {...props} showAssignments={showAssignments} onShowAssignments={setShowAssignments} />;
 }
 
-function WorkspaceScope({ organization, organizations, onSelectOrganization, onChanged, onDenied }: Props) {
+function WorkspaceScope({ organization, organizations, onSelectOrganization, onChanged, onDenied, showAssignments, onShowAssignments }: Props & { showAssignments: boolean; onShowAssignments: (show: boolean) => void }) {
   const { t } = useAuthorizationLanguage();
   const requestLeave = useNavigationGuard();
   const completeSessionNavigation = useCompletedSessionNavigation();
@@ -71,7 +73,7 @@ function WorkspaceScope({ organization, organizations, onSelectOrganization, onC
   }
   function organizationNodes(parentId: string | null, ancestors: string[] = []): ReactNode {
     return visibleOrganizations.filter(entry => (parents.get(entry.id) && visibleIds.has(parents.get(entry.id)!) ? parents.get(entry.id) : null) === parentId && !ancestors.includes(entry.id)).map(entry => <li key={entry.id}>
-      <Button type="text" aria-label={`${entry.name} · ${t('组织')}`} aria-pressed={entry.id === organization.id && !selectedId} onClick={() => { if (entry.id !== organization.id || selectedId) requestLeave(() => { if (entry.id === organization.id) setSelectedId(undefined); else onSelectOrganization(entry.id); }); }}>{entry.name}<small>{t('组织')} · {entry.code}</small></Button>
+      <Button type="text" aria-label={`${entry.name} · ${t('组织')}`} aria-pressed={entry.id === organization.id && !selectedId} onClick={() => { if (entry.id !== organization.id || selectedId) requestLeave(() => { if (entry.id === organization.id) setSelectedId(undefined); else onSelectOrganization(entry.id, showAssignments); }); }}>{entry.name}<small>{t('组织')} · {entry.code}</small></Button>
       {entry.id === organization.id && readStructure && <ul>{departmentNodes(null)}</ul>}
       <ul>{organizationNodes(entry.id, [...ancestors, entry.id])}</ul>
     </li>);
@@ -92,7 +94,7 @@ function WorkspaceScope({ organization, organizations, onSelectOrganization, onC
     <div className="organization-workspace-context">
       <div key={`${revision}:${selectedId ?? ''}`}>{loading ? <Spin /> : <>
         {!readStructure && organizationDetails}
-        {readStructure && !structureError && <StructureAdministration organization={organization} onDenied={onDenied} workspace={{ departments, departmentId: selectedId, organizationDetails, onRefresh: refreshStructure, onChanged: refreshStructure }} />}
+        {readStructure && !structureError && <StructureAdministration organization={organization} onDenied={onDenied} workspace={{ departments, departmentId: selectedId, organizationDetails, onRefresh: refreshStructure, onChanged: refreshStructure, showAssignments, onShowAssignments }} />}
         {!!structureError && organizationDetails}
         {!!structureError && <Empty description={t('部门岗位加载失败，请重试')} />}
       </>}</div>

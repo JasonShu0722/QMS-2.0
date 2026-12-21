@@ -1139,6 +1139,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/position-members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrganizationResponsibilityController_positionMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/responsibility-assignments": {
         parameters: {
             query?: never;
@@ -11076,6 +11092,17 @@ export interface components {
             at: string;
             responsibilities: components["schemas"]["ResolvedManagementResponsibilityDto"][];
             issues: components["schemas"]["ManagementResponsibilityIssueDto"][];
+        };
+        PositionMemberDto: {
+            /** Format: uuid */
+            userId: string;
+            username: string;
+            fullName: string | null;
+            positionNames: string[];
+        };
+        PositionMembersDto: {
+            items: components["schemas"]["PositionMemberDto"][];
+            total: number;
         };
         ResponsibilityAssignmentDto: {
             /** Format: uuid */
@@ -24160,6 +24187,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagementResponsibilitiesDto"];
+                };
+            };
+            /** @description Controlled API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    OrganizationResponsibilityController_positionMembers: {
+        parameters: {
+            query?: {
+                /** @description Omit for positions reporting directly to the organization. */
+                departmentId?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionMembersDto"];
                 };
             };
             /** @description Controlled API error */

@@ -28,7 +28,7 @@ vi.mock('antd', async () => {
   } };
 });
 vi.mock('../../api/client', async () => ({ ...(await vi.importActual<typeof import('../../api/client')>('../../api/client')), apiRequest: vi.fn(), csrfToken: vi.fn(), getSession: vi.fn() }));
-vi.mock('../attachments/AttachmentPanel', () => ({ AttachmentPanel: ({ resource }: { resource: { resourceId: string } }) => <div>真实附件入口 {resource.resourceId}</div> }));
+vi.mock('../attachments/AttachmentPanel', () => ({ AttachmentPanel: ({ resource }: { resource?: { resourceId: string } }) => resource ? <div>真实附件入口 {resource.resourceId}</div> : null }));
 vi.mock('./ProcessShipmentReportPanel', () => ({ ProcessShipmentReportPanel: () => null }));
 
 const organizationId = '22222222-2222-4222-8222-222222222222';

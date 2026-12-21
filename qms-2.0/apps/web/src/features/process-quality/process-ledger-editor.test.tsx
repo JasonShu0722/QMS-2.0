@@ -1,6 +1,7 @@
 import type { components } from '@qms/contracts';
+import { webcrypto } from 'node:crypto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiError, apiRequest, csrfToken, getSession } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
@@ -10,7 +11,6 @@ import { ProcessLedgerAction } from './ProcessLedgerAction';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 
 vi.mock('../../api/client', async () => ({ ...(await vi.importActual<typeof import('../../api/client')>('../../api/client')), apiRequest: vi.fn(), csrfToken: vi.fn(), getSession: vi.fn() }));
-vi.mock('../attachments/AttachmentPanel', () => ({ AttachmentPanel: ({ resource, fileIds }: { resource: { resourceType: string; resourceId: string }; fileIds: string[] }) => <><div>附件资源 {resource.resourceType}:{resource.resourceId}</div>{fileIds.map(id => <div key={id}>附件 {id}</div>)}</> }));
 vi.mock('./ProcessTraceScanner', () => ({ ProcessTraceScanner: ({ onScan, onClose }: { onScan: (value: string) => void; onClose: () => void }) => <div role="dialog" aria-label="测试本地扫码"><button onClick={() => { onScan('SCANNED-0001'); onClose(); }}>回填测试码</button><button onClick={onClose}>取消扫码</button></div> }));
 const record: components['schemas']['ProcessDefectDto'] = {
   dispositionPlan: null, dispositionProgress: null, dispositionCompletedAt: null, dispositionHistory: [],
@@ -24,9 +24,10 @@ beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ userId: 'user', organizationId: 'org', accountType: 'INTERNAL', landingPath: '/app/workbench' });
   vi.mocked(apiRequest).mockReset().mockImplementation(async (_path, init) => init?.method ? { ...record, version: 3 } : []);
 });
-function editor(initial: typeof record | 'new' = record) {
+afterEach(() => { vi.unstubAllGlobals(); });
+function editor(initial: typeof record | 'new' = record, onDenied = vi.fn()) {
   const onSaved = vi.fn();
-  render(<LanguageProvider><MemoryRouter><UnsavedChangesProvider><ProcessDefectEditor record={initial === 'new' ? undefined : initial} onSaved={onSaved} onClose={vi.fn()} onDenied={vi.fn()} /></UnsavedChangesProvider></MemoryRouter></LanguageProvider>);
+  render(<LanguageProvider><MemoryRouter><UnsavedChangesProvider><ProcessDefectEditor record={initial === 'new' ? undefined : initial} onSaved={onSaved} onClose={vi.fn()} onDenied={onDenied} /></UnsavedChangesProvider></MemoryRouter></LanguageProvider>);
   return onSaved;
 }
 async function chooseFactory(label: string) {
@@ -57,7 +58,7 @@ it('requires a factory even after entering the other registration facts and subm
   fireEvent.click(screen.getByText('保存登记'));
   await waitFor(() => expect(saved).toHaveBeenCalled());
   expect(screen.queryByText(/已保存 · 版本/)).not.toBeInTheDocument();
-  expect(screen.getByText('附件资源 process-defect:defect').closest('.ant-drawer-body')).not.toBeNull();
+  expect(screen.getByLabelText('刷新附件').closest('.ant-drawer-body')).not.toBeNull();
   const call = vi.mocked(apiRequest).mock.calls.find(([, init]) => init?.method === 'POST');
   expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ description: '测试不良', productCode: '000123', traceCode: 'TRACE-1', defectQuantity: 1, factoryCode: 'FACTORY_2' });
   expect(JSON.parse(String(call?.[1]?.body))).not.toHaveProperty('projectCode');
@@ -75,17 +76,17 @@ it('requires resolving an empty factory on a historical manual record', async ()
 });
 it('keeps associated attachments visible when the registration update omits evidence', async () => {
   const evidence = [{ id: 'existing-file', originalName: 'evidence.png', scanStatus: 'CLEAN', status: 'READY' }];
-  vi.mocked(apiRequest).mockImplementation(async (_path, init) => init?.method
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => path === '/api/v1/files/existing-file' ? { ...evidence[0], sizeBytes: 12, status: 'AVAILABLE' } : init?.method
     ? { ...record, description: '更新后的描述', version: 3, evidence: undefined }
     : []);
   const saved = editor({ ...record, evidence });
-  expect(screen.getByText('附件 existing-file')).toBeVisible();
+  expect(await screen.findByText('evidence.png')).toBeVisible();
 
   fireEvent.change(screen.getByLabelText('不良描述'), { target: { value: '更新后的描述' } });
   fireEvent.click(screen.getByText('保存登记'));
   await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({ version: 3 })));
 
-  expect(screen.getByText('附件 existing-file')).toBeVisible();
+  expect(screen.getByText('evidence.png')).toBeVisible();
 });
 it('allows a missing IMS source identity to be supplemented and preserves its draft on a conflict', async () => {
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
@@ -125,14 +126,14 @@ it.each([['FACTORY_2', '二工厂'], [null, '/']] as const)('shows IMS factory %
 it('fills the scanned trace code without saving and keeps other registration drafts after cancellation', async () => {
   const saved = editor('new');
   await fillRequiredFacts(false);
-  fireEvent.click(screen.getByRole('button', { name: '手机扫码' }));
-  fireEvent.click(screen.getByRole('button', { name: '回填测试码' }));
+  fireEvent.click(screen.getByText('手机扫码', { selector: 'button span' }));
+  fireEvent.click(screen.getByText('回填测试码', { selector: 'button' }));
   expect(screen.getByLabelText('追溯码')).toHaveValue('SCANNED-0001');
   expect(screen.getByLabelText('成品编码')).toHaveValue('000123');
   expect(screen.queryByRole('dialog', { name: '测试本地扫码' })).not.toBeInTheDocument();
   expect(saved).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '手机扫码' }));
-  fireEvent.click(screen.getByRole('button', { name: '取消扫码' }));
+  fireEvent.click(screen.getByText('手机扫码', { selector: 'button span' }));
+  fireEvent.click(screen.getByText('取消扫码', { selector: 'button' }));
   expect(screen.getByLabelText('追溯码')).toHaveValue('SCANNED-0001');
   expect(screen.getByLabelText('不良描述')).toHaveValue('测试不良');
   expect(vi.mocked(apiRequest).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
@@ -143,15 +144,74 @@ it('keeps a scanner-gun Enter suffix from submitting the registration', async ()
   expect(fireEvent.keyDown(screen.getByLabelText('追溯码'), { key: 'Enter', code: 'Enter' })).toBe(false);
   expect(vi.mocked(apiRequest).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
 });
-it('exposes the attachment resource once registration is saved', async () => {
+async function stage(name: string) {
+  const file = new File(['test'], name, { type: 'text/plain' });
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new TextEncoder().encode('test').buffer });
+  fireEvent.change(screen.getByLabelText('选择附件'), { target: { files: [file] } });
+  await screen.findByText(name);
+}
+it('protects unsaved attachments and allows removal without uploading or registering', async () => {
+  editor('new');
+  expect(screen.getByText('拍照上传', { selector: 'button span' }).closest('button')).toBeEnabled();
+  await stage('draft.txt');
+  fireEvent.click(screen.getByLabelText('关闭', { selector: 'button' }));
+  fireEvent.click(await screen.findByText('继续编辑'));
+  fireEvent.click(screen.getByLabelText('从本项移除附件 draft.txt'));
+  expect(screen.queryByText('draft.txt')).not.toBeInTheDocument();
+  expect(vi.mocked(apiRequest).mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+it('uploads only after registration and retries the remaining file without another defect write', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const put = vi.fn(async () => new Response(null));
+  vi.stubGlobal('fetch', put);
+  const resource = { resourceType: 'process-defect', resourceId: record.id };
+  const file = (id: string) => ({ ...resource, id, originalName: id, sizeBytes: 4, version: 1, status: 'QUARANTINED', scanStatus: 'PENDING' });
+  let lost = true;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path === '/api/v1/process-quality/defects') return record;
+    if (path === '/api/v1/files/uploads') return { file: file(JSON.parse(String(init?.body)).originalName), uploadUrl: 'https://objects.example.test/file', headers: {} };
+    if (path === '/api/v1/files/b.txt/complete' && lost) { lost = false; throw new TypeError('lost response'); }
+    if (path.startsWith('/api/v1/files/')) return file(path.split('/')[4]!);
+    return [];
+  });
   const saved = editor('new');
   await fillRequiredFacts();
-  expect(screen.queryByRole('heading', { name: '附件与扫描' })).not.toBeInTheDocument();
-  expect(screen.queryByText(/附件资源 process-defect:/)).not.toBeInTheDocument();
+  await stage('a.txt');
+  await stage('b.txt');
+  expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('/files/'))).toBe(false);
   fireEvent.click(screen.getByText('保存登记'));
-  await waitFor(() => expect(saved).toHaveBeenCalled());
+  const retry = await screen.findByText('重试附件上传', { selector: 'button span' });
+  expect(saved).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('不良描述')).toBeDisabled();
+  expect(screen.getByText('b.txt')).toBeVisible();
+  expect(screen.queryByText('a.txt')).not.toBeInTheDocument();
+  fireEvent.click(retry);
+  await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).toContain('/api/v1/files/b.txt'), { timeout: 4000 });
+  await waitFor(() => expect(screen.getAllByLabelText('等待安全扫描')).toHaveLength(2));
   expect(screen.getByRole('heading', { name: '附件与扫描' })).toBeVisible();
-  expect(screen.getByText('附件资源 process-defect:defect')).toBeVisible();
+  expect(screen.getByLabelText('不良描述')).toBeEnabled();
+  const requests = vi.mocked(apiRequest).mock.calls;
+  const reservations = requests.filter(([path]) => path === '/api/v1/files/uploads');
+  expect(reservations).toHaveLength(2);
+  for (const [, init] of reservations) expect(JSON.parse(String(init?.body))).toMatchObject(resource);
+  expect(put).toHaveBeenCalledTimes(2);
+  expect(requests.filter(([path, init]) => path.includes('/defects') && init?.method)).toHaveLength(1);
+  expect(requests.filter(([path]) => path.endsWith('/b.txt/complete'))).toHaveLength(2);
+});
+it('propagates denied attachment writes after a successful registration', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const denial = new ApiError({ code: 'FILE_RESOURCE_DENIED', message: '' }, 403);
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path === '/api/v1/files/uploads') throw denial;
+    return init?.method ? record : [];
+  });
+  const onDenied = vi.fn();
+  const saved = editor('new', onDenied);
+  await fillRequiredFacts();
+  await stage('private.txt');
+  fireEvent.click(screen.getByText('保存登记'));
+  await waitFor(() => expect(onDenied).toHaveBeenCalledWith(denial));
+  expect(saved).toHaveBeenCalledTimes(1);
 });
 
 it('retires the original editor after session A to B to A', () => {

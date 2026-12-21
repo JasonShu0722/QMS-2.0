@@ -10,6 +10,7 @@ import { OrganizationService } from '../../src/modules/organization/organization
 import { OrganizationResponsibilityService } from '../../src/modules/organization/organization-responsibility.service.js';
 import { CustomerComplaintAnalysisService } from '../../src/modules/customer-quality/customer-complaint-analysis.service.js';
 import { readComponentEngineerAssignment, listComponentEngineerAssignments } from '../../src/modules/platform-configuration/component-project.service.js';
+import { SessionService } from '../../src/modules/identity/session.service.js';
 import { accountDeliveryFixture, type AccountDeliveryFixture } from '../identity/account-delivery-fixture.js';
 
 const connection = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : undefined;
@@ -66,6 +67,46 @@ describe('organization-direct positions with real PostgreSQL and HTTP', () => {
     expect(grants.map(({ role }) => role.id).sort()).toEqual(sql.map(({ role_id }) => role_id).sort());
     expect(grants.some(({ role }) => role.id === subject.role.roleId)).toBe(allowed);
   }
+
+  it('pages by active person, retaining all posts on exactly the selected node and enforcing both read grants', async () => {
+    const organizationId = f.organization.id;
+    const dept = await department();
+    const other = await department();
+    const first = await f.target();
+    const second = await f.target();
+    const active = new Date(Date.now() - 60000);
+    const posts = await Promise.all([0, 1, 2, 3].map(i => f.prisma.position.create({ data: {
+      organizationId, departmentId: dept.id, code: 'roster-' + i, name: '岗位' + i,
+    } })));
+    const direct = await position();
+    const outside = await position(other.id);
+    const ended = await f.target();
+    const future = await f.target();
+    await f.prisma.userPosition.createMany({ data: [
+      ...[...posts, direct, outside].map(p => ({ organizationId, positionId: p.id, userId: first.id, startedAt: active })),
+      { organizationId, positionId: posts[0]!.id, userId: second.id, startedAt: active },
+      { organizationId, positionId: posts[0]!.id, userId: ended.id, startedAt: active, endedAt: new Date(Date.now() - 1000) },
+      { organizationId, positionId: posts[0]!.id, userId: future.id, startedAt: new Date(Date.now() + 3600000) },
+    ] });
+    const url = '/position-members?departmentId=' + dept.id;
+    const page = (await get(url).expect(200)).body;
+    expect(page.total).toBe(2);
+    expect(page.items).toContainEqual({ userId: first.id, username: first.username, fullName: null, positionNames: posts.map(p => p.name) });
+    expect((await get(url + '&limit=1&offset=1').expect(200)).body).toEqual({ total: 2, items: [page.items[1]] });
+    expect((await get('/position-members').expect(200)).body.items).toContainEqual(expect.objectContaining({ userId: first.id, positionNames: ['Platform administrator'] }));
+    await get(url + '&limit=101').expect(400);
+    const foreign = await f.prisma.organization.create({ data: { code: randomUUID(), name: 'Other roster', type: 'INTERNAL' } });
+    foreignOrganizations.push(foreign.id);
+    await request(f.app.getHttpServer()).get('/api/v1/organizations/' + foreign.id + url).set('Cookie', f.cookie).expect(403);
+    for (const grant of ['organization:structure:read', 'account:users:read', PLATFORM_ADMINISTRATOR_PERMISSION]) {
+      const actor = await appointed(grant);
+      const token = await f.app.get(SessionService).create(actor.user.id, f.prisma, { mfaVerified: true, reauthenticated: true });
+      const response = await request(f.app.getHttpServer()).get(path(url)).set('Cookie', 'qms_session=' + token)
+        .expect(grant === PLATFORM_ADMINISTRATOR_PERMISSION ? 200 : 403);
+      if (grant === PLATFORM_ADMINISTRATOR_PERMISSION) expect(response.body).toEqual(page);
+      else expect(response.body.items).toBeUndefined();
+    }
+  });
 
   it('requires an explicit null for direct creation rather than silently defaulting a missing department', async () => {
     await send('post', '/positions', { code: randomUUID(), name: 'Missing ownership' }).expect(400);

@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { components } from '@qms/contracts';
 import { AdminPage } from '../admin/AdminPage';
+import { OrganizationWorkspace } from './OrganizationWorkspace';
 import type { AdminOrganization } from '../admin/admin';
 import { LanguageProvider } from '../../i18n/Language';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
@@ -115,6 +116,63 @@ function view(organizations = [org, other], onDirectoryChange?: () => void) {
   return render(scene(organizations, onDirectoryChange));
 }
 function scene(organizations = [org, other], onDirectoryChange?: () => void) { return <ConfigProvider theme={{ token: { motion: false } }}><MemoryRouter><LanguageProvider><UnsavedChangesProvider><AdminPage organizations={organizations} onDirectoryChange={onDirectoryChange} /><Route /></UnsavedChangesProvider></LanguageProvider></MemoryRouter></ConfigProvider>; }
+
+function rosterView(grants: string[]) {
+  const current = { ...org, permissions: grants };
+  return render(<ConfigProvider theme={{ token: { motion: false } }}><MemoryRouter><LanguageProvider><UnsavedChangesProvider>
+    <OrganizationWorkspace organization={current} organizations={[current]} onSelectOrganization={vi.fn()} />
+  </UnsavedChangesProvider></LanguageProvider></MemoryRouter></ConfigProvider>);
+}
+
+it('lists assigned people directly, keeps the tab on node switch and refresh, and opens user management on demand', async () => {
+  const { requests, fetchMock } = stub();
+  const original = fetchMock.getMockImplementation()!;
+  const member = { userId: 'user-1', username: 'zhangsan', fullName: '张三', positionNames: ['质检岗', '复核岗'] };
+  let updates = 0;
+  fetchMock.mockImplementation(async (input, init) => {
+    const path = String(input);
+    if (path.includes('/position-members?')) {
+      const node = new URL(path, 'https://test.invalid').searchParams.get('departmentId');
+      if (node === department.id) return json({ total: 1, items: [{ ...member, fullName: updates++ === 0 ? '张三' : '张三新' }] });
+      if (node === sibling.id) return json({ total: 0, items: [] });
+      return json({ total: 1, items: [{ ...member, fullName: '直属人员' }] });
+    }
+    return original(input, init);
+  });
+  rosterView([...permissions, 'account:users:read', 'account:roles:read', 'account:roles:assign']);
+  await userEvent.click(await screen.findByRole('tab', { name: '用户任职' }));
+  await screen.findByText('直属人员');
+  await selectDepartment();
+  expect(await screen.findByText('张三')).toBeVisible();
+  expect(screen.getByText('质检岗、复核岗')).toBeVisible();
+  expect(screen.queryByText('直属人员')).not.toBeInTheDocument();
+  expect(requests.some(([path]) => path.includes('/admin/users?'))).toBe(false);
+  await userEvent.click(within(screen.getByRole('region', { name: '部门岗位' })).getByRole('button', { name: /^刷 *新$/ }));
+  await screen.findByText('张三新');
+  await userEvent.click(screen.getByRole('button', { name: '管理用户' }));
+  expect(await screen.findByRole('combobox', { name: '用户' })).toBeVisible();
+  await selectDepartment('采购部');
+  expect(await screen.findByText('暂无任职人员')).toBeVisible();
+  expect(screen.queryByText('张三新')).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: '用户' })).not.toBeInTheDocument();
+}, 30000);
+
+it('hides management for read-only members and does not request a roster without user access', async () => {
+  const { fetchMock } = stub();
+  const original = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input, init) => String(input).includes('/position-members?')
+    ? json({ total: 1, items: [{ userId: 'person', username: 'employee', fullName: null, positionNames: ['检查员'] }] })
+    : original(input, init));
+  const result = rosterView(['organization:structure:read', 'account:users:read']);
+  await userEvent.click(await screen.findByRole('tab', { name: '用户任职' }));
+  await screen.findByText('employee');
+  expect(screen.queryByRole('button', { name: '管理用户' })).not.toBeInTheDocument();
+  result.unmount(); fetchMock.mockClear();
+  rosterView(permissions);
+  await userEvent.click(await screen.findByRole('tab', { name: '用户任职' }));
+  expect(await screen.findByLabelText('用户 ID')).toBeVisible();
+  expect(fetchMock.mock.calls.some(([path]) => String(path).includes('/position-members'))).toBe(false);
+}, 30000);
 
 it('treats reselecting the current department as a no-op instead of pretending to discard a draft', async () => {
   stub(); view(); await selectDepartment(); await userEvent.click(screen.getByRole('button', { name: /^编\s*辑$/ }));

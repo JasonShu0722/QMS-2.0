@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { apiRequest } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
+import { useAttachmentStaging } from '../attachments/useAttachmentStaging';
 import { denied, ProcessError, useProcessWrite } from './process-ledger';
 
 type Defect = components['schemas']['ProcessDefectDto'];
@@ -24,6 +25,8 @@ export function ProcessDefectEditor({ record, organizationId, onSaved, onClose, 
   const factoryTitle = factoryFieldLabel[english ? 1 : 0];
   const formId = useId();
   const [saved, setSaved] = useState(record);
+  const attachments = useAttachmentStaging('process-defect');
+  const [uploadedIds, setUploadedIds] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -38,15 +41,17 @@ export function ProcessDefectEditor({ record, organizationId, onSaved, onClose, 
   const requestLeave = useNavigationGuard();
   const submitting = useRef(false);
   const alive = useRef(true);
-  const editorDisabled = invalidated || writer.busy || writer.uncertain;
+  const busy = writer.busy || attachments.uploading || attachments.preparing;
+  const retryAttachments = !!saved && attachments.hasFiles;
+  const editorDisabled = invalidated || writer.busy || writer.uncertain || attachments.uploading || retryAttachments;
   const current = () => alive.current && !retired.current && initialScope.current === useWorkTabsStore.getState().sessionScope;
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => useWorkTabsStore.subscribe(state => {
     if (state.sessionScope === initialScope.current) return;
     retired.current = true; setInvalidated(true);
   }), []);
-  useUnsavedChanges(dirty || writer.uncertain);
-  useNavigationBusy(writer.busy);
+  useUnsavedChanges(dirty || writer.uncertain || attachments.hasFiles);
+  useNavigationBusy(busy);
   useEffect(() => {
     let active = true;
     setTypesError(undefined);
@@ -55,8 +60,17 @@ export function ProcessDefectEditor({ record, organizationId, onSaved, onClose, 
     return () => { active = false; };
   }, [optionRevision, organizationId]);
 
+  async function uploadAttachments(defect: Defect) {
+    try {
+      await attachments.upload({ resourceType: 'process-defect', resourceId: defect.id }, writer.signal(),
+        id => setUploadedIds(ids => [...ids, id]));
+    } catch (cause) {
+      // The record is already saved. The staging queue retains only unfinished files for retry.
+      if (current() && denied(cause)) onWriteDenied(cause);
+    }
+  }
   async function save(values: Update) {
-    if (submitting.current || !current()) return;
+    if (submitting.current || busy || retryAttachments || !current()) return;
     submitting.current = true; setError(undefined);
     try {
       let body: Omit<Update, 'expectedVersion'> = {
@@ -88,23 +102,27 @@ export function ProcessDefectEditor({ record, organizationId, onSaved, onClose, 
         setDirty(false);
         onSaved(updated);
         form.setFieldValue('factoryCode', updated.factoryCode ?? undefined);
+        if (!saved && attachments.hasFiles) await uploadAttachments(updated);
       }
     } catch (cause) { if (current()) setError(cause); }
     finally { submitting.current = false; }
   }
   const initialValues: Partial<Update> = record ? { ...record, factoryCode: record.sourceKind === 'IMS' ? undefined : record.factoryCode ?? undefined, externalRecordKey: record.externalRecordKey ?? undefined, occurredAt: record.occurredAt ? new Date(new Date(record.occurredAt).getTime() - new Date(record.occurredAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : null } : { defectQuantity: 1 };
   return <Drawer open title={record ? '维护不良台账' : '登记不良'} size="min(920px, 100vw)"
-    extra={<Button type="primary" htmlType="submit" form={formId} loading={writer.busy} disabled={invalidated || writer.busy}>{writer.uncertain ? '同请求重试保存' : '保存登记'}</Button>}
-    onClose={() => { if (!writer.busy) requestLeave(onClose, true); }} closable={!writer.busy} keyboard={!writer.busy} mask={{ closable: !writer.busy }}>
+    extra={saved && (retryAttachments || attachments.uploading)
+      ? <Button type="primary" loading={attachments.uploading} disabled={invalidated || busy} onClick={() => void uploadAttachments(saved)}>{attachments.uploading ? '正在上传附件' : '重试附件上传'}</Button>
+      : <Button type="primary" htmlType="submit" form={formId} loading={writer.busy} disabled={invalidated || busy}>{writer.uncertain ? '同请求重试保存' : '保存登记'}</Button>}
+    onClose={() => { if (!busy) requestLeave(onClose, true); }} closable={!busy} keyboard={!busy} mask={{ closable: !busy }}>
     <ProcessError cause={error} fallback="保存失败，请重试。" />
     {invalidated ? <Alert type="warning" title="会话已变化，请重新打开编辑器。" /> : null}
     {writer.uncertain ? <Alert type="warning" title="保存结果未知；已锁定原请求，请使用同请求重试，避免重复登记。" /> : null}
+    {retryAttachments && !busy && <Alert type="warning" showIcon title="登记已保存，部分附件未上传。请重试上传或移除未上传的附件。" />}
     <Form id={formId} form={form} layout="vertical" initialValues={initialValues} disabled={editorDisabled} onValuesChange={() => setDirty(true)} onFinish={() => void save(form.getFieldsValue(true))}>
       <div className="process-quality-form-grid">
         <Form.Item name="occurredAt" label="发生时间" rules={[{ required: !saved, message: '请填写发生时间' }]}><Input type="datetime-local" /></Form.Item>
         {saved?.sourceKind !== 'IMS' && <Form.Item name="factoryCode" label={factoryTitle} rules={[{ required: true, message: english ? 'Select a factory' : '请选择工厂' }]}><Select options={factoryChoices.map(([value, zh, en]) => ({ value, label: english ? en : zh }))} /></Form.Item>}
         <Form.Item name="productCode" label="成品编码" rules={[{ required: !saved, whitespace: true, message: '请填写成品编码' }]}><Input maxLength={100} /></Form.Item>
-        <Form.Item label="追溯码" required={!saved}><div className="process-trace-input"><Form.Item name="traceCode" noStyle rules={[{ required: !saved, whitespace: true, message: '请填写追溯码' }, { max: 200, message: '追溯码最多200个字符' }]}><Input aria-label="追溯码" maxLength={200} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} /></Form.Item><Button disabled={invalidated || writer.busy || writer.uncertain} onClick={() => setScanning(true)}>手机扫码</Button></div></Form.Item>
+        <Form.Item label="追溯码" required={!saved}><div className="process-trace-input"><Form.Item name="traceCode" noStyle rules={[{ required: !saved, whitespace: true, message: '请填写追溯码' }, { max: 200, message: '追溯码最多200个字符' }]}><Input aria-label="追溯码" maxLength={200} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} /></Form.Item><Button disabled={editorDisabled} onClick={() => setScanning(true)}>手机扫码</Button></div></Form.Item>
         <Form.Item name="defectQuantity" label="不良数量" rules={[{ required: !saved, message: '请填写不良数量' }, { type: 'integer', min: 1, max: 2147483647, message: '请输入正整数' }]}><InputNumber min={1} max={2147483647} /></Form.Item>
       </div>
       <Form.Item name="description" label="不良描述" rules={[{ required: !saved, whitespace: true, message: '请填写不良描述' }, { max: 10000, message: '最多10000个字符' }]}><Input.TextArea rows={3} maxLength={10000} /></Form.Item>
@@ -127,6 +145,8 @@ export function ProcessDefectEditor({ record, organizationId, onSaved, onClose, 
       </> }]} />
     </Form>
     {scanning && !invalidated ? <ProcessTraceScanner onScan={value => { form.setFieldValue('traceCode', value); setDirty(true); }} onClose={() => setScanning(false)} /> : null}
-    {saved ? <><Typography.Title level={4}>附件与扫描</Typography.Title><AttachmentPanel resource={{ resourceType: 'process-defect', resourceId: saved.id }} fileIds={(saved.evidence ?? []).map(file => file.id)} /></> : null}
+    {!invalidated && (saved && !retryAttachments && !attachments.uploading
+      ? <><Typography.Title level={4}>附件与扫描</Typography.Title><AttachmentPanel resource={{ resourceType: 'process-defect', resourceId: saved.id }} fileIds={[...(saved.evidence ?? []).map(file => file.id), ...uploadedIds]} onAccessDenied={onDenied} onWriteAccessDenied={onWriteDenied} /></>
+      : <AttachmentPanel staging={attachments} readOnly={writer.busy || writer.uncertain || attachments.uploading} />)}
   </Drawer>;
 }

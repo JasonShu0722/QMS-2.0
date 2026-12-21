@@ -64,6 +64,24 @@ export class ManagementResponsibilitiesQueryDto {
   @ApiProperty({ format: 'uuid' }) @IsUUID() sectionDepartmentId!: string;
 }
 
+export class PositionMembersQueryDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'Omit for positions reporting directly to the organization.' }) @ValidateIf((_object, value) => value !== undefined) @IsUUID() departmentId?: string;
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 }) @ValidateIf((_object, value) => value !== undefined) @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
+  @ApiPropertyOptional({ minimum: 0, maximum: 2147483647, default: 0 }) @ValidateIf((_object, value) => value !== undefined) @Type(() => Number) @IsInt() @Min(0) @Max(2147483647) offset?: number;
+}
+
+export class PositionMemberDto {
+  @ApiProperty({ format: 'uuid' }) userId!: string;
+  @ApiProperty() username!: string;
+  @ApiProperty({ type: String, nullable: true }) fullName!: string | null;
+  @ApiProperty({ type: [String] }) positionNames!: string[];
+}
+
+export class PositionMembersDto {
+  @ApiProperty({ type: [PositionMemberDto] }) items!: PositionMemberDto[];
+  @ApiProperty() total!: number;
+}
+
 export class ResponsibilityAssignmentsQueryDto extends ManagementPaginationQueryDto {
   @ApiProperty({ format: 'uuid' }) @IsUUID() departmentId!: string;
   @ApiPropertyOptional({ maxLength: 200 }) @ValidateIf((_object, value) => value !== undefined) @IsString() @Length(0, 200) search?: string;

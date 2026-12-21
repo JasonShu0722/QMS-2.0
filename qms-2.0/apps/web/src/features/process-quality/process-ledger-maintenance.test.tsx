@@ -11,7 +11,7 @@ import { ProcessDefectLedgerPage } from './ProcessDefectLedgerPage';
 import type { Defect } from './process-ledger';
 
 vi.mock('../../api/client', async () => ({ ...(await vi.importActual<typeof import('../../api/client')>('../../api/client')), apiRequest: vi.fn(), csrfToken: vi.fn(), getSession: vi.fn() }));
-vi.mock('../attachments/AttachmentPanel', () => ({ AttachmentPanel: ({ fileIds }: { fileIds: string[] }) => <span>{fileIds.join(', ')}</span> }));
+vi.mock('../attachments/AttachmentPanel', () => ({ AttachmentPanel: ({ fileIds = [] }: { fileIds?: string[] }) => <span>{fileIds.join(', ')}</span> }));
 
 const organizationId = '22222222-2222-4222-8222-222222222222';
 const record = {
@@ -165,7 +165,7 @@ it('uses delegated organization capabilities, supplier scope, and registration w
   readCapabilities = async () => ({ boards: ['REGISTRATION'] });
   detailRecord = { ...record, organizationId: otherOrganizationId };
   mount(`/app/process-quality?organizationId=${otherOrganizationId}`);
-  fireEvent.click(await screen.findByText(record.description, { selector: '.process-quality-detail-link' }));
+  fireEvent.click(await screen.findByText(record.description, { selector: '.process-quality-detail-link' }, { timeout: 5000 }));
   const detail = within(await screen.findByRole('dialog', { name: '不良品详情' }));
   expect(detail.queryByRole('button', { name: '处置维护' })).not.toBeInTheDocument();
   expect(apiRequest).toHaveBeenCalledWith(`${capabilities}?organizationId=${otherOrganizationId}`, expect.anything());

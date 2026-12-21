@@ -237,6 +237,33 @@ it.each([401, 403])('clears private children and invalidates console on child %s
   expect(mocks.invalidate).toHaveBeenCalledOnce();
 });
 
+it.each([true, false])('reopens the roster after a tree switch only with fresh target permissions (can read users: %s)', async canReadUsers => {
+  vi.mocked(OrganizationWorkspace).mockImplementation(workspaceActual.OrganizationWorkspace);
+  const grants = ['organization:structure:read', 'account:users:read'];
+  const homeGrants = canReadUsers ? grants : ['organization:structure:read'];
+  vi.mocked(getAdminOrganizations).mockResolvedValue(directory.map(entry => ({ ...entry, permissions: entry.id === homeId ? homeGrants : grants })));
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    const id = new URL(path, 'https://qms.test').searchParams.get('organizationId')!;
+    if (path.includes('/organizations/context?')) return { ...management(id), permissions: id === homeId ? homeGrants : grants };
+    if (path.includes('/departments?') || path.includes('/positions?')) return [];
+    if (path.includes('/position-members?')) return { total: 1, items: [{ userId, username: path.includes(homeId) ? 'home-member' : 'target-member', fullName: null, positionNames: ['QE'] }] };
+    throw new Error('Unexpected workspace request ' + path);
+  });
+  const page = view('/console/organizations');
+  fireEvent.click(await screen.findByRole('tab', { name: '用户任职' }));
+  await screen.findByText('target-member');
+  fireEvent.click(screen.getByLabelText('Home · 组织'));
+  await waitFor(() => expect(screen.getByLabelText('url')).toHaveTextContent('organizationId=' + homeId));
+  expect(screen.queryByText('target-member')).not.toBeInTheDocument();
+  mocks.context.targetOrganization = home;
+  mocks.context.modules = mocks.context.modules.map(module => ({ ...module, organizationId: homeId, permissions: homeGrants }));
+  page.revalidate();
+  expect(await screen.findByRole('tab', { name: '用户任职' })).toHaveAttribute('aria-selected', String(canReadUsers));
+  if (canReadUsers) expect(await screen.findByText('home-member')).toBeVisible();
+  expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes(homeId + '/position-members?'))).toBe(canReadUsers);
+  expect(getAdminOrganizations).toHaveBeenCalledTimes(2);
+}, 30000);
+
 it('navigates from a dirty real Workspace appointment through exactly one guard owned by the Workspace', async () => {
   vi.mocked(OrganizationWorkspace).mockImplementation(workspaceActual.OrganizationWorkspace);
   const grants = ['organization:structure:read', 'organization:positions:assign'];
