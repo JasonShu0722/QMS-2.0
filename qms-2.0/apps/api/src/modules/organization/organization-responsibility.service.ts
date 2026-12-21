@@ -10,6 +10,7 @@ import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import type {
   CreateManagementBindingDto, CreateMinisterScopeDto, ManagementBindingDto,
   ManagementConfigurationQueryDto, ManagementResponsibilitiesDto, MinisterScopeDto,
+  PositionMembersDto, PositionMembersQueryDto,
   ResponsibilityAssignmentsDto, ResponsibilityAssignmentsQueryDto, ResponsibleAppointmentsDto, UpdateResponsibleAppointmentsDto,
   UpdateManagementBindingDto, UpdateMinisterScopeDto, ResponsibilityAssignmentDto,
 } from './organization-responsibility.dto.js';
@@ -337,6 +338,30 @@ export class OrganizationResponsibilityService {
       if (isSecurityConcurrencyConflict(error)) adminError('CONCURRENCY_CONFLICT', 409);
       throw error;
     }
+  }
+
+  async positionMembers(organizationId: string, query: PositionMembersQueryDto): Promise<PositionMembersDto> {
+    await this.assertWorkflowOrganizationActive(this.prisma, organizationId);
+    // Page by person after grouping every effective appointment; the account summary is truncated.
+    const [page] = await this.prisma.$queryRaw<PositionMembersDto[]>(Prisma.sql`
+      WITH members AS (
+        SELECT u.id AS "userId", u.username, u.full_name AS "fullName",
+          array_agg(p.name ORDER BY p.code, p.id) AS "positionNames"
+        FROM (${this.identity.activeDirectoryUsers(organizationId, 'INTERNAL')}) u
+        JOIN user_positions a ON a.user_id = u.id AND a.organization_id = ${organizationId}::uuid
+        JOIN positions p ON p.organization_id = a.organization_id AND p.id = a.position_id
+        LEFT JOIN departments d ON d.organization_id = p.organization_id AND d.id = p.department_id
+        WHERE a.started_at <= statement_timestamp() AND (a.ended_at IS NULL OR a.ended_at > statement_timestamp())
+          AND p.status = 'ACTIVE' AND p.deleted_at IS NULL AND NOT p.configuration_required
+          AND ${query.departmentId ? Prisma.sql`d.id = ${query.departmentId}::uuid AND d.status = 'ACTIVE' AND d.deleted_at IS NULL AND NOT d.configuration_required` : Prisma.sql`p.department_id IS NULL`}
+        GROUP BY u.id, u.username, u.full_name
+      ), page AS (
+        SELECT * FROM members ORDER BY username, "userId" LIMIT ${query.limit ?? 20} OFFSET ${query.offset ?? 0}
+      )
+      SELECT (SELECT count(*)::int FROM members) AS total,
+        COALESCE(jsonb_agg(page ORDER BY username, "userId"), '[]'::jsonb) AS items FROM page
+    `);
+    return page!;
   }
 
   async responsibilityAssignments(organizationId: string, query: ResponsibilityAssignmentsQueryDto): Promise<ResponsibilityAssignmentsDto> {

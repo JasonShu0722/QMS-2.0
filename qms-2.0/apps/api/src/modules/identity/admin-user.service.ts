@@ -32,7 +32,11 @@ export class AdminUserService {
       where: { organizationId, deletedAt: null, configurationRequired: false,
         ...(query.status ? { status: query.status } : {}),
         ...(query.accountType ? { accountType: query.accountType } : {}),
-        ...(query.search ? { OR: [{ username: { contains: query.search, mode: 'insensitive' } }, { email: { contains: query.search, mode: 'insensitive' } }] } : {}),
+        ...(query.search ? { OR: [
+          { username: { contains: query.search, mode: 'insensitive' } },
+          { email: { contains: query.search, mode: 'insensitive' } },
+          { fullName: { contains: query.search, mode: 'insensitive' } },
+        ] } : {}),
       }, select: USER_SELECT, orderBy: [{ status: 'asc' }, { username: 'asc' }],
     });
     const summaries = new Map<string, { positions: Awaited<ReturnType<PositionOnboardingService['summariesForUsers']>>[number]['positions']; totalPositions: number }>();

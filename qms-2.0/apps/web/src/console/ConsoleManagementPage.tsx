@@ -152,9 +152,11 @@ function ManagementScope({ context, sourceId, section, session, search, invalida
           navigate({ pathname: reconfigurationPath, search: pendingQuery.toString() });
         } : undefined} />;
     }
-    case 'organizations': return <OrganizationWorkspace organization={organization} organizations={organizations} onChanged={changed} onDenied={denied} onSelectOrganization={id => {
+    case 'organizations': return <OrganizationWorkspace organization={organization} organizations={organizations} onChanged={changed} onDenied={denied}
+      initialAssignments={location.state?.showAssignments === true} onSelectOrganization={(id, showAssignments) => {
       if (!current() || id === sourceId || !context.organizations.some(entry => entry.id === id) || !organizations.some(entry => entry.id === id)) return;
-      const next = new URLSearchParams(location.search); next.set('organizationId', id); navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash });
+      const next = new URLSearchParams(location.search); next.set('organizationId', id);
+      navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { state: { showAssignments } });
     }} />;
     case 'suppliers': return <SupplierProfilesPage organizationId={organization.id} organizationPermissions={organization.permissions} onDenied={denied} />;
     case 'customers': return <CustomerMasterSection organizationId={organization.id} organizationPermissions={organization.permissions} embedded />;

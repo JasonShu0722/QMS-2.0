@@ -61,6 +61,7 @@ export function UserAdministration({ organization, organizations, targetUserId, 
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<AdminUser['status']>();
   const [revision, setRevision] = useState(0);
+  const [listRefresh, setListRefresh] = useState(0);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -187,14 +188,28 @@ export function UserAdministration({ organization, organizations, targetUserId, 
     return () => { current = false; };
   }, [organization.id, targetUserId, canRead, revision, requestLeave, form, sessionScope]);
 
+  // Only a manual refresh may retain rows from the same authorized query.
+  useLayoutEffect(() => { setUsers([]); }, [sourceScopeKey, search, status, revision]);
   useEffect(() => {
-    let current = true;
-    if (!canRead || sessionEnding.current) { setUsers([]); setLoading(false); return; }
-    setLoading(true); setError(undefined); setUsers([]);
+    if (!canRead || sessionEnding.current || lifecycleDenied) { setLoading(false); return; }
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true); setError(undefined);
     const query = new URLSearchParams({ organizationId: organization.id, search, ...(status ? { status } : {}) });
-    void apiRequest<AdminUser[]>(`/api/v1/admin/users?${query}`).then((result) => { if (current) setUsers(result); }).catch((cause) => { if (current) setFailure(cause); }).finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
-  }, [organization.id, search, status, revision, canRead, sessionScope]);
+    void apiRequest<AdminUser[]>(`/api/v1/admin/users?${query}`, { signal, cache: 'no-store' }).then(result => {
+      if (signal.aborted) return;
+      if (!Array.isArray(result)) throw new Error('Invalid user list');
+      setUsers(result);
+    }).catch(cause => {
+      if (signal.aborted) return;
+      setFailure(cause);
+      if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403 || cause.status === 404)) {
+        setUsers([]); setSelectedUserIds([]); setTarget(undefined); setLifecycleDenied(true);
+        onDenied?.(cause);
+      }
+    }).finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [organization.id, search, status, revision, listRefresh, canRead, sourceScopeKey, lifecycleDenied]);
 
   async function perform(action: (mutation: UserMutation) => Promise<void>, message: string, retry = false) {
     const organizationId = organization.id;
@@ -397,8 +412,9 @@ export function UserAdministration({ organization, organizations, targetUserId, 
   const organizationOptions = organizations.filter((entry) => allows(entry, editing === 'new' ? 'users:create' : 'users:transfer')).map((entry) => ({ value: entry.id, label: entry.name }));
   if (lifecycleDenied) return <Alert type="error" showIcon title={t('管理权限或会话已失效，已清除用户内容')} description={<>{error && t(error)}{errorDescription}</>} />;
   const actionBar = <div className="admin-toolbar"><Space wrap>
-    {canRead && <><Input.Search aria-label={t('搜索用户')} placeholder={t('用户名或邮箱')} allowClear disabled={!!bulk} onSearch={value => { if (value !== search) setSelectedUserIds([]); setSearch(value); }} />
-      <Select aria-label={t('用户状态')} placeholder={t('全部状态')} allowClear disabled={!!bulk} value={status} onChange={value => { setSelectedUserIds([]); setStatus(value); }} options={[{ value: 'ACTIVE', label: t('启用') }, { value: 'DISABLED', label: t('停用') }]} /></>}
+    {canRead && <><Input.Search aria-label={t('搜索用户')} placeholder={text('用户名、姓名或邮箱', 'Username, full name or email')} allowClear disabled={!!bulk} onSearch={value => { if (value !== search) { setSelectedUserIds([]); setPage(1); setSearch(value); } }} />
+      <Select aria-label={t('用户状态')} placeholder={t('全部状态')} allowClear disabled={!!bulk} value={status} onChange={value => { setSelectedUserIds([]); setPage(1); setStatus(value); }} options={[{ value: 'ACTIVE', label: t('启用') }, { value: 'DISABLED', label: t('停用') }]} />
+      <Button aria-label={t('刷新')} loading={loading} disabled={bulkBlocked || !!bulk} onClick={() => setListRefresh(value => value + 1)}>{t('刷新')}</Button></>}
     {canCreate && <Button type="primary" disabled={busy || commandPending || mutationUnknown || !!bulk} onClick={() => edit('new')}>{t('创建用户')}</Button>}
     {canCreate && organization.type === 'INTERNAL' && <Button disabled={busy || commandPending || mutationUnknown || !!bulk} onClick={() => setBatch(true)}>{t('批量创建账号')}</Button>}
     {onOpenPendingUsers && <Button disabled={busy || batchBusy || commandPending || mutationUnknown || !!bulk} onClick={() => requestLeave(onOpenPendingUsers)}>{text('待配置用户', 'Pending users')}</Button>}

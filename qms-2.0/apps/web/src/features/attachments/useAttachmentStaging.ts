@@ -41,7 +41,7 @@ export function useAttachmentStaging(resourceType: FileResource['resourceType'])
     setEntries(queue.current);
   }
 
-  async function upload(resource: FileResource, callerSignal?: AbortSignal) {
+  async function upload(resource: FileResource, callerSignal?: AbortSignal, onUploaded?: (fileId: string) => void) {
     const owner = lifetime.current!.signal;
     const signal = callerSignal ? AbortSignal.any([owner, callerSignal]) : owner;
     signal.throwIfAborted();
@@ -63,6 +63,7 @@ export function useAttachmentStaging(resourceType: FileResource['resourceType'])
         if (receipt.resourceType !== resource.resourceType || receipt.resourceId !== resource.resourceId) throw new Error('FILE_STAGING_TARGET_INVALID');
         queue.current = queue.current.filter(item => item !== entry);
         setEntries(queue.current);
+        onUploaded?.(receipt.id);
       }
     } finally {
       running.current = false;

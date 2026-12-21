@@ -69,12 +69,13 @@ async function positionAction() {
 
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); useWorkTabsStore.getState().reset(); });
 
-it('defers position pages, categories and user options until their tabs are active', async () => {
+it('loads the roster on tab activation and defers user options until opening history', async () => {
   const org = organization(['organization:structure:read', 'configuration:read', 'account:users:read']);
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const path = String(input);
     if (path.endsWith('/positions?limit=100&offset=0')) return json(Array.from({ length: 100 }, (_, index) => ({ ...position, id: `other-${index}`, code: `OTHER-${index}`, departmentId: 'other' })));
     if (path.endsWith('/positions?limit=100&offset=100')) return json([{ ...position, departmentId: null }]);
+    if (path.includes('/position-members?')) return json({ items: [], total: 0 });
     return json([]);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -93,6 +94,9 @@ it('defers position pages, categories and user options until their tabs are acti
   expect(fetchMock.mock.calls.some(([path]) => String(path).includes('/admin/users?'))).toBe(false);
 
   await userEvent.click(screen.getByRole('tab', { name: '用户任职' }));
+  await screen.findByText('暂无任职人员');
+  expect(fetchMock.mock.calls.some(([path]) => String(path).includes('/admin/users?'))).toBe(false);
+  await userEvent.click(screen.getByRole('button', { name: '历史任职' }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/v1/admin/users?organizationId=org-a&search=', expect.anything()));
 });
 

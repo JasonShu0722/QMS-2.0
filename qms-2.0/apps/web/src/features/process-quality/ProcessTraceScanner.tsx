@@ -4,11 +4,13 @@ import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 
 type NativeDetector = { detect: (video: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
 export function ProcessTraceScanner({ purpose = 'trace', onScan, onClose }: { purpose?: 'trace' | 'material-batch'; onScan: (value: string) => void; onClose: () => void }) {
-  const video = useRef<HTMLVideoElement>(null);
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const callbacks = useRef({ onScan, onClose }); callbacks.current = { onScan, onClose };
   const release = useRef<() => void>(() => {});
   const [error, setError] = useState('');
   useEffect(() => {
+    if (!video) return;
+    const preview = video;
     let active = true;
     let stream: MediaStream | undefined;
     let decoder: { stop: () => void } | undefined;
@@ -19,7 +21,7 @@ export function ProcessTraceScanner({ purpose = 'trace', onScan, onClose }: { pu
       if (frame !== undefined) cancelAnimationFrame(frame);
       decoder?.stop(); decoder = undefined;
       stream?.getTracks().forEach(track => track.stop()); stream = undefined;
-      if (video.current) video.current.srcObject = null;
+      preview.srcObject = null;
     }
     release.current = stop;
     function accept(value: string) {
@@ -36,8 +38,6 @@ export function ProcessTraceScanner({ purpose = 'trace', onScan, onClose }: { pu
         const acquired = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
         if (!active) { acquired.getTracks().forEach(track => track.stop()); return; }
         stream = acquired;
-        const preview = video.current;
-        if (!preview) { stop(); return; }
         preview.srcObject = stream;
         const Detector = (window as typeof window & { BarcodeDetector?: new () => NativeDetector }).BarcodeDetector;
         if (Detector) {
@@ -46,7 +46,7 @@ export function ProcessTraceScanner({ purpose = 'trace', onScan, onClose }: { pu
           const detector = new Detector();
           async function detect() {
             if (!active) return;
-            try { const results = await detector.detect(preview!); if (active && results[0]?.rawValue) { accept(results[0].rawValue); return; } }
+            try { const results = await detector.detect(preview); if (active && results[0]?.rawValue) { accept(results[0].rawValue); return; } }
             catch (cause) { if (active && !(cause instanceof DOMException && cause.name === 'InvalidStateError')) { stop(); setError('识别失败，请返回手动输入后重试。'); return; } }
             if (active) frame = requestAnimationFrame(() => void detect());
           }
@@ -68,11 +68,11 @@ export function ProcessTraceScanner({ purpose = 'trace', onScan, onClose }: { pu
     }
     void start();
     return () => { unsubscribe(); stop(); };
-  }, []);
+  }, [video]);
   function close() { release.current(); callbacks.current.onClose(); }
   const materialBatch = purpose === 'material-batch';
   return <Modal open title={materialBatch ? '扫描批次标签' : '扫描追溯码'} footer={<Button onClick={close}>返回手动输入</Button>} onCancel={close} destroyOnHidden>
     {error ? <Alert type="warning" showIcon title={error} /> : <Alert type="info" title={materialBatch ? '将批次标签对准相机，识别后回填此物料明细。' : '将二维码或条码对准相机，识别后回填追溯码。'} />}
-    <video ref={video} aria-label="扫码相机预览" className="process-trace-video" style={{ width: '100%', maxHeight: '50vh', objectFit: 'contain' }} autoPlay muted playsInline hidden={!!error} />
+    <video ref={setVideo} aria-label="扫码相机预览" className="process-trace-video" style={{ width: '100%', maxHeight: '50vh', objectFit: 'contain' }} autoPlay muted playsInline hidden={!!error} />
   </Modal>;
 }

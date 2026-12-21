@@ -193,6 +193,37 @@ function beforeUnloadPrevented() {
   return event.defaultPrevented;
 }
 
+it.each(['ZERO_KM', 'AFTER_SALES'])('appends scans without replacing manual codes in %s', async complaintType => {
+  render(guarded(<CustomerLedgerEditor organizationId={org} onDenied={vi.fn()} onClose={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => undefined} />));
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.change(dialog.getByLabelText('客诉类型'), { target: { value: complaintType } });
+  const manual = dialog.getByRole('combobox', { name: '追溯码' });
+  fireEvent.mouseDown(manual);
+  fireEvent.change(manual, { target: { value: 'MANUAL' } });
+  const scan = dialog.getByRole('button', { name: '手机扫码' });
+  const release = vi.fn();
+  vi.stubGlobal('isSecureContext', true);
+  vi.stubGlobal('navigator', Object.create(navigator, { mediaDevices: { value: { getUserMedia: async () => ({ getTracks: () => [{ stop: release }] }) } } }));
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  vi.stubGlobal('BarcodeDetector', class { async detect() { return [{ rawValue: ' 001-BC ' }]; } });
+
+  fireEvent.click(await screen.findByText('MANUAL', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(dialog.getByText('MANUAL')).toBeVisible());
+  for (const count of [1, 2]) {
+    fireEvent.click(scan);
+    await waitFor(() => expect(release).toHaveBeenCalledTimes(count));
+    expect(dialog.getAllByText('001-BC')).toHaveLength(1);
+  }
+  vi.stubGlobal('BarcodeDetector', class { async detect() { return [{ rawValue: 'A'.repeat(201) }]; } });
+  fireEvent.click(scan);
+  expect(await dialog.findByText(/追溯码无效/)).toBeVisible();
+  expect(dialog.getAllByText('001-BC')).toHaveLength(1);
+  vi.stubGlobal('isSecureContext', false);
+  fireEvent.click(scan);
+  fireEvent.click(await screen.findByText('返回手动输入'));
+  expect(dialog.getByText('MANUAL')).toBeVisible();
+}, 30_000);
+
 it.each(['ZERO_KM', 'AFTER_SALES'] as const)('registers %s once and preserves the attachment attempt until it appears in detail', async complaintType => {
   const base = '/api/v1/customer-quality/ledger';
   const created = { ...record, normalized: { ...record.normalized, complaintType }, qualityEngineerId: 'another-qe', raw: { complaintType } };

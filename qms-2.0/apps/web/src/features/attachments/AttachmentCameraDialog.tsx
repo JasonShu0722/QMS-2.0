@@ -5,7 +5,7 @@ import { useLanguage } from '../../i18n/Language';
 export function AttachmentCameraDialog({ preserveOriginal = false, onConfirm, onClose }: { preserveOriginal?: boolean; onConfirm: (file: File) => void; onClose: () => void }) {
   const { t, locale } = useLanguage();
   const english = locale === 'en-US';
-  const video = useRef<HTMLVideoElement>(null);
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const alive = useRef(false);
   const [photo, setPhoto] = useState<File>();
   const [url, setUrl] = useState<string>();
@@ -14,10 +14,10 @@ export function AttachmentCameraDialog({ preserveOriginal = false, onConfirm, on
   const [failed, setFailed] = useState(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
-    if (photo) return;
+    if (!video || photo || failed) return;
     let active = true;
     let stream: MediaStream | undefined;
-    const element = video.current!;
+    const element = video;
     function stop() {
       stream?.getTracks().forEach(track => track.stop());
       stream = undefined;
@@ -37,7 +37,7 @@ export function AttachmentCameraDialog({ preserveOriginal = false, onConfirm, on
     }
     void connect();
     return () => { active = false; stop(); };
-  }, [photo]);
+  }, [video, photo, failed]);
   useEffect(() => {
     if (!photo) return;
     const local = URL.createObjectURL(photo);
@@ -46,7 +46,7 @@ export function AttachmentCameraDialog({ preserveOriginal = false, onConfirm, on
   }, [photo]);
 
   function capture() {
-    const element = video.current;
+    const element = video;
     if (!element?.videoWidth || !element.videoHeight) return;
     const canvas = document.createElement('canvas');
     const scale = preserveOriginal ? 1 : Math.min(1, 1920 / Math.max(element.videoWidth, element.videoHeight));
@@ -78,7 +78,7 @@ export function AttachmentCameraDialog({ preserveOriginal = false, onConfirm, on
   ]}>
     {failed && <Alert type="warning" showIcon title={english ? 'Camera unavailable. You can choose a saved photo instead.' : '相机不可用，可选择已保存的照片上传。'} />}
     {!photo && !ready && !failed && <Spin />}
-    {!photo && <video className="attachment-camera__video" ref={video} hidden={!ready || failed} muted playsInline />}
+    {!photo && <video className="attachment-camera__video" ref={setVideo} hidden={failed} autoPlay muted playsInline />}
     {photo && url && <img className="attachment-preview__image" src={url} alt={english ? 'Photo to upload' : '待上传照片'} />}
   </Modal>;
 }

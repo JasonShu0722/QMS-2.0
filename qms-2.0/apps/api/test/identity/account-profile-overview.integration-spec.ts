@@ -244,6 +244,35 @@ describe('account profile and own overview with real PostgreSQL and HTTP', () =>
       await blocker.end();
     }
   });
+  it('searches full names across pages without leaking namesakes or changing username and email matching', async () => {
+    const f = await fixture();
+    const other = await organization();
+    const fullName = '李小明 Ming';
+    const path = '/api/v1/admin/users';
+    const query = { organizationId: f.org.id, search: '小明' };
+    await prisma.user.createMany({ data: Array.from({ length: 21 }, (_, index) => ({
+      organizationId: f.org.id, username: 'before-' + index, passwordHash: 'test-only', accountType: 'INTERNAL' as const,
+    })) });
+    const target = await prisma.user.create({ data: {
+      organizationId: f.org.id, username: 'z-directory', fullName, email: 'sample@example.test', accountType: 'INTERNAL', passwordHash: 'test-only',
+    } });
+    const namesake = await person(other.id);
+    await prisma.user.update({ where: { id: namesake.id }, data: { fullName } });
+    await get(f.cookie, path).query(query).expect(403);
+    await grant(f.user.id, f.org.id, ['account:users:read']);
+    const cookie = await login(f.user.id);
+    const directory = await get(cookie, path).query({ organizationId: f.org.id }).expect(200);
+    expect(directory.body.findIndex((item: { id: string }) => item.id === target.id)).toBeGreaterThanOrEqual(20);
+    for (const search of [query.search, 'mInG', 'Z-DIR', 'SAMPLE@']) {
+      const response = await get(cookie, path).query({ ...query, search }).expect(200);
+      expect(response.body).toEqual([expect.objectContaining({ id: target.id, fullName })]);
+    }
+    await get(cookie, path).query({ ...query, status: 'DISABLED' }).expect(200, []);
+    await get(cookie, path).query({ ...query, search: '未登记姓名' }).expect(200, []);
+    await get(cookie, path).query({ ...query, organizationId: other.id }).expect(403);
+    await prisma.user.update({ where: { id: target.id }, data: { fullName: '李明' } });
+    await get(cookie, path).query(query).expect(200, []);
+  });
   it('requires transfer plus update and prevents foreign target access', async () => {
     const f = await fixture();
     const other = await organization();

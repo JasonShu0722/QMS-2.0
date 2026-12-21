@@ -52,6 +52,16 @@ describe('admin user lifecycle service', () => {
     expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: 'org-a', deletedAt: null, configurationRequired: false } }));
   });
 
+  it('matches full name alongside username and email within the authorized and filtered directory', async () => {
+    prisma.user.findMany.mockResolvedValue([]);
+    await service.list(actor, { organizationId: 'org-a', status: 'ACTIVE', search: 'Li' });
+    const matches = { contains: 'Li', mode: 'insensitive' };
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {
+      organizationId: 'org-a', deletedAt: null, configurationRequired: false, status: 'ACTIVE',
+      OR: expect.arrayContaining([{ username: matches }, { email: matches }, { fullName: matches }]),
+    } }));
+  });
+
   it('requests bounded summaries in chunks rather than truncating a user list at 100', async () => {
     const users = Array.from({ length: 205 }, (_, index) => ({ id: `user-${index}`, organizationId: 'org-a' }));
     prisma.user.findMany.mockResolvedValue(users);

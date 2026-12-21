@@ -42,6 +42,16 @@ describe('management responsibility HTTP boundary metadata', () => {
     }
   });
 
+  it('requires both structure and account visibility for the selected node roster', () => {
+    const handler = (OrganizationResponsibilityController.prototype as unknown as Record<string, object>).positionMembers;
+    expect(handler).toEqual(expect.any(Function));
+    expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.GET);
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe('position-members');
+    const access = Reflect.getMetadata(ACCESS_CONTEXT_METADATA, handler);
+    expect(access.organizationScope).toEqual({ source: 'params', field: 'organizationId', optional: false });
+    expect(access.featurePermissions({})).toEqual(['organization:structure:read', 'account:users:read']);
+  });
+
   it('passes the authenticated actor and server trace, never an actor from request data', async () => {
     const response = { id: randomUUID() };
     const service = Object.create(OrganizationResponsibilityService.prototype) as OrganizationResponsibilityService;
@@ -79,6 +89,12 @@ describe('management responsibility HTTP boundary metadata', () => {
     try {
       const document = SwaggerModule.createDocument(app, new DocumentBuilder().setTitle('Responsibilities').setVersion('1').build());
       const schemas = document.components!.schemas!;
+      expect(document.paths['/api/v1/organizations/{organizationId}/position-members']?.get?.parameters).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: 'departmentId', in: 'query', required: false }),
+        expect.objectContaining({ name: 'limit', in: 'query', required: false }),
+        expect.objectContaining({ name: 'offset', in: 'query', required: false }),
+      ]));
+      expect(schemas.PositionMemberDto).toMatchObject({ required: ['userId', 'username', 'fullName', 'positionNames'] });
       expect(schemas.CreateManagementBindingDto).toMatchObject({ required: ['departmentId', 'responsibility', 'positionId'] });
       expect(schemas.ResolvedManagementResponsibilityDto).toMatchObject({
         properties: {
