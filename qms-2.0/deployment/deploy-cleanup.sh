@@ -170,7 +170,8 @@ echo "Cleanup target=$target sha=${current:-unknown} dry_run=$dry_run"
 
 # Require the original label pair on legacy Compose builds or the new exact QMS labels.
 # A dangling digest needs the latter and no remaining tags or repository digests.
-image_format='{{.Id}}|{{range .RepoTags}}{{.}}{{end}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "io.ics-quality.qms.sha"}}|{{index .Config.Labels "io.ics-quality.qms.service"}}|{{range .RepoDigests}}{{.}}{{end}}'
+# JSON null distinguishes an absent label from "", "<no value>" or a conflicting string.
+image_format='{{.Id}}|{{range .RepoTags}}{{.}}{{end}}|{{with (index .Config "Labels")}}{{json (index . "com.docker.compose.project")}}|{{json (index . "com.docker.compose.service")}}|{{json (index . "io.ics-quality.qms.sha")}}|{{json (index . "io.ics-quality.qms.service")}}{{else}}null|null|null|null{{end}}|{{range .RepoDigests}}{{.}}{{end}}'
 check_image() {
   local ref=$1 image_id=${ids[$1]} details observed tags project service revision component digests sha
   reason='container image ID'
@@ -179,19 +180,21 @@ check_image() {
   [[ ${names[$image_id]} == 1 ]] || return 1
   reason='ownership or identity not established'
   details=$(docker image inspect --format "$image_format" "$ref" 2>/dev/null) || return 1
-  [[ "$details" != *$'\n'* ]] || return 1
+  [[ "$details" != *$'\n'* && "${details//[^|]/}" == '||||||' ]] || return 1
   IFS='|' read -r observed tags project service revision component digests <<< "$details"
   [[ "$observed" == "$image_id" ]] || return 1
   if [[ "$ref" == "$image_id" ]]; then
-    [[ -z "$tags$digests" && "$revision" =~ ^$sha_pattern$ && "$component" =~ ^(api|web)$ ]] || return 1
-    sha=$revision
+    [[ -z "$tags$digests" && ( $component == '"api"' || $component == '"web"' ) && $revision =~ ^\"($sha_pattern)\"$ ]] || return 1
+    sha=${BASH_REMATCH[1]}
   else
     sha=${ref#*:}
     [[ "$tags" == "$ref" || "$tags" == "docker.io/library/$ref" ]] || return 1
-    if [[ -n "$revision$component" ]]; then
-      [[ "$revision" == "$sha" && "$ref" == "qms2-foundation-$component:$sha" ]] || return 1
+    local expected=${ref#qms2-foundation-}
+    expected=\"${expected%%:*}\"
+    if [[ $revision == null && $component == null ]]; then
+      [[ $project == '"qms2-foundation"' && $service == "$expected" ]] || return 1
     else
-      [[ "$project" == qms2-foundation && "$ref" == "qms2-foundation-$service:$sha" ]] || return 1
+      [[ $revision == \""$sha"\" && $component == "$expected" ]] || return 1
     fi
   fi
   reason='runtime SHA'

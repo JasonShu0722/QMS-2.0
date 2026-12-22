@@ -20,7 +20,7 @@ const versions = [1, 2, 3, 4, 5, 6, 7];
 const pairs = versions.flatMap(n => [image('api', n), image('web', n, n + 40)]);
 const action = { args: ['--lock-held'], inherited: true };
 
-async function fixture(context, { images = pairs, containers = [], success = [2, 3, 4, 5, 6, 7, 1], approved = true } = {}) {
+async function fixture(context, { images = pairs, containers = [], success = [2, 3, 4, 5, 6, 7, 1], approved = true, labelsByRef = {} } = {}) {
   assert.ok(existsSync(helper), 'deployment cleanup helper must exist');
   const directory = await mkdtemp(join(tmpdir(), 'qms-retention-'));
   context.after(async () => {
@@ -77,8 +77,14 @@ docker() {
           const [repo, version, id] = line.split('|');
           const ref = repo === '<none>' ? id : `${repo}:${version}`;
           const service = repo === '<none>' ? 'web' : repo.split('-').pop();
-          const labels = repo === '<none>' ? `||${sha(22)}|web` : `qms2-foundation|${service}||`;
-          return `${quote(ref)}) printf '%s\\n' ${quote(`${id}|${repo === '<none>' ? '' : ref}|${labels}|`)};;`;
+          const labels = labelsByRef[ref] ?? (repo === '<none>' ? [null, null, sha(22), 'web'] : ['qms2-foundation', service, null, null]);
+          const details = values => quote([id, repo === '<none>' ? '' : ref, ...values, ''].join('|'));
+          // Docker renders a missing map key as <no value> unless the template encodes it explicitly.
+          return `${quote(ref)}) if [[ "$4" == *'{{json (index '* ]]; then
+            printf '%s\\n' ${details(labels.map(value => JSON.stringify(value)))}
+          else
+            printf '%s\\n' ${details(labels.map(value => value ?? '<no value>'))}
+          fi;;`;
         }).join('\n        ')}
         *) return 76;;
       esac ;;
@@ -110,6 +116,23 @@ ${source}
 
 const removed = r => r.calls.filter(c => c.startsWith('docker image rm ')).sort();
 const mutations = r => r.calls.filter(c => /\b(?:rm|prune)\b/.test(c));
+
+test('legacy Compose ownership requires absent QMS keys, never blank, partial or conflicting values', async context => {
+  const { run } = await fixture(context, { labelsByRef: {
+    [tag('web', 2)]: ['qms2-foundation', 'web', '', ''],
+    [tag('api', 3)]: ['qms2-foundation', 'api', sha(3), null],
+    [tag('web', 3)]: ['qms2-foundation', 'web', '<no value>', '<no value>'],
+    [tag('api', 4)]: [null, null, null, null],
+    [tag('web', 4)]: [null, null, sha(4), 'web'],
+  } });
+  const result = await run({ dry: '1' });
+  assert.equal(result.status, 0, result.output);
+  assert.deepEqual(result.stdout.split('\n').filter(line => line.startsWith('Candidate image ')).sort(), [
+    `Candidate image ${tag('api', 2)} ${imageId(2)}`,
+    `Candidate image ${tag('web', 4)} ${imageId(44)}`,
+  ]);
+  assert.deepEqual(mutations(result), []);
+});
 
 test('preview reports rollback versions, candidates and measured disk delta without mutation', async context => {
   const { run } = await fixture(context);
