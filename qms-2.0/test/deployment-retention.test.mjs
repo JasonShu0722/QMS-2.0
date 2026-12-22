@@ -20,7 +20,7 @@ const versions = [1, 2, 3, 4, 5, 6, 7];
 const pairs = versions.flatMap(n => [image('api', n), image('web', n, n + 40)]);
 const action = { args: ['--lock-held'], inherited: true };
 
-async function fixture(context, { images = pairs, containers = [], success = [2, 3, 4, 5, 6, 7, 1], approved = true } = {}) {
+async function fixture(context, { images = pairs, containers = [], success = [2, 3, 4, 5, 6, 7, 1], approved = true, labelsByRef = {} } = {}) {
   assert.ok(existsSync(helper), 'deployment cleanup helper must exist');
   const directory = await mkdtemp(join(tmpdir(), 'qms-retention-'));
   context.after(async () => {
@@ -77,8 +77,14 @@ docker() {
           const [repo, version, id] = line.split('|');
           const ref = repo === '<none>' ? id : `${repo}:${version}`;
           const service = repo === '<none>' ? 'web' : repo.split('-').pop();
-          const labels = repo === '<none>' ? `||${sha(22)}|web` : `qms2-foundation|${service}||`;
-          return `${quote(ref)}) printf '%s\\n' ${quote(`${id}|${repo === '<none>' ? '' : ref}|${labels}|`)};;`;
+          const labels = labelsByRef[ref] ?? (repo === '<none>' ? [null, null, sha(22), 'web'] : ['qms2-foundation', service, null, null]);
+          const details = values => quote([id, repo === '<none>' ? '' : ref, ...values, ''].join('|'));
+          // Docker renders a missing map key as <no value> unless the template encodes it explicitly.
+          return `${quote(ref)}) if [[ "$4" == *'{{json (index '* ]]; then
+            printf '%s\\n' ${details(labels.map(value => JSON.stringify(value)))}
+          else
+            printf '%s\\n' ${details(labels.map(value => value ?? '<no value>'))}
+          fi;;`;
         }).join('\n        ')}
         *) return 76;;
       esac ;;
@@ -87,7 +93,15 @@ docker() {
     'context inspect default '*'.Endpoints.docker.Host'*) printf 'unix:///var/run/docker.sock\n';;
     'buildx inspect qms2-deploy') printf 'Name: qms2-deploy\nDriver: docker-container\nNodes:\nName: qms2-deploy0\nEndpoint: default\nStatus: running\n';;
     'container inspect '*buildx_buildkit_qms2-deploy0*) [[ "$FAULT" != builder ]] && printf 'QMS_DEPLOY_BUILDER=qms2-deploy\n';;
+    'buildx du --help')
+      if [[ "$FAULT" == old-* ]]; then printf '  --verbose   Provide a more verbose output\n'; else printf '  --format string  Format the output\n'; fi;;
+    'exec buildx_buildkit_qms2-deploy0 buildctl --addr unix:///run/buildkit/buildkitd.sock du --format '*)
+      [[ "$FAULT" == old-* ]] || return 66
+      if [[ "$FAULT" == old-error ]]; then return 125; fi
+      if [[ "$FAULT" == old-invalid ]]; then printf 'cache1|true\nbad|true|false\n'; return 0; fi
+      if [[ ! -e "$root/pruned" ]]; then printf 'cache1|true\ncache2|false\n'; fi;;
     'buildx du --builder qms2-deploy '*)
+      [[ "$FAULT" != old-* && "$FAULT" != du-error ]] || return 125
       if [[ ! -e "$root/pruned" ]]; then printf 'cache1|true\ncache2|false\n'; fi;;
     'buildx prune --builder qms2-deploy --force --filter id~=^(cache1)$') touch "$root/pruned";;
     *) printf 'Unexpected Docker operation\n' >&2; return 66;;
@@ -111,6 +125,23 @@ ${source}
 const removed = r => r.calls.filter(c => c.startsWith('docker image rm ')).sort();
 const mutations = r => r.calls.filter(c => /\b(?:rm|prune)\b/.test(c));
 
+test('legacy Compose ownership requires absent QMS keys, never blank, partial or conflicting values', async context => {
+  const { run } = await fixture(context, { labelsByRef: {
+    [tag('web', 2)]: ['qms2-foundation', 'web', '', ''],
+    [tag('api', 3)]: ['qms2-foundation', 'api', sha(3), null],
+    [tag('web', 3)]: ['qms2-foundation', 'web', '<no value>', '<no value>'],
+    [tag('api', 4)]: [null, null, null, null],
+    [tag('web', 4)]: [null, null, sha(4), 'web'],
+  } });
+  const result = await run({ dry: '1' });
+  assert.equal(result.status, 0, result.output);
+  assert.deepEqual(result.stdout.split('\n').filter(line => line.startsWith('Candidate image ')).sort(), [
+    `Candidate image ${tag('api', 2)} ${imageId(2)}`,
+    `Candidate image ${tag('web', 4)} ${imageId(44)}`,
+  ]);
+  assert.deepEqual(mutations(result), []);
+});
+
 test('preview reports rollback versions, candidates and measured disk delta without mutation', async context => {
   const { run } = await fixture(context);
   const result = await run({ dry: '1' });
@@ -121,6 +152,36 @@ test('preview reports rollback versions, candidates and measured disk delta with
   assert.match(result.stdout, /net_free_bytes=-?\d+ remaining_bytes=\d+/);
   assert.match(result.stdout, /image_candidates=6 images_removed=0 cache_candidates=1 cache_removed=0/);
   assert.deepEqual(mutations(result), []);
+});
+
+test('Buildx 0.27 reads the same reviewed IDs via the dedicated BuildKit socket before and after prune', async context => {
+  const { run } = await fixture(context, { approved: false });
+  const modern = await run({ dry: '1' });
+  const preview = await run({ dry: '1', fault: 'old-client' });
+  assert.equal(preview.status, 0, preview.output);
+  assert.deepEqual(mutations(preview), []);
+  const digest = modern.stdout.match(/review_sha256=([a-f0-9]{64})/)[1];
+  assert.ok(preview.stdout.includes('review_sha256=' + digest));
+  const result = await run({ args: ['--apply', digest], fault: 'old-client' });
+  assert.equal(result.status, 0, result.output);
+  assert.equal(result.calls.filter(c => c.startsWith('docker exec buildx_buildkit_qms2-deploy0 buildctl ')).length, 2);
+  assert.deepEqual(result.calls.filter(c => c.includes('prune --builder')), ['docker buildx prune --builder qms2-deploy --force --filter id~=^(cache1)$']);
+  assert.match(result.stdout, /cache_candidates=1 cache_removed=1/);
+});
+
+test('failed or malformed cache inventory cannot authorize a partial first cleanup', async context => {
+  const { run, root } = await fixture(context, { approved: false });
+  for (const fault of ['old-error', 'old-invalid', 'du-error']) {
+    const preview = await run({ dry: '1', fault });
+    assert.notEqual(preview.status, 0, preview.output);
+    assert.doesNotMatch(preview.stdout, /Candidate cache/);
+    const digest = preview.stdout.match(/review_sha256=([a-f0-9]{64})/)[1];
+    const first = await run({ args: ['--apply', digest], fault });
+    assert.notEqual(first.status, 0);
+    assert.deepEqual(mutations(first), []);
+    assert.ok(!existsSync(join(root, 'cleanup-approved-v1')));
+    if (fault === 'du-error') assert.ok(!first.calls.some(c => c.startsWith('docker exec ')));
+  }
 });
 
 test('requires the deployment lock, explicit authorization and the first reviewed inventory', async context => {
