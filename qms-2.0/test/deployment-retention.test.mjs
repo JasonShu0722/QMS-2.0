@@ -93,7 +93,15 @@ docker() {
     'context inspect default '*'.Endpoints.docker.Host'*) printf 'unix:///var/run/docker.sock\n';;
     'buildx inspect qms2-deploy') printf 'Name: qms2-deploy\nDriver: docker-container\nNodes:\nName: qms2-deploy0\nEndpoint: default\nStatus: running\n';;
     'container inspect '*buildx_buildkit_qms2-deploy0*) [[ "$FAULT" != builder ]] && printf 'QMS_DEPLOY_BUILDER=qms2-deploy\n';;
+    'buildx du --help')
+      if [[ "$FAULT" == old-* ]]; then printf '  --verbose   Provide a more verbose output\n'; else printf '  --format string  Format the output\n'; fi;;
+    'exec buildx_buildkit_qms2-deploy0 buildctl --addr unix:///run/buildkit/buildkitd.sock du --format '*)
+      [[ "$FAULT" == old-* ]] || return 66
+      if [[ "$FAULT" == old-error ]]; then return 125; fi
+      if [[ "$FAULT" == old-invalid ]]; then printf 'cache1|true\nbad|true|false\n'; return 0; fi
+      if [[ ! -e "$root/pruned" ]]; then printf 'cache1|true\ncache2|false\n'; fi;;
     'buildx du --builder qms2-deploy '*)
+      [[ "$FAULT" != old-* && "$FAULT" != du-error ]] || return 125
       if [[ ! -e "$root/pruned" ]]; then printf 'cache1|true\ncache2|false\n'; fi;;
     'buildx prune --builder qms2-deploy --force --filter id~=^(cache1)$') touch "$root/pruned";;
     *) printf 'Unexpected Docker operation\n' >&2; return 66;;
@@ -144,6 +152,36 @@ test('preview reports rollback versions, candidates and measured disk delta with
   assert.match(result.stdout, /net_free_bytes=-?\d+ remaining_bytes=\d+/);
   assert.match(result.stdout, /image_candidates=6 images_removed=0 cache_candidates=1 cache_removed=0/);
   assert.deepEqual(mutations(result), []);
+});
+
+test('Buildx 0.27 reads the same reviewed IDs via the dedicated BuildKit socket before and after prune', async context => {
+  const { run } = await fixture(context, { approved: false });
+  const modern = await run({ dry: '1' });
+  const preview = await run({ dry: '1', fault: 'old-client' });
+  assert.equal(preview.status, 0, preview.output);
+  assert.deepEqual(mutations(preview), []);
+  const digest = modern.stdout.match(/review_sha256=([a-f0-9]{64})/)[1];
+  assert.ok(preview.stdout.includes('review_sha256=' + digest));
+  const result = await run({ args: ['--apply', digest], fault: 'old-client' });
+  assert.equal(result.status, 0, result.output);
+  assert.equal(result.calls.filter(c => c.startsWith('docker exec buildx_buildkit_qms2-deploy0 buildctl ')).length, 2);
+  assert.deepEqual(result.calls.filter(c => c.includes('prune --builder')), ['docker buildx prune --builder qms2-deploy --force --filter id~=^(cache1)$']);
+  assert.match(result.stdout, /cache_candidates=1 cache_removed=1/);
+});
+
+test('failed or malformed cache inventory cannot authorize a partial first cleanup', async context => {
+  const { run, root } = await fixture(context, { approved: false });
+  for (const fault of ['old-error', 'old-invalid', 'du-error']) {
+    const preview = await run({ dry: '1', fault });
+    assert.notEqual(preview.status, 0, preview.output);
+    assert.doesNotMatch(preview.stdout, /Candidate cache/);
+    const digest = preview.stdout.match(/review_sha256=([a-f0-9]{64})/)[1];
+    const first = await run({ args: ['--apply', digest], fault });
+    assert.notEqual(first.status, 0);
+    assert.deepEqual(mutations(first), []);
+    assert.ok(!existsSync(join(root, 'cleanup-approved-v1')));
+    if (fault === 'du-error') assert.ok(!first.calls.some(c => c.startsWith('docker exec ')));
+  }
 });
 
 test('requires the deployment lock, explicit authorization and the first reviewed inventory', async context => {

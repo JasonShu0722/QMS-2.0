@@ -218,14 +218,21 @@ for ref in "${!ids[@]}"; do
 done
 
 collect_cache() {
-  local listing id reclaimable
+  local help listing row
   cache=()
   dedicated_builder || return 1
-  listing=$(docker buildx du --builder "$builder_name" --format '{{.ID}}|{{.Reclaimable}}') || return 1
-  while IFS='|' read -r id reclaimable; do
-    [[ -n "$id" ]] || continue
-    [[ "$id" =~ ^[a-z0-9]+$ && "$reclaimable" =~ ^(true|false)$ ]] || return 1
-    if [[ "$reclaimable" == true ]]; then cache+=("$id"); fi
+  help=$(docker buildx du --help) || return 1
+  if [[ "$help" == *--format* ]]; then
+    listing=$(docker buildx du --builder "$builder_name" --format '{{.ID}}|{{.Reclaimable}}') || return 1
+  else
+    # Buildx 0.27 has no du --format. Query only the verified node's local socket.
+    listing=$(docker exec "buildx_buildkit_${builder_name}0" buildctl --addr unix:///run/buildkit/buildkitd.sock \
+      du --format '{{range .}}{{.ID}}|{{not .InUse}}{{"\n"}}{{end}}') || return 1
+  fi
+  [[ -n "$listing" ]] || return 0
+  while IFS= read -r row; do
+    [[ "$row" =~ ^([a-z0-9]+)\|(true|false)$ ]] || return 1
+    if [[ ${BASH_REMATCH[2]} == true ]]; then cache+=("${BASH_REMATCH[1]}"); fi
   done <<< "$listing"
 }
 if [[ ${QMS_BUILD_FALLBACK:-} == 1 ]] || ! collect_cache; then
@@ -249,6 +256,7 @@ echo "review_sha256=$digest"
 
 if [[ "$dry_run" == 0 ]]; then
   if [[ -n "$review" ]]; then
+    (( status == 0 )) || fail 'Incomplete cache inventory for first cleanup'
     (( kept == 3 )) || fail 'Insufficient rollback evidence for first cleanup'
     if (( ${#bootstrap[@]} )); then
       imported=$(mktemp "$qms_root/.history.XXXXXXXX")
