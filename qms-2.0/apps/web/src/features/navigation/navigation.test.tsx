@@ -21,7 +21,7 @@ const hiddenSupplierEntries = [
   ['/app/supplier-ppap', 'supplier-ppap:read'],
   ['/app/supplier-asn', 'supplier-asn:read'],
 ] as const;
-const supplierSidebarPaths = ['/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/site-scanning'];
+const supplierSidebarPaths = ['/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/material-defects', '/app/material-analysis', '/app/site-scanning'];
 
 describe('portal navigation', () => {
   beforeEach(() => {
@@ -32,6 +32,7 @@ describe('portal navigation', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ organizationId: 'org', items: [], total: 0, permissions: [
       'problem-index:read', 'supplier-quality:problems:read', 'supplier-quality:issues:read',
       'supplier-incoming:inspections:read', 'supplier-incoming:key-materials:read', 'supplier-incoming:defects:read',
+      'material-defects:ledger:read', 'material-analysis:requests:read',
       ...hiddenSupplierEntries.map(([, grant]) => grant),
       'supplier-barcode:read', 'supplier-barcode:scan', 'process-quality:defects:read', 'customer-quality:complaints:read',
       'new-product-quality:projects:read', 'audit-management:read', 'coordinate-inspection:read',
@@ -56,6 +57,20 @@ describe('portal navigation', () => {
     expect(activeInternalDomain(path)?.path).toBe(path);
     expect(internalEntryAccess(path, { status: 'ready', grants: new Set([grant]) }, 'route')).toBe('allowed');
     expect(internalEntryAccess(path, { status: 'ready', grants: new Set() }, 'route')).toBe('denied');
+  });
+
+  it.each([
+    ['/app/material-defects', '物料不良一元表', 'material-defects:ledger:read'],
+    ['/app/material-analysis', '物料解析', 'material-analysis:requests:read'],
+  ])('protects the supplier quality entry %s with its own grant', (path, label, grant) => {
+    const supplierDomain = internalDomains.find(domain => domain.label === '供应商质量');
+    expect(supplierDomain?.children.find(entry => entry.path === path)?.label).toBe(label);
+    const authorized = { status: 'ready', grants: new Set([grant]) } as const;
+    const unrelated = { status: 'ready', grants: new Set(['supplier-incoming:defects:read']) } as const;
+    expect(internalEntryAccess(path, authorized, 'route')).toBe('allowed');
+    expect(internalEntryAccess(path, authorized, 'link')).toBe('allowed');
+    expect(internalEntryAccess(path, unrelated, 'route')).toBe('denied');
+    expect(internalEntryAccess(path, unrelated, 'link')).toBe('denied');
   });
 
   it('shows the internal workbench with full domain navigation', async () => {

@@ -550,7 +550,7 @@
           },
           {
             "path": "apps/web/src/i18n/Language.tsx",
-            "sha256": "e92e7d55371584754e8e37ee461900f6cce18d3fd506d1dae458a552355b61fc"
+            "sha256": "375e5195c430887c95ea9e3c57c23ccf67ece43de1b22a5ce46d9f39636af789"
           },
           {
             "path": "apps/web/component-project-preview.html",
@@ -618,7 +618,7 @@
           },
           {
             "path": "apps/web/src/features/tasks/MyTasksPage.tsx",
-            "sha256": "c98f3a51f6ebceae6d3cba0bf5ee616001c5a57af6e3b643c5a7aaf63c253814"
+            "sha256": "7a88702057aa0c21e8b4a0d607e0f73cdf7a1b9182a58c592c309ad6badc60af"
           },
           {
             "path": "apps/web/src/features/tasks/ClosureTaskInbox.tsx",
@@ -646,7 +646,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "59fe8d08533bc74ccccfdc2242fe0549922c5039238d5f19374e473eef71605c"
+            "sha256": "892b53ccf65c8efc5d26928c5f145664ea32dffb7bac807ae4edcfadc568ac3a"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
@@ -738,7 +738,7 @@
           },
           {
             "path": "apps/web/src/layouts/InternalLayout.tsx",
-            "sha256": "f5b6765201dd63e9c504aabb0fe3512a8f1b1728e058e2fd26f4e3eaa0d9f806"
+            "sha256": "8f5c019e5e1b5266dbac2291b4c2a52129e1df81e53c040e71f9a0eb988d54e4"
           },
           {
             "path": "apps/web/src/layouts/sidebarState.ts",
@@ -830,11 +830,11 @@
           },
           {
             "path": "apps/web/src/features/supplier-incoming/IncomingDefectLedgerPage.tsx",
-            "sha256": "998e23fa1560b32f969b40f587e27a850cff4c612ef62f59c5acd7e7b0d750e1"
+            "sha256": "1f0400e6c92b81fcfd808bff66b5b95564c175db362ea681b845961069db84db"
           },
           {
             "path": "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx",
-            "sha256": "73f836991fe7f109af4a4c60085213d0295ba108592709afcb161b10583332f1"
+            "sha256": "0b1dd30454e9daa8f39a9b6b96f94701d8991f828d9a2128e648751e59ae23d9"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-import-panel.tsx",
@@ -946,9 +946,9 @@
       "status": "active",
       "review": {
         "owner": "QMS 工程维护者（阶段五总规划）",
-        "reviewedOn": "2026-09-24",
+        "reviewedOn": "2026-12-23",
         "maxAgeDays": 90,
-        "reason": "对照 QMS 1.0 规格、功能需求和 QMS 2.0 当前阶段状态，建立阶段五的覆盖补齐与分析增强入口。",
+        "reason": "2026-12-23 复核阶段五总设计和计划、D2/E1/F4/C6 四组专项设计和计划及 62 项覆盖台账。10 份登记来源摘要一致，专项仍为 partial，历史验收与当前未覆盖范围分开记录。",
         "sources": [
           {
             "path": "../docs/superpowers/specs/2026-09-24-qms-2.0-phase-5-coverage-and-enhancement-design.md",
@@ -1106,13 +1106,13 @@
       "status": "active",
       "review": {
         "owner": "QMS 工程维护者（本轮 Codex 核对）",
-        "reviewedOn": "2026-12-22",
+        "reviewedOn": "2026-12-23",
         "maxAgeDays": 90,
         "reason": "复核MAINT-001在REQ-0022账号两区与设置改动后的来源，保留已通过局部回归、未完成联合门禁及其余Ant Design提示的区别，不关闭全局事项；MAINT-002容量和MAINT-003生产观测边界未变。 N1本地组织治理实现与冻结验证已复核，未推送/部署，原型/机器/浏览器/生产证据分开，不扩大OpenClaw或历史授权。 2026-10-30核对MAINT-001/003变动来源及事实，保持开放与原截止日；未执行全站弃用迁移或生产监控验收。 2026-10-31 REQ0033核对MAINT001三处视觉/标题来源，List/Space弃用仍在，维持open与原due；001事实同步，不把局部测试或本轮视觉优化当弃用迁移完成。 2026-10-31 REQ0033-fix1人工验收FAIL返修：按实际差异/独立SPEC及QUALITY核对弹窗、抽屉、子组件、导入和条件风险提示；保业务请求/权限/流程/恢复边界，原机器发布不作为文案验收，维护项open和due不变，机器人只读/禁止生产操作边界不变；新回归/CI与人工重验单列。 2026-10-31 REQ-0034相关来源实际复核：审核标准只有动态字段标签补充，弃用组件与原限制仍在；MAINT-001保留open及2026-11-23原期限，不把页面统一或规范同步当作兼容迁移完成。 2026-10-31 REQ-0034接续复核：审核标准目录新增真实分页候选、动态字段标签与原List/Space/Drawer并存；MAINT-001仍open，原reviewDue2026-11-23不变，未以局部验证关闭事项。 2026-11-01实际复核MAINT003运维发布来源新增：仅该次快照/健康/builder事实接续，非持续告警闭环；仍open及原2026-11-23，不据机器发布关闭或延期。 本轮 #291～294 复核。MAINT-003 保持开放，发布后磁盘读数不替代持续可观测性，维护流程和到期日不变。 #291 复核 MAINT-003 手册来源，告警验收仍独立，保留开放状态和复核期限。 复核 #291 缓存读取兼容及首次清单失败保护，不变更权限或持续监控验收。",
         "sources": [
           {
             "path": "governance/maintenance-items.json",
-            "sha256": "2821134269940d54c9611b3e2b0ebadcaf57e832b85580a5329efe18728378e0"
+            "sha256": "4acfd0b5f4b92cae7ed319d08942cf9d2dcc261e319903ea613bc8c42f2f9b52"
           },
           {
             "path": "governance/operability-alerts.json",

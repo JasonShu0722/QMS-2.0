@@ -20,11 +20,17 @@ import { EightDOperationReceipt } from '../internal-eight-d/EightDOperationRecei
 import { EightDChapterViewport } from '../internal-eight-d/EightDChapterViewport';
 import { eightDDomain, type InternalEightDDomain } from '../internal-eight-d/domain';
 import type { RenderInternalEightDSourcePicker } from '../internal-eight-d/source-picker';
+import { MaterialAnalysisRelated } from '../material-analysis/MaterialAnalysisRelated';
 export type { InternalEightDDomain } from '../internal-eight-d/domain';
 export type { InternalEightDSourcePickerProps, RenderInternalEightDSourcePicker } from '../internal-eight-d/source-picker';
 
 type Attempt = { path: string; method: 'POST' | 'PUT'; body: EightDWriteBody; key: string };
 type WorkspaceProps = { problemId: string; domain?: InternalEightDDomain; title?: string; back?: ReactNode; renderSourcePicker?: RenderInternalEightDSourcePicker; onRefresh?: () => void; onAccessDenied?: (cause: unknown) => void; fromAssignedTask?: boolean };
+const analysisSourceKinds = {
+  process: { sourceDomain: 'process-quality', sourceType: 'process-defect' },
+  customer: { sourceDomain: 'customer-quality', sourceType: 'customer-complaint' },
+  'new-product': { sourceDomain: 'new-product-quality', sourceType: 'new-product-defect-selection' },
+} satisfies Record<InternalEightDDomain, { sourceDomain: string; sourceType: string }>;
 export function ProcessEightDWorkspace({ problemId, domain = 'process', ...props }: WorkspaceProps) {
   eightDDomain(domain);
   const session = useWorkTabsStore(state => state.sessionScope);
@@ -306,7 +312,14 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
       <Tabs activeKey={tab} onChange={value => { if (!locked && !action) { if (pendingPanels.current.size) requestLeave(() => setTab(value)); else setTab(value); } }} items={[
         { key: 'workspace', label: text('工作区', 'Workspace'), children: tab === 'workspace' ? <EightDChapterViewport><EightDDocumentEditor
           domain={domain} problemId={problemId} document={draft} chapterTarget={fieldTarget} mode="workspace"
-          overview={riskDetails => <EightDProblemInput domain={domain} organizationId={report.organizationId} sources={report.sources} severity={report.severity} riskDetails={riskDetails} />}
+          overview={riskDetails => <>
+            <EightDProblemInput domain={domain} organizationId={report.organizationId} sources={report.sources} severity={report.severity} riskDetails={riskDetails} />
+            <MaterialAnalysisRelated organizationId={report.organizationId} sources={report.sources.map(source => ({
+              sourceId: 'sourceId' in source ? source.sourceId : source.defectId,
+              sourceSnapshot: source.snapshot,
+              ...analysisSourceKinds[domain],
+            }))} />
+          </>}
           problemFacts={problemFacts}
           teamOptionsPath={`${eightDPath(problemId, domain)}/team-options`} teamOrganizationId={report.organizationId}
           submissionChecks={activeChecks ? activeChecks.issues : dirty ? undefined : report.submissionIssues}

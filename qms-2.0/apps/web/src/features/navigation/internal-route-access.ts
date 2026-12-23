@@ -19,6 +19,8 @@ const rules = {
   '/app/supplier-incoming/key-materials': 'supplier-incoming:key-materials:read',
   '/app/supplier-incoming/defects': 'supplier-incoming:defects:read',
   '/app/supplier-incoming/problems': { all: ['supplier-incoming:defects:read', 'supplier-quality:issues:read'] },
+  '/app/material-defects': 'material-defects:ledger:read',
+  '/app/material-analysis': 'material-analysis:requests:read',
   '/app/supplier-concession': 'supplier-concession:requests:read',
   '/app/supplier-admission': 'supplier-admission:documents:read',
   '/app/supplier-pcn': 'supplier-pcn:requests:read',

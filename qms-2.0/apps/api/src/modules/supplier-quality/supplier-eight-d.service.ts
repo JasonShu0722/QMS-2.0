@@ -1,4 +1,5 @@
 import { readIncomingReportSources } from './incoming-followup-read.js';
+import { readSupplierAnalysisSources } from './supplier-analysis-sources.read-model.js';
 import { HttpException, Injectable } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { isISO8601, isUUID } from 'class-validator';
@@ -1337,6 +1338,9 @@ export class SupplierEightDService {
       sqeUserId: c.sqeUserId, sqeAssignmentId: c.sqeAssignmentId, responsibleSectionDepartmentId: c.responsibleSectionDepartmentId, document,
       ...(c.incomingSourceId && actor.accountType === 'INTERNAL' ? { collaboratorUserIds: c.collaboratorUserIds, professionalUserId: c.professionalUserId!,
         incomingSources: await readIncomingReportSources(tx, c.organizationId, record.supplier.id) } : {}),
+      ...(!c.incomingSourceId && actor.accountType === 'INTERNAL' ? {
+        analysisSources: await readSupplierAnalysisSources(tx, actor, c.organizationId, record.supplier.id),
+      } : {}),
       submittedRevisionId: c.submittedRevisionId, approvedRevisionId: c.approvedRevisionId, analysisDueAt: iso(c.analysisDueAt), analysisCompletedAt: iso(c.analysisCompletedAt),
       submissionDueAt: iso(c.submissionDueAt), submittedAt: submitted?.createdAt.toISOString() ?? null, closureDueAt: iso(c.closureDueAt), closedAt: iso(c.closedAt), releasedToSupplierAt: iso(record.supplier.releasedToSupplierAt), allowedActions: actions,
       ...(issues ? { submissionIssues: issues } : {}),

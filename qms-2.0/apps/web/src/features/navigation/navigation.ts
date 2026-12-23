@@ -9,6 +9,8 @@ export const internalNavigation: NavigationItem[] = [
   { label: '重点物料检查', path: '/app/supplier-incoming/key-materials', icon: ClipboardCheck },
   { label: '来料不良台账', path: '/app/supplier-incoming/defects', icon: ShieldAlert },
   { label: '来料问题跟进', path: '/app/supplier-incoming/problems', icon: Target },
+  { label: '物料不良一元表', path: '/app/material-defects', icon: ShieldAlert },
+  { label: '物料解析', path: '/app/material-analysis', icon: FileText },
   { label: '特采管理', path: '/app/supplier-concession', icon: BadgeCheck, context: [{ label: '特采申请', path: '/app/supplier-concession' }] },
   { label: '供应商质量资料', path: '/app/supplier-admission', icon: FileText, context: [{ label: '资料提交与审核', path: '/app/supplier-admission' }] },
   { label: 'PCN 变更', path: '/app/supplier-pcn', icon: Repeat2, context: [{ label: '供应商变更申报与审批', path: '/app/supplier-pcn' }] },
@@ -37,7 +39,7 @@ export const internalNavigation: NavigationItem[] = [
 ];
 export const internalDomains = [
   { label: '质量数据', path: '/app/quality-data', icon: Gauge, paths: ['/app/quality-data', '/app/problem-center', '/app/task-statistics', '/app/risk-dashboard'] },
-  { label: '供应商质量', path: '/app/supplier-quality', icon: Users, paths: ['/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/site-scanning'] },
+  { label: '供应商质量', path: '/app/supplier-quality', icon: Users, paths: ['/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/material-defects', '/app/material-analysis', '/app/site-scanning'] },
   { label: '制程质量', path: '/app/process-quality', icon: Target, paths: ['/app/process-quality', '/app/process-quality/problems', '/app/process-quality/shipment-reports'] },
   { label: '客户质量', path: '/app/customer-quality', icon: MessageSquareWarning, paths: ['/app/customer-quality', '/app/customer-quality/problems'] },
   { label: '新品质量', path: '/app/new-product-quality', icon: Target, paths: ['/app/new-product-quality', '/app/new-product-quality/problems'] },

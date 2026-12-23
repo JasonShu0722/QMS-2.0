@@ -1,0 +1,78 @@
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { HttpException, Injectable } from '@nestjs/common';
+import { adminError, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { AuditLogService } from '../audit-log/audit-log.service.js';
+import { CustomerComplaintLedgerService } from '../customer-quality/customer-complaint-ledger.service.js';
+import { ProcessDefectLedgerService } from '../process-quality/process-defect-ledger.service.js';
+import { IncomingDefectService } from '../supplier-incoming/incoming-defect.service.js';
+import { analysisError } from './material-analysis-policy.js';
+import type { MaterialAnalysisSourceAccess, MaterialAnalysisSourceFacts, MaterialAnalysisSourceRef } from './material-analysis-source.js';
+
+@Injectable()
+export class MaterialAnalysisSourceAccessService implements MaterialAnalysisSourceAccess {
+  constructor(
+    private readonly process: ProcessDefectLedgerService,
+    private readonly customer: CustomerComplaintLedgerService,
+    private readonly incoming: IncomingDefectService,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  async read(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef, lock: boolean): Promise<MaterialAnalysisSourceFacts | null> {
+    if (ref.domain === 'CUSTOMER') return this.customer.materialAnalysisFacts(tx, actor, ref.id);
+    const source = await this.confirmableFacts(tx, actor, ref, lock);
+    if (!source) return null;
+    const organizationId = actor.scopeOrganizationId ?? actor.organizationId;
+    const previous = await tx.materialAnalysisSourceCompletion.findUnique({ where: { organizationId_sourceDomain_sourceId: {
+      organizationId, sourceDomain: ref.domain, sourceId: ref.id,
+    } } });
+    return { ...source.facts, analysisCompleted: !!previous && isDeepStrictEqual(previous.basis, source.basis) };
+  }
+
+  async confirm(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef, expectedVersion: number, rawConclusion?: string): Promise<void> {
+    if (ref.domain === 'CUSTOMER') analysisError('MATERIAL_ANALYSIS_USE_CUSTOMER_LEDGER', 409);
+    await this.authorizeConfirmation(tx, actor, ref);
+    const source = await this.confirmableFacts(tx, actor, ref, true);
+    if (!source?.facts.eligible) analysisError('MATERIAL_ANALYSIS_SOURCE_NOT_ELIGIBLE', 409);
+    await this.authorizeConfirmation(tx, actor, ref);
+    if (source.facts.version !== expectedVersion) adminError('CONCURRENCY_CONFLICT', 409);
+    const conclusion = rawConclusion?.trim() || ('analysisProgress' in source.basis ? source.basis.analysisProgress : null)?.trim();
+    if (!conclusion || conclusion.length > 10_000) analysisError('MATERIAL_ANALYSIS_CONCLUSION_REQUIRED', 400);
+    const organizationId = actor.scopeOrganizationId ?? actor.organizationId;
+    const key = { organizationId, sourceDomain: ref.domain, sourceId: ref.id };
+    const completion = { sourceVersion: expectedVersion, basis: source.basis, conclusion, confirmedById: actor.id, confirmedAt: new Date() };
+    await tx.materialAnalysisSourceCompletion.upsert({ where: { organizationId_sourceDomain_sourceId: key },
+      create: { ...key, ...completion }, update: completion });
+    await this.audit.record({ organizationId, actorUserId: actor.id, action: 'MATERIAL_ANALYSIS_SOURCE_CONFIRMED',
+      resourceType: ref.domain === 'PROCESS' ? 'ProcessDefect' : 'supplier-incoming-defect', resourceId: ref.id,
+      outcome: 'SUCCESS', traceId: randomUUID(), metadata: { resourceVersion: expectedVersion } }, tx);
+  }
+
+  async canConfirm(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef): Promise<boolean> {
+    if (ref.domain === 'CUSTOMER') return false;
+    try {
+      await this.authorizeConfirmation(tx, actor, ref);
+      return true;
+    } catch (cause) {
+      if (cause instanceof HttpException && cause.getStatus() === 403) return false;
+      throw cause;
+    }
+  }
+
+  private authorizeConfirmation(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef) {
+    return ref.domain === 'PROCESS' ? this.process.authorizeMaterialAnalysisConfirmation(tx, actor)
+      : this.incoming.authorizeMaterialAnalysisConfirmation(tx, actor);
+  }
+
+  private async confirmableFacts(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef, lock: boolean) {
+    if (ref.domain === 'PROCESS') {
+      const result = await this.process.materialAnalysisFacts(tx, actor, ref.id, ref.materialId, lock);
+      if (!result) return null;
+      const { analysisProgress, analysisRevision, ...facts } = result;
+      return { facts, basis: { analysisProgress, analysisRevision } };
+    }
+    const { analysisRevision, ...facts } = await this.incoming.materialAnalysisFacts(tx, actor, ref.id, lock);
+    return { facts, basis: { analysisRevision, materialCode: facts.materialCode, supplierId: facts.supplierId,
+      materialBatch: facts.materialBatch, defectDescription: facts.defectDescription, traceCode: facts.traceCode } };
+  }
+}

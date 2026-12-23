@@ -32,6 +32,8 @@ const SupplierIncomingPage = lazy(() => import('../features/supplier-incoming/Su
 const IncomingDefectLedgerPage = lazy(() => import('../features/supplier-incoming/IncomingDefectLedgerPage').then(module => ({ default: module.IncomingDefectLedgerPage })));
 const KeyMaterialInspectionPage = lazy(() => import('../features/supplier-incoming/KeyMaterialInspectionPage').then(module => ({ default: module.KeyMaterialInspectionPage })));
 const IncomingProblemFollowupPage = lazy(() => import('../features/supplier-incoming/IncomingProblemFollowupPage').then(module => ({ default: module.IncomingProblemFollowupPage })));
+const MaterialDefectsPage = lazy(() => import('../features/material-defects/MaterialDefectsPage').then(module => ({ default: module.MaterialDefectsPage })));
+const MaterialAnalysisPage = lazy(() => import('../features/material-analysis/MaterialAnalysisPage').then(module => ({ default: module.MaterialAnalysisPage })));
 const TaskStatisticsPage = lazy(() => import('../features/tasks/TaskStatisticsPage').then(module => ({ default: module.TaskStatisticsPage })));
 const CoordinateInspectionPage = lazy(() => import('../features/coordinate-inspection/CoordinateInspectionPage').then(module => ({ default: module.CoordinateInspectionPage })));
 const SupplierPerformancePage = lazy(() => import('../features/supplier-performance/SupplierPerformancePage').then(module => ({ default: module.SupplierPerformancePage })));
@@ -65,6 +67,8 @@ const pages = {
   '/app/supplier-incoming/defects': <IncomingDefectLedgerPage />,
   '/app/supplier-incoming/key-materials': <KeyMaterialInspectionPage />,
   '/app/supplier-incoming/problems': <IncomingProblemFollowupPage />,
+  '/app/material-defects': <MaterialDefectsPage />,
+  '/app/material-analysis': <MaterialAnalysisPage />,
   '/app/supplier-concession': <SupplierConcessionPage />,
   '/app/supplier-admission': <SupplierAdmissionPage />,
   '/app/supplier-pcn': <SupplierPcnPage />,

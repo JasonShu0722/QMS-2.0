@@ -65,7 +65,7 @@ export function useIncomingBatchActions<Row extends Versioned>({ path, organizat
   };
 }
 
-function IncomingBatchDialog({ path, organizationId, items, label, dispositions, close, onDenied, onChanged }: {
+export function IncomingBatchDialog({ path, organizationId, items, label, dispositions, close, onDenied, onChanged }: {
   path: string; organizationId?: string; items: Target[]; label?: string; dispositions?: { value: Disposition; label: string }[];
   close: () => void; onDenied: () => void; onChanged: (ids: string[], deleted: boolean) => void;
 }) {

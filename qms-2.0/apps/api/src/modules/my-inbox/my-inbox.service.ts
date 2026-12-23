@@ -4,6 +4,7 @@ import { assertActiveAuthentication } from '../../common/security/session-securi
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { CustomerComplaintAnalysisService } from '../customer-quality/customer-complaint-analysis.service.js';
+import { MaterialAnalysisService } from '../material-analysis/material-analysis.service.js';
 import { ProcessEightDTaskService } from '../process-quality/process-eight-d-task.service.js';
 import { SupplierEightDTaskService } from '../supplier-quality/supplier-eight-d-task.service.js';
 import { SupplierQualityService } from '../supplier-quality/supplier-quality.service.js';
@@ -32,7 +33,7 @@ export class MyInboxService {
     private readonly process: ProcessEightDTaskService, @Inject(CUSTOMER_EIGHT_D_RUNTIME) private readonly customer: InternalEightDRuntime,
     @Inject(NEW_PRODUCT_EIGHT_D_RUNTIME) private readonly newProduct: InternalEightDRuntime, private readonly supplier: SupplierEightDTaskService,
     private readonly closure: ClosureInboxService, private readonly workflows: TaskService, private readonly supplierQuality: SupplierQualityService,
-    private readonly keyMaterials: KeyMaterialService) {}
+    private readonly keyMaterials: KeyMaterialService, private readonly materialAnalysis: MaterialAnalysisService) {}
 
   async readEightD(actor: WorkflowActor, key: string, problemId: string) {
     const match = /^(PROCESS_EIGHT_D|CUSTOMER_EIGHT_D|NEW_PRODUCT_EIGHT_D):((?:handling|extension-request|extension):[0-9a-f-]{36})$/.exec(key);
@@ -88,6 +89,9 @@ export class MyInboxService {
       case 'KEY_MATERIAL_REVIEW':
         return (await this.keyMaterials.listAssignedToMe(actor)).map(task => item(task.id, task.materialCode, 'KEY_MATERIAL_REVIEW', 'PENDING', null,
           `/app/supplier-incoming/key-materials?${new URLSearchParams({ recordId: task.id })}`));
+      case 'MATERIAL_ANALYSIS':
+        return (await this.materialAnalysis.listAssignedToMe(actor)).map(task => item(task.id, task.number, task.status === 'PENDING' ? 'MATERIAL_ANALYSIS_ACCEPT' : 'MATERIAL_ANALYSIS_HANDLE',
+          task.status === 'PENDING' ? 'PENDING' : 'IN_PROGRESS', task.dueAt, `/app/material-analysis?${new URLSearchParams({ id: task.id })}`));
       case 'CLOSURE':
         return (await this.closure.listAssignedToMe(actor)).map(task => item(task.id, task.reportNumber, task.duty, 'PENDING', task.dueAt, task.href));
       case 'WORKFLOW': {

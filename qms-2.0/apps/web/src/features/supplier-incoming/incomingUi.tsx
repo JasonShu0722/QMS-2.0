@@ -22,28 +22,31 @@ export function useIncomingScope() {
   return { query, setQuery, organizationId, organization, userId, invalid, key: JSON.stringify([session, organizationId]) };
 }
 
-export function useIncomingRead<Result>(path?: string) {
+export function useIncomingRead<Result>(path?: string, handleForbiddenLocally = false) {
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{ path: string; revision: number; data?: Result; error?: unknown }>();
   useEffect(() => {
     if (!path) { setState(undefined); return; }
     const controller = new AbortController();
-    void apiRequest<Result>(path, { signal: controller.signal }).then(data => {
+    const pending = handleForbiddenLocally
+      ? apiRequest<Result>(path, { signal: controller.signal }, { handleForbiddenLocally })
+      : apiRequest<Result>(path, { signal: controller.signal });
+    void pending.then(data => {
       if (!controller.signal.aborted) setState({ path, revision, data });
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) setState({ path, revision, error });
     });
     return () => controller.abort();
-  }, [path, revision]);
+  }, [path, revision, handleForbiddenLocally]);
   const current = state?.path === path && state?.revision === revision ? state : undefined;
   return { data: current?.data, error: current?.error, loading: !!path && !current, reload: () => setRevision(value => value + 1) };
 }
 
-export function useIncomingGrants(organizationId?: string, enabled = true) {
+export function useIncomingGrants(organizationId?: string, enabled = true, handleForbiddenLocally = false) {
   const sessionOrganization = useWorkTabsStore(state => state.sessionScope)?.split(':')[1];
   const organization = organizationId ?? sessionOrganization;
   const scoped = !!sessionOrganization && !!organizationId && organizationId !== sessionOrganization;
-  const response = useIncomingRead<components['schemas']['PermissionsResponseDto']>(!enabled ? undefined : scoped ? incomingUrl('/api/v1/system/permissions', organizationId) : '/api/v1/system/my-permissions');
+  const response = useIncomingRead<components['schemas']['PermissionsResponseDto']>(!enabled ? undefined : scoped ? incomingUrl('/api/v1/system/permissions', organizationId) : '/api/v1/system/my-permissions', handleForbiddenLocally);
   return { ...response, has: (permission: string) => !!response.data && (!response.data.organizationId || !organization || response.data.organizationId === organization) && response.data.permissions.includes(permission) };
 }
 
@@ -84,7 +87,7 @@ export function useIncomingMutation(onDenied?: () => void) {
     setCompletion(undefined);
     finishNavigation(completion);
   }, [busy, completion, finishNavigation]);
-  async function run<Result>(path: string, method: 'POST' | 'PUT', input: object, done: (result: Result) => void, failed?: (cause: unknown) => void) {
+  async function run<Result>(path: string, method: 'POST' | 'PUT' | 'PATCH', input: object, done: (result: Result) => void, failed?: (cause: unknown) => void) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -109,14 +112,14 @@ export function useIncomingMutation(onDenied?: () => void) {
   return { busy, error, run };
 }
 
-export function useIncomingLedger<RecordType>(id: string, path: string, organizationId: string | undefined, filters: URLSearchParams) {
+export function useIncomingLedger<RecordType>(id: string, path: string, organizationId: string | undefined, filters: URLSearchParams, handleForbiddenLocally = false) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useLedgerPageSize(id, organizationId);
   const requestLeave = useNavigationGuard();
   const parameters = new URLSearchParams(filters);
   parameters.set('page', String(page));
   parameters.set('pageSize', String(pageSize));
-  const read = useIncomingRead<{ items: RecordType[]; total: number }>(incomingUrl(path, organizationId, parameters));
+  const read = useIncomingRead<{ items: RecordType[]; total: number }>(incomingUrl(path, organizationId, parameters), handleForbiddenLocally);
   const pagination = { current: page, pageSize, total: read.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100],
     onChange: (next: number, size: number) => requestLeave(() => { setPage(size === pageSize ? next : 1); setPageSize(size); }) };
   const refreshAfterDelete = (count: number) => {

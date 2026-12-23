@@ -19,6 +19,7 @@ import { aborted, eightDFieldLocation, isFeaturePermissionDenied, roundPath, use
 import { ClosureTaskInbox } from '../tasks/ClosureTaskInbox';
 import { useCustomerLedgerWrite } from '../customer-quality/customer-ledger-write';
 import { isSupplierRecordAccessDenied, supplierEightDPath, type SupplierCommand, type SupplierReport, type SupplierWriteBody } from './supplier-eight-d';
+import { MaterialAnalysisRelated } from '../material-analysis/MaterialAnalysisRelated';
 import { SupplierDisclosure } from './SupplierDisclosure';
 import { SupplierDeadlines } from './SupplierDeadlines';
 import { IncomingSourceFacts, SupplierControlledReport } from './SupplierControlledReport';
@@ -391,8 +392,11 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
       <Tabs className={styles.viewTabs} activeKey={tab} onChange={switchTab} destroyOnHidden items={[
         { key: 'workspace', label: text('工作区', 'Workspace'), disabled: tab !== 'workspace' && (locked || evidencePending > 0), children: tab === 'workspace' ? (
           <EightDChapterViewport><EightDDocumentEditor problemId={supplierProblemId} portal={portal} document={draft} mode="workspace" chapterTarget={fieldTarget}
-            overview={riskDetails => <EightDProblemInput sources={[]} severity={report.severity} observation={report.title} riskDetails={riskDetails}
-              sourceDetails={!portal && report.incomingSources?.length ? report.incomingSources.map(source => <IncomingSourceFacts key={`${source.sourceType}:${source.sourceId}`} source={source} />) : undefined} />}
+            overview={riskDetails => <>
+              <EightDProblemInput sources={[]} severity={report.severity} observation={report.title} riskDetails={riskDetails}
+                sourceDetails={!portal && report.incomingSources?.length ? report.incomingSources.map(source => <IncomingSourceFacts key={`${source.sourceType}:${source.sourceId}`} source={source} />) : undefined} />
+              {!portal && directTabPath && <MaterialAnalysisRelated organizationId={report.organizationId} sources={[...(report.incomingSources ?? []), ...(report.analysisSources ?? [])]} />}
+            </>}
             problemFacts={report.title.trim() ? [[text('初始现象', 'Initial observation'), report.title]] : []}
             teamOptionsPath={`${base}/team-options`} submissionChecks={activeChecks ? activeChecks.issues : dirty ? undefined : report.submissionIssues}
             checking={!!activeChecks && !activeChecks.issues && !activeChecks.failed} checkFailed={activeChecks?.failed}

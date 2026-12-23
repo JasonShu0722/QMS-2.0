@@ -99,6 +99,27 @@ export class IncomingDefectService {
     });
   }
 
+  async materialAnalysisFacts(tx: AdminTransaction, actor: AdminActor, id: string, lock: boolean) {
+    const organizationId = scope(actor);
+    await assertAdminAccess(tx, actor, organizationId, DEFECT_READ);
+    const row = await findFact<DefectFacts>(tx, resource, organizationId, id, lock) as FactRow<DefectFacts> & { analysis_revision: number };
+    const fact = serialize(row);
+    if (lock) await assertAdminAccess(tx, actor, organizationId, DEFECT_READ);
+    return {
+      version: fact.version, eligible: fact.status === 'SUBMITTED', sourceLabel: fact.oaNumber ?? fact.id,
+      analysisRevision: row.analysis_revision,
+      materialCode: fact.materialCode, materialName: fact.materialName, materialBatch: fact.incomingBatch,
+      supplierId: fact.profileId, supplierName: fact.supplierName, responsibleSqeId: fact.responsibleSqeId,
+      defectDescription: fact.defectDescription, traceCode: fact.reelCode,
+    };
+  }
+
+  async authorizeMaterialAnalysisConfirmation(tx: AdminTransaction, actor: AdminActor) {
+    const organizationId = scope(actor);
+    await assertAdminAccess(tx, actor, organizationId, DEFECT_WRITE);
+    await assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_LEDGER', 'REGISTRATION');
+  }
+
   async capabilities(actor: AdminActor) {
     const organizationId = scope(actor);
     return this.prisma.$transaction(async tx => {

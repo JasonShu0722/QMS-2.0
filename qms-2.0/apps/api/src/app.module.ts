@@ -33,6 +33,8 @@ import { AuditManagementModule } from './modules/audit-management/audit-manageme
 import { NewProductQualityModule } from './modules/new-product-quality/new-product-quality.module.js';
 import { QualityDataModule } from './modules/quality-data/quality-data.module.js';
 import { SupplierIncomingModule } from './modules/supplier-incoming/supplier-incoming.module.js';
+import { MaterialDefectsModule } from './modules/material-defects/material-defects.module.js';
+import { MaterialAnalysisModule } from './modules/material-analysis/material-analysis.module.js';
 import { IncomingDefectIssueService } from './modules/supplier-incoming/incoming-defect-issue.service.js';
 import { CoordinateInspectionModule } from './modules/coordinate-inspection/coordinate-inspection.module.js';
 import { SupplierPerformanceModule } from './modules/supplier-performance/supplier-performance.module.js';
@@ -92,6 +94,8 @@ import { MyInboxModule } from './modules/my-inbox/my-inbox.module.js';
     NewProductQualityModule,
     QualityDataModule,
     SupplierIncomingModule,
+    MaterialDefectsModule,
+    MaterialAnalysisModule,
     CoordinateInspectionModule,
     SupplierPerformanceModule,
     SupplierConcessionModule,
