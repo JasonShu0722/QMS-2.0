@@ -23,6 +23,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [], organizationId: 'org', permissions: [
     'problem-index:read', 'task:read', 'quality-data:metrics:read', 'supplier-quality:problems:read', 'supplier-quality:issues:read',
     'supplier-incoming:inspections:read', 'supplier-incoming:key-materials:read', 'supplier-incoming:defects:read', 'supplier-barcode:read', 'supplier-barcode:scan', 'supplier-concession:requests:read',
+    'material-defects:ledger:read', 'material-analysis:requests:read',
     'supplier-admission:documents:read', 'supplier-pcn:requests:read', 'supplier-performance:cards:read', 'supplier-audit:records:read',
     'supplier-quality:targets:read', 'supplier-ppap:read', 'supplier-asn:read', 'process-quality:defects:read', 'customer-quality:complaints:read',
     'new-product-quality:projects:read', 'audit-management:read', 'coordinate-inspection:read', 'announcement:read', 'notification:read',
