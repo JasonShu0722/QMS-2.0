@@ -14,6 +14,7 @@ import { ProcessEightDWorkspace } from '../process-eight-d/ProcessEightDWorkspac
 import { SupplierEightDWorkspace } from '../supplier-eight-d/SupplierEightDWorkspace';
 import { InternalEightDSourcePicker } from '../internal-eight-d/InternalEightDSourcePicker';
 import { EightDWorkspaceLoading } from '../internal-eight-d/EightDWorkspaceLoading';
+import { IncomingEightDMaterialAnalysisRelated } from '../material-analysis/MaterialAnalysisRelated';
 import './problem-workspace.css';
 
 export function ProblemWorkspacePage({ problemId }: { problemId?: string }) {
@@ -112,6 +113,7 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
             </>}
           </div>
           <aside className="problem-workspace__context">
+            {current && supplierEightD ? <IncomingEightDMaterialAnalysisRelated organizationId={workspace.problem.organizationId} supplierProblemId={workspace.problem.sourceId} /> : null}
             <ProblemEvidence evidence={workspace.evidence} onDenied={revoke} />
             <section className="problem-section"><h3>{t('升级记录')}</h3><ul>{workspace.upgrades.map((entry) => <li key={entry.id}>{entry.reason} · {new Date(entry.createdAt).toLocaleString(locale)} <Link to={`?${problemScope(workspace.problem.organizationId, entry.beforeInstanceId)}`} state={followupState}>{t('查看升级前实例')}</Link> · <Link to={`?${problemScope(workspace.problem.organizationId, entry.afterInstanceId)}`} state={followupState}>{t('查看升级后实例')}</Link></li>)}</ul></section>
           </aside>

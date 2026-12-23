@@ -20,6 +20,8 @@
     "supplier-incoming": {"sources":["qms-2.0/apps/web/src/features/supplier-incoming/SupplierIncomingPage.tsx","qms-2.0/apps/api/src/modules/supplier-incoming/supplier-incoming.service.ts"]},
     "key-material-inspection": {"sources":["qms-2.0/apps/web/src/features/supplier-incoming/KeyMaterialInspectionPage.tsx","qms-2.0/apps/api/src/modules/supplier-incoming/key-material.dto.ts"]},
     "incoming-defect-ledger": {"sources":["qms-2.0/apps/web/src/features/supplier-incoming/IncomingDefectLedgerPage.tsx","qms-2.0/apps/api/src/modules/supplier-incoming/incoming-defect.dto.ts"]},
+    "material-defects": {"sources":["qms-2.0/apps/web/src/features/material-defects/MaterialDefectsPage.tsx","qms-2.0/apps/api/src/modules/material-defects/material-defects.controller.ts"]},
+    "material-analysis": {"sources":["qms-2.0/apps/web/src/features/material-analysis/MaterialAnalysisPage.tsx","qms-2.0/apps/api/src/modules/material-analysis/material-analysis.controller.ts"]},
     "incoming-problem-followup": {"sources":["qms-2.0/apps/web/src/features/supplier-incoming/IncomingProblemFollowupPage.tsx","qms-2.0/apps/api/src/modules/supplier-quality/supplier-eight-d.service.ts"]},
     "supplier-concession": {"sources":["qms-2.0/apps/web/src/features/supplier-concession/SupplierConcessionPage.tsx","qms-2.0/apps/api/src/modules/supplier-concession/supplier-concession.service.ts"]},
     "supplier-admission": {"sources":["qms-2.0/apps/web/src/layouts/InternalLayout.tsx","qms-2.0/apps/web/src/features/supplier-admission/SupplierAdmissionPage.tsx","qms-2.0/apps/api/src/modules/supplier-admission/supplier-admission.service.ts"],"note":"内部页实际挂载审核界面；门户布局未挂载提交界面。"},

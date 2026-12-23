@@ -29,10 +29,10 @@ let failure: number | 'network' | undefined;
 let fetcher: ReturnType<typeof vi.fn>;
 let actor: { accountType: 'INTERNAL' | 'SUPPLIER'; organizationId: string; id: string };
 function json(body: unknown, status = 200) { return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }); }
-function mount(portal = false, id = 'supplier-1', onDenied = vi.fn()) {
+function mount(portal = false, id = 'supplier-1', onDenied = vi.fn(), path = '/') {
   if (portal) actor = { accountType: 'SUPPLIER', organizationId: 'vendor-1', id: 'vendor-user' };
   useWorkTabsStore.getState().bindSession(`${actor.accountType}:${actor.organizationId}:${actor.id}`);
-  return render(<ConfigProvider theme={workspaceTheme}><LanguageProvider><MemoryRouter><UnsavedChangesProvider><SupplierEightDWorkspace supplierProblemId={id} portal={portal} onDenied={onDenied} /></UnsavedChangesProvider></MemoryRouter></LanguageProvider></ConfigProvider>);
+  return render(<ConfigProvider theme={workspaceTheme}><LanguageProvider><MemoryRouter initialEntries={[path]}><UnsavedChangesProvider><SupplierEightDWorkspace supplierProblemId={id} portal={portal} onDenied={onDenied} /></UnsavedChangesProvider></MemoryRouter></LanguageProvider></ConfigProvider>);
 }
 function workspaceHeader() {
   return within(document.querySelector<HTMLElement>('[data-eight-d-workspace] > header')!);
@@ -105,6 +105,31 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetcher);
 });
 afterEach(() => vi.unstubAllEnvs());
+
+it.each([false, true])('limits related analyses to standalone internal incoming 8D (portal=%s)', async portal => {
+  const organizationId = '14f97a24-8a2c-4336-96bb-92db3174d24c';
+  const sourceId = '8f3dae12-6888-47d8-8b04-87910ccd8fa8';
+  current.organizationId = organizationId;
+  current.incomingSources = [{ sourceId, sourceType: 'supplier-incoming-defect', sourceDomain: 'supplier-incoming', sourceVersion: 1, sourceSnapshot: {} }];
+  actor.organizationId = organizationId;
+  const previous = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation((path: string, init?: RequestInit) => {
+    if (path === '/api/v1/system/my-permissions') return Promise.resolve(json({ organizationId, permissions: ['material-analysis:requests:read'] }));
+    if (path.startsWith('/api/v1/material-analysis?')) return Promise.resolve(json({ items: [{ id: 'analysis', organizationId, sourceId,
+      sourceDomain: 'INCOMING', number: 'MA-01', status: 'IN_ANALYSIS' }], total: 1, page: 1, pageSize: 100 }));
+    return previous(path, init);
+  });
+  mount(portal, 'supplier-1', vi.fn(), '/app/supplier-quality/eight-d/supplier-1');
+  await screen.findByDisplayValue('供应商实际问题');
+  fireEvent.click(screen.getByRole('button', { name: '问题输入与风险评估' }));
+  if (portal) {
+    expect(screen.queryByRole('button', { name: '查看关联解析' })).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.some(([path]) => String(path).startsWith('/api/v1/material-analysis'))).toBe(false);
+  } else {
+    fireEvent.click(await screen.findByRole('button', { name: '查看关联解析' }));
+    expect(await screen.findByRole('link', { name: 'MA-01' })).toBeVisible();
+  }
+});
 
 it('manages incoming report collaborators with the shared personnel picker', async () => {
   current.allowedActions.push('collaborators');

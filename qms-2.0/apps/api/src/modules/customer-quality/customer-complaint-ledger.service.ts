@@ -339,6 +339,25 @@ export class CustomerComplaintLedgerService {
     return current;
   }
 
+  async materialAnalysisFacts(tx: AdminTransaction, actor: AdminActor, id: string) {
+    const organizationId = await this.authorize(tx, actor);
+    const row = await this.row(tx, organizationId, id);
+    await this.authorize(tx, actor);
+    if (row.archived_at) return null;
+    const maintenance = { ...emptyCustomerLedgerMaintenance, ...row.ledger_maintenance };
+    const normalized = normalizeComplaintFields(row.ledger_raw ?? this.fields(row)).normalized;
+    const facts = { ...normalized, ...row.ledger_normalized };
+    return {
+      version: Number(row.version), eligible: maintenance.responsibilityCategory === 'MATERIAL',
+      analysisCompleted: !!maintenance.analysisCompletedOn,
+      sourceLabel: String(row.complaint_number), materialCode: maintenance.materialCode,
+      materialName: maintenance.materialName, materialBatch: null,
+      supplierId: maintenance.supplierProfileId, supplierName: maintenance.supplierName,
+      responsibleSqeId: null, defectDescription: facts.defectDescription ?? row.defect_description ?? null,
+      traceCode: facts.barcode ?? null, productCode: facts.componentCode ?? row.product_code ?? null,
+    };
+  }
+
   async auditCase(tx: AdminTransaction, actor: AdminActor, id: string, action: string, traceId: string) {
     const current = await this.assertReadCase(tx, actor, id);
     return this.audit.record({ organizationId: current.organizationId, actorUserId: actor.id, action,

@@ -9,6 +9,7 @@ import { GlobalExceptionFilter } from '../../src/common/contracts/global-excepti
 import { SessionService } from '../../src/modules/identity/session.service.js';
 import { SupplierEightDSourceModule } from '../../src/modules/supplier-eight-d-source/supplier-eight-d-source.module.js';
 import { isDisposableLoopbackPostgres } from '../disposable-postgres.js';
+import { readSupplierAnalysisSources } from '../../src/modules/supplier-quality/supplier-analysis-sources.read-model.js';
 
 if (process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || !isDisposableLoopbackPostgres(process.env.DATABASE_URL)) throw new Error('Exclusive disposable source-copy PostgreSQL required, never 55440');
 
@@ -101,6 +102,21 @@ describe('controlled supplier COPY FACTS HTTP transactions', () => {
     expect(await db.problemIndex.count({ where: { sourceId: created.id } })).toBe(0);
     await post(f.copier.cookie, 'drafts', { ...body, draft: { ...f.draft, defectQuantity: 9 } }, key).expect(409);
     await post(f.copier.cookie, 'drafts', body).expect(409);
+  });
+
+  it('projects only current source identities visible to the internal reader', async () => {
+    const f = await fixture();
+    const copied = await preview(f);
+    const draft = (await post(f.copier.cookie, 'drafts', { token: copied.token, draft: f.draft }).expect(201)).body;
+    const actor = { id: f.copier.user.id, organizationId: f.org.id, accountType: 'INTERNAL' as const };
+    const sources = () => db.$transaction(tx => readSupplierAnalysisSources(tx, actor, f.org.id, draft.id));
+    expect(await sources()).toEqual([]);
+    await db.processDefect.update({ where: { id: f.defect.id }, data: { responsibilityCategory: 'MATERIAL' } });
+    expect(await sources()).toEqual([{ sourceDomain: 'process-quality', sourceType: 'process-defect', sourceId: f.defect.id }]);
+    const permission = await db.permission.findUniqueOrThrow({ where: { code: 'process-quality:defects:read' } });
+    await db.rolePermission.deleteMany({ where: { roleId: f.copier.role.id, permissionId: permission.id } });
+    expect(await sources()).toEqual([]);
+    expect(await db.$transaction(tx => readSupplierAnalysisSources(tx, { ...actor, accountType: 'SUPPLIER' }, f.org.id, draft.id))).toEqual([]);
   });
 
   it('matches real business profile or enterprise identities, filters other supplier material and leaves unknown manual', async () => {

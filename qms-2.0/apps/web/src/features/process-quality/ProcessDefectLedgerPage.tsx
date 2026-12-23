@@ -10,6 +10,7 @@ import { useCompletedSessionNavigation, useNavigationGuard } from '../../layouts
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { LedgerImportAction, LedgerRefreshAction, LedgerTable, useLedgerPageSize } from '../../ui/ledger';
 import { DefectImportPanel } from '../imports/DefectImportPanel';
+import { ProcessMaterialAnalysisSourceActions } from '../material-analysis/MaterialAnalysisSourceActions';
 import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { LedgerFilterCondition, LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
 import { RecordList } from '../../ui/list/RecordList';
@@ -636,7 +637,7 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
       <ProcessError cause={capabilityError} fallback="维护权限加载失败，请刷新重试。" />
       <LedgerTable<Defect> pinnedHorizontalScroll actionBar={toolbar} bodyFallback={listError ? <Alert type={isDenied(listError) ? 'warning' : 'error'} showIcon title={isDenied(listError) ? '暂无制程不良访问权限' : errorText(listError, '台账加载失败，请重试。')} action={!isDenied(listError) ? <Button onClick={() => setRevision((value) => value + 1)}>重试</Button> : undefined} /> : undefined} compactHeaders compactLayout ledgerId="process-defects" organizationId={targetOrganizationId} viewId={viewId} className="process-quality-ledger" requiredColumnKeys={['select', 'description', 'actions']} defaultVisibleColumnKeys={['select', 'occurredAt', 'factoryCode', 'shift', 'project', 'productCategory', 'productSubcategory', 'projectStage', 'description', 'traceCode', 'lineName', 'operationName', 'operationSector', 'defectQuantity', 'actions']} insertNewColumnsBefore={[['factoryCode', 'shift', true], ['productCategory', 'productSubcategory'], ...maintenanceColumnKeys.map(key => [key, 'actions', false, true] as const)]} resetColumnsLabel="恢复录单默认列" rowKey="id" columns={columns} dataSource={result?.items ?? []} loading={loading} locale={{ emptyText: <Empty description={search || appliedFilters.currentMonth || appliedFilters.items.length ? '没有匹配的不良记录' : '暂无不良记录'} /> }} pagination={{ current: page, pageSize, total: result?.total ?? 0, showSizeChanger: true, pageSizeOptions, onChange: (next, size) => { if (!locked) requestLeave(() => { if (filterOpen && !saveAppliedFilters(completeDraft, undefined, false, false)) return; setPage(size === pageSize && !changesSelection ? next : 1); setPageSize(size); }); } }} />
     </section>
-    <Drawer title="不良品详情" open={detailOpen} onClose={() => { detailController.current?.abort(); detailRequest.current += 1; setDetailOpen(false); setDetail(undefined); setLinked([]); }} size="min(760px, 100vw)" destroyOnHidden
+    <Drawer title="不良品详情" open={detailOpen} onClose={() => requestLeave(() => { detailController.current?.abort(); detailRequest.current += 1; setDetailOpen(false); setDetail(undefined); setLinked([]); }, true)} size="min(760px, 100vw)" destroyOnHidden
       classNames={{ header: 'process-quality-drawer-header' }}
       extra={!detailLoading && detail && !detail.archivedAt ? <Space wrap>
         {canRegister ? <Button disabled={locked} onClick={() => requestLeave(() => setEditor(detail))}>维护登记信息</Button> : null}
@@ -713,6 +714,8 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
           onUploadCompleted={() => { void openDetail(detail.id, true); }} onRemoved={() => { void openDetail(detail.id, true); }} onAccessDenied={revoke} onWriteAccessDenied={denyBoard} /></RouteContent>
         <section className="process-quality-detail-section">
           <Typography.Title level={5}>已关联问题</Typography.Title>
+          {!detail.archivedAt && detail.responsibilityCategory === 'MATERIAL' && permissions.includes('material-analysis:requests:read') ?
+            <ProcessMaterialAnalysisSourceActions sourceId={detail.id} organizationId={organizationId} materials={detail.materials} /> : null}
           {canLinkExisting && validExistingSources([detail]) ? <Button size="small" disabled={locked || !!deletionTargets || !!detailError} onClick={() => openExistingEightD([detail])}>关联已有问题</Button> : null}
           <RecordList items={linked} itemKey={problem => problem.id} renderItem={problem => <Link to={scoped(`/app/problem-workspace/${problem.id}`)}>{problem.reportNumber}</Link>} empty={<Typography.Text type="secondary">尚未关联正式问题</Typography.Text>} />
         </section>

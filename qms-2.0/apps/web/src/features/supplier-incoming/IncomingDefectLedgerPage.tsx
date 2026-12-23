@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { apiRequest } from '../../api/client';
 import { useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
+import { MaterialAnalysisSourceActions } from '../material-analysis/MaterialAnalysisSourceActions';
 import { parseMaterialBatchLabel } from '../process-quality/materialBatchLabel';
 import { ProcessTraceScanner } from '../process-quality/ProcessTraceScanner';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
@@ -150,7 +151,7 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
   </main>;
 }
 
-function DefectEditor({ organizationId, record, source, canEdit, canIssue, canReadSource, close, saved, onDenied, onDelete }: {
+export function DefectEditor({ organizationId, record, source, canEdit, canIssue, canReadSource, close, saved, onDenied, onDelete }: {
   onDelete?: () => void;
   organizationId?: string; record?: Defect; source?: Source; canEdit: boolean; canIssue?: boolean; canReadSource?: boolean; close: () => void; saved: (value: Defect) => void; onDenied: () => void;
 }) {
@@ -270,6 +271,7 @@ function DefectEditor({ organizationId, record, source, canEdit, canIssue, canRe
             }} />}
         </Space>}
         {record?.legacyProblemId ? <Link to={incomingUrl(`/app/supplier-quality/problems/${record.legacyProblemId}`, organizationId)}>查看原供应商问题</Link> : null}
+        {record?.status === 'SUBMITTED' ? <MaterialAnalysisSourceActions sourceDomain="INCOMING" sourceId={record.id} organizationId={organizationId} /> : null}
         <Form form={form} layout="vertical" disabled={!canEdit || mutation.busy} onValuesChange={changed => {
           setDirty(true);
           if ('reelCode' in changed) resetReelLookup();

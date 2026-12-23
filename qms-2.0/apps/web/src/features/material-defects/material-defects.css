@@ -1,0 +1,12 @@
+.material-defects-page {
+  min-inline-size: 0;
+}
+
+.material-defects-page .ant-tabs-top > .ant-tabs-nav {
+  margin-block-end: 8px;
+}
+
+.material-defects-page .ant-table-cell .ant-btn-link {
+  height: auto;
+  padding: 0;
+}

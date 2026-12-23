@@ -43,8 +43,10 @@ function fixture() {
       supplierSourceId: null as string | null, retryVersion: null as number | null },
   ] })) };
   const keyMaterials = { listAssignedToMe: jest.fn<() => Promise<{ id: string; materialCode: string }[]>>().mockResolvedValue([]) };
+  const materialAnalysis = { listAssignedToMe: jest.fn<() => Promise<{ id: string; number: string; status: string; dueAt: string }[]>>().mockResolvedValue([]) };
   return { service: new MyInboxService(identity as never, fae as never, process as never, customer as never, newProduct as never, supplier as never,
-    closure as never, workflows as never, { listAssignedBriefReplies: async () => [] } as never, keyMaterials as never), identity, fae, process, customer, newProduct, supplier, closure, workflows, keyMaterials };
+    closure as never, workflows as never, { listAssignedBriefReplies: async () => [] } as never, keyMaterials as never, materialAnalysis as never),
+    identity, fae, process, customer, newProduct, supplier, closure, workflows, keyMaterials, materialAnalysis };
 }
 
 it('links assigned SQE review to the corresponding key material check', async () => {

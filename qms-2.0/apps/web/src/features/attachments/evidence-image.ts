@@ -3,6 +3,7 @@ const photoResources = new Set([
   'CustomerComplaint', 'customer-complaint-analysis', 'new-product-early-flow',
   'process-eight-d', 'customer-eight-d', 'new-product-eight-d', 'supplier-quality',
   'supplier-eight-d-supplement', 'supplier-eight-d-disclosure',
+  'material-analysis-photo',
 ]);
 
 export const supportsEvidencePhotoCompression = (resourceType: string) => photoResources.has(resourceType);

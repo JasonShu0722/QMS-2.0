@@ -65,6 +65,14 @@ export const PERMISSION_CATALOG: Group[] = [
       operation('supplier-incoming:defects:write', '登记和修订来料不良'),
       operation('supplier-incoming:defects:issue', '手动发起来料8D'),
     ] },
+    { key: 'material-defects', name: '物料不良一元表', status: 'active', operations: [
+      operation('material-defects:ledger:read', '查看物料不良一元表'),
+    ] },
+    { key: 'material-analysis', name: '物料解析', status: 'active', operations: [
+      operation('material-analysis:requests:read', '查看物料解析'),
+      operation('material-analysis:requests:create', '发起物料解析'),
+      operation('material-analysis:requests:handle', '办理物料解析'),
+    ] },
     { key: 'key-material-inspection', name: '重点物料检查', status: 'active', operations: [
       operation('supplier-incoming:key-materials:read', '查看重点物料检查'),
       operation('supplier-incoming:key-materials:configure', '维护重点物料及检查要求'),

@@ -9,6 +9,7 @@ import { LedgerImportAction, LedgerRefreshAction, LedgerTable, useLedgerPageSize
 import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { LedgerFilterCondition, LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
 import { CustomerLedgerDetail } from './customer-ledger-detail';
+import { MaterialAnalysisSourceActions } from '../material-analysis/MaterialAnalysisSourceActions';
 import { CustomerLedgerEditor } from './customer-ledger-editor';
 import { CustomerLedgerImportPanel } from './customer-ledger-import-panel';
 import { customerResponsibilityOptions, maintenanceTitles, responsibilityLabel, type LedgerCapabilities } from './customer-ledger-maintenance';
@@ -427,6 +428,8 @@ function CustomerLedgerContent({ organizationId, initialComplaintId }: { organiz
         {lookupRetry('重试工程师选项', candidateError)}
         {lookupRetry('重试客户选项', customerError)}
         {detail ? <CustomerLedgerDetail key={detail.id} record={detail} candidates={candidates ?? []} customers={customers} userId={session?.userId} permissions={permissions} stages={stages} organizationId={organizationId} onDenied={revoke} onSaved={saved} refreshDetail={() => openDetail(detail.id, true)} headerActions={headerActions} /> : null}
+        {detail?.responsibilityCategory === 'MATERIAL' && permissions.includes('material-analysis:requests:read') ?
+          <MaterialAnalysisSourceActions sourceDomain="CUSTOMER" sourceId={detail.id} organizationId={organizationId} /> : null}
       </Drawer>
       {editorOpen && canRegister ? <CustomerLedgerEditor organizationId={organizationId} customers={customers} customerPickerFeedback={lookupRetry('重试客户选项', customerError) ?? (!hasCustomers ? <Spin size="small" aria-label="加载客户选项" /> : null)} onDenied={revoke} onClose={() => setEditorOpen(false)} onSaved={saved} refreshDetail={async () => undefined} /> : null}
       {importOpen && canRegister ? <CustomerLedgerImportPanel organizationId={organizationId} existing={result?.items ?? []} customers={customers} onDenied={revoke} onClose={() => setImportOpen(false)} onCommitted={() => setRevision(current => current + 1)} /> : null}

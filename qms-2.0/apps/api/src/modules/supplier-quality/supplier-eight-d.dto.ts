@@ -42,6 +42,8 @@ export class SupplierEightDDeadlinesDto extends SupplierEightDVersionDto {
   @ApiPropertyOptional({ type: String, format: 'date-time' }) @IsOptional() @Type(() => Date) @IsDate() analysisDueAt?: Date;
   @ApiPropertyOptional({ type: String, format: 'date-time' }) @IsOptional() @Type(() => Date) @IsDate() closureDueAt?: Date;
 }
+export class SupplierEightDAnalysisSourceDto extends PickType(ProcessEightDReportSourceDto, ['sourceDomain', 'sourceType', 'sourceId']) {}
+
 export class SupplierEightDReportDto {
   @ApiProperty({ format: 'uuid' }) supplierProblemId!: string;
   @ApiProperty({ format: 'uuid' }) problemId!: string;
@@ -58,6 +60,7 @@ export class SupplierEightDReportDto {
   @ApiProperty({ format: 'uuid' }) sqeUserId!: string;
   @ApiProperty({ format: 'uuid' }) sqeAssignmentId!: string;
   @ApiPropertyOptional({ type: [ProcessEightDReportSourceDto] }) incomingSources?: ProcessEightDReportSourceDto[];
+  @ApiPropertyOptional({ type: [SupplierEightDAnalysisSourceDto] }) analysisSources?: SupplierEightDAnalysisSourceDto[];
   @ApiPropertyOptional({ type: [String] }) collaboratorUserIds?: string[];
   @ApiPropertyOptional({ format: 'uuid' }) professionalUserId?: string;
   @ApiProperty({ format: 'uuid' }) responsibleSectionDepartmentId!: string;

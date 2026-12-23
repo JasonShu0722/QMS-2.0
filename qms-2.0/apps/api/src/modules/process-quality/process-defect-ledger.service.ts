@@ -1002,6 +1002,38 @@ export class ProcessDefectLedgerService {
     }, { isolationLevel: 'RepeatableRead' });
   }
 
+  async materialAnalysisFacts(tx: AdminTransaction, actor: AdminActor, id: string, materialId: string | undefined, lock: boolean) {
+    const organizationId = this.scope(actor);
+    await assertActiveAuthentication(tx, actor, 'SHARE');
+    await assertAdminAccess(tx, actor, organizationId, 'process-quality:defects:read');
+    if (lock) {
+      await this.lock(tx, organizationId, id);
+      await assertAdminAccess(tx, actor, organizationId, 'process-quality:defects:read');
+    }
+    const record = await tx.processDefect.findFirst({ where: { id, organizationId, archivedAt: null } });
+    if (!record) return null;
+    const materials = materialId ? await this.materialRows(tx, Prisma.sql`organization_id = ${organizationId}::uuid
+      AND defect_id = ${id}::uuid AND id = ${materialId}::uuid`) : [];
+    const [material] = materials;
+    const references = material ? await this.suppliers?.ledgerProfileReferences(tx, organizationId, [material]) ?? [] : [];
+    const supplier = references.length === 1 ? references[0] : undefined;
+    return {
+      version: record.version, eligible: record.responsibilityCategory === 'MATERIAL' && (materialId === undefined || !!material),
+      sourceLabel: record.externalRecordKey ?? record.id,
+      analysisProgress: record.analysisProgress,
+      analysisRevision: record.analysisRevision,
+      materialCode: material?.materialCode ?? null, materialName: material?.materialName ?? null,
+      materialBatch: material?.materialBatch ?? null, supplierId: supplier?.id ?? null,
+      supplierName: supplier?.displayName ?? null, responsibleSqeId: material?.sqeUserId ?? null,
+      defectDescription: record.description, traceCode: record.traceCode, productCode: record.productCode,
+    };
+  }
+
+  async authorizeMaterialAnalysisConfirmation(tx: AdminTransaction, actor: AdminActor) {
+    const organizationId = this.scope(actor);
+    await this.workflowConfiguration.assertCanMaintain(tx, actor, organizationId, 'ANALYSIS');
+  }
+
   async prepareSupplierCopyProjection(tx: AdminTransaction, actor: AdminActor, defectIds: string[]): Promise<void> {
     if (!defectIds.length) return;
     const organizationId = this.scope(actor);
