@@ -782,7 +782,7 @@
           },
           {
             "path": "apps/web/src/features/admin/UserAdministration.tsx",
-            "sha256": "b647bd77b7419b064b7871efaa0ed0dee35e625c6f08476125821ff071dbc537"
+            "sha256": "ff7b8d817b435e7f318b45a4646649abd2c308998f7dce7889a658daa81ec467"
           },
           {
             "path": "apps/web/src/features/attachments/AttachmentCameraDialog.tsx",

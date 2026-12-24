@@ -30,7 +30,7 @@ describe('controlled audit exports', () => {
     process.env.QMS_SECURITY_KEYRING = JSON.stringify({ 'export-test': randomBytes(32).toString('base64') });
     await prisma.$connect();
     await prisma.organization.create({ data: { id: organizationId, code: organizationId, name: 'Exports', type: 'INTERNAL' } });
-    await prisma.user.create({ data: { id: userId, organizationId, username: userId, passwordHash: 'unused', accountType: 'INTERNAL' } });
+    await prisma.user.create({ data: { id: userId, organizationId, username: userId, fullName: '导出测试员', passwordHash: 'unused', accountType: 'INTERNAL' } });
     roleId = (await prisma.role.create({ data: { organizationId, code: 'EXPORTER', name: 'Exporter' } })).id;
     for (const code of ['audit:read', 'audit:export']) {
       const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
@@ -60,6 +60,7 @@ describe('controlled audit exports', () => {
     expect(result.content).toContain('"\'@SUM(1,1)"');
     expect(result.content).not.toContain('never-export-secret');
     expect(result.content).toContain('"INTERNAL","******"');
+    expect(result.content).toContain('"导出测试员"');
     expect(result.content).not.toContain('"INTERNAL","' + userId + '"');
     expect(await prisma.auditEvent.count({ where: { resourceId: artifact.id, action: { in: ['AUDIT_EXPORT_CREATED', 'AUDIT_EXPORT_DOWNLOADED'] } } })).toBe(2);
   });
@@ -148,9 +149,9 @@ describe('controlled audit exports', () => {
       await prisma.user.update({ where: { id: userId }, data: { username: 'changed-after-export' } });
       const result = await service.download(actor, organizationId, artifact.id, 'export-summary');
       const lines = result.content.replace(/^\uFEFF/, '').split('\r\n');
-      expect(lines[0]).toBe('"id","createdAt","actorUserId","action","resourceType","resourceId","outcome","traceId","actionLabel","accountType","username","organizationName","originalOrganizationId","originalOrganizationCode","originalOrganizationName"');
+      expect(lines[0]).toBe('"id","createdAt","actorUserId","action","resourceType","resourceId","outcome","traceId","actionLabel","accountType","username","organizationName","originalOrganizationId","originalOrganizationCode","originalOrganizationName","fullName"');
       expect(result.content).toContain('"\'=FORMULA()","INTERNAL","\'-USERNAME","\'\t@ORGANIZATION()"');
-      expect(lines[1]).toMatch(/,"","",""$/);
+      expect(lines[1]).toMatch(/,"","","","导出测试员"$/);
       expect(result.content).not.toContain('changed-after-export');
     } finally {
       await prisma.rolePermission.deleteMany({ where: { roleId, permissionId: permission.id } });

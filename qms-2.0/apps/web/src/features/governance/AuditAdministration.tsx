@@ -65,7 +65,8 @@ function AuditAdministrationPanel({ organization, target }: Props) {
     const summary = entry.actorSummary;
     if (!summary) return entry.actorUserId ? <code>{entry.actorUserId}</code> : t('未记录操作人');
     const href = `/app/admin?${new URLSearchParams({ organizationId: entry.organizationId, section: 'users', userId: entry.actorUserId! })}`;
-    return <span className="audit-actor">{entry.actorUserId && entry.organizationId === organization.id && organization.permissions.includes('account:users:read') ? <a href={href}>{summary.username}</a> : <span>{summary.username}</span>}<Typography.Text type="secondary">{summary.accountType === 'INTERNAL' ? t('内部账号') : t('供应商账号')} · {summary.organizationName}</Typography.Text></span>;
+    const label = summary.fullName?.trim() || summary.username;
+    return <span className="audit-actor">{entry.actorUserId && entry.organizationId === organization.id && organization.permissions.includes('account:users:read') ? <a href={href}>{label}</a> : <span>{label}</span>}<Typography.Text type="secondary">{summary.accountType === 'INTERNAL' ? t('内部账号') : t('供应商账号')} · {summary.organizationName}</Typography.Text></span>;
   }
   if (!canRead) return <GovernanceFeedback error={new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '无权执行此操作' })} />;
   const actionBar = <>

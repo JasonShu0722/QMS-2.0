@@ -9,7 +9,7 @@ import { useNavigationBusy, useUnsavedChanges } from '../../layouts/UnsavedChang
 type TemporaryPassword = components['schemas']['TemporaryPasswordDto'];
 
 type Props = {
-  user: Pick<AdminUser, 'id' | 'username'>; organizationId: string;
+  user: Pick<AdminUser, 'id' | 'username'> & Partial<Pick<AdminUser, 'fullName'>>; organizationId: string;
   domain?: { read: () => Promise<TemporaryPassword>; reset: () => Promise<TemporaryPassword> };
   canRead?: boolean; canReset?: boolean; initialValue?: TemporaryPassword; busyChanged?: (busy: boolean) => void;
 };
@@ -29,6 +29,8 @@ function PasswordContent({ user, organizationId, domain, canRead = true, canRese
   useUnsavedChanges(supplied.length > 0 || unknown);
   const alive = useRef(true);
   const pending = useRef(false);
+  const identity = useRef(user);
+  identity.current = user;
   const mutate = useRef(createAdminMutation());
   const resetAttempt = useRef<{ path: string; body: components['schemas']['ResetTemporaryPasswordDto']; domainReset?: () => Promise<TemporaryPassword> } | undefined>(undefined);
   const access = useRef({ canRead, canReset, epoch: 0 });
@@ -63,11 +65,12 @@ function PasswordContent({ user, organizationId, domain, canRead = true, canRese
     if (!permitted(epoch, 'canRead')) return;
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet(t('临时密码'));
-    sheet.addRow(['用户名', '临时密码', '有效期至'].map(t));
-    sheet.addRow([user.username, current.temporaryPassword, current.expiresAt ?? '']);
+    const { username, fullName } = identity.current;
+    sheet.addRow(['用户名', '临时密码', '有效期至', '姓名'].map(t));
+    sheet.addRow([username, current.temporaryPassword, current.expiresAt ?? '', fullName?.trim() ?? '']);
     sheet.columns.forEach((column) => { column.numFmt = '@'; column.width = 30; });
     const bytes = await workbook.xlsx.writeBuffer();
-    if (!permitted(epoch, 'canRead')) return;
+    if (!permitted(epoch, 'canRead') || identity.current.username !== username || identity.current.fullName !== fullName) return;
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     const link = document.createElement('a'); link.href = url; link.download = `${t('有效临时密码')}.xlsx`; link.click(); URL.revokeObjectURL(url);
   }

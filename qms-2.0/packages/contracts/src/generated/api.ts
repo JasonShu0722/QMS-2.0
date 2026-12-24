@@ -11777,6 +11777,7 @@ export interface components {
         };
         AuditActorSummaryDto: {
             username: string;
+            fullName: string | null;
             /** @enum {string} */
             accountType: "INTERNAL" | "SUPPLIER";
             organizationName: string;
