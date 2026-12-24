@@ -1,9 +1,11 @@
 import type { components } from '@qms/contracts';
-import { Alert, Button, ConfigProvider, Descriptions, Drawer, Form, Input, Popover, Select, Space, Spin, Tag } from 'antd';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { Alert, Button, ConfigProvider, Descriptions, Drawer, Form, Input, Modal, Popover, Select, Space, Spin, Tag } from 'antd';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { apiRequest, csrfToken } from '../../api/client';
 import { Link } from 'react-router-dom';
 import { useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { LedgerRefreshAction } from '../../ui/ledger';
+import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
@@ -57,10 +59,50 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
   const restoreHeaderFocus = useRef(false);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [selectedRows, setSelectedRows] = useState<Record<string, Row>>({});
+  const [batchAction, setBatchAction] = useState<Extract<Command['action'], 'REJECT' | 'TERMINATE'>>();
+  const [batchReason, setBatchReason] = useState('');
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchFeedback, setBatchFeedback] = useState<{ success: number; failed: string[] }>();
   const grants = useIncomingGrants(organizationId, true, true);
   const canPickSupplier = ['supplier-incoming:defects:read', 'supplier-incoming:key-materials:read', 'supplier-incoming:inspections:read'].some(grants.has);
   const applied = new URLSearchParams(Object.entries({ ...filters, view, search }).filter(([, value]) => value));
   const ledger = useIncomingLedger<Row>('material-analysis', materialAnalysisApi, organizationId, applied, true);
+  const selectedBatchRows = Object.values(selectedRows);
+  const visibleRows = ledger.data?.items ?? [];
+  const selectedOnPage = visibleRows.filter(row => selectedRows[row.id]);
+  const canBatch = grants.has('material-analysis:requests:handle');
+  const pendingSelection = selectedBatchRows.length > 0 && selectedBatchRows.every(row => row.status === 'PENDING');
+  const analyzingSelection = selectedBatchRows.length > 0 && selectedBatchRows.every(row => row.status === 'IN_ANALYSIS');
+  const selectionColumn = canBatch ? ledgerSelectionColumn<Row>({
+    label: '选择',
+    all: { label: '选择当前页物料解析', checked: !!visibleRows.length && selectedOnPage.length === visibleRows.length, indeterminate: !!selectedOnPage.length && selectedOnPage.length < visibleRows.length, disabled: batchBusy || !visibleRows.length, onChange: checked => setSelectedRows(current => { const next = { ...current }; visibleRows.forEach(row => { if (checked) next[row.id] = row; else delete next[row.id]; }); return next; }) },
+    row: row => ({ label: '选择物料解析 ' + row.number, checked: !!selectedRows[row.id], disabled: batchBusy, onChange: checked => setSelectedRows(current => { const next = { ...current }; if (checked) next[row.id] = row; else delete next[row.id]; return next; }) }),
+  }) : undefined;
+  useEffect(() => { setSelectedRows({}); setBatchFeedback(undefined); }, [organizationId, view, search, JSON.stringify(filters)]);
+  const clearSelection = () => { setSelectedRows({}); setBatchFeedback(undefined); };
+  async function runBatch(action: Extract<Command['action'], 'ACCEPT' | 'REJECT' | 'TERMINATE'>, reason = '') {
+    if (!selectedBatchRows.length || batchBusy || ((action === 'REJECT' || action === 'TERMINATE') && !reason.trim())) return;
+    setBatchBusy(true); setBatchFeedback(undefined);
+    const success: string[] = []; const failed: string[] = [];
+    try {
+      const token = await csrfToken();
+      for (const row of selectedBatchRows) {
+        try {
+          await apiRequest(materialAnalysisApi + '/' + row.id, { method: 'PATCH', headers: { 'x-csrf-token': token, 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({ organizationId, action, expectedVersion: row.version, ...(reason.trim() ? { reason: reason.trim() } : {}) }) });
+          success.push(row.number);
+        } catch { failed.push(row.number); }
+      }
+    } finally {
+      setBatchBusy(false); setBatchFeedback({ success: success.length, failed }); setSelectedRows({}); ledger.reload();
+    }
+  }
+  const batchActions = selectedBatchRows.length ? <div className="qms-ledger__floating-actions" role="toolbar" aria-label="物料解析批量操作">
+    <span role="status">已选 {selectedBatchRows.length} 条</span><Button disabled={batchBusy} onClick={clearSelection}>取消选择</Button>
+    {pendingSelection ? <><Button type="primary" disabled={batchBusy} onClick={() => void runBatch('ACCEPT')}>批量受理</Button><Button disabled={batchBusy} onClick={() => { setBatchAction('REJECT'); setBatchReason(''); }}>批量拒绝</Button></> : null}
+    {analyzingSelection ? <Button disabled={batchBusy} onClick={() => { setBatchAction('TERMINATE'); setBatchReason(''); }}>批量终止</Button> : null}
+    {!pendingSelection && !analyzingSelection ? <span>仅支持选择同一进度的解析单</span> : null}
+  </div> : null;
   useLayoutEffect(() => {
     if (!restoreHeaderFocus.current || ledger.loading) return;
     restoreHeaderFocus.current = false;
@@ -130,7 +172,9 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
       </Form>
     </div>
   </LedgerFilterPanel> : null;
+  const batchFeedbackView = batchFeedback ? <Alert type={batchFeedback.failed.length ? 'warning' : 'success'} showIcon title={batchFeedback.failed.length ? ('已完成 ' + batchFeedback.success + ' 条，' + batchFeedback.failed.length + ' 条失败') : ('已完成 ' + batchFeedback.success + ' 条批量操作')} description={batchFeedback.failed.length ? ('失败解析单：' + batchFeedback.failed.join('、')) : undefined} /> : null;
   return <>
+    {batchFeedbackView}
     <div ref={ledgerRegion}><IncomingTable<Row> read={ledger} ledgerId="material-analysis" organizationId={organization} requiredColumnKeys={['number']}
       empty={applied.size ? '没有符合条件的解析单' : '暂无解析单'}
       toolbarContent={<Space wrap>
@@ -158,7 +202,9 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
         { key: 'dueOn', title: '计划完成日期', width: 155, render: (_, row) => <Space wrap>{row.dueOn}{row.overdue && <Tag color="error">已逾期</Tag>}</Space> },
         { key: 'completedAt', title: '实际完成日期', width: 135, render: (_, row) => row.completedAt ? incomingCalendarLabel(row.completedAt) : '—' },
         { key: 'updatedAt', title: '最近更新', width: 118, render: (_, row) => incomingCalendarLabel(row.updatedAt) },
-      ]} /></div>
+      ]} selectionColumn={selectionColumn} /></div>
+    {batchActions}
+    <Modal open={!!batchAction} title={batchAction === 'REJECT' ? '批量拒绝物料解析' : '批量终止物料解析'} okText="确认" cancelText="取消" okButtonProps={{ disabled: !batchReason.trim() || batchBusy, loading: batchBusy }} onCancel={() => { if (!batchBusy) setBatchAction(undefined); }} onOk={() => { if (batchAction) void runBatch(batchAction, batchReason).then(() => setBatchAction(undefined)); }}><Input.TextArea aria-label="批量操作说明" rows={4} maxLength={2000} value={batchReason} onChange={event => setBatchReason(event.target.value)} placeholder="请输入本次批量操作说明" /></Modal>
     {selected && <Drawer open title={read.data?.number ?? '解析详情'} width="min(760px, 100vw)" onClose={() => requestLeave(() => choose())}>
       {read.loading ? <Spin /> : null}
       <IncomingError error={read.error} retry={read.reload} />

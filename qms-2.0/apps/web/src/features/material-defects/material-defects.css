@@ -2,6 +2,39 @@
   min-inline-size: 0;
 }
 
+.material-defects-filter-fields {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin-block-end: 8px;
+}
+
+.material-defects-filter-fields .process-quality-filter-row {
+  min-width: 0;
+}
+
+.material-defects-page .process-quality-detail-link {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--qms-accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  white-space: nowrap;
+  font: inherit;
+  cursor: pointer;
+}
+
+.material-defects-page .process-quality-detail-link:hover,
+.material-defects-page .process-quality-detail-link:focus-visible {
+  text-decoration: underline;
+}
+
 .material-defects-page .ant-tabs-top > .ant-tabs-nav {
   margin-block-end: 8px;
 }

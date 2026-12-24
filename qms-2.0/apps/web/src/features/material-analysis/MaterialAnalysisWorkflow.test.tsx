@@ -26,7 +26,7 @@ beforeEach(() => {
 });
 
 it('carries the last closed request and a required reason into the new application', async () => {
-  render(<MemoryRouter><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
+  render(<MemoryRouter initialEntries={['/app/material-analysis?organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
     <MaterialAnalysisSourceActions sourceDomain="INCOMING" sourceId={sourceId} organizationId={organizationId} />
   </ConfigProvider></LanguageProvider></MemoryRouter>);
   const previous = await screen.findByText('MA-241');
@@ -115,4 +115,21 @@ it('reopens the applied progress filter from the toolbar and restores column foc
   await waitFor(() => expect(within(container.querySelector('thead')!).getByLabelText('按解析进度筛选', { selector: 'button' })).toHaveFocus());
   fireEvent.click(screen.getByLabelText('解析筛选', { selector: 'button' }));
   expect(within(await screen.findByLabelText('解析筛选', { selector: '[role="dialog"]' })).getByLabelText('进度')).toHaveValue('PENDING');
+});
+
+it('accepts selected pending analysis requests in one batch', async () => {
+  vi.mocked(apiRequest).mockImplementation(async (path, options) => {
+    if (path === '/api/v1/system/my-permissions') return { organizationId, permissions: ['material-analysis:requests:read', 'material-analysis:requests:handle'] };
+    if (path.startsWith(endpoint + '?') && !options?.method) return { items: [{ id: previousId, number: 'MA-241', sourceDomain: 'INCOMING', status: 'PENDING', version: 2, dueOn: '2026-12-26', updatedAt: '2026-12-23T21:40:00.000Z', overdue: false }], total: 1 };
+    return {};
+  });
+  render(<MemoryRouter initialEntries={['/app/material-analysis?organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
+    <MaterialAnalysisPage />
+  </ConfigProvider></LanguageProvider></MemoryRouter>);
+  await screen.findByText('MA-241');
+  fireEvent.click(screen.getAllByLabelText('选择当前页物料解析')[0]);
+  fireEvent.click(screen.getByRole('button', { name: '批量受理' }));
+  await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path, options]) => path === endpoint + '/' + previousId && options?.method === 'PATCH')).toBe(true));
+  const call = vi.mocked(apiRequest).mock.calls.find(([path, options]) => path === endpoint + '/' + previousId && options?.method === 'PATCH');
+  expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ organizationId, action: 'ACCEPT', expectedVersion: 2 });
 });
