@@ -107,13 +107,14 @@ describe('workflow closure configuration preview with real HTTP and PostgreSQL',
     expect(Object.keys(choices.users[0]).sort()).toEqual(['departmentName', 'fullName', 'id', 'username']);
     expect(JSON.stringify(choices)).not.toContain(other.professional.user.id);
     const found = (await request(app.getHttpServer()).get(`/api/v1/workflows/closure-options?search=${f.professional.user.username}`).set('Cookie', f.cookie).expect(200)).body;
-    expect(found.users).toEqual([{ id: f.professional.user.id, username: f.professional.user.username, fullName: null, departmentName: f.dept.name }]);
+    expect(found.users).toEqual([]);
+    expect(JSON.stringify(choices)).not.toContain(f.professional.user.username);
     const second = (await request(app.getHttpServer()).get('/api/v1/workflows/closure-options?pageSize=1&page=2').set('Cookie', f.cookie).expect(200)).body;
     expect(second.users[0].id).not.toBe(choices.users[0].id); expect(second.departments[0].id).not.toBe(choices.departments[0].id);
     expect(Object.keys(choices.departments[0]).sort()).toEqual(['code', 'id', 'name']);
     await prisma.user.update({ where: { id: f.professional.user.id }, data: { fullName: 'Distinct quality name' } });
     const named = (await request(app.getHttpServer()).get('/api/v1/workflows/closure-options?search=Distinct').set('Cookie', f.cookie).expect(200)).body;
-    expect(named.users.map((item: { id: string }) => item.id)).toEqual([f.professional.user.id]);
+    expect(named.users).toEqual([{ id: f.professional.user.id, username: '******', fullName: 'Distinct quality name', departmentName: f.dept.name }]);
     const section = (await request(app.getHttpServer()).get(`/api/v1/workflows/closure-options?search=${f.section.code}`).set('Cookie', f.cookie).expect(200)).body;
     expect(section.departments).toEqual([{ id: f.section.id, code: f.section.code, name: f.section.name }]);
     await prisma.user.update({ where: { id: f.professional.user.id }, data: { status: 'DISABLED' } });

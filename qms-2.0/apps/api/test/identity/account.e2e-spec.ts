@@ -54,7 +54,8 @@ describe('account center HTTP contract', () => {
   it('requires a session and returns a safe profile and session list', async () => {
     await request(app.getHttpServer()).get('/api/v1/me').expect(401);
     const profile = await request(app.getHttpServer()).get('/api/v1/me').set('Cookie', 'qms_session=browser-token').expect(200);
-    expect(profile.body).toMatchObject({ id: user.id, username: user.username, organization: { id: user.organizationId } });
+    expect(profile.body).toMatchObject({ id: user.id, username: '******', organization: { id: user.organizationId } });
+    expect(JSON.stringify(profile.body)).not.toContain(user.username);
     expect(JSON.stringify(profile.body)).not.toMatch(/passwordHash|encoded/);
 
     const sessions = await request(app.getHttpServer()).get('/api/v1/me/sessions').set('Cookie', 'qms_session=browser-token').expect(200);

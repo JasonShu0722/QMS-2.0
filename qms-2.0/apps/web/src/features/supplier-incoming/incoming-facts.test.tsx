@@ -25,9 +25,11 @@ const id = '22222222-2222-4222-8222-222222222222';
 const empty = { items: [], total: 0, page: 1, pageSize: 20 };
 const registrationCapabilities = { canRegister: true, canIssue: false };
 const grants = ['supplier-incoming:defects:read', 'supplier-incoming:defects:write', 'supplier-incoming:key-materials:read', 'supplier-incoming:inspections:read'];
+const routers: ReturnType<typeof createMemoryRouter>[] = [];
 
 function mount(page: ReactElement, path: string) {
   const router = createMemoryRouter([{ path: '*', element: <LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}><UnsavedChangesProvider>{page}</UnsavedChangesProvider></ConfigProvider></LanguageProvider> }], { initialEntries: [path] });
+  routers.push(router);
   render(<RouterProvider router={router} />);
   return router;
 }
@@ -39,7 +41,12 @@ beforeEach(() => {
   vi.mocked(apiRequest).mockReset();
   vi.mocked(apiRequest).mockImplementation(async (path) => String(path).includes('my-permissions') ? { permissions: grants } : String(path).includes('/defects/capabilities') ? registrationCapabilities : empty);
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup();
+  for (const router of routers.splice(0)) router.dispose();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 it.each(['profiles', 'sqes', 'reviewers'] as const)('uses the scoped incoming reference endpoint for %s', kind => {
   expect(referencePath(kind, org)).toBe(`${api}/reference-options?kind=${kind}&organizationId=${org}`);

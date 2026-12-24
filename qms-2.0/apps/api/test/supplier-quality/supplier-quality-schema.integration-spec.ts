@@ -329,7 +329,7 @@ describe('supplier quality real HTTP and PostgreSQL', () => {
     organizations.push(...entries.map((entry) => entry.id));
     await prisma.organization.createMany({ data: entries });
     await prisma.supplierBusinessProfile.createMany({ data: entries.map((entry) => ({ id: randomUUID(), ownerOrganizationId: organizations[0]!, supplierOrganizationId: entry.id, businessCode: entry.code, displayName: entry.name })) });
-    await prisma.user.createMany({ data: entries.map((entry) => ({ id: randomUUID(), organizationId: organizations[0]!, username: entry.code, passwordHash: 'unused', accountType: 'INTERNAL' })) });
+    await prisma.user.createMany({ data: entries.map((entry) => ({ id: randomUUID(), organizationId: organizations[0]!, username: `staff-${randomUUID()}`, fullName: `Test Responder ${entry.code}`, passwordHash: 'unused', accountType: 'INTERNAL' })) });
     const search = encodeURIComponent(`DIR-${suffix}`);
     for (const path of ['supplier-options', 'reference-options?kind=profiles', 'reference-options?kind=responders']) {
       const first = await get(0, `${path}${path.includes('?') ? '&' : '?'}search=${search}&pageSize=100`).expect(200);

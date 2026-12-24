@@ -41,6 +41,7 @@ function fixture(kind: 'INDEPENDENT' | 'OWNER' | 'MANAGEMENT' = 'INDEPENDENT') {
 describe('process 8D independent and internal reassignment seams (no database)', () => {
   it('keeps the authorized department projection and rejects private response fields', async () => {
     const f = fixture();
+    f.grants.add('account:users:update');
     Object.assign(f.tx, { $queryRaw: async () => [{ users: [{ id: f.target, username: 'D1411024', fullName: '张三', departmentName: '质量保证部', email: 'private' }], userTotal: 1 }] });
     const result = await f.service.assignmentOptions(f.actor, { action: 'REASSIGN', problemId: f.problemId, search: '张', page: 2, pageSize: 1 });
     expect(result.users).toEqual([{ id: f.target, username: 'D1411024', fullName: '张三', departmentName: '质量保证部' }]);

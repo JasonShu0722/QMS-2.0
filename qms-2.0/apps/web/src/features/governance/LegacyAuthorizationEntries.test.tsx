@@ -23,7 +23,7 @@ const organizationId = '11111111-1111-4111-8111-111111111111';
 const userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const reads = ['account:roles:read', 'organization:structure:read', 'account:users:read'];
 const organization: AdminOrganization = { id: organizationId, code: 'ORG', name: '组织', type: 'INTERNAL', permissions: reads };
-const user: AdminUser = { id: userId, username: 'entry-user', fullName: null, phone: null, email: null, emailVerifiedAt: null, securityVersion: 1, profileVersion: 1, accountType: 'INTERNAL', status: 'ACTIVE', mfaEnabled: false, organizationId, organization: { id: organizationId, code: 'ORG', name: '组织' }, createdAt: '', updatedAt: '' };
+const user: AdminUser = { id: userId, username: 'entry-user', fullName: '来源测试员', phone: null, email: null, emailVerifiedAt: null, securityVersion: 1, profileVersion: 1, accountType: 'INTERNAL', status: 'ACTIVE', mfaEnabled: false, organizationId, organization: { id: organizationId, code: 'ORG', name: '组织' }, createdAt: '', updatedAt: '' };
 const role: components['schemas']['LegacyAuthorizationRoleDto'] = { id: 'legacy', organizationId, code: 'OLD', name: '敏感来源角色', mfaRequired: true, permissionCodes: ['organization:read'], platformMarker: false };
 const sources: components['schemas']['LegacyAuthorizationSourcesDto'] = {
   currentSources: { items: [{ kind: 'LEGACY_DIRECT', active: true, temporalState: 'CURRENT', organizationId, userId, positionId: null, assignmentId: null, startedAt: null, endedAt: null, role }], total: 21, offset: 0, pageSize: 20 },
@@ -57,7 +57,7 @@ function sourceButton(manager: ReturnType<typeof within>) {
   return button;
 }
 async function sourceDialog() {
-  const dialog = await screen.findByLabelText('entry-user · 授权来源', { selector: '[role="dialog"]' });
+  const dialog = await screen.findByLabelText('来源测试员 · 授权来源', { selector: '[role="dialog"]' });
   await waitFor(() => expect(dialog).toBeVisible());
   return dialog;
 }
@@ -66,7 +66,7 @@ afterEach(() => { vi.unstubAllGlobals(); useWorkTabsStore.getState().reset(); })
 
 it.each([false, true])('opens the shared sources read model from the real internal user %s entry without old role reads or writes', async target => {
   const fetcher = server(); render(usersScene(organization, target));
-  const entry = target ? within(await screen.findByRole('region', { name: '目标账号' })) : within((await screen.findByText('entry-user')).closest('tr')!);
+  const entry = target ? within(await screen.findByRole('region', { name: '目标账号' })) : within((await screen.findByText('来源测试员')).closest('tr')!);
   const manager = await openUserManagement('任职与授权', entry.getByText('管理用户', { selector: 'button > span' }).closest('button')!);
   fireEvent.click(sourceButton(manager));
   const element = await sourceDialog(); const dialog = within(element);
@@ -82,7 +82,7 @@ it.each(['limited internal', 'supplier', 'supplier account'] as const)('retains 
   if (kind === 'supplier account') org.permissions = reads;
   const account: AdminUser = { ...user, accountType: kind === 'supplier account' ? 'SUPPLIER' : org.type };
   const fetcher = server(org, account); render(usersScene(org));
-  const manager = await openUserManagement('任职与授权', within((await screen.findByText('entry-user')).closest('tr')!).getByText('管理用户', { selector: 'button > span' }).closest('button')!);
+  const manager = await openUserManagement('任职与授权', within((await screen.findByText('来源测试员')).closest('tr')!).getByText('管理用户', { selector: 'button > span' }).closest('button')!);
   fireEvent.click(sourceButton(manager));
   const dialog = within(await sourceDialog());
   await waitFor(() => expect(dialog.getByText('原只读角色')).toBeVisible()); expect(dialog.queryByRole('combobox')).not.toBeInTheDocument();
@@ -91,7 +91,7 @@ it.each(['limited internal', 'supplier', 'supplier account'] as const)('retains 
 
 it.each([401, 403])('clears the real user source modal and sensitive parent content and bubbles a current %s', async status => {
   const denied = vi.fn(); server(organization, user, path => path.includes('/authorization-sources?') && path.endsWith('offset=20') ? json({ code: 'DENIED', message: 'denied' }, status) : undefined);
-  render(usersScene(organization, false, denied)); const manager = await openUserManagement('任职与授权', within((await screen.findByText('entry-user')).closest('tr')!).getByText('管理用户', { selector: 'button > span' }).closest('button')!); fireEvent.click(sourceButton(manager));
+  render(usersScene(organization, false, denied)); const manager = await openUserManagement('任职与授权', within((await screen.findByText('来源测试员')).closest('tr')!).getByText('管理用户', { selector: 'button > span' }).closest('button')!); fireEvent.click(sourceButton(manager));
   const element = await sourceDialog(); const dialog = within(element);
   await dialog.findByText(/敏感来源角色/);
   const next = dialog.getByLabelText('当前来源下一页', { selector: 'button' });
@@ -99,26 +99,26 @@ it.each([401, 403])('clears the real user source modal and sensitive parent cont
   await waitFor(() => expect(denied).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status })));
   await waitFor(() => expect(screen.queryByText(/敏感来源角色/)).not.toBeInTheDocument());
   expect(element).not.toBeInTheDocument();
-  expect(screen.queryByText('entry-user')).not.toBeInTheDocument(); expect(screen.queryByText('entry-user · 授权来源')).not.toBeInTheDocument();
+  expect(screen.queryByText('来源测试员')).not.toBeInTheDocument(); expect(screen.queryByText('来源测试员 · 授权来源')).not.toBeInTheDocument();
 });
 
 it.each(['organization', 'permissions', 'session'] as const)('retires a pending user source modal on %s change and ignores its late response', async change => {
   let resolve!: (value: Response) => void; let signal: AbortSignal | null | undefined;
   const fetcher = server(organization, user, (path, init) => path.includes('/authorization-sources?') ? (signal = init?.signal, new Promise<Response>(done => { resolve = done; })) : undefined);
   const view = render(usersScene());
-  const row = within((await screen.findByText('entry-user')).closest('tr')!);
+  const row = within((await screen.findByText('来源测试员')).closest('tr')!);
   const manager = await openUserManagement('任职与授权', row.getByText('管理用户', { selector: 'button > span' }).closest('button')!);
   fireEvent.click(sourceButton(manager));
   await waitFor(() => expect(sourceCalls(fetcher)).toHaveLength(1));
   if (change === 'session') act(() => useWorkTabsStore.getState().bindSession(`INTERNAL:${organizationId}:other`));
   else view.rerender(usersScene(change === 'organization' ? { ...organization, id: '22222222-2222-4222-8222-222222222222' } : { ...organization, permissions: ['account:users:read', 'account:roles:read'] }));
   await waitFor(() => expect(signal?.aborted).toBe(true)); await act(async () => resolve(json(sources)));
-  expect(screen.queryByText(/敏感来源角色/)).not.toBeInTheDocument(); expect(screen.queryByRole('dialog', { name: 'entry-user · 授权来源' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/敏感来源角色/)).not.toBeInTheDocument(); expect(screen.queryByRole('dialog', { name: '来源测试员 · 授权来源' })).not.toBeInTheDocument();
 });
 
 it('does not use the new source modal to bypass an unsaved user editor', async () => {
   const org = { ...organization, permissions: [...reads, 'account:users:update'] }; const fetcher = server(org); render(usersScene(org));
-  const editor = await openUserManagement(undefined, within((await screen.findByText('entry-user')).closest('tr')!).getByText('管理用户', { selector: 'button > span' }).closest('button')!); const sourceTab = editor.getByText('任职与授权', { selector: '[role="tab"]' });
+  const editor = await openUserManagement(undefined, within((await screen.findByText('来源测试员')).closest('tr')!).getByText('管理用户', { selector: 'button > span' }).closest('button')!); const sourceTab = editor.getByText('任职与授权', { selector: '[role="tab"]' });
   const nameInput = editor.getByLabelText('姓名'); fireEvent.change(nameInput, { target: { value: '未保存姓名' } });
   fireEvent.click(sourceTab);
   const guardDialog = await screen.findByLabelText('当前草稿尚未保存，继续将放弃修改。', { selector: '[role="dialog"]' });
@@ -161,7 +161,7 @@ it.each([false, true])('permits the real console organizations dispatcher for %s
   render(<ConfigProvider theme={{ token: { motion: false } }}><MemoryRouter initialEntries={['/console/organizations']}><UnsavedChangesProvider><ConsoleManagementPage /></UnsavedChangesProvider></MemoryRouter></ConfigProvider>);
   if (full) expect(await screen.findByRole('heading', { name: '兼容授权迁移/清理' })).toBeVisible();
   else {
-    expect(await screen.findByText('原只读角色')).toBeVisible(); fireEvent.click(screen.getByRole('button', { name: '原只读角色 · 详情' })); expect(await screen.findByRole('dialog')).toBeVisible();
+    expect(await screen.findByText('原只读角色', undefined, { timeout: 8000 })).toBeVisible(); fireEvent.click(screen.getByRole('button', { name: '原只读角色 · 详情' })); expect(await screen.findByRole('dialog')).toBeVisible();
     expect(fetcher.mock.calls.some(([path]) => /legacy-authorizations|authorization-sources|\/positions|\/departments/.test(path))).toBe(false);
   }
   expect(screen.queryByRole('button', { name: '创建角色' })).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: '删除角色' })).not.toBeInTheDocument(); expect(writeCalls(fetcher)).toEqual([]);

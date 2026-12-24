@@ -33,7 +33,7 @@ const roles: AdminRole[] = [
   { mfaRequired: false, id: 'role-b', code: 'SECOND', name: '第二角色', organizationId: organization.id, permissions: [] },
   { mfaRequired: false, id: 'global', code: 'GLOBAL', name: '全局角色', organizationId: null, permissions: [] },
 ];
-const account: AdminUser = { securityVersion: 1, fullName: null, phone: null, profileVersion: 1, emailVerifiedAt: null, id: 'user', username: 'alice', email: 'alice@example.test', accountType: 'INTERNAL', status: 'ACTIVE', organizationId: organization.id, organization: { id: organization.id, name: organization.name, code: organization.code }, mfaEnabled: false, createdAt: '2026-09-18', updatedAt: '2026-09-18' };
+const account: AdminUser = { securityVersion: 1, fullName: 'Alice Test', phone: null, profileVersion: 1, emailVerifiedAt: null, id: 'user', username: 'alice', email: 'alice@example.test', accountType: 'INTERNAL', status: 'ACTIVE', organizationId: organization.id, organization: { id: organization.id, name: organization.name, code: organization.code }, mfaEnabled: false, createdAt: '2026-09-18', updatedAt: '2026-09-18' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 function server(patch?: (init: RequestInit) => Response | Promise<Response>) {
   const fetch = vi.fn((path: string, init: RequestInit) => {
@@ -191,7 +191,7 @@ it('retains conflicting draft and retry key until explicit reload', async () => 
 it.each(['update', 'status', 'transfer', 'reset'])('exposes only the authorized user %s actions and fields', async (permission) => {
   server(); const scoped = { ...organization, permissions: ['account:users:read', `account:users:${permission}`] };
   render(<UserAdministration organization={scoped} organizations={[scoped]} />);
-  await screen.findByText('alice');
+  await screen.findByText('Alice Test');
   expect(screen.queryByRole('button', { name: '创建用户' })).not.toBeInTheDocument();
   const dialog = await openUserManagement('状态与删除');
   expect(!!screen.queryByRole('button', { name: /^停\s*用$/ })).toBe(permission === 'status');
@@ -227,11 +227,11 @@ it('requires assign as well as both read permissions for assignment', async () =
   const fetch = vi.fn((path: string) => Promise.resolve(json(path.includes('/users?') ? [account] : path.includes('/users/user/roles?') ? { roles: [roles[0]], effectiveRoles: [] } : roles)));
   vi.stubGlobal('fetch', fetch);
   render(<UserAdministration organization={{ ...organization, permissions: ['account:users:read', 'account:roles:read', 'account:roles:update'] }} organizations={[organization]} />);
-  await screen.findByText('alice');
+  await screen.findByText('Alice Test');
   expect(screen.queryByRole('button', { name: '分配角色' })).not.toBeInTheDocument();
   await openUserManagement('任职与授权');
   await interaction.click(screen.getByRole('button', { name: '查看授权来源' }));
-  const dialog = within(await screen.findByRole('dialog', { name: 'alice · 授权来源' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Alice Test · 授权来源' }));
   expect(dialog.queryByRole('combobox')).not.toBeInTheDocument();
   expect(dialog.queryByRole('button', { name: '保存角色分配' })).not.toBeInTheDocument();
   expect(fetch.mock.calls.filter(([path]) => path.includes('/roles?'))).toHaveLength(1);
@@ -287,7 +287,7 @@ it.each(['new', 'transfer'])('filters %s organization choices by the correspondi
   server();
   const scoped = { ...organization, permissions: ['account:users:read', 'account:users:create', 'account:users:transfer'] };
   render(<UserAdministration organization={scoped} organizations={[scoped, { ...organization, id: 'org-create', name: '仅创建组织', permissions: ['account:users:create'] }, { ...organization, id: 'org-transfer', name: '仅迁移组织', permissions: ['account:users:transfer'] }]} />);
-  await screen.findByText('alice');
+  await screen.findByText('Alice Test');
   if (mode === 'new') await interaction.click(screen.getByRole('button', { name: '创建用户' }));
   else await openUserManagement('任职与授权');
   await interaction.click(within(screen.getByRole('dialog')).getByLabelText('主组织'));

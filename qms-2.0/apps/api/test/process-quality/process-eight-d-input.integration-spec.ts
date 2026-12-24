@@ -104,10 +104,11 @@ describe('process 8D assignment options (no database)', () => {
   const actor = { id: randomUUID(), organizationId: randomUUID(), accountType: 'INTERNAL' as const, sessionId: randomUUID() };
   function options() {
     const permissions: string[] = [], departmentCalls: unknown[][] = [], queries: Prisma.Sql[] = [];
-    const user = { id: randomUUID(), username: 'worker', fullName: 'Worker' };
+    const user = { id: randomUUID(), username: '******', fullName: 'Worker' };
     const service = Object.assign(Object.create(ProcessEightDService.prototype), {
       transaction: async (work: (tx: unknown) => unknown) => work({ $queryRaw: async (query: Prisma.Sql) => { queries.push(query); return [{ users: [{ ...user, email: 'not-public', sessionId: 'not-public' }], userTotal: 1 }]; } }),
       stagePositions: async () => ({ ANALYSIS: [randomUUID()], IMPLEMENTATION: [randomUUID()] }),
+      feature: async () => false,
       authorize: async (_tx: unknown, _actor: unknown, permission: string) => { permissions.push(permission); },
       responsibilities: { workflowDepartmentOptions: async (...args: unknown[]) => { departmentCalls.push(args); return { items: [{ id: randomUUID(), code: 'SEC', name: 'Section' }], total: 1 }; } },
     }) as ProcessEightDService & { assignmentOptions: (actor: unknown, query: unknown) => Promise<{ users: unknown[]; userTotal: number; page: number; pageSize: number }> };
@@ -131,6 +132,8 @@ describe('process 8D assignment options (no database)', () => {
     expect(departmentCalls[0]!.slice(1)).toEqual([actor.organizationId, 'worker', 5, 5, undefined]);
     expect(queries[0]!.sql).toContain('process-quality:issues:work');
     expect(queries[0]!.sql).toContain('process-quality:issues:read');
+    expect(queries[0]!.sql).not.toContain('u.username');
+    expect(queries[0]!.values).toContain('******');
     expect(JSON.stringify(result)).not.toContain('not-public');
   });
   it.each([{ pageSize: 101 }, { page: 0 }, { sectionDepartmentId: 'not-a-uuid' }, { action: 'REASSIGN' }, { action: 'COLLABORATORS' }])('rejects invalid assignment queries before reading candidates (%j)', async query => {

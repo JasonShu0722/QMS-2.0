@@ -46,7 +46,7 @@ describe('workflow designer on PostgreSQL', () => {
   async function fixture() {
     const organization = await prisma.organization.create({ data: { code: `designer-${randomUUID()}`, name: 'Designer fixture', type: 'INTERNAL' } });
     organizationIds.push(organization.id);
-    const user = await prisma.user.create({ data: { organizationId: organization.id, username: `designer-${randomUUID()}`, passwordHash: 'fixture', accountType: 'INTERNAL' } });
+    const user = await prisma.user.create({ data: { organizationId: organization.id, username: `designer-${randomUUID()}`, fullName: 'Workflow Test User', passwordHash: 'fixture', accountType: 'INTERNAL' } });
     const role = await prisma.role.create({ data: { organizationId: organization.id, code: 'DESIGNER', name: 'Designer' } });
     const permission = await prisma.permission.upsert({ where: { code: 'workflow:manage' }, create: { code: 'workflow:manage', name: 'Workflow management' }, update: {} });
     await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: permission.id } });
@@ -173,7 +173,7 @@ describe('workflow designer on PostgreSQL', () => {
     await expect(service.detail(context.actor, other.definition.id)).rejects.toMatchObject({ status: 404 });
     await expect(service.version(context.actor, context.definition.id, other.version.id)).rejects.toMatchObject({ status: 404 });
     const options = await service.options(context.actor, {});
-    expect(options.users).toEqual([{ id: context.user.id, name: context.user.username }]);
+    expect(options.users).toEqual([{ id: context.user.id, name: context.user.fullName }]);
     expect(options.roles).toContainEqual({ code: 'DESIGNER', name: 'Designer' });
     expect(options.permissions).toContainEqual({ code: 'workflow:manage', name: expect.any(String) });
     await prisma.userRole.deleteMany({ where: { userId: context.user.id } });

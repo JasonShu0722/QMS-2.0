@@ -7,7 +7,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { ControlledValidationException } from '../../common/contracts/controlled-validation.exception.js';
 import { assertProblemWorkflowPosition } from '../../common/problem-workflow/problem-workflow-access.js';
 import { adminPermissions, assertAdminAccess } from '../../common/security/admin-mutation.service.js';
-import { canReadEmployeeNumber, employeeNumberMask } from '../../common/security/employee-number.js';
+import { employeeNumberMask } from '../../common/security/employee-number.js';
 import { InternalEightDAdministrativeQueryDto, InternalEightDAdministrativeReconfigureDto, type InternalEightDAdministrativePendingPageDto,
   type InternalEightDAdministrativePendingItemDto, type InternalEightDAdministrativeResultDto } from '../../common/eight-d/internal-eight-d-administrative.dto.js';
 import { effectivePositionAssignmentWhere } from '../../common/security/effective-role-grants.js';
@@ -511,7 +511,7 @@ export class ProcessEightDService {
       };
       await authorize();
       const search = query.search?.trim(), skip = (query.page - 1) * query.pageSize;
-      const revealEmployeeNumber = canReadEmployeeNumber(await adminPermissions(tx, actor.id, actor.organizationId));
+      const revealEmployeeNumber = await this.feature(tx, actor.organizationId, actor.id, 'account:users:update');
       const sectionAssignment = Prisma.sql`(${query.action === 'COLLABORATORS' ? Prisma.sql`TRUE` : Prisma.sql`pos.department_id IS NOT NULL`}
         ${sectionId ? Prisma.sql`AND pos.department_id = ${sectionId}::uuid` : Prisma.empty})`;
       const departments = await this.responsibilities.workflowDepartmentOptions(tx, actor.organizationId, search, query.pageSize, skip,
