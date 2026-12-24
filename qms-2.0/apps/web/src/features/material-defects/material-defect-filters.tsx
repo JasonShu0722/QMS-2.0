@@ -91,7 +91,7 @@ export function MaterialDefectFilters({ view, applied, onApply, children }: {
     setDraft(value => ({ ...value, items: [...value.items, newCondition(field)] }));
   };
   const contents = active ? <LedgerFilterPanel anchor={anchor} trigger={trigger} label="台账筛选" title="筛选" closeLabel="关闭筛选" onDismiss={restore => dismiss(active, restore)}>
-    <div ref={panel} className="supplier-incoming-filter-fields">
+    <div ref={panel} className="material-defects-filter-fields">
       {active === 'toolbar' ? <label>匹配方式<select aria-label="匹配方式" value={draft.logic} onChange={event => setDraft({ ...draft, logic: event.target.value === 'ANY' ? 'ANY' : 'ALL' })}>
         <option value="ALL">满足全部条件</option><option value="ANY">满足任一条件</option>
       </select></label> : null}

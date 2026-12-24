@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ConfigProvider } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { apiRequest, csrfToken } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
+import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 import { supportsEvidencePhotoCompression } from '../attachments/evidence-image';
 import { MaterialAnalysisSourceActions, ProcessMaterialAnalysisSourceActions } from './MaterialAnalysisSourceActions';
 import { MaterialAnalysisPage } from './MaterialAnalysisPage';
@@ -26,7 +27,7 @@ beforeEach(() => {
 });
 
 it('carries the last closed request and a required reason into the new application', async () => {
-  render(<MemoryRouter><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
+  render(<MemoryRouter initialEntries={['/app/material-analysis?organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
     <MaterialAnalysisSourceActions sourceDomain="INCOMING" sourceId={sourceId} organizationId={organizationId} />
   </ConfigProvider></LanguageProvider></MemoryRouter>);
   const previous = await screen.findByText('MA-241');
@@ -116,3 +117,81 @@ it('reopens the applied progress filter from the toolbar and restores column foc
   fireEvent.click(screen.getByLabelText('解析筛选', { selector: 'button' }));
   expect(within(await screen.findByLabelText('解析筛选', { selector: '[role="dialog"]' })).getByLabelText('进度')).toHaveValue('PENDING');
 });
+
+it('accepts selected pending analysis requests in one batch', async () => {
+  vi.mocked(apiRequest).mockImplementation(async (path, options) => {
+    if (path === '/api/v1/system/my-permissions') return { organizationId, permissions: ['material-analysis:requests:read', 'material-analysis:requests:handle'] };
+    if (path.startsWith(endpoint + '?') && !options?.method) return { items: [{ id: previousId, number: 'MA-241', sourceDomain: 'INCOMING', status: 'PENDING', version: 2, dueOn: '2026-12-26', updatedAt: '2026-12-23T21:40:00.000Z', overdue: false }], total: 1 };
+    return {};
+  });
+  render(<MemoryRouter initialEntries={['/app/material-analysis?organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
+    <MaterialAnalysisPage />
+  </ConfigProvider></LanguageProvider></MemoryRouter>);
+  await screen.findByText('MA-241');
+  fireEvent.click(screen.getAllByLabelText('选择当前页物料解析')[0]);
+  fireEvent.click(screen.getByRole('button', { name: '批量受理' }));
+  await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path, options]) => path === endpoint + '/' + previousId && options?.method === 'PATCH')).toBe(true));
+  const call = vi.mocked(apiRequest).mock.calls.find(([path, options]) => path === endpoint + '/' + previousId && options?.method === 'PATCH');
+  expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ organizationId, action: 'ACCEPT', expectedVersion: 2 });
+});
+
+it('keeps the selection and reports an error when CSRF acquisition fails', async () => {
+  vi.mocked(csrfToken).mockRejectedValueOnce(new Error('csrf unavailable'));
+  vi.mocked(apiRequest).mockImplementation(async (path, options) => {
+    if (path === '/api/v1/system/my-permissions') return { organizationId, permissions: ['material-analysis:requests:read', 'material-analysis:requests:handle'] };
+    if (path.startsWith(endpoint + '?') && !options?.method) return { items: [{ id: previousId, number: 'MA-241', sourceDomain: 'INCOMING', status: 'PENDING', version: 2, dueOn: '2026-12-26', updatedAt: '2026-12-23T21:40:00.000Z', overdue: false }], total: 1 };
+    return {};
+  });
+  render(<MemoryRouter initialEntries={['/app/material-analysis?organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}><UnsavedChangesProvider><MaterialAnalysisPage /></UnsavedChangesProvider></ConfigProvider></LanguageProvider></MemoryRouter>);
+  await screen.findByText('MA-241');
+  fireEvent.click(screen.getAllByLabelText('选择当前页物料解析')[0]);
+  fireEvent.click(screen.getByRole('button', { name: '批量受理' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('批量操作未执行');
+  expect(screen.getByRole('status')).toHaveTextContent('已选 1 条');
+  expect(vi.mocked(apiRequest).mock.calls.some(([path, options]) => path === endpoint + '/' + previousId && options?.method === 'PATCH')).toBe(false);
+});
+
+it('retains only failed rows after a partial batch failure', async () => {
+  const failedId = previousId;
+  const succeededId = '6f4c4ca7-1b15-4db0-81d1-e891a2ec5c77';
+  vi.mocked(apiRequest).mockImplementation(async (path, options) => {
+    if (path === '/api/v1/system/my-permissions') return { organizationId, permissions: ['material-analysis:requests:read', 'material-analysis:requests:handle'] };
+    if (path.startsWith(endpoint + '?') && !options?.method) return { items: [
+      { id: failedId, number: 'MA-FAIL', sourceDomain: 'INCOMING', status: 'PENDING', version: 2, dueOn: '2026-12-26', updatedAt: '2026-12-23T21:40:00.000Z', overdue: false },
+      { id: succeededId, number: 'MA-OK', sourceDomain: 'INCOMING', status: 'PENDING', version: 4, dueOn: '2026-12-26', updatedAt: '2026-12-23T21:40:00.000Z', overdue: false },
+    ], total: 2 };
+    if (path === endpoint + '/' + failedId && options?.method === 'PATCH') throw new Error('version conflict');
+    return {};
+  });
+  render(<MemoryRouter initialEntries={['/app/material-analysis?organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}><UnsavedChangesProvider><MaterialAnalysisPage /></UnsavedChangesProvider></ConfigProvider></LanguageProvider></MemoryRouter>);
+  await screen.findByText('MA-FAIL');
+  fireEvent.click(screen.getAllByLabelText('选择当前页物料解析')[0]);
+  fireEvent.click(screen.getByRole('button', { name: '批量受理' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('已完成 1 条，1 条失败');
+  expect(screen.getByRole('status')).toHaveTextContent('已选 1 条');
+  expect(screen.getByText('MA-FAIL')).toBeVisible();
+});
+
+it('blocks unload while a material analysis batch is in flight', async () => {
+  let resolvePatch!: (value: unknown) => void;
+  vi.mocked(apiRequest).mockImplementation(async (path, options) => {
+    if (path === '/api/v1/system/my-permissions') return { organizationId, permissions: ['material-analysis:requests:read', 'material-analysis:requests:handle'] };
+    if (path.startsWith(endpoint + '?') && !options?.method) return { items: [{ id: previousId, number: 'MA-241', sourceDomain: 'INCOMING', status: 'PENDING', version: 2, dueOn: '2026-12-26', updatedAt: '2026-12-23T21:40:00.000Z', overdue: false }], total: 1 };
+    if (path === endpoint + '/' + previousId && options?.method === 'PATCH') return new Promise(resolve => { resolvePatch = resolve; });
+    return {};
+  });
+  render(<MemoryRouter initialEntries={['/app/material-analysis?organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}><UnsavedChangesProvider><MaterialAnalysisPage /></UnsavedChangesProvider></ConfigProvider></LanguageProvider></MemoryRouter>);
+  await screen.findByText('MA-241');
+  fireEvent.click(screen.getAllByLabelText('选择当前页物料解析')[0]);
+  fireEvent.click(screen.getByRole('button', { name: '批量受理' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '批量受理' })).toBeDisabled());
+  const unload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(true);
+  await act(async () => resolvePatch({}));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '批量受理' })).not.toBeInTheDocument());
+  const cleanUnload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(cleanUnload);
+  expect(cleanUnload.defaultPrevented).toBe(false);
+});
+

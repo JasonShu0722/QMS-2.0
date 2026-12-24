@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { LedgerRefreshAction, LedgerTable } from '../../ui/ledger';
+import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { usePhoneLayout } from '../../ui/usePhoneLayout';
 import { subscribeSessionSignals } from '../auth/session-invalidation';
 import { IncomingError, incomingCalendarLabel, useIncomingLedger, useIncomingScope } from '../supplier-incoming/incomingUi';
@@ -97,6 +98,7 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
   const [keyword, setKeyword] = useState('');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [selected, setSelected] = useState<LedgerRow | Problem>();
+  const [selectedProblems, setSelectedProblems] = useState<Record<string, Problem>>({});
   const requestLeave = useNavigationGuard();
   const parameters = new URLSearchParams({ sortDirection });
   if (keyword) parameters.set('search', keyword);
@@ -105,6 +107,7 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
   const read = useIncomingLedger<LedgerRow | Problem>(ledgerId, base + '/' + view, organizationId, parameters, true);
   const denied = read.error instanceof ApiError && (read.error.status === 401 || read.error.status === 403);
   useEffect(() => { if (denied) setSelected(undefined); }, [denied]);
+  useEffect(() => { if (view !== 'eight-d' || denied) setSelectedProblems({}); }, [view, denied]);
   const open = (row: LedgerRow | Problem) => requestLeave(() => setSelected(row));
   const close = () => requestLeave(() => { setSelected(undefined); read.reload(); }, true);
   const saved = (keep = true) => {
@@ -117,6 +120,14 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
   const rows = read.data?.items ?? [];
   const batch = useMaterialDefectBatch({ rows, enabled: view === 'ledger' && !denied, organizationId, refreshing: read.loading,
     scope: JSON.stringify([view, organizationId, parameters.toString(), read.pagination.current, read.pagination.pageSize]), reload: read.reload });
+  const selectedProblemRows = Object.values(selectedProblems);
+  const visibleProblemRows = view === 'eight-d' ? rows.filter((row): row is Problem => 'sources' in row) : [];
+  const problemSelectionColumn = view === 'eight-d' ? ledgerSelectionColumn<LedgerRow | Problem>({
+    label: '选择',
+    all: { label: '选择当前页 8D 问题', checked: !!visibleProblemRows.length && visibleProblemRows.every(row => !!selectedProblems[row.id]), indeterminate: !!selectedProblemRows.length && selectedProblemRows.length < visibleProblemRows.length, disabled: read.loading || !visibleProblemRows.length, onChange: checked => setSelectedProblems(current => { const next = { ...current }; visibleProblemRows.forEach(row => { if (checked) next[row.id] = row; else delete next[row.id]; }); return next; }) },
+    row: row => ({ label: '选择 8D 问题 ' + ('sources' in row ? row.reportNumber : row.id), checked: !!selectedProblems[row.id], disabled: ! ('sources' in row), onChange: checked => { if (!('sources' in row)) return; setSelectedProblems(current => { const next = { ...current }; if (checked) next[row.id] = row; else delete next[row.id]; return next; }); } }),
+  }) : undefined;
+  const problemSelectionActions = selectedProblemRows.length ? <div className="qms-ledger__floating-actions" role="toolbar" aria-label="问题清单批量操作"><span role="status">已选 {selectedProblemRows.length} 条</span><Button onClick={() => setSelectedProblems({})}>取消选择</Button><span>批量流程动作请在对应 8D 工作区执行</span></div> : null;
   const rowKey = (row: LedgerRow | Problem) => 'sources' in row ? row.id : row.source + ':' + row.id;
   const columns = (header: (name: string) => ReactNode): TableColumnsType<LedgerRow | Problem> => {
     const materialColumns: TableColumnsType<LedgerRow | Problem> = [
@@ -161,7 +172,7 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
         organizationId={organizationId} requiredColumnKeys={view === 'ledger' ? ['source', 'description'] : ['reportNumber', 'title']}
         defaultVisibleColumnKeys={view === 'ledger' ? ['source', 'problemDate', 'description', 'material', 'materialName', 'quantity', 'supplier', 'sqe', 'verification', 'status', 'eightD'] : undefined}
         insertNewColumnsBefore={[[ 'materialName', view === 'ledger' ? 'quantity' : 'supplier', true ]]}
-        rowKey={rowKey} columns={columns(header).map(column => ({ align: 'center', ...column }))} dataSource={rows} selectionColumn={batch.selectionColumn}
+        rowKey={rowKey} columns={columns(header).map(column => ({ align: 'center', ...column }))} dataSource={rows} selectionColumn={view === 'ledger' ? batch.selectionColumn : problemSelectionColumn}
         actionBar={<Space wrap>
           <Input.Search className="material-defects-search" allowClear aria-label={view === 'ledger' ? '搜索物料不良台账' : '搜索物料不良问题清单'}
             placeholder={view === 'ledger' ? '项目号、原单、物料、供应商或不良描述' : '项目号、8D 编号、问题标题或描述'} value={search} maxLength={200}
@@ -177,6 +188,7 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
         bodyFallback={denied ? <Alert type="warning" showIcon title="暂无物料不良一元表访问权限" /> : read.error ? <IncomingError error={read.error} retry={read.reload} fallback="物料不良一元表加载失败" /> : undefined}
         locale={{ emptyText: read.loading ? null : <Empty description={keyword || serialized ? '未找到符合筛选条件的记录' : view === 'ledger' ? '暂无物料不良台账' : '暂无关联 8D'} /> }} />}
     </MaterialDefectFilters>
+    {problemSelectionActions}
     {selected && !denied && !('sources' in selected) && selected.source === 'INCOMING' ? <Suspense fallback={null}>
       <IncomingReview row={selected} organizationId={organizationId} originalPath={sourcePath(selected, organizationId)} onClose={close} onSaved={saved} onDenied={deniedDetail} />
     </Suspense> : selected && !denied ? <Drawer open title={'sources' in selected ? selected.reportNumber : '物料不良详情'} size="min(900px, 100vw)" onClose={close}

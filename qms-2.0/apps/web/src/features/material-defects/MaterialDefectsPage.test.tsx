@@ -48,6 +48,7 @@ it('shows persisted incoming drafts in the ledger and the associated 8D in the i
 it('shows type and separates multi-material codes and names in both views', async () => {
   renderPage();
   const ledgerRow = (await screen.findByText(incoming.description)).closest('tr')!;
+  expect(within(ledgerRow).getByText(incoming.description)).toHaveClass('process-quality-detail-link');
   expect(within(ledgerRow).getByText('来料不良')).toBeVisible();
   expect(screen.getByRole('columnheader', { name: /类型/ })).toBeVisible();
   expect(screen.queryByRole('columnheader', { name: '明细' })).toBeNull();
@@ -69,6 +70,16 @@ it('retains result count and column settings in the empty 8D toolbar', async () 
   expect(await screen.findByText('暂无关联 8D')).toBeVisible();
   const controls = screen.getByRole('button', { name: '列设置' }).closest('.qms-ledger__tools')!;
   expect(within(controls as HTMLElement).getByText('共 0 条')).toBeVisible();
+});
+
+it('adds selection controls to the 8D problem list', async () => {
+  renderPage();
+  fireEvent.click(screen.getByText('问题清单（8D）'));
+  await screen.findByText(problem.reportNumber);
+  fireEvent.click(screen.getAllByLabelText('选择当前页 8D 问题')[0]);
+  expect(screen.getByRole('status')).toHaveTextContent('已选 1 条');
+  fireEvent.click(screen.getByRole('button', { name: '取消选择' }));
+  expect(screen.queryByText('已选 1 条')).not.toBeInTheDocument();
 });
 
 it('applies a column filter to the server query and opens the same condition from the toolbar', async () => {
