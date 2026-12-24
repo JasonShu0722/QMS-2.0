@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ConfigProvider } from 'antd';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { apiRequest, csrfToken, ApiError } from '../../api/client';
@@ -40,6 +41,27 @@ it('retries a failed recipient lookup from the draft and clears the loading stat
   await waitFor(() => expect(empty).toBeVisible());
   expect(dialog.queryByText('接收人名单加载失败')).toBeNull();
 });
+
+it('searches for a named recipient even when employee numbers are masked', async () => {
+  const draft = { id: 'draft-1', title: '定向公告', content: '正文', audience: 'SELECTED', status: 'DRAFT', recipientUserIds: [], version: 1 };
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path.endsWith('/mine')) return { items: [], unreadMustReadCount: 0 };
+    if (path.includes('/manage?')) return { items: [draft], total: 1, page: 1, pageSize: 20 };
+    if (path.endsWith('/audience-users')) return { items: [
+      { id: 'reader-a', username: '******', fullName: '接收人甲' },
+      { id: 'reader-b', username: '******', fullName: '接收人乙' },
+    ], total: 2 };
+    throw new Error(path);
+  });
+  render(<ConfigProvider theme={{ token: { motion: false } }}><AnnouncementsPage /></ConfigProvider>);
+  fireEvent.click(await screen.findByText('公告管理'));
+  fireEvent.click(await screen.findByRole('button', { name: /^编\s*辑$/ }));
+  const input = await screen.findByRole('combobox', { name: '指定接收人' });
+  fireEvent.mouseDown(input);
+  fireEvent.change(input, { target: { value: '人乙' } });
+  expect(await screen.findByText('接收人乙', { selector: '.ant-select-item-option-content' })).toBeInTheDocument();
+  expect(screen.queryByText('接收人甲', { selector: '.ant-select-item-option-content' })).not.toBeInTheDocument();
+}, 30_000);
 
 it('reminds the recipient of an unread mandatory announcement and records explicit reading', async () => {
   let read = false;

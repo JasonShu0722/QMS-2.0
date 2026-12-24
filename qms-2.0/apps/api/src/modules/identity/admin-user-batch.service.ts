@@ -5,6 +5,7 @@ import { validateSync } from 'class-validator';
 import { PrismaService } from '../../database/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { adminError, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { assertRecentAuthentication } from '../../common/security/session-security.js';
 import { adminMutationDigests, decryptSecret, encryptSecret } from '../../common/security/security-keyring.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
@@ -51,6 +52,18 @@ function initialPasswordContext(previewId: string, rowNumber: number) {
   return `account-batch-preview:${previewId}:${rowNumber}`;
 }
 
+function batchEmployeeNumberProjection(tx: AdminTransaction, actor: AdminActor) {
+  const visibility = new Map<string, Promise<boolean>>();
+  return async <Result extends { username: string }>(result: Result, accountType: string, organizationId?: string): Promise<Result> => {
+    if (accountType === 'SUPPLIER') return result;
+    if (organizationId && !visibility.has(organizationId)) {
+      visibility.set(organizationId, adminPermissions(tx, actor.id, organizationId).then(canReadEmployeeNumber));
+    }
+    const canRead = organizationId ? await visibility.get(organizationId) === true : false;
+    return { ...result, username: projectEmployeeNumber(result.username, canRead) };
+  };
+}
+
 @Injectable()
 export class AdminUserBatchService {
   constructor(private readonly prisma: PrismaService, private readonly users: AdminUserService, private readonly passwords: PasswordService, private readonly temporary: TemporaryPasswordService, private readonly audit: AuditLogService, private readonly onboarding: PositionOnboardingService) {}
@@ -64,6 +77,7 @@ export class AdminUserBatchService {
       [rowNumber, username, fullName, accountType, organizationCode, password]));
     return this.prisma.$transaction(async (tx) => {
       await this.authorizeWorkflow(tx, actor, organizationId, key);
+      const project = batchEmployeeNumberProjection(tx, actor);
       const existing = await tx.accountBatch.findUnique({ where: { actorId_organizationId_key: identity }, include: { rows: { orderBy: { rowNumber: 'asc' } } } });
       if (existing) {
         if (!digests.includes(existing.requestDigest)) adminError('IDEMPOTENCY_REPLAY', 409);
@@ -78,7 +92,7 @@ export class AdminUserBatchService {
             rows[index] = previewIssue(row, code);
           }
         }
-        return { previewId: existing.id, expiresAt: new Date(existing.createdAt.getTime() + PREVIEW_TTL_MS).toISOString(), rows };
+        return { previewId: existing.id, expiresAt: new Date(existing.createdAt.getTime() + PREVIEW_TTL_MS).toISOString(), rows: await Promise.all(rows.map(row => project(row, row.accountType, row.organizationId))) };
       }
       const batch = await tx.accountBatch.create({ data: { ...identity, requestDigest: digests[0]! } });
       const seen = new Set<string>();
@@ -93,7 +107,7 @@ export class AdminUserBatchService {
         await tx.accountBatchRow.create({ data: { batchId: batch.id, rowNumber: source.rowNumber, result: staged as unknown as Prisma.InputJsonObject } });
         rows.push(preview);
       }
-      return { previewId: batch.id, expiresAt: new Date(batch.createdAt.getTime() + PREVIEW_TTL_MS).toISOString(), rows };
+      return { previewId: batch.id, expiresAt: new Date(batch.createdAt.getTime() + PREVIEW_TTL_MS).toISOString(), rows: await Promise.all(rows.map(row => project(row, row.accountType, row.organizationId))) };
     }, { timeout: 60000 });
   }
 
@@ -174,7 +188,11 @@ export class AdminUserBatchService {
         }));
       }
     }
-    return { batchId, rows: results };
+    return this.prisma.$transaction(async tx => {
+      await this.authorizeWorkflow(tx, actor, organizationId, key);
+      const project = batchEmployeeNumberProjection(tx, actor);
+      return { batchId, rows: await Promise.all(results.map((result, index) => project(result, rows[index]!.accountType, rows[index]!.organizationId))) };
+    });
   }
 
   purgeExpired() {
@@ -341,12 +359,14 @@ export class AdminUserBatchService {
     // Historical receipts contain only metadata; secrets are always projected from current state.
     return this.prisma.$transaction(async (transaction) => {
       await authorize(transaction);
-      const canReadTemporaryPasswords = (await adminPermissions(transaction, actor.id, input.organizationId)).includes('account:users:reset');
+      const grants = await adminPermissions(transaction, actor.id, input.organizationId);
+      const canReadTemporaryPasswords = grants.includes('account:users:reset');
       const stored = await transaction.accountBatchRow.findMany({ where: { batchId: batch.id } });
       const receipts = new Map(stored.map((row) => [row.rowNumber, row.result as Receipt]));
       const result: AdminUserBatchResultRowDto[] = [];
       for (const row of rows) {
-        const receipt = receipts.get(row.rowNumber)!;
+        const storedReceipt = receipts.get(row.rowNumber)!;
+        const receipt = { ...storedReceipt, username: projectEmployeeNumber(storedReceipt.username, canReadEmployeeNumber(grants)) };
         if (receipt.status === 'SUCCESS' && receipt.userId) {
           if (canReadTemporaryPasswords) {
             await this.users.assertTemporaryPasswordTarget(transaction, actor, receipt.userId, input.organizationId);

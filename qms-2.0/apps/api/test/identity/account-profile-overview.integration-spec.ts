@@ -82,6 +82,38 @@ describe('account profile and own overview with real PostgreSQL and HTTP', () =>
   const patch = (cookie: string, body: object, key = randomUUID(), path = '/api/v1/me') => request(app.getHttpServer()).patch(path).set('Cookie', cookie).set('x-csrf-token', csrf).set('Idempotency-Key', key).send(body);
   const get = (cookie: string, path = '/api/v1/me') => request(app.getHttpServer()).get(path).set('Cookie', cookie);
 
+  it('masks employee numbers without effective update permission in the target organization', async () => {
+    const home = await fixture();
+    const other = await organization();
+    const target = await person(other.id);
+    await prisma.user.update({ where: { id: target.id }, data: { fullName: 'Other organization person' } });
+    const homeRole = await grant(home.user.id, home.org.id, ['account:users:read', 'account:users:update']);
+    const readRole = await grant(home.user.id, other.id, ['account:users:read']);
+    const otherQuery = new URLSearchParams({ organizationId: other.id });
+    const otherList = '/api/v1/admin/users?' + otherQuery.toString();
+    const otherDetail = '/api/v1/admin/users/' + target.id + '?' + otherQuery.toString();
+    const read = async () => (await get(home.cookie, otherDetail).expect(200)).body;
+    const search = async (value: string) => (await get(home.cookie, otherList + '&search=' + encodeURIComponent(value)).expect(200)).body;
+
+    expect((await get(home.cookie).expect(200)).body.username).toBe(home.user.username);
+    expect(await read()).toMatchObject({ id: target.id, username: '******' });
+    expect(await search(target.username)).toEqual([]);
+    expect(await search('organization person')).toEqual([expect.objectContaining({ id: target.id, username: '******' })]);
+
+    const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'account:users:update' } });
+    await prisma.rolePermission.create({ data: { roleId: readRole.id, permissionId: permission.id } });
+    expect(await read()).toMatchObject({ id: target.id, username: target.username });
+    expect(await search(target.username)).toEqual([expect.objectContaining({ id: target.id, username: target.username })]);
+
+    await prisma.rolePermission.deleteMany({ where: { roleId: { in: [readRole.id, homeRole.id] }, permissionId: permission.id } });
+    expect(await read()).toMatchObject({ id: target.id, username: '******' });
+    expect(await search(target.username)).toEqual([]);
+    expect((await get(home.cookie).expect(200)).body.username).toBe('******');
+    expect((await patch(home.cookie, { fullName: 'My name', expectedProfileVersion: 1 }).expect(200)).body.username).toBe('******');
+    const supplier = await fixture('SUPPLIER');
+    expect((await get(supplier.cookie).expect(200)).body.username).toBe(supplier.user.username);
+  });
+
   it('projects old NULL fields and saves trimmed international/extension text with independent versions', async () => {
     const f = await fixture();
     expect((await get(f.cookie).expect(200)).body).toMatchObject({ fullName: null, phone: null, profileVersion: 1, emailVerifiedAt: null });
@@ -259,7 +291,7 @@ describe('account profile and own overview with real PostgreSQL and HTTP', () =>
     const namesake = await person(other.id);
     await prisma.user.update({ where: { id: namesake.id }, data: { fullName } });
     await get(f.cookie, path).query(query).expect(403);
-    await grant(f.user.id, f.org.id, ['account:users:read']);
+    await grant(f.user.id, f.org.id, ['account:users:read', 'account:users:update']);
     const cookie = await login(f.user.id);
     const directory = await get(cookie, path).query({ organizationId: f.org.id }).expect(200);
     expect(directory.body.findIndex((item: { id: string }) => item.id === target.id)).toBeGreaterThanOrEqual(20);

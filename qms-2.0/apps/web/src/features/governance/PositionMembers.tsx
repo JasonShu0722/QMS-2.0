@@ -36,6 +36,7 @@ export function PositionMembers({ organization, organizations, departmentId, onC
   const [openError, setOpenError] = useState<unknown>();
   const pending = useRef<AbortController | undefined>(undefined);
   const refresh = useCallback(() => setRetry(n => n + 1), []);
+  const canReadEmployeeNumber = organization.permissions.includes('account:users:update');
   const canManage = organization.permissions.some(code => ['organization:positions:assign', 'account:users:update', 'account:users:status', 'account:users:reset', 'account:users:delete', 'account:users:transfer'].includes(code));
   useEffect(() => () => pending.current?.abort(), []);
   function denied(cause: ApiError) {
@@ -80,7 +81,7 @@ export function PositionMembers({ organization, organizations, departmentId, onC
       else setError(cause);
     });
     return () => controller.abort();
-  }, [organizationId, departmentId, page, pageSize, retry, onSessionError, onCounts, onDenied]);
+  }, [organizationId, departmentId, page, pageSize, retry, canReadEmployeeNumber, onSessionError, onCounts, onDenied]);
 
   return <>
   {editing && <UserAdministration organization={organization} organizations={organizations} onDenied={denied}
@@ -93,7 +94,7 @@ export function PositionMembers({ organization, organizations, departmentId, onC
       pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => { setOpenError(undefined); setPage(size === pageSize ? next : 1); setPageSize(size); } }}
     columns={[
       { key: 'fullName', title: t('姓名'), dataIndex: 'fullName', width: 140, render: value => value || '—' },
-      { key: 'username', title: t('用户名'), dataIndex: 'username', width: 160 },
+      { key: 'username', title: t('工号'), dataIndex: 'username', width: 160, render: value => canReadEmployeeNumber ? value : '******' },
       { key: 'departmentNames', title: english ? 'Department' : '所属部门', width: 170,
         render: (_, member) => [...(member.organizationDirect ? [t('组织直属')] : []), ...member.departmentNames].join(english ? ', ' : '、') },
       { key: 'positionNames', title: t('岗位'), dataIndex: 'positionNames', render: (names: string[]) => names.join(english ? ', ' : '、') },

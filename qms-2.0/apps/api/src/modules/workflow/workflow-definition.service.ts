@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type WorkflowDefinition, type WorkflowVersion } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { assertActiveAuthentication, isSecurityConcurrencyConflict } from '../../common/security/session-security.js';
+import { adminPermissions } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { ACTIVE_PERMISSION_CODES } from '../authorization/permission-catalog.js';
 import { assertWorkflowFeature, type WorkflowActor } from './workflow-access-policy.js';
@@ -220,15 +222,17 @@ export class WorkflowDefinitionService {
     this.checkOptionalText(query.search, 100);
     return this.transaction(async (tx) => {
       await this.access(tx, { organizationId: actor.organizationId, userId: actor.id, actor });
+      const canRead = canReadEmployeeNumber(await adminPermissions(tx, actor.id, actor.organizationId));
       const search = query.search?.trim();
       const textFilter = search ? { OR: [{ code: { contains: search, mode: 'insensitive' as const } }, { name: { contains: search, mode: 'insensitive' as const } }] } : {};
       const roleTextFilter = search ? { OR: [...textFilter.OR!, { positions: { some: { isCanonical: true, position: { name: { contains: search, mode: 'insensitive' as const } } } } }] } : {};
+      const userTextFilter = search ? { OR: [{ fullName: { contains: search, mode: 'insensitive' as const } }, ...(canRead ? [{ username: { contains: search, mode: 'insensitive' as const } }] : [])] } : {};
       const [roles, users, permissions] = await Promise.all([
         tx.role.findMany({ where: { archivedAt: null, AND: [{ OR: [{ organizationId: actor.organizationId }, { organizationId: null }] }, roleTextFilter] }, select: { code: true, name: true, positions: { where: { isCanonical: true }, select: { position: { select: { name: true } } }, take: 1 } }, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: limit }),
-        tx.user.findMany({ where: { organizationId: actor.organizationId, status: 'ACTIVE', ...(search ? { username: { contains: search, mode: 'insensitive' as const } } : {}) }, select: { id: true, username: true }, orderBy: [{ username: 'asc' }, { id: 'asc' }], take: limit }),
+        tx.user.findMany({ where: { organizationId: actor.organizationId, status: 'ACTIVE', ...userTextFilter }, select: { id: true, username: true, fullName: true, accountType: true }, orderBy: [{ fullName: 'asc' }, { id: 'asc' }], take: limit }),
         tx.permission.findMany({ where: { code: { in: ACTIVE_PERMISSION_CODES }, ...textFilter }, select: { code: true, name: true }, orderBy: { code: 'asc' } }),
       ]);
-      return { roles: roles.map(({ code, name, positions }) => ({ code, name: positions[0]?.position.name ?? name })), users: users.map((user) => ({ id: user.id, name: user.username })), permissions };
+      return { roles: roles.map(({ code, name, positions }) => ({ code, name: positions[0]?.position.name ?? name })), users: users.map((user) => ({ id: user.id, name: user.fullName?.trim() || projectEmployeeNumber(user.username, canRead, user.accountType) })), permissions };
     }, 'RepeatableRead');
   }
 

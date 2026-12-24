@@ -21,14 +21,13 @@ describe('supplier complete-8D draft routing metadata', () => {
     const f = await supplierEightDFixture(app);
     const config = await f.db.permission.findUniqueOrThrow({ where: { code: 'configuration:read' } });
     await f.db.rolePermission.deleteMany({ where: { roleId: f.f.role.id, permissionId: config.id } });
-    const draft = (await f.http(f.sqe.cookie, 'post', 'supplier-quality/drafts', {
+    const draft = await f.seedDraft(f.sqe, {
       profileId: f.profile.id, title: 'Another actual draft', materialCode: 'PART-SECOND', defectDescription: 'Recorded defect',
       defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER',
-    }).expect(201)).body;
-    expect(draft).toMatchObject({ stage: 'DRAFT', controlledEightD: true, canEditFacts: true });
-    expect(draft).not.toHaveProperty('problemIndexId');
+    });
     const reread = (await f.http(f.sqe.cookie, 'get', `supplier-quality/problems/${draft.id}`).expect(200)).body;
-    expect(reread.controlledEightD).toBe(true);
+    expect(reread).toMatchObject({ stage: 'DRAFT', controlledEightD: true, canEditFacts: true });
+    expect(reread).not.toHaveProperty('problemIndexId');
     expect(reread.responseDraft).toEqual({});
     await f.http(f.sqe.cookie, 'get', 'supplier-quality/workflow-bindings').expect(403);
   }, 30_000);

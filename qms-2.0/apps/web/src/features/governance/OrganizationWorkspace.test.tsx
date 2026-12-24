@@ -209,7 +209,7 @@ it('keeps the latest count on late responses, falls back from an empty last page
       const offset = Number(new URL(path, 'https://test.invalid').searchParams.get('offset'));
       offsets.push(offset);
       const total = disabled ? 20 : 21;
-      return json({ counts: { organizationTotal: total, departmentTotals: {} }, total, items: offset && disabled ? [] : [{ userId: id, username: offset ? 'editable' : 'first-page', fullName: null, positionNames: ['质检岗'], departmentNames: [], organizationDirect: true }] });
+      return json({ counts: { organizationTotal: total, departmentTotals: {} }, total, items: offset && disabled ? [] : [{ userId: id, username: '******', fullName: offset ? 'editable' : 'first-page', positionNames: ['质检岗'], departmentNames: [], organizationDirect: true }] });
     }
     return original(input, init);
   });
@@ -239,7 +239,7 @@ it('hides management for read-only members and does not request a roster without
   const { fetchMock } = stub();
   const original = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation(async (input, init) => String(input).includes('/position-members?')
-    ? json({ counts: { organizationTotal: 1, departmentTotals: {} }, total: 1, items: [{ userId: 'person', username: 'employee', fullName: null, positionNames: ['检查员'], departmentNames: [], organizationDirect: true }] })
+    ? json({ counts: { organizationTotal: 1, departmentTotals: {} }, total: 1, items: [{ userId: 'person', username: '******', fullName: 'employee', positionNames: ['检查员'], departmentNames: [], organizationDirect: true }] })
     : original(input, init));
   const result = rosterView(['organization:structure:read', 'account:users:read']);
   await userEvent.click(await screen.findByRole('tab', { name: '用户任职' }));

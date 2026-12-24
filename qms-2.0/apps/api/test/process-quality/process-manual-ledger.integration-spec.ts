@@ -692,7 +692,7 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
       { organizationId, status: 'DISABLED' as const, suffix: 'disabled' },
       { organizationId: otherOrganizationId, status: 'ACTIVE' as const, suffix: 'foreign' },
     ].map(async input => {
-      const user = await prisma.user.create({ data: { organizationId: input.organizationId, username: `${search}-${input.suffix}`, passwordHash: 'test-only', accountType: 'INTERNAL', status: input.status } });
+      const user = await prisma.user.create({ data: { organizationId: input.organizationId, username: `staff-${randomUUID()}`, fullName: `${search} ${input.suffix}`, passwordHash: 'test-only', accountType: 'INTERNAL', status: input.status } });
       const role = await prisma.role.create({ data: { organizationId: input.organizationId, code: randomUUID(), name: 'Explicit platform candidate', permissions: { create: { permissionId: marker.id } } } });
       await prisma.userRole.create({ data: { organizationId: input.organizationId, userId: user.id, roleId: role.id } });
       return { user, role };

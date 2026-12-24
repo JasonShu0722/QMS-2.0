@@ -78,15 +78,15 @@ it('supports Enter and Space on parents, then keyboard activation of an actual l
   expect(parent).toHaveAttribute('aria-expanded', 'false');
   await user.keyboard(' ');
   await user.tab();
-  expect(screen.getByRole('link', { name: '供应商问题台账' })).toHaveFocus();
+  expect(screen.getByRole('link', { name: '物料不良一元表' })).toHaveFocus();
   await user.keyboard('{Enter}');
-  expect(screen.getByLabelText('current path')).toHaveTextContent('/app/supplier-quality');
+  expect(screen.getByLabelText('current path')).toHaveTextContent('/app/material-defects');
 });
 
 it('remembers multiple open domains across leaves, work tabs, direct navigation and history', async () => {
   mount('/app/problem-center');
   fireEvent.click(await desktop().findByRole('button', { name: '供应商质量' }));
-  fireEvent.click(desktop().getByRole('link', { name: '供应商问题台账' }));
+  fireEvent.click(desktop().getByRole('link', { name: '物料不良一元表' }));
   fireEvent.click(desktop().getByRole('button', { name: '质量数据' }));
   expect(desktop().getByRole('button', { name: '质量数据' })).toHaveAttribute('aria-expanded', 'false');
   const tabs = within(screen.getByRole('navigation', { name: '工作标签' }));
@@ -103,7 +103,6 @@ it('remembers multiple open domains across leaves, work tabs, direct navigation 
 });
 
 it.each([
-  ['/app/supplier-quality/eight-d/11111111-1111-4111-8111-111111111111', '供应商质量', '供应商问题台账'],
   ['/app/customer-quality', '客户质量', '客诉台账'],
   ['/app/customer-quality/problems', '客户质量', '客诉问题跟进'],
   ['/app/problem-workspace/11111111-1111-4111-8111-111111111111', '质量数据', '问题管理面板'],
@@ -127,7 +126,7 @@ it('retains expansion after whole-menu collapse and opens a collapsed icon domai
   fireEvent.click(screen.getByRole('button', { name: '收起业务菜单' }));
   fireEvent.click(screen.getByRole('button', { name: '供应商质量' }));
   expect(desktop().getByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'true');
-  expect(desktop().getByRole('link', { name: '供应商问题台账' })).toHaveAttribute('href', '/app/supplier-quality');
+  expect(desktop().getByRole('link', { name: '物料不良一元表' })).toHaveAttribute('href', '/app/material-defects');
   expect(screen.getByLabelText('current path')).toHaveTextContent('/app/problem-center');
 });
 
@@ -148,8 +147,8 @@ it('shares disclosure state with the dismissible mobile Drawer and closes it onl
   fireEvent.click(screen.getByRole('button', { name: '打开导航' }));
   const reopened = within(screen.getByRole('dialog', { name: '业务导航' }));
   expect(reopened.getByRole('button', { name: '供应商质量' })).toHaveAttribute('aria-expanded', 'true');
-  fireEvent.click(reopened.getByRole('link', { name: '供应商问题台账' }));
-  expect(screen.getByLabelText('current path')).toHaveTextContent('/app/supplier-quality');
+  fireEvent.click(reopened.getByRole('link', { name: '物料不良一元表' }));
+  expect(screen.getByLabelText('current path')).toHaveTextContent('/app/material-defects');
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '业务导航' })).not.toBeInTheDocument());
 });
 

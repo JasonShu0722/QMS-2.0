@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { adminError, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { adminError, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { LegacyAuthorizationOwnerService, type LegacyAuthorizationHistoryFilter } from '../authorization/legacy-authorization-owner.service.js';
 import { LegacyAuthorizationIdentityService } from '../identity/legacy-authorization-identity.service.js';
 import type { LegacyAuthorizationHistoryDto, LegacyAuthorizationHistoryQueryDto, LegacyAuthorizationSourcesQueryDto } from './legacy-authorization-read.dto.js';
@@ -16,11 +17,11 @@ function roleLabel(value: unknown): LegacyAuthorizationRoleDto | null {
   if (typeof row.id !== 'string' || typeof row.code !== 'string' || typeof row.name !== 'string') return null;
   return { id: row.id, organizationId: text(row.organizationId), code: row.code, name: row.name, mfaRequired: row.mfaRequired === true, permissionCodes: strings(row.permissionCodes), platformMarker: row.platformMarker === true };
 }
-function projectLabels(value: unknown): LegacyAuthorizationLabelsDto | null {
+function projectLabels(value: unknown, readable: ReadonlySet<string>): LegacyAuthorizationLabelsDto | null {
   const labels = object(value);
   if (!Array.isArray(labels.users) || !Array.isArray(labels.positions) || !Array.isArray(labels.organizations)) return null;
   return {
-    users: rows(labels.users).map(row => ({ id: text(row.id)!, organizationId: text(row.organizationId)!, username: text(row.username)!, fullName: text(row.fullName), status: text(row.status)!, unavailable: row.unavailable === true })),
+    users: rows(labels.users).map(row => ({ id: text(row.id)!, organizationId: text(row.organizationId)!, username: projectEmployeeNumber(text(row.username)!, readable.has(text(row.organizationId) ?? '')), fullName: text(row.fullName), status: text(row.status)!, unavailable: row.unavailable === true })),
     positions: rows(labels.positions).map(row => ({ id: text(row.id)!, organizationId: text(row.organizationId)!, departmentId: text(row.departmentId), department: row.department ? { id: text(object(row.department).id)!, code: text(object(row.department).code)!, name: text(object(row.department).name)! } : null, code: text(row.code)!, name: text(row.name)!, status: text(row.status)!, version: Number(row.version), roleVersion: Number(row.roleVersion), unavailable: row.unavailable === true })),
     organizations: rows(labels.organizations).map(row => ({ id: text(row.id)!, code: text(row.code)!, name: text(row.name)! })),
   };
@@ -48,12 +49,24 @@ export class LegacyAuthorizationReadService {
     // Authorize every matching fact before pagination, so offset cannot expose an unauthorized total.
     for (const scope of await this.roles.historyScopes(tx, filter)) await this.access(tx, actor, scope.organizationId);
     const history = await this.roles.history(tx, filter, { pageSize: page.pageSize, offset: page.offset });
-    return { ...history, items: history.items.map(row => this.projectHistory(row)) };
+    const labelOrganizations = history.items.flatMap(row => rows(object(object(object(row.snapshot).preview).labels).users).map(label => text(label.organizationId)));
+    const readable = await this.readableEmployeeOrganizations(tx, actor, labelOrganizations);
+    return { ...history, items: history.items.map(row => this.projectHistory(row, readable)) };
   }
 
-  private projectHistory(row: { id: string; organizationId: string; roleId: string; actorUserId: string; operation: string; createdAt: Date; snapshot: unknown }): LegacyAuthorizationHistoryDto {
+  private async readableEmployeeOrganizations(tx: AdminTransaction, actor: AdminActor, organizations: (string | null)[]) {
+    const readable = new Set<string>();
+    for (const organizationId of new Set(organizations)) {
+      if (!organizationId) continue;
+      const granted = await adminPermissions(tx, actor.id, organizationId);
+      if (granted.includes('account:users:read') && canReadEmployeeNumber(granted)) readable.add(organizationId);
+    }
+    return readable;
+  }
+
+  private projectHistory(row: { id: string; organizationId: string; roleId: string; actorUserId: string; operation: string; createdAt: Date; snapshot: unknown }, readable: ReadonlySet<string>): LegacyAuthorizationHistoryDto {
     const preview = object(object(row.snapshot).preview);
-    const labels = projectLabels(preview.labels);
+    const labels = projectLabels(preview.labels, readable);
     const target = object(preview.target);
     return {
       archiveId: row.id, organizationId: row.organizationId, roleId: row.roleId, actorUserId: row.actorUserId, operation: row.operation, createdAt: row.createdAt.toISOString(), state: 'HISTORICAL', role: roleLabel(preview.role),
@@ -87,8 +100,9 @@ export class LegacyAuthorizationReadService {
       const current = await this.roles.sources(tx, sourceQuery, page);
       const history = await this.readHistory(tx, actor, { organizationId, ...(query.userId ? { userId: query.userId } : { positionId: query.positionId }) }, page);
       const userLabels = new Map<string, LegacyAuthorizationLabelsDto['users'][number]>();
-      if (user) userLabels.set(user.id, { id: user.id, organizationId: user.organizationId, username: user.username, fullName: user.fullName, status: user.status, unavailable: user.status !== 'ACTIVE' || !!user.deletedAt || user.configurationRequired });
-      for (const row of current.items) if (row.userId && row.username && row.userOrganizationId) userLabels.set(row.userId, { id: row.userId, organizationId: row.userOrganizationId, username: row.username, fullName: row.fullName, status: row.userStatus!, unavailable: !row.userAvailable });
+      const readable = await this.readableEmployeeOrganizations(tx, actor, [organizationId, ...current.items.map(row => row.userOrganizationId)]);
+      if (user) userLabels.set(user.id, { id: user.id, organizationId: user.organizationId, username: projectEmployeeNumber(user.username, readable.has(user.organizationId)), fullName: user.fullName, status: user.status, unavailable: user.status !== 'ACTIVE' || !!user.deletedAt || user.configurationRequired });
+      for (const row of current.items) if (row.userId && row.username && row.userOrganizationId) userLabels.set(row.userId, { id: row.userId, organizationId: row.userOrganizationId, username: projectEmployeeNumber(row.username, readable.has(row.userOrganizationId)), fullName: row.fullName, status: row.userStatus!, unavailable: !row.userAvailable });
       const labelScopes = [...new Set([organizationId, ...current.items.flatMap(row => [row.organizationId, row.userOrganizationId, roleLabel(row.role)?.organizationId].filter((id): id is string => !!id))])];
       return {
         currentSources: { ...current, items: current.items.map(row => ({ organizationId: row.organizationId, userId: row.userId, positionId: row.positionId, assignmentId: row.assignmentId,

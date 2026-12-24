@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AdminMutationService, adminError, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { adminMutationDigests } from '../../common/security/security-keyring.js';
 import { assertRecentAuthentication } from '../../common/security/session-security.js';
 import { isGovernancePermission } from '../../common/security/session-security.js';
@@ -38,7 +39,15 @@ export class LegacyAuthorizationMigrationService {
   }
 
   async preview(actor: AdminActor, organizationId: string, roleId: string, input: LegacyAuthorizationPreviewInputDto) {
-    return this.prisma.$transaction(async tx => (await this.snapshot(tx, actor, organizationId, roleId, input)).preview, { isolationLevel: 'RepeatableRead' });
+    return this.prisma.$transaction(async tx => {
+      const { preview, users } = await this.snapshot(tx, actor, organizationId, roleId, input);
+      const readable = new Set<string>();
+      for (const home of new Set(users.map(user => user.organizationId))) {
+        const granted = await assertAdminAccess(tx, actor, home, ['account:users:read', 'organization:structure:read']);
+        if (canReadEmployeeNumber(granted)) readable.add(home);
+      }
+      return { ...preview, labels: { ...preview.labels, users: preview.labels.users.map(user => ({ ...user, username: projectEmployeeNumber(user.username, readable.has(user.organizationId)) })) } };
+    }, { isolationLevel: 'RepeatableRead' });
   }
 
   commit(actor: AdminActor, organizationId: string, roleId: string, input: LegacyAuthorizationCommitDto, traceId: string, key?: string) {

@@ -56,7 +56,7 @@ it('uses authorized locked facts, batched names and ISO dates without reading an
   expect(s.queries).toHaveLength(1);
   const sql = s.queries[0]!;
   expect(sql.sql).toMatch(/full_name/);
-  expect(sql.sql).toMatch(/username/);
+  expect(sql.sql).not.toMatch(/username/);
   expect(sql.sql).not.toMatch(/SELECT\s+\*/i);
   expect(sql.sql.match(/organization_id/g)).toHaveLength(2);
   expect(sql.values.filter(v => v === ownerId)).toHaveLength(1);

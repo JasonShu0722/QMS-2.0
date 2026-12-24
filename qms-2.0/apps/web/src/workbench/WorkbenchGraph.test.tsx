@@ -463,11 +463,10 @@ it.each([[], ['supplier-barcode:scan'], ['supplier-barcode:read'], ['supplier-ba
   }
 });
 
-it.each([false, true])('honors the write permission for the non-menu supplier draft entry (%s)', async allowed => {
-  mount('/app/workbench?graphNode=supplier-draft', 'INTERNAL:home:staff', allowed ? ['supplier-quality:problems:write'] : []);
+it.each([false, true])('does not link to the retired supplier draft entry (%s)', async previouslyAllowed => {
+  mount('/app/workbench?graphNode=supplier-draft', 'INTERNAL:home:staff', previouslyAllowed ? ['supplier-quality:problems:write'] : []);
   const detail = within(await screen.findByRole('complementary', { name: '创建问题草稿' }));
-  if (allowed) expect(await detail.findByRole('link', { name: '打开入口' })).toHaveAttribute('href', '/app/supplier-quality/new');
-  else expect(await detail.findByText('当前账号无此入口权限')).toBeVisible();
+  expect(detail.queryByRole('link', { name: '打开入口' })).not.toBeInTheDocument();
 });
 
 it.each(['staff', 'admin'])('uses the existing console context gate for %s without trimming the graph', async (role) => {

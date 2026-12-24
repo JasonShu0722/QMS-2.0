@@ -94,8 +94,8 @@ describe('supplier full 8D production problem-index read routing', () => {
 
   it('uses bounded metadata for the actual page without per-row report, draft or evidence loading', async () => {
     const f = await fixture();
-    const secondDraft = (await f.http(f.sqe.cookie, 'post', 'supplier-quality/drafts', { profileId: f.profile.id, title: 'Second real controlled case',
-      materialCode: 'SECOND-PART', defectDescription: 'Another actual defect', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' }).expect(201)).body;
+    const secondDraft = await f.seedDraft(f.sqe, { profileId: f.profile.id, title: 'Second real controlled case',
+      materialCode: 'SECOND-PART', defectDescription: 'Another actual defect', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' });
     await f.http(f.sqe.cookie, 'post', `supplier-quality/eight-d/drafts/${secondDraft.id}/issue`, {
       expectedVersion: secondDraft.version, sqeAssignmentId: f.f.owner.assignment.id,
     }).expect(201);

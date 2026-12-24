@@ -25,9 +25,9 @@ it('shows an empty supplier inbox without offering internal draft creation', asy
 
 it('reports authorization failure instead of displaying an empty successful ledger', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'FEATURE_PERMISSION_DENIED', message: 'denied' }), { status: 403, headers: { 'content-type': 'application/json' } })));
-  render(<MemoryRouter initialEntries={['/app/supplier-quality']}><SupplierQualityPage /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/app/supplier-quality/problems/11111111-1111-4111-8111-111111111111']}><SupplierQualityPage /></MemoryRouter>);
   expect(await screen.findByText('无权执行此操作')).toBeInTheDocument();
-  expect(screen.getByRole('heading', { level: 1, name: '供应商问题台账' })).toHaveClass('sr-only');
+  expect(screen.getByRole('heading', { level: 1, name: '供应商问题详情' })).toHaveClass('sr-only');
   expect(screen.queryByText('暂无问题草稿')).not.toBeInTheDocument();
 });
 
@@ -67,12 +67,13 @@ it('protects the supplier response when returning to the ledger and leaves only 
   expect(fetchMock.mock.calls.every(([, options]) => !options?.method || options.method === 'GET')).toBe(true);
 });
 
-it('protects unsaved problem facts when returning to the ledger', async () => {
+it('protects unsaved supplier problem facts before reloading', async () => {
   const draft = { ...issuedProblem, stage: 'DRAFT', canEditFacts: true, canEditResponse: false, problemStatus: undefined };
   vi.stubGlobal('fetch', vi.fn(async () => json(draft)));
   render(<MemoryRouter initialEntries={[`/app/supplier-quality/problems/${draft.id}`]}><UnsavedChangesProvider><SupplierQualityPage /></UnsavedChangesProvider></MemoryRouter>);
   fireEvent.change(await screen.findByLabelText('问题标题'), { target: { value: '尚未保存的问题事实' } });
-  fireEvent.click(screen.getByRole('link', { name: '返回台账' }));
+  expect(screen.queryByRole('link', { name: '返回台账' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '重新加载' }));
   fireEvent.click(await screen.findByRole('button', { name: '继续编辑' }));
   expect(screen.getByLabelText('问题标题')).toHaveValue('尚未保存的问题事实');
   expect(screen.getByRole('button', { name: '正式发单' })).toBeDisabled();

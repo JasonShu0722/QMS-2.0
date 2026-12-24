@@ -6,6 +6,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { PROBLEM_WORKFLOW_SCOPES, allowedProblemWorkflowStages, assertProblemWorkflowPosition } from '../../common/problem-workflow/problem-workflow-access.js';
 import { AdminMutationService, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber } from '../../common/security/employee-number.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import type { SupplierCollaborationProjection } from '../../common/eight-d/supplier-collaboration.types.js';
@@ -401,7 +402,8 @@ export class CustomerComplaintLedgerService {
       if (selectedId && !isUUID(selectedId)) ledgerFail('CUSTOMER_LEDGER_REFERENCE_INVALID');
       if (kind === 'suppliers' && this.suppliers) return this.suppliers.profileReferences(tx, organizationId, { ...options, selectedId });
       if (kind !== 'personnel') return { items: [], total: 0 };
-      const { items, total } = await listActiveInternalUsers(tx, organizationId, { ...options, selectedId });
+      const revealEmployeeNumber = canReadEmployeeNumber(await adminPermissions(tx, actor.id, organizationId));
+      const { items, total } = await listActiveInternalUsers(tx, organizationId, { ...options, selectedId, revealEmployeeNumber });
       return { total, items: items.map(user => ({ id: user.id, label: user.fullName || user.username })) };
     });
   }
@@ -419,7 +421,7 @@ export class CustomerComplaintLedgerService {
     if (changes.analysisUserId !== undefined) {
       const analyst = changes.analysisUserId ? await findActiveInternalUser(tx, organizationId, changes.analysisUserId) : null;
       if (changes.analysisUserId && !analyst) ledgerFail('CUSTOMER_LEDGER_REFERENCE_INVALID');
-      changes.analysisUserName = analyst?.fullName || analyst?.username || null;
+      changes.analysisUserName = analyst?.fullName || null;
     }
     if (changes.materialCode !== undefined) {
       const material = changes.materialCode?.trim() ? await this.materials?.findActiveByCode(tx, organizationId, changes.materialCode.trim()) : null;

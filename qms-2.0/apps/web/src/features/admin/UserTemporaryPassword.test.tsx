@@ -1,12 +1,33 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import ExcelJS from 'exceljs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { UserTemporaryPassword } from './UserTemporaryPassword';
 import type { AdminUser } from './admin';
 
 const user = { id: 'u', username: 'alice' } as AdminUser;
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it('exports the recipient name and keeps the employee number masked', async () => {
+  const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:temporary-password-test');
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL, revokeObjectURL: vi.fn() }));
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  const password = { userId: user.id, status: 'AVAILABLE' as const, temporaryPassword: 'fixture-only-password' };
+  render(<UserTemporaryPassword user={{ ...user, username: '******', fullName: '临时密码接收人' }} organizationId="org" initialValue={password} domain={{ read: async () => password, reset: vi.fn() }} />);
+  fireEvent.click(screen.getByRole('button', { name: '下载有效临时密码' }));
+  await waitFor(() => expect(createObjectURL).toHaveBeenCalledOnce(), { timeout: 5000 });
+  const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = reject;
+    reader.readAsArrayBuffer(createObjectURL.mock.calls[0]![0]);
+  });
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(bytes);
+  expect(workbook.worksheets[0]?.getCell('A2').value).toBe('******');
+  expect(workbook.worksheets[0]?.getCell('D2').value).toBe('临时密码接收人');
+}, 30_000);
 
 it('requires confirmation before revoking the target sessions with a direct temporary reset', async () => {
   const fetcher = vi.fn(async (path: string) => path.endsWith('/csrf') ? json({ csrfToken: 'csrf' }) : json({ userId: 'u', status: 'AVAILABLE', temporaryPassword: 'new-temporary-password' }));

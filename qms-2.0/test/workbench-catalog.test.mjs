@@ -195,15 +195,16 @@ test('workbench catalog covers the declared entry points without duplicating gra
     ['/console/api-integrations', '/console/api-ingestion'],
     ['/console/master-data/operations', '/app/process-quality'],
     ['/app/process-quality', '/app/process-quality/problems'],
-    ['/app/supplier-quality', '/supplier/corrections'],
   ]) {
     assert.ok(catalog.relations.some(edge => nodeById.get(edge.from)?.entry === from && nodeById.get(edge.to)?.entry === to && edge.status !== 'planned'), `Missing direct relation ${from} → ${to}`);
   }
   for (const [from, to] of [
-    ['process-defect-ledger', 'new-product-eight-d'], ['customer-profiles', 'customer-ledger'], ['portal-corrections', 'supplier-ledger'],
+    ['process-defect-ledger', 'new-product-eight-d'], ['customer-profiles', 'customer-ledger'], ['portal-corrections', 'supplier-eight-d-workspace'],
+    ['supplier-eight-d-workspace', 'portal-corrections'],
     ['supplier-profiles', 'supplier-barcode-rules'], ['supplier-barcode-rules', 'site-scanning'],
   ]) {
     const id = `${from}-to-${to}`;
     assert.ok(catalog.relations.some(edge => edge.id === id && edge.from === from && edge.to === to && edge.status !== 'planned'), `Missing required relation ${id}`);
   }
+  assert.ok(!catalog.nodes.some(node => ['/app/supplier-quality', '/app/supplier-quality/new'].includes(node.entry)));
 });

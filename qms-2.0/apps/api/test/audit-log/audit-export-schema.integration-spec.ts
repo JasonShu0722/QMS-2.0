@@ -30,7 +30,7 @@ describe('controlled audit exports', () => {
     process.env.QMS_SECURITY_KEYRING = JSON.stringify({ 'export-test': randomBytes(32).toString('base64') });
     await prisma.$connect();
     await prisma.organization.create({ data: { id: organizationId, code: organizationId, name: 'Exports', type: 'INTERNAL' } });
-    await prisma.user.create({ data: { id: userId, organizationId, username: userId, passwordHash: 'unused', accountType: 'INTERNAL' } });
+    await prisma.user.create({ data: { id: userId, organizationId, username: userId, fullName: '导出测试员', passwordHash: 'unused', accountType: 'INTERNAL' } });
     roleId = (await prisma.role.create({ data: { organizationId, code: 'EXPORTER', name: 'Exporter' } })).id;
     for (const code of ['audit:read', 'audit:export']) {
       const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
@@ -59,7 +59,23 @@ describe('controlled audit exports', () => {
     expect(result.content).toContain('"\'=FORMULA()"');
     expect(result.content).toContain('"\'@SUM(1,1)"');
     expect(result.content).not.toContain('never-export-secret');
+    expect(result.content).toContain('"INTERNAL","******"');
+    expect(result.content).toContain('"导出测试员"');
+    expect(result.content).not.toContain('"INTERNAL","' + userId + '"');
     expect(await prisma.auditEvent.count({ where: { resourceId: artifact.id, action: { in: ['AUDIT_EXPORT_CREATED', 'AUDIT_EXPORT_DOWNLOADED'] } } })).toBe(2);
+  });
+
+  it('requires a current employee number grant for exports created with full usernames', async () => {
+    const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'account:users:update' } });
+    await prisma.rolePermission.create({ data: { roleId, permissionId: permission.id } });
+    try {
+      const artifact = await service.create(actor, { action: '=FORMULA()' }, 'employee-number-export');
+      expect((await service.download(actor, organizationId, artifact.id, 'employee-number-export')).content).toContain('"INTERNAL","' + userId + '"');
+      await prisma.rolePermission.deleteMany({ where: { roleId, permissionId: permission.id } });
+      await expect(service.download(actor, organizationId, artifact.id, 'employee-number-export')).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await prisma.rolePermission.deleteMany({ where: { roleId, permissionId: permission.id } });
+    }
   });
 
   it('exports exactly the keyword-filtered query rows with exact resource/outcome/time boundaries', async () => {
@@ -124,6 +140,8 @@ describe('controlled audit exports', () => {
 
   it('appends safe actor columns, freezes current profiles at creation, and protects every formula-bearing string', async () => {
     const old = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { username: true } });
+    const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'account:users:update' } });
+    await prisma.rolePermission.create({ data: { roleId, permissionId: permission.id } });
     try {
       await prisma.user.update({ where: { id: userId }, data: { username: '-USERNAME' } });
       await prisma.organization.update({ where: { id: organizationId }, data: { name: '\t@ORGANIZATION()' } });
@@ -131,11 +149,12 @@ describe('controlled audit exports', () => {
       await prisma.user.update({ where: { id: userId }, data: { username: 'changed-after-export' } });
       const result = await service.download(actor, organizationId, artifact.id, 'export-summary');
       const lines = result.content.replace(/^\uFEFF/, '').split('\r\n');
-      expect(lines[0]).toBe('"id","createdAt","actorUserId","action","resourceType","resourceId","outcome","traceId","actionLabel","accountType","username","organizationName","originalOrganizationId","originalOrganizationCode","originalOrganizationName"');
+      expect(lines[0]).toBe('"id","createdAt","actorUserId","action","resourceType","resourceId","outcome","traceId","actionLabel","accountType","username","organizationName","originalOrganizationId","originalOrganizationCode","originalOrganizationName","fullName"');
       expect(result.content).toContain('"\'=FORMULA()","INTERNAL","\'-USERNAME","\'\t@ORGANIZATION()"');
-      expect(lines[1]).toMatch(/,"","",""$/);
+      expect(lines[1]).toMatch(/,"","","","导出测试员"$/);
       expect(result.content).not.toContain('changed-after-export');
     } finally {
+      await prisma.rolePermission.deleteMany({ where: { roleId, permissionId: permission.id } });
       await prisma.user.update({ where: { id: userId }, data: { username: old.username } });
       await prisma.organization.update({ where: { id: organizationId }, data: { name: 'Exports' } });
     }

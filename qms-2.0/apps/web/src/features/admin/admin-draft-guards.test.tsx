@@ -63,12 +63,12 @@ it('opens legacy user authorization as read-only and closes without a draft or w
   render(<MemoryRouter><UnsavedChangesProvider><UserAdministration organization={limitedOrganization} organizations={[limitedOrganization]} /></UnsavedChangesProvider></MemoryRouter>);
   await openUserManagement('任职与授权');
   await user.click(await screen.findByRole('button', { name: '查看授权来源' }));
-  const editor = await screen.findByRole('dialog', { name: 'alice · 授权来源' });
+  const editor = await screen.findByRole('dialog', { name: 'Alice · 授权来源' });
   await waitFor(() => expect(within(editor).getByText(role.name)).toBeVisible());
   expect(within(editor).queryByRole('combobox')).not.toBeInTheDocument();
   expect(within(editor).queryByRole('button', { name: '保存角色分配' })).not.toBeInTheDocument();
   await user.click(within(editor).getByRole('button', { name: '关闭' }));
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'alice · 授权来源' })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Alice · 授权来源' })).not.toBeInTheDocument());
   expect(writes).toEqual([]);
 }, 30000);
 

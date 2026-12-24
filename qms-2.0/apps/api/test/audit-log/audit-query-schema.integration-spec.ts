@@ -65,16 +65,19 @@ describe('authorized audit queries on PostgreSQL', () => {
     const sameId = randomUUID(); const foreignId = randomUUID();
     const summaryTrace = `${prefix}-summary`;
     try {
-      await prisma.user.create({ data: { id: sameId, organizationId: organizations[0]!, username: `${prefix}-disabled`, status: 'DISABLED', passwordHash: 'never-project-password', email: `${sameId}@private.test`, accountType: 'INTERNAL' } });
+      await prisma.user.create({ data: { id: sameId, organizationId: organizations[0]!, username: `${prefix}-disabled`, fullName: '历史操作人甲', status: 'DISABLED', passwordHash: 'never-project-password', email: `${sameId}@private.test`, accountType: 'INTERNAL' } });
       await prisma.user.create({ data: { id: foreignId, organizationId: organizations[1]!, username: `${prefix}-foreign-secret`, passwordHash: 'never-project-password', accountType: 'INTERNAL' } });
       for (const actorUserId of [sameId, foreignId, null]) await prisma.auditEvent.create({ data: { organizationId: organizations[0], actorUserId, action: actorUserId ? 'USER_UPDATED' : 'UNKNOWN_ACTION', resourceType: 'SummaryTest', outcome: 'DENIED', traceId: summaryTrace } });
       const page = await service.list(actor, { resourceType: 'SummaryTest' });
       const same = page.items.find((entry) => entry.actorUserId === sameId)!;
       expect(same.actionLabel).toBe('更新用户');
-      expect(same.actorSummary).toEqual({ username: `${prefix}-disabled`, accountType: 'INTERNAL', organizationName: 'Audit test' });
+      expect(same.actorSummary).toEqual({ username: '******', fullName: '历史操作人甲', accountType: 'INTERNAL', organizationName: 'Audit test' });
       expect(page.items.find((entry) => entry.actorUserId === foreignId)?.actorSummary).toBeNull();
       expect(page.items.find((entry) => entry.actorUserId === null)).toMatchObject({ actionLabel: 'UNKNOWN_ACTION', actorSummary: null });
-      expect(JSON.stringify(page)).not.toMatch(/foreign-secret|never-project-password|private.test|passwordHash|email/);
+      expect(JSON.stringify(page)).not.toMatch(/disabled|foreign-secret|never-project-password|private.test|passwordHash|email/);
+      const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'account:users:update' } });
+      await prisma.rolePermission.create({ data: { roleId, permissionId: permission.id } });
+      expect((await service.list(actor, { actorUserId: sameId })).items[0]?.actorSummary?.username).toBe(`${prefix}-disabled`);
       await prisma.user.update({ where: { id: sameId }, data: { username: `${prefix}-renamed` } });
       expect((await service.list(actor, { actorUserId: sameId })).items[0]?.actorSummary?.username).toBe(`${prefix}-renamed`);
       await prisma.user.update({ where: { id: sameId }, data: { organizationId: organizations[1]!, username: `${prefix}-moved-private` } });
@@ -85,6 +88,7 @@ describe('authorized audit queries on PostgreSQL', () => {
       const deleted = (await service.list(actor, { resourceType: 'SummaryTest' })).items.find((entry) => entry.id === same.id)!;
       expect(deleted).toMatchObject({ actorUserId: null, actorSummary: null });
     } finally {
+      await prisma.rolePermission.deleteMany({ where: { roleId, permission: { code: 'account:users:update' } } });
       await prisma.auditEvent.deleteMany({ where: { traceId: summaryTrace } });
       await prisma.user.deleteMany({ where: { id: { in: [sameId, foreignId] } } });
     }

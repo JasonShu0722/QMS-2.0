@@ -83,7 +83,7 @@ function AccountMenuContent({ supplier = false }: Props) {
       setBusy(false);
     }
   }
-  const username = profile?.username;
+  const username = profile?.fullName || (profile?.username === '******' ? undefined : profile?.username);
   const label = username ? `${t('个人菜单')} · ${username}` : t('个人菜单');
   const items: MenuProps['items'] = [
     { key: 'settings', icon: <Settings size={16} />, label: t('个人设置') },

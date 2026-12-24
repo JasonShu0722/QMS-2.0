@@ -48,7 +48,7 @@ test('opens customer and incoming quality ledgers under a real internal session 
     for (const [path, title] of [
       ['/app/customer-quality', '客诉台账'],
       ['/app/customer-quality/problems', '客诉问题跟进'],
-      ['/app/supplier-quality', '供应商问题台账'],
+      ['/app/material-defects', '物料不良一元表'],
       ['/app/supplier-incoming', '来料检验台账'],
       ['/app/supplier-incoming/key-materials', '重点物料检查'],
       ['/app/supplier-incoming/defects', '来料不良台账'],

@@ -42,7 +42,8 @@ it.each([false, true])('retains the real issuer attempt and freezes sibling edit
     expect(vi.mocked(apiRequest).mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(0);
   }
   const reads = vi.mocked(apiRequest).mock.calls.filter(([, init]) => !init?.method).length;
-  const toolbar = within(screen.getByText('返回台账').closest('.supplier-toolbar')!);
+  const toolbar = within(document.querySelector<HTMLElement>('.supplier-toolbar')!);
+  expect(toolbar.queryByRole('link', { name: '返回台账' })).not.toBeInTheDocument();
   fireEvent.click(toolbar.getByRole('button', { name: '重新加载' }));
   expect(screen.queryByText('当前草稿尚未保存，继续将放弃修改。')).not.toBeInTheDocument();
   const retry = issuer.getByRole('button', { name: '重试原发单' });

@@ -50,7 +50,7 @@ test('shared appearance covers real internal pages and responsive navigation', a
   await page.getByRole('radio', { name: '深色', exact: true }).focus();
   await page.getByRole('radio', { name: '深色', exact: true }).press('Space');
   await page.getByRole('dialog').getByRole('button', { name: /close|关闭/i }).click();
-  for (const [domain, label, heading] of [['问题中心', '问题管理面板', '问题管理面板'], ['问题中心', '我的待办', '我的待办'], ['供应商质量', '供应商问题台账', '供应商问题台账'], ['供应商质量', '关键件条码校验', '关键件条码校验'], ['制程质量', '不良品台账', '不良品台账'], ['系统服务', '流程设计', '受控流程列表'], ['系统服务', '个人账号', '个人账号'], ['系统服务', '平台管理', '平台管理']]) {
+  for (const [domain, label, heading] of [['问题中心', '问题管理面板', '问题管理面板'], ['问题中心', '我的待办', '我的待办'], ['供应商质量', '物料不良一元表', '物料不良一元表'], ['供应商质量', '关键件条码校验', '关键件条码校验'], ['制程质量', '不良品台账', '不良品台账'], ['系统服务', '流程设计', '受控流程列表'], ['系统服务', '个人账号', '个人账号'], ['系统服务', '平台管理', '平台管理']]) {
     await page.getByRole('navigation', { name: /内部领域/ }).getByRole('link', { name: domain, exact: true }).click();
     await page.getByRole('navigation', { name: `${domain} 上下文菜单`, exact: true }).getByRole('link', { name: label, exact: true }).click();
     await expect(page.getByRole('navigation', { name: '内部领域图标导航', exact: true })).toBeVisible();

@@ -42,13 +42,13 @@ describe('material analysis eligibility for process and customer ledgers', () =>
   }
 
   it('requires the source analysis position, invalidates changed analysis and permits separate process materials', async () => {
-    const { analysis, f, sqe, outsider, profile } = await fixture(['process-quality:defects:read', 'process-quality:defects:write', 'process-quality:materials:review']);
+    const { analysis, f, sqe, outsider, profile, db } = await fixture(['process-quality:defects:read', 'process-quality:defects:write', 'process-quality:materials:review']);
     const process = app.get(ProcessDefectLedgerService);
     const originalProgress = 'Source inspection found a crack';
     const source = await process.create(sqe.actor, { factoryCode: 'FACTORY_1', occurredAt: new Date('2026-12-19T08:00:00.000Z'),
       productCode: 'PROCESS-PRODUCT', traceCode: randomUUID(),
       description: 'Two possible defective components', responsibilityCategory: 'MATERIAL', analysisProgress: originalProgress,
-      materials: ['PART-A', 'PART-B'].map(materialCode => ({ materialCode, supplierProfileId: profile.id, sqeUserId: sqe.actor.id })),
+      materials: ['PART-A', 'PART-B'].map((materialCode, index) => ({ materialCode, supplierProfileId: profile.id, ...(index === 0 ? { sqeUserId: sqe.actor.id } : {}) })),
     }, randomUUID(), randomUUID());
     const refs = source.materials.map(material => ({ sourceDomain: 'PROCESS' as const, sourceId: source.id, materialId: material.id }));
     expect(refs).toHaveLength(2);
@@ -59,7 +59,12 @@ describe('material analysis eligibility for process and customer ledgers', () =>
       randomUUID(), randomUUID());
 
     expect(await analysis.state(outsider.actor, first)).toMatchObject({ eligible: true, analysisCompleted: false, canConfirm: false, canCreate: false });
-    expect(await analysis.state(sqe.actor, first)).toMatchObject({ eligible: true, analysisCompleted: false, canConfirm: true, canCreate: false });
+    const profilePermission = await db.permission.findUniqueOrThrow({ where: { code: 'supplier-quality:profiles:read' } });
+    expect(await analysis.state(sqe.actor, first)).toMatchObject({ eligible: true, analysisCompleted: false, canConfirm: true, canCreate: false,
+      sourceLabel: source.id, materialCode: 'PART-A', supplierId: profile.id, supplierName: profile.displayName,
+      defectDescription: source.description, traceCode: source.traceCode, responsibleSqeId: sqe.actor.id, responsibleSqeName: expect.any(String) });
+    await db.rolePermission.delete({ where: { roleId_permissionId: { roleId: f.role.id, permissionId: profilePermission.id } } });
+    expect(await analysis.state(sqe.actor, first)).toMatchObject({ sourceComplete: true, supplierId: null, supplierName: null });
     await expect(analysis.confirm(outsider.actor, { ...first, expectedVersion: source.version }, randomUUID(), randomUUID()))
       .rejects.toMatchObject({ status: 403 });
     await expect(analysis.create(sqe.actor, { ...first, sourceVersion: source.version, dueOn }, randomUUID(), randomUUID()))
@@ -76,9 +81,12 @@ describe('material analysis eligibility for process and customer ledgers', () =>
       .rejects.toMatchObject({ response: { code: 'CONCURRENCY_CONFLICT' } });
     await analysis.confirm(sqe.actor, { ...first, expectedVersion: changed.version }, randomUUID(), randomUUID());
     const firstRequest = await analysis.create(sqe.actor, { ...first, sourceVersion: changed.version, dueOn }, randomUUID(), randomUUID());
-    const secondRequest = await analysis.create(sqe.actor, { ...second, sourceVersion: changed.version, dueOn }, randomUUID(), randomUUID());
+    await expect(analysis.create(sqe.actor, { ...first, sourceVersion: changed.version, dueOn, assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID()))
+      .rejects.toMatchObject({ response: { code: 'MATERIAL_ANALYSIS_ASSIGNEE_INVALID' } });
+    const secondRequest = await analysis.create(sqe.actor, { ...second, sourceVersion: changed.version, dueOn, assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID());
     expect(firstRequest).toMatchObject({ ...first, materialCode: 'PART-A', status: 'PENDING', assigneeUserId: sqe.actor.id });
-    expect(secondRequest).toMatchObject({ ...second, materialCode: 'PART-B', status: 'PENDING', assigneeUserId: sqe.actor.id });
+    expect(secondRequest).toMatchObject({ ...second, materialCode: 'PART-B', status: 'PENDING', assigneeUserId: outsider.actor.id });
+    expect(await analysis.state(sqe.actor, second)).toMatchObject({ responsibleSqeId: null, latestRequestId: secondRequest.id });
     expect(firstRequest.id).not.toBe(secondRequest.id);
     const revised = await process.update(sqe.actor, source.id, { expectedVersion: changed.version, analysisProgress: originalProgress }, randomUUID(), randomUUID());
     const restored = await process.update(sqe.actor, source.id, { expectedVersion: revised.version, analysisProgress: changed.analysisProgress }, randomUUID(), randomUUID());

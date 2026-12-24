@@ -7,7 +7,7 @@ import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { CustomerLedgerBatchDialog, type CustomerBatchStage } from '../customer-quality/CustomerLedgerBatchDialog';
 import { maintenanceTitles } from '../customer-quality/customer-ledger-maintenance';
 import { ledgerBase, type LedgerItem } from '../customer-quality/customer-ledger-ui';
-import { boardLabels, maintenanceLimit, ProcessDefectBoardDialog, type MaintenanceBoard } from '../process-quality/ProcessDefectBoardDialog';
+import { boardLabels, maintenanceLimit, materialEntryLabel, ProcessDefectBoardDialog, type MaintenanceBoard } from '../process-quality/ProcessDefectBoardDialog';
 import { IncomingBatchDialog } from '../supplier-incoming/IncomingBatchActions';
 import { incomingApi, incomingUrl } from '../supplier-incoming/incomingRoutes';
 import { IncomingError, useIncomingGrants, useIncomingRead, useIncomingScope } from '../supplier-incoming/incomingUi';
@@ -16,7 +16,7 @@ type Schemas = components['schemas'];
 type LedgerRow = Schemas['MaterialDefectLedgerItemDto'];
 type Row = LedgerRow | Schemas['MaterialDefectEightDItemDto'];
 type Process = Schemas['ProcessDefectDetailDto'];
-type Target = { source: 'PROCESS'; board: MaintenanceBoard; records: Process[] }
+type Target = { source: 'PROCESS'; board: MaintenanceBoard; records: Process[]; materialEntry?: boolean }
   | { source: 'CUSTOMER'; stage: CustomerBatchStage; records: LedgerItem[] }
   | { source: 'INCOMING'; records: LedgerRow[] };
 type Options = { rows: Row[]; enabled: boolean; scope: string; organizationId?: string; refreshing: boolean; reload: () => void };
@@ -60,7 +60,7 @@ export function useMaterialDefectBatch({ rows, enabled, scope, organizationId, r
   const close = () => setTarget(undefined);
   const committed = () => { close(); setError(undefined); setSelection({ scope, items: new Map() }); reload(); };
   const denied = () => { committed(); process.reload(); customer.reload(); incoming.reload(); grants.reload(); };
-  async function prepare(source: 'PROCESS' | 'CUSTOMER', action: MaintenanceBoard | CustomerBatchStage, items: LedgerRow[]) {
+  async function prepare(source: 'PROCESS' | 'CUSTOMER', action: MaintenanceBoard | CustomerBatchStage, items: LedgerRow[], materialEntry = false) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -69,7 +69,7 @@ export function useMaterialDefectBatch({ rows, enabled, scope, organizationId, r
     try {
       if (source === 'PROCESS') {
         const records = await readRows<Process>(processPath, items, organizationId, controller.signal);
-        if (!controller.signal.aborted) setTarget({ source, board: action as MaintenanceBoard, records });
+        if (!controller.signal.aborted) setTarget({ source, board: action as MaintenanceBoard, records, materialEntry });
       } else {
         const records = await readRows<LedgerItem>(ledgerBase, items, organizationId, controller.signal);
         if (!controller.signal.aborted) setTarget({ source, stage: action as CustomerBatchStage, records });
@@ -85,6 +85,8 @@ export function useMaterialDefectBatch({ rows, enabled, scope, organizationId, r
     <span role="status">已选 {selected.length} 条</span><Button disabled={locked} onClick={() => select([])}>取消选择</Button>
     {processSelection.length ? <Space wrap><span>制程 {processSelection.length} 条</span>{boards.filter(board => board !== 'MATERIAL_REVIEW' || processSelection.some(row => row.materials.some(material => material.sqeUserId === userId))).map(board =>
       <Button key={board} disabled={locked || processSelection.length > maintenanceLimit} onClick={() => requestLeave(() => { void prepare('PROCESS', board, processSelection); })}>{boardLabels[board]}</Button>)}
+      {boards.includes('RESPONSIBILITY') ? <Button disabled={locked || processSelection.length > maintenanceLimit}
+        onClick={() => requestLeave(() => { void prepare('PROCESS', 'RESPONSIBILITY', processSelection, true); })}>{materialEntryLabel}</Button> : null}
       {processSelection.length > maintenanceLimit ? <span>制程最多选择 {maintenanceLimit} 条</span> : null}</Space> : null}
     {customerSelection.length ? <Space wrap><span>客诉 {customerSelection.length} 条</span>{stages.map(stage =>
       <Button key={stage} disabled={locked} onClick={() => requestLeave(() => { void prepare('CUSTOMER', stage, customerSelection); })}>{stage === 'CLOSURE' ? '关闭跟进' : maintenanceTitles[stage]}</Button>)}</Space> : null}

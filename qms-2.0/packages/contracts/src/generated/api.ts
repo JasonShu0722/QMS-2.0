@@ -3943,22 +3943,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/supplier-quality/problems": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SupplierQualityController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/supplier-quality/problems/{id}": {
         parameters: {
             query?: never;
@@ -3969,22 +3953,6 @@ export interface paths {
         get: operations["SupplierQualityController_detail"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supplier-quality/drafts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SupplierQualityController_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11809,6 +11777,7 @@ export interface components {
         };
         AuditActorSummaryDto: {
             username: string;
+            fullName: string | null;
             /** @enum {string} */
             accountType: "INTERNAL" | "SUPPLIER";
             organizationName: string;
@@ -15009,31 +14978,6 @@ export interface components {
             /** @description 详情中无可执行动作时的原因代码；有动作时为 null */
             actionUnavailableReason?: string | null;
         };
-        SupplierProblemPageDto: {
-            items: components["schemas"]["SupplierProblemDto"][];
-            total: number;
-            canCreateDraft: boolean;
-        };
-        SupplierProblemDraftDto: {
-            /** Format: uuid */
-            organizationId?: string;
-            /** Format: uuid */
-            profileId: string;
-            title: string;
-            materialCode: string;
-            /** @enum {string} */
-            materialCategory?: "STRUCTURE" | "ELECTRONIC";
-            defectDescription: string;
-            defectQuantity: number;
-            /** @enum {string} */
-            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-            /** @enum {string} */
-            responseForm: "BRIEF" | "EIGHT_D";
-            /** @enum {string} */
-            replyMode: "INTERNAL" | "SUPPLIER";
-            /** Format: uuid */
-            internalResponderId?: string;
-        };
         UpdateSupplierProblemDraftDto: {
             /** Format: uuid */
             organizationId?: string;
@@ -15075,6 +15019,11 @@ export interface components {
             expectedContentVersion: number;
             /** @default true */
             accepted: boolean;
+        };
+        SupplierProblemPageDto: {
+            items: components["schemas"]["SupplierProblemDto"][];
+            total: number;
+            canCreateDraft: boolean;
         };
         SupplierWorkflowBindingDto: {
             /** @enum {string} */
@@ -15592,8 +15541,19 @@ export interface components {
             analysisCompleted: boolean;
             canConfirm: boolean;
             canCreate: boolean;
+            sourceComplete: boolean;
             /** Format: uuid */
             responsibleSqeId?: Record<string, never> | null;
+            responsibleSqeName: string | null;
+            sourceLabel: string;
+            defectDescription: string | null;
+            materialCode: string | null;
+            materialName: string | null;
+            supplierName: string | null;
+            /** Format: uuid */
+            supplierId: string | null;
+            materialBatch: string | null;
+            traceCode: string | null;
             /** Format: uuid */
             latestRequestId: string | null;
             latestRequestNumber: string | null;
@@ -17667,6 +17627,7 @@ export interface components {
             /** Format: uuid */
             owner_user_id?: string | null;
             owner_username?: string | null;
+            owner_full_name?: string | null;
             measure_plan?: string | null;
             /** Format: date-time */
             measure_due_at?: string | null;
@@ -19557,6 +19518,26 @@ export interface components {
             expiresAt: string;
             facts: components["schemas"]["SupplierCopyFactDto"][];
         };
+        SupplierProblemDraftDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            profileId: string;
+            title: string;
+            materialCode: string;
+            /** @enum {string} */
+            materialCategory?: "STRUCTURE" | "ELECTRONIC";
+            defectDescription: string;
+            defectQuantity: number;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** @enum {string} */
+            responseForm: "BRIEF" | "EIGHT_D";
+            /** @enum {string} */
+            replyMode: "INTERNAL" | "SUPPLIER";
+            /** Format: uuid */
+            internalResponderId?: string;
+        };
         SupplierCopyDraftInputDto: {
             /** Format: uuid */
             organizationId?: string;
@@ -20606,6 +20587,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             username: string;
+            fullName: string | null;
         };
         AnnouncementAudienceUsersDto: {
             items: components["schemas"]["AnnouncementAudienceUserDto"][];
@@ -31555,41 +31537,6 @@ export interface operations {
             };
         };
     };
-    SupplierQualityController_list: {
-        parameters: {
-            query?: {
-                organizationId?: string;
-                page?: components["schemas"]["Object"];
-                pageSize?: components["schemas"]["Object"];
-                search?: string;
-                severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-                responseForm?: "BRIEF" | "EIGHT_D";
-                stage?: "DRAFT" | "ISSUED";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemPageDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     SupplierQualityController_detail: {
         parameters: {
             query?: {
@@ -31606,40 +31553,6 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierProblemDto"];
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    SupplierQualityController_create: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-csrf-token": string;
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierProblemDraftDto"];
-            };
-        };
-        responses: {
-            201: {
                 headers: {
                     [name: string]: unknown;
                 };

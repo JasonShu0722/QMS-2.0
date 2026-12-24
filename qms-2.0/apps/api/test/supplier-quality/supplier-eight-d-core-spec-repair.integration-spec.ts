@@ -41,8 +41,8 @@ describe('supplier core SPEC repair, actual HTTP / organization mutations / Post
     return (await f.decide(f.sqe, submitted.closure, ['PROFESSIONAL']).then(r => { expect(r.status).toBe(200); return r.body; }));
   }
   async function draft(f: Fixture) {
-    return (await f.http(f.sqe.cookie, 'post', 'supplier-quality/drafts', { profileId: f.profile.id, title: 'Deadline authority regression', materialCode: 'N5-SPEC',
-      defectDescription: 'Actual observed defect', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'INTERNAL', internalResponderId: f.outsider.actor.id }).expect(201)).body;
+    return await f.seedDraft(f.sqe, { profileId: f.profile.id, title: 'Deadline authority regression', materialCode: 'N5-SPEC',
+      defectDescription: 'Actual observed defect', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'INTERNAL', internalResponderId: f.outsider.actor.id });
   }
   async function noIssue(f: Fixture, id: string) {
     expect((await f.db.supplierQualityProblem.findUniqueOrThrow({ where: { id } })).problemIndexId).toBeNull();

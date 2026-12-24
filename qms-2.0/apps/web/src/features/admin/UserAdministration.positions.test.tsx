@@ -8,7 +8,7 @@ import type { AdminOrganization, AdminUser } from './admin';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 const render = (children: ReactNode) => testingRender(<ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider>);
 
-const organization: AdminOrganization = { id: 'org', name: 'Organization', code: 'O', type: 'INTERNAL', permissions: ['account:users:read', 'account:users:create', 'account:roles:read', 'account:roles:assign', 'organization:structure:read', 'organization:positions:assign'] };
+const organization: AdminOrganization = { id: 'org', name: 'Organization', code: 'O', type: 'INTERNAL', permissions: ['account:users:read', 'account:users:create', 'account:users:update', 'account:roles:read', 'account:roles:assign', 'organization:structure:read', 'organization:positions:assign'] };
 const user: AdminUser = { securityVersion: 1, id: 'u1', username: 'alice', fullName: null, phone: null, email: null, emailVerifiedAt: null, profileVersion: 1, accountType: 'INTERNAL', status: 'ACTIVE', mfaEnabled: false, organizationId: 'org', organization: { id: 'org', code: 'O', name: 'Organization' }, createdAt: '', updatedAt: '' };
 const position = { id: 'p1', organizationId: 'org', departmentId: 'd1', categoryId: null, code: 'QA', name: 'Quality engineer', status: 'ACTIVE', version: 1 };
 const department = { id: 'd1', organizationId: 'org', parentId: null, code: 'Q', name: 'Quality department', status: 'ACTIVE', version: 1 };
@@ -65,6 +65,20 @@ async function choosePosition(dialog: ReturnType<typeof within>, label: string) 
   expect(popup).toBeInTheDocument();
   fireEvent.click(within(popup!).getByText(label, { selector: '.ant-select-item-option-content' }));
 }
+
+it('keeps a fixed employee number mask on the personnel list after losing the update grant', async () => {
+  const readOnly = { ...organization, permissions: ['account:users:read'] };
+  const granted = { ...readOnly, permissions: [...readOnly.permissions, 'account:users:update'] };
+  const namedUser = { ...user, fullName: '测试人员', username: 'STAFF-CONFIDENTIAL-78' };
+  vi.stubGlobal('fetch', vi.fn(async () => json([namedUser])));
+  const view = render(<MemoryRouter><UserAdministration organization={granted} organizations={[granted]} /></MemoryRouter>);
+  expect(await screen.findByRole('cell', { name: namedUser.username })).toBeVisible();
+  view.rerender(<ConfigProvider theme={{ token: { motion: false } }}><MemoryRouter><UserAdministration organization={readOnly} organizations={[readOnly]} /></MemoryRouter></ConfigProvider>);
+  expect(screen.getByRole('columnheader', { name: '工号' })).toBeInTheDocument();
+  expect(await screen.findByRole('cell', { name: '******' })).toBeVisible();
+  expect(screen.queryByText(namedUser.username)).not.toBeInTheDocument();
+  expect(screen.getByRole('searchbox', { name: '搜索用户' })).toHaveAttribute('placeholder', '姓名或邮箱');
+}, 30_000);
 
 it('displays direct appointment summaries and retains both direct and departmental positions in a transfer', async () => {
   const direct = { ...position, id: 'direct', code: 'ADMIN', name: '组织管理员', departmentId: null };

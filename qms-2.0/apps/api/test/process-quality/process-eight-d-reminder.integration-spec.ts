@@ -139,7 +139,7 @@ describe('process reminders through real atomic outbox worker and PostgreSQL', (
       decided.duties[0], { id: round.duties[1]!.id, duty: 'SECTION_MANAGER', userId: replacement.user.id, status: 'PENDING' },
     ] });
     expect(reconciled!.context.flowRecords?.[0]).toEqual({ occurredAt: round.createdAt, person: '系统',
-      content: `管理审核派给${f.manager.user.fullName?.trim() || f.manager.user.username}` });
+      content: `管理审核派给${f.manager.user.fullName?.trim() || '******'}` });
     expect(await f.rounds.eligibleDuties(replacement.actor)).toMatchObject([{ roundId: round.id, duty: 'SECTION_MANAGER' }]);
   }, 120000);
 

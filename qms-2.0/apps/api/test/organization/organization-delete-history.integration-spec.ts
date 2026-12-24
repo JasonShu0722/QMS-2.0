@@ -131,7 +131,7 @@ describe('organization deletion archives management history on real PostgreSQL',
     const artifact = await app.get(AuditExportService).create(f.actor, { organizationId: f.root.id, resourceId: department.id }, randomUUID());
     const csv = await app.get(AuditExportService).download(f.actor, f.root.id, artifact.id, randomUUID());
     for (const event of events) expect(csv.content.split('\r\n').find(line => line.includes(event.id))).toMatch(
-      new RegExp(`,"${org.id}","${org.code}","${org.name}"$`),
+      new RegExp(`,"${org.id}","${org.code}","${org.name}",""$`),
     );
   });
 

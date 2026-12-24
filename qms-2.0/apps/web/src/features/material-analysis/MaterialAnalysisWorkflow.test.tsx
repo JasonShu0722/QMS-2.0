@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { apiRequest, csrfToken } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
 import { supportsEvidencePhotoCompression } from '../attachments/evidence-image';
-import { MaterialAnalysisSourceActions } from './MaterialAnalysisSourceActions';
+import { MaterialAnalysisSourceActions, ProcessMaterialAnalysisSourceActions } from './MaterialAnalysisSourceActions';
 import { MaterialAnalysisPage } from './MaterialAnalysisPage';
 
 vi.mock('../../api/client', async load => ({ ...await load<typeof import('../../api/client')>(), apiRequest: vi.fn(), csrfToken: vi.fn() }));
@@ -18,7 +18,8 @@ const endpoint = '/api/v1/material-analysis';
 beforeEach(() => {
   vi.mocked(csrfToken).mockReset().mockResolvedValue('test');
   vi.mocked(apiRequest).mockReset().mockImplementation(async path => {
-    if (path.startsWith(endpoint + '/source?')) return { sourceVersion: 3, eligible: true, analysisCompleted: true, canCreate: true, responsibleSqeId: 'sqe', latestRequestId: previousId, latestRequestNumber: 'MA-241', latestRequestStatus: 'TERMINATED' };
+    if (path.startsWith(endpoint + '/source?')) return { sourceVersion: 3, eligible: true, analysisCompleted: true, canCreate: true, responsibleSqeId: 'sqe',
+      sourceComplete: true, materialCode: 'M-01', supplierId: 'supplier', defectDescription: '不良描述', latestRequestId: previousId, latestRequestNumber: 'MA-241', latestRequestStatus: 'TERMINATED' };
     if (path === endpoint) return { id: 'next-analysis' };
     return { organizationId, permissions: ['material-analysis:requests:read'] };
   });
@@ -47,6 +48,52 @@ it('carries the last closed request and a required reason into the new applicati
 
 it('enables evidence photo conversion for analysis photos', () => {
   expect(supportsEvidencePhotoCompression('material-analysis-photo')).toBe(true);
+});
+
+it('allows submission when a complete source has a redacted supplier', async () => {
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path.startsWith(endpoint + '/source?')) return { sourceVersion: 3, eligible: true, analysisCompleted: true, canCreate: true,
+      sourceComplete: true, materialCode: 'M-RED', defectDescription: '已校验的不良描述', supplierId: null, supplierName: null, responsibleSqeId: 'sqe' };
+    if (path === endpoint) return { id: 'next-analysis' };
+    return { organizationId, permissions: ['material-analysis:requests:read'] };
+  });
+  render(<MemoryRouter><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
+    <MaterialAnalysisSourceActions sourceDomain="INCOMING" sourceId={sourceId} organizationId={organizationId} />
+  </ConfigProvider></LanguageProvider></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: '发起物料解析' }));
+  const application = within(await screen.findByRole('dialog', { name: '基础信息补充' }));
+  expect(application.queryByText('供应商', { exact: true })).not.toBeInTheDocument();
+  fireEvent.change(application.getByLabelText('计划完成日期'), { target: { value: '2027-01-06' } });
+  fireEvent.click(application.getByRole('button', { name: '提交申请' }));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'POST' })));
+});
+
+it('opens the saved facts and submits the selected process material directly from its row', async () => {
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path.startsWith(endpoint + '/source?')) {
+      const materialId = new URL(path, 'http://localhost').searchParams.get('materialId');
+      return { sourceVersion: 3, eligible: true, analysisCompleted: true, canCreate: !!materialId, sourceComplete: true,
+        sourceLabel: 'PROCESS-01', defectDescription: '电容异常', materialCode: materialId === 'second' ? 'CAP-02' : 'CAP-01',
+        materialName: '电容', materialBatch: 'LOT-01', supplierId: 'supplier', supplierName: '联创电子', traceCode: 'TRACE-01',
+        responsibleSqeId: 'sqe', responsibleSqeName: '测试 SQE', latestRequestId: null };
+    }
+    if (path === endpoint) return { id: 'next-analysis' };
+    return { organizationId, permissions: ['material-analysis:requests:read'] };
+  });
+  render(<MemoryRouter><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
+    <ProcessMaterialAnalysisSourceActions sourceId={sourceId} organizationId={organizationId}
+      materials={[{ id: 'first', materialCode: 'CAP-01' }, { id: 'second', materialCode: 'CAP-02' }]} />
+  </ConfigProvider></LanguageProvider></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: '发起物料解析 CAP-02' }));
+  const application = within(await screen.findByRole('dialog', { name: '基础信息补充' }));
+  await waitFor(() => {
+    for (const fact of ['PROCESS-01', '电容异常', 'CAP-02', '电容', 'LOT-01', 'TRACE-01', '联创电子', '测试 SQE']) expect(application.getByText(fact)).toBeVisible();
+  });
+  expect(application.queryByText('CAP-01')).not.toBeInTheDocument();
+  fireEvent.change(application.getByLabelText('计划完成日期'), { target: { value: '2027-01-06' } });
+  fireEvent.click(application.getByRole('button', { name: '提交申请' }));
+  await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path, options]) => path === endpoint &&
+    JSON.parse(String(options?.body)).materialId === 'second')).toBe(true));
 });
 
 it('reopens the applied progress filter from the toolbar and restores column focus', async () => {

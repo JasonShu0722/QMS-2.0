@@ -98,8 +98,12 @@ describe('public current appointment reference, not an authorization grant', () 
     const partialRole = await db.role.create({ data: { organizationId: f.org.id, code: randomUUID(), name: 'Only one grant',
       permissions: { create: { permissionId: permissions[0]!.id } } } });
     await db.userRole.create({ data: { userId: partial.id, organizationId: f.org.id, roleId: partialRole.id } });
-    const directory = (search: string = prefix, offset = 0, departmentId = f.department.id) => db.$transaction(tx =>
-      service.workflowAppointmentOptions(tx, f.org.id, { search, limit: 1, offset, departmentId }, permissions.map(p => p.code)));
+    const employeeRead = await db.permission.upsert({ where: { code: 'account:users:update' }, create: { code: 'account:users:update', name: 'Edit profile' }, update: {} });
+    const viewerRole = await db.role.create({ data: { organizationId: f.org.id, code: randomUUID(), name: 'Profile editor',
+      permissions: { create: { permissionId: employeeRead.id } } } });
+    await db.userRole.create({ data: { userId: f.user.id, organizationId: f.org.id, roleId: viewerRole.id } });
+    const directory = (search: string = prefix, offset = 0, departmentId = f.department.id, viewerId = f.user.id) => db.$transaction(tx =>
+      service.workflowAppointmentOptions(tx, f.org.id, { search, limit: 1, offset, departmentId }, permissions.map(p => p.code), viewerId));
     expect(await directory()).toMatchObject({ total: 2, items: [{ userId: first.id }] });
     expect(await directory(prefix, 1)).toMatchObject({ total: 2, items: [{ userId: second.id }] });
     expect(await directory(prefix, 2)).toEqual({ total: 2, items: [] });
@@ -107,11 +111,13 @@ describe('public current appointment reference, not an authorization grant', () 
     expect(exact).toMatchObject({ total: 1, items: [{ userId: first.id, fullName: "Visible name%_\\'" }] });
     expect(Object.keys(exact.items[0]!).sort()).toEqual(['assignmentId', 'departmentId', 'departmentName', 'fullName', 'positionName', 'userId', 'username']);
     expect(await directory(prefix, 0, foreign.department.id)).toEqual({ total: 0, items: [] });
-    const responsibilityPage = await service.responsibilityAssignments(f.org.id, { departmentId: f.department.id, search: prefix, limit: 1, offset: 0 });
+    expect(await directory(prefix, 0, f.department.id, partial.id)).toEqual({ total: 0, items: [] });
+    expect(await directory('Visible name', 0, f.department.id, partial.id)).toMatchObject({ total: 1, items: [{ userId: first.id, username: '******' }] });
+    const responsibilityPage = await service.responsibilityAssignments(f.org.id, { departmentId: f.department.id, search: prefix, limit: 1, offset: 0 }, f.user.id);
     expect(responsibilityPage.total).toBe(3);
     expect(responsibilityPage.items).toHaveLength(1);
     expect(responsibilityPage.items[0]!.startedAt).toBeInstanceOf(Date);
-    expect(await service.responsibilityAssignments(f.org.id, { departmentId: f.department.id, search: prefix, limit: 1, offset: 3 })).toEqual({ total: 3, items: [] });
+    expect(await service.responsibilityAssignments(f.org.id, { departmentId: f.department.id, search: prefix, limit: 1, offset: 3 }, f.user.id)).toEqual({ total: 3, items: [] });
     expect(await service.responsibilityAssignments(f.org.id, { departmentId: f.department.id, search: "%_\\'" })).toMatchObject({ total: 1, items: [{ userId: first.id }] });
     expect(await service.responsibilityAssignments(f.org.id, { departmentId: foreign.department.id, search: prefix })).toEqual({ total: 0, items: [] });
     await db.rolePermission.deleteMany({ where: { roleId: role.id, permissionId: permissions[1]!.id } });

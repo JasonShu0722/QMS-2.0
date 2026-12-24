@@ -20,7 +20,7 @@ export class SupplierEightDAssignmentService {
       };
       await authorize();
       const result = await this.directory.workflowAppointmentOptions(tx, actor.organizationId, query,
-        ['supplier-quality:issues:read', 'supplier-quality:issues:work', 'workflow:act']);
+        ['supplier-quality:issues:read', 'supplier-quality:issues:work', 'workflow:act'], actor.id);
       await authorize();
       return result;
     }, { isolationLevel: 'ReadCommitted' });

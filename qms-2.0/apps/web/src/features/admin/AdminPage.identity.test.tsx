@@ -143,7 +143,7 @@ it.each([401, 403])('unmounts sensitive management projections after a real user
         : [{ id: '33333333-3333-4333-8333-333333333333', organizationId: 'org-a', securityVersion: 3, username: 'sensitive-user', fullName: 'Sensitive Name', email: 'sensitive@example.test', accountType: 'INTERNAL', status: 'ACTIVE', mfaEnabled: false, organization: { id: 'org-a', code: 'A', name: '组织 A' } }], init?.method === 'DELETE' ? status : 200));
   vi.stubGlobal('fetch', fetcher);
   render(page([org]));
-  const row = within((await screen.findByText('sensitive-user')).closest('tr')!);
+  const row = within((await screen.findByText('Sensitive Name')).closest('tr')!);
   const manage = row.getByText('管理用户', { selector: 'button > span' }).closest('button')!;
   expect(manage).toHaveAccessibleName('管理用户');
   fireEvent.click(manage);

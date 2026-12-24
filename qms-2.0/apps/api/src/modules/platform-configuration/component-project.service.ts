@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AdminMutationService, adminError, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { effectivePositionAssignmentWhere } from '../../common/security/effective-role-grants.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { OrganizationService } from '../organization/organization.service.js';
@@ -40,7 +41,7 @@ const engineerSelect = {
 } as const satisfies Prisma.UserPositionSelect;
 type EngineerProjection = Prisma.UserPositionGetPayload<{ select: typeof engineerSelect }>;
 
-function engineerIdentity(assignment: EngineerProjection | null, assignmentId: string | null, now: Date): ComponentEngineerAssignmentDto {
+function engineerIdentity(assignment: EngineerProjection | null, assignmentId: string | null, now: Date, canRead: boolean): ComponentEngineerAssignmentDto {
   const issues: string[] = [];
   if (!assignment) {
     return { assignmentId, userId: null, username: null, fullName: null, positionId: null, positionName: null, departmentId: null, departmentName: null, valid: false, issues: [assignmentId ? 'ASSIGNMENT_NOT_FOUND' : 'ENGINEER_NOT_CONFIGURED'] };
@@ -54,14 +55,14 @@ function engineerIdentity(assignment: EngineerProjection | null, assignmentId: s
   if (assignment.position.status !== 'ACTIVE') issues.push('POSITION_DISABLED');
   if (!assignment.position.department) issues.push('DEPARTMENT_REQUIRED');
   else if (assignment.position.department.status !== 'ACTIVE') issues.push('DEPARTMENT_DISABLED');
-  return { assignmentId: assignment.id, userId: assignment.user.id, username: assignment.user.username, fullName: assignment.user.fullName,
+  return { assignmentId: assignment.id, userId: assignment.user.id, username: projectEmployeeNumber(assignment.user.username, canRead && assignment.user.organizationId === assignment.organizationId, assignment.user.accountType), fullName: assignment.user.fullName,
     positionId: assignment.position.id, positionName: assignment.position.name, departmentId: assignment.position.department?.id ?? null,
     departmentName: assignment.position.department?.name ?? null, valid: issues.length === 0, issues };
 }
 
-export async function readComponentEngineerAssignment(transaction: AdminTransaction, organizationId: string, assignmentId: string | null, now: Date) {
+export async function readComponentEngineerAssignment(transaction: AdminTransaction, organizationId: string, assignmentId: string | null, now: Date, canRead = false) {
   const assignment = assignmentId ? await transaction.userPosition.findFirst({ where: { id: assignmentId, organizationId }, select: engineerSelect }) : null;
-  return engineerIdentity(assignment, assignmentId, now);
+  return engineerIdentity(assignment, assignmentId, now, canRead);
 }
 
 export async function lockComponentEngineerUsers(transaction: AdminTransaction, organizationId: string, assignmentIds: (string | null | undefined)[]) {
@@ -73,15 +74,15 @@ export async function lockComponentEngineerUsers(transaction: AdminTransaction, 
   ) ORDER BY target.id FOR KEY SHARE OF target`;
 }
 
-export async function listComponentEngineerAssignments(transaction: AdminTransaction, organizationId: string, query: ComponentEngineerAssignmentsQueryDto, now: Date) {
+export async function listComponentEngineerAssignments(transaction: AdminTransaction, organizationId: string, query: ComponentEngineerAssignmentsQueryDto, now: Date, canRead = false) {
   const where: Prisma.UserPositionWhereInput = {
     organizationId, ...effectivePositionAssignmentWhere(now), AND: { position: { departmentId: { not: null } } },
-    user: { organizationId, accountType: 'INTERNAL', status: 'ACTIVE', ...(query.search ? { OR: [{ username: { contains: query.search, mode: 'insensitive' } }, { fullName: { contains: query.search, mode: 'insensitive' } }] } : {}) },
+    user: { organizationId, accountType: 'INTERNAL', status: 'ACTIVE', ...(query.search ? { OR: [{ fullName: { contains: query.search, mode: 'insensitive' } }, ...(canRead ? [{ username: { contains: query.search, mode: 'insensitive' as const } }] : [])] } : {}) },
   };
   const assignments = await transaction.userPosition.findMany({ where, select: engineerSelect, orderBy: [{ userId: 'asc' }, { positionId: 'asc' }, { id: 'asc' }], take: query.pageSize, skip: (query.page - 1) * query.pageSize });
   const total = await transaction.userPosition.count({ where });
-  const selected = query.selectedAssignmentId ? await readComponentEngineerAssignment(transaction, organizationId, query.selectedAssignmentId, now) : null;
-  return { items: assignments.map((assignment) => engineerIdentity(assignment, assignment.id, now)), total, page: query.page, pageSize: query.pageSize, selected };
+  const selected = query.selectedAssignmentId ? await readComponentEngineerAssignment(transaction, organizationId, query.selectedAssignmentId, now, canRead) : null;
+  return { items: assignments.map((assignment) => engineerIdentity(assignment, assignment.id, now, canRead)), total, page: query.page, pageSize: query.pageSize, selected };
 }
 
 @Injectable()
@@ -104,7 +105,8 @@ export class ComponentProjectService {
 
   async listMappings(actor: AdminActor, organizationId: string, input: ComponentProjectMappingsQueryDto) {
     const query = await this.input(ComponentProjectMappingsQueryDto, input);
-    return this.read(actor, organizationId, async (transaction) => {
+    return this.read(actor, organizationId, async (transaction, grants) => {
+      const canRead = canReadEmployeeNumber(grants);
       const filter = Prisma.sql`organization_id = ${organizationId}::uuid
         ${query.status ? Prisma.sql`AND status = ${query.status}` : Prisma.empty}
         ${query.configuration === 'PENDING' ? Prisma.sql`AND (project_record_id IS NULL OR product_category IS NULL OR btrim(product_category) = '')` : Prisma.empty}
@@ -124,8 +126,8 @@ export class ComponentProjectService {
       const at = new Date();
       const items = rows.map(({ project, ...mapping }) => dates<ComponentProjectMappingListItemDto>({ ...mapping,
         project: project ? { id: project.id, code: project.code, name: project.name, stage: project.stage, status: project.status,
-          customerEngineer: engineerIdentity(byId.get(project.customerEngineerAssignmentId ?? '') ?? null, project.customerEngineerAssignmentId, at),
-          projectEngineer: engineerIdentity(byId.get(project.projectEngineerAssignmentId ?? '') ?? null, project.projectEngineerAssignmentId, at) } : null }));
+          customerEngineer: engineerIdentity(byId.get(project.customerEngineerAssignmentId ?? '') ?? null, project.customerEngineerAssignmentId, at, canRead),
+          projectEngineer: engineerIdentity(byId.get(project.projectEngineerAssignmentId ?? '') ?? null, project.projectEngineerAssignmentId, at, canRead) } : null }));
       return { items, total: count!.total, page: query.page, pageSize: query.pageSize };
     });
   }
@@ -235,12 +237,12 @@ export class ComponentProjectService {
 
   async engineerAssignments(actor: AdminActor, organizationId: string, input: ComponentEngineerAssignmentsQueryDto) {
     const query = await this.input(ComponentEngineerAssignmentsQueryDto, input);
-    return this.read(actor, organizationId, (transaction) => listComponentEngineerAssignments(transaction, organizationId, query, new Date()));
+    return this.read(actor, organizationId, (transaction, grants) => listComponentEngineerAssignments(transaction, organizationId, query, new Date(), canReadEmployeeNumber(grants)));
   }
 
   async resolve(actor: AdminActor, organizationId: string, input: ResolveComponentProjectQueryDto, transaction?: AdminTransaction): Promise<ComponentProjectResolutionDto> {
     const query = await this.input(ResolveComponentProjectQueryDto, input);
-    return this.read(actor, organizationId, current => this.resolveCurrent(current, organizationId, query), transaction);
+    return this.read(actor, organizationId, (current, grants) => this.resolveCurrent(current, organizationId, query, false, canReadEmployeeNumber(grants)), transaction);
   }
 
   // The domain caller authorizes its action; reuse its tenant transaction without granting configuration access.
@@ -298,13 +300,13 @@ export class ComponentProjectService {
     transaction => this.internalScope(transaction, actor, organizationId));
   }
 
-  private async resolveCurrent(current: AdminTransaction, organizationId: string, query: ResolveComponentProjectQueryDto, lock = false): Promise<ComponentProjectResolutionDto> {
+  private async resolveCurrent(current: AdminTransaction, organizationId: string, query: ResolveComponentProjectQueryDto, lock = false, canRead = false): Promise<ComponentProjectResolutionDto> {
       const [row] = await current.$queryRaw<Stored<ComponentProjectMappingDto>[]>(Prisma.sql`SELECT ${mappingColumns} FROM component_project_mappings WHERE organization_id = ${organizationId}::uuid AND component_code = ${query.componentCode} ${lock ? Prisma.sql`FOR SHARE` : Prisma.empty}`);
       const mapping = row ? dates<ComponentProjectMappingDto>(row) : null;
       const project = mapping?.projectRecordId ? await this.project(current, organizationId, mapping.projectRecordId) : null;
       const now = new Date();
-      const customerEngineer = await this.engineer(current, organizationId, project?.customerEngineerAssignmentId ?? null, now);
-      const projectEngineer = await this.engineer(current, organizationId, project?.projectEngineerAssignmentId ?? null, now);
+      const customerEngineer = await readComponentEngineerAssignment(current, organizationId, project?.customerEngineerAssignmentId ?? null, now, canRead);
+      const projectEngineer = await readComponentEngineerAssignment(current, organizationId, project?.projectEngineerAssignmentId ?? null, now, canRead);
       const outcome = !mapping ? 'unmapped' : mapping.status !== 'ACTIVE' || (project && project.status !== 'ACTIVE') ? 'inactive' : !project || !mapping.productCategory ? 'unmapped' : 'matched';
       const applicableEngineer = project?.stage === 'NEW_PRODUCT' ? projectEngineer : customerEngineer;
       const suggestedQualityEngineerId = outcome === 'matched' && applicableEngineer.valid ? applicableEngineer.userId : null;
@@ -348,11 +350,11 @@ export class ComponentProjectService {
     if (actor.accountType !== 'INTERNAL' || organization?.type !== 'INTERNAL') adminError('ORGANIZATION_SCOPE_DENIED', 403);
   }
 
-  private read<T>(actor: AdminActor, organizationId: string, work: (transaction: AdminTransaction) => Promise<T>, transaction?: AdminTransaction) {
+  private read<T>(actor: AdminActor, organizationId: string, work: (transaction: AdminTransaction, grants: readonly string[]) => Promise<T>, transaction?: AdminTransaction) {
     const authorized = async (current: AdminTransaction) => {
-      await assertAdminAccess(current, actor, organizationId, 'component-project:read');
+      const grants = await assertAdminAccess(current, actor, organizationId, 'component-project:read');
       await this.internalScope(current, actor, organizationId);
-      return work(current);
+      return work(current, grants);
     };
     return transaction ? authorized(transaction) : this.prisma.$transaction(authorized, { isolationLevel: 'RepeatableRead' });
   }

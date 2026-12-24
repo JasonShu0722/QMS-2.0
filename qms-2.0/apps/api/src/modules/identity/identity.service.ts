@@ -8,7 +8,8 @@ import { SessionService, type IssuedSession } from './session.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { requestTraceId } from '../../common/contracts/request-trace.js';
 import type { AccountProfileDto, UpdateAccountProfileDto } from './dto/account.dto.js';
-import { adminError, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { adminError, adminPermissions, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { MfaService } from './mfa.service.js';
 import { assertRecentAuthentication, isActiveInternalAccount } from '../../common/security/session-security.js';
 import { rethrowSecurityRejection } from '../../common/security/security-rejection.js';
@@ -21,13 +22,16 @@ type RateLimitedRequest = Request & { [RATE_LIMIT_KEY]?: string };
 
 @Injectable()
 export class IdentityService {
-  async internalResponders(organizationId: string, query: { search?: string; selectedId?: string; page: number; pageSize: number }, transaction: AdminTransaction = this.prisma) {
-    const where = { organizationId, accountType: 'INTERNAL' as const, status: 'ACTIVE' as const, ...(query.selectedId ? { id: query.selectedId } : { username: { contains: query.search ?? '', mode: 'insensitive' as const } }) };
+  async internalResponders(organizationId: string, query: { search?: string; selectedId?: string; page: number; pageSize: number }, transaction: AdminTransaction, revealEmployeeNumber: boolean) {
+    const term = query.search?.trim();
+    const contains = { contains: term, mode: 'insensitive' as const };
+    const where = { organizationId, accountType: 'INTERNAL' as const, status: 'ACTIVE' as const,
+      ...(query.selectedId ? { id: query.selectedId } : term ? { OR: [{ fullName: contains }, ...(revealEmployeeNumber ? [{ username: contains }] : [])] } : {}) };
     const [items, total] = await Promise.all([
-      transaction.user.findMany({ where, select: { id: true, username: true }, orderBy: [{ username: 'asc' }, { id: 'asc' }], skip: query.selectedId ? 0 : (query.page - 1) * query.pageSize, take: query.pageSize }),
+      transaction.user.findMany({ where, select: { id: true, username: true, fullName: true }, orderBy: [revealEmployeeNumber ? { username: 'asc' } : { fullName: 'asc' }, { id: 'asc' }], skip: query.selectedId ? 0 : (query.page - 1) * query.pageSize, take: query.pageSize }),
       transaction.user.count({ where }),
     ]);
-    return { items, total };
+    return { items: items.map(person => ({ id: person.id, label: person.fullName || projectEmployeeNumber(person.username, revealEmployeeNumber) })), total };
   }
 
   async isInternalResponder(userId: string, organizationId: string, transaction: AdminTransaction) {
@@ -111,15 +115,16 @@ export class IdentityService {
     };
   }
 
-  async profile(userId: string, transaction: Pick<AdminTransaction, 'user'> = this.prisma): Promise<AccountProfileDto> {
+  async profile(userId: string, transaction: AdminTransaction = this.prisma): Promise<AccountProfileDto> {
     const user = await transaction.user.findUnique({
       where: { id: userId },
       include: { organization: { select: { id: true, code: true, name: true } } },
     });
     if (!user) throw new HttpException({ code: 'AUTH_SESSION_REQUIRED', message: '请先登录' }, 401);
+    const canRead = user.accountType === 'INTERNAL' && canReadEmployeeNumber(await adminPermissions(transaction, userId, user.organizationId));
     return {
       id: user.id,
-      username: user.username,
+      username: projectEmployeeNumber(user.username, canRead, user.accountType),
       email: user.email,
       fullName: user.fullName,
       phone: user.phone,

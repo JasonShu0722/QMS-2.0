@@ -149,7 +149,7 @@ function HomeScope({ context, identity, session, refresh, invalidate }: {
               {unavailable ? <div className="qms-console-home-source-error" role="status"><p>{source.reasonCode === 'AUTHORIZATION_CHANGED' ? text('来源权限已变化，请重新核验。', 'Source authorization changed. Verify access again.') : text('来源暂不可用', 'Source unavailable')}</p>
                 {source.reasonCode === 'AUTHORIZATION_CHANGED' && <Button onClick={refresh}>{text('重新核验权限', 'Verify authorization again')}</Button>}</div>
                 : audit ? source.items!.length ? <ul className="qms-console-home-events">{source.items!.slice(0, 5).filter(event => event.organizationId === source.organizationId).map(event => <li key={event.id}>
-                  <div><strong>{event.actionLabel}</strong><span>{event.actorSummary?.username ?? text('系统或历史账号', 'System or historical account')}</span></div>
+                  <div><strong>{event.actionLabel}</strong><span>{event.actorSummary?.fullName?.trim() || event.actorSummary?.username || text('系统或历史账号', 'System or historical account')}</span></div>
                   <p>{event.resourceType}{event.resourceId ? ` · ${event.resourceId}` : ''}</p>
                   <div className="qms-console-home-event-meta">{clock(event.createdAt)}<span>{event.outcome === 'SUCCESS' ? text('成功', 'Success') : event.outcome === 'DENIED' ? text('拒绝', 'Denied') : text('失败', 'Failure')}</span>
                     <Link to={href(path, event)} aria-label={`${text('查看审计记录', 'View audit record')} ${event.actionLabel}`}>{text('查看记录', 'View record')}<ArrowUpRight size={14} aria-hidden="true" /></Link></div>

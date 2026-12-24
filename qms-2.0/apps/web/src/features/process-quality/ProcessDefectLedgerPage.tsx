@@ -21,7 +21,7 @@ import { ProcessEightDIssueDrawer } from './ProcessEightDIssueDrawer';
 import { ProcessExistingEightDDialog } from './ProcessExistingEightDDialog';
 import { ProcessDefectEditor } from './ProcessDefectEditor';
 import { ProcessDefectDeletionDialog } from './ProcessDefectDeletionDialog';
-import { boardLabels, dispositionLabels, maintenanceLimit, ProcessDefectBoardDialog, type MaintenanceBoard, type MaintenanceTarget } from './ProcessDefectBoardDialog';
+import { boardLabels, dispositionLabels, maintenanceLimit, materialEntryLabel, ProcessDefectBoardDialog, type MaintenanceBoard, type MaintenanceTarget } from './ProcessDefectBoardDialog';
 import { ProcessAiDescription } from './ProcessAiDescription';
 import { categoryLabels, categoryOptions, CompletionStatus, denied, MappingHint, ProcessError, verificationLabels } from './process-ledger';
 import { factoryChoices, factoryFieldLabel, factoryLabel } from './process-factory';
@@ -274,7 +274,15 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
   const listController = useRef<AbortController>(undefined);
   const requestedMonthStart = useRef<string>(undefined);
   const linkedTarget = useRef<string>(undefined);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; detailController.current?.abort(); detailRequest.current += 1; }; }, []);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      linkedTarget.current = undefined;
+      detailController.current?.abort();
+      detailRequest.current += 1;
+    };
+  }, []);
   const permissions = targetPermissions ?? (usesHomePermissions ? (internalPermissions.status === 'ready' ? [...internalPermissions.grants] : []) : scopedPermissions ?? []);
   const permissionsChecked = !!targetPermissions || (usesHomePermissions ? internalPermissions.status === 'ready' : scopedPermissionsChecked);
   const canRead = permissions.includes('process-quality:defects:read');
@@ -451,9 +459,9 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
     if (detailOpen && detail && affected.has(detail.id)) void openDetail(detail.id, true);
   }
   const canReviewMaterial = (item: Defect['materials'][number]) => !!sessionUserId && !!item.id && item.sqeUserId === sessionUserId;
-  function openBoard(board: MaintenanceBoard, records: Defect[], materialId?: string) {
+  function openBoard(board: MaintenanceBoard, records: Defect[], materialId?: string, materialEntry = false) {
     if (!boards.includes(board) || !targetOrganizationId || !records.length || records.length > maintenanceLimit || records.some(record => record.archivedAt || record.organizationId !== targetOrganizationId)) return;
-    requestLeave(() => { setBoardDenied(false); setBoardTarget({ board, records, materialId }); });
+    requestLeave(() => { setBoardDenied(false); setBoardTarget({ board, records, materialId, materialEntry }); });
   }
   function saveBoard(items: FullDefect[], supplierReferences: NonNullable<SelectedDefect['supplierReferences']>) {
     const updated = new Map(items.map(item => [item.id, item]));
@@ -629,6 +637,7 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
         {boards.some(board => board !== 'REGISTRATION') && exceedsMaintenanceLimit ? <span>板块维护最多选择 {maintenanceLimit} 条</span> : null}
         {(Object.keys(boardLabels) as MaintenanceBoard[]).filter(board => boards.includes(board) && (board !== 'MATERIAL_REVIEW' || selectedRecords.some(record => record.materials?.some(canReviewMaterial)))).map(board =>
           <Button key={board} disabled={boardBatchDisabled} onClick={() => openBoard(board, selectedRecords)}>{boardLabels[board]}</Button>)}
+        {boards.includes('RESPONSIBILITY') ? <Button disabled={boardBatchDisabled} onClick={() => openBoard('RESPONSIBILITY', selectedRecords, undefined, true)}>{materialEntryLabel}</Button> : null}
         {canDelete ? <Button danger disabled={locked || filterOpen || !!deletionTargets || loading || !!listError || !!staleSelected.length} onClick={() => openDeletion(Object.values(selected))}>删除所选</Button> : null}
       </div> : <span className="sr-only" role="status">已选择 0 条来源</span>}
       {deletionTargets && !deletionOpen ? <Alert type="warning" title="删除结果尚待确认" action={<Button onClick={() => setDeletionOpen(true)}>恢复删除操作</Button>} /> : null}
@@ -681,20 +690,20 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
         </section>
         <section className="process-quality-detail-section">
         <Descriptions title="分析" bordered size="small" column={1}
-          extra={!detail.archivedAt && boards.includes('ANALYSIS') ? <Button size="small" disabled={locked || !!deletionTargets} onClick={() => openBoard('ANALYSIS', [detail])}>{boardLabels.ANALYSIS}</Button> : null}
+          extra={!detail.archivedAt ? <Space wrap>
+            {boards.includes('ANALYSIS') ? <Button size="small" disabled={locked || !!deletionTargets} onClick={() => openBoard('ANALYSIS', [detail])}>{boardLabels.ANALYSIS}</Button> : null}
+            {boards.includes('RESPONSIBILITY') ? <Button size="small" disabled={locked || !!deletionTargets} onClick={() => openBoard('RESPONSIBILITY', [detail], undefined, true)}>{materialEntryLabel}</Button> : null}
+          </Space> : null}
           items={[{ key: 'progress', label: '分析进展', children: detail.analysisProgress ?? '—' }]} />
+          <ProcessFailureMaterials record={detail} organizationId={organizationId} supplierName={supplierName}
+            canEdit={!detail.archivedAt && boards.includes('RESPONSIBILITY')}
+            canReview={!detail.archivedAt && boards.includes('MATERIAL_REVIEW') ? canReviewMaterial : undefined}
+            onEdit={(board, materialId) => openBoard(board, [detail], materialId, board === 'RESPONSIBILITY')} disabled={locked || !!deletionTargets} />
         </section>
         <section className="process-quality-detail-section">
           <Descriptions title="责任" bordered size="small" column={1}
             extra={!detail.archivedAt && boards.includes('RESPONSIBILITY') ? <Button size="small" disabled={locked || !!deletionTargets} onClick={() => openBoard('RESPONSIBILITY', [detail])}>{boardLabels.RESPONSIBILITY}</Button> : null}
             items={[{ key: 'responsibility', label: '责任类别', children: responsibility(detail.responsibilityCategory) }]} />
-          {detail.responsibilityCategory === 'MATERIAL' || detail.materials?.length ? <>
-            <Typography.Title level={5}>异常物料信息登记</Typography.Title>
-            <MaterialDetails record={detail} supplierName={supplierName}
-              canEdit={!detail.archivedAt && boards.includes('RESPONSIBILITY')}
-              canReview={!detail.archivedAt && boards.includes('MATERIAL_REVIEW') ? canReviewMaterial : undefined}
-              onEdit={(board, materialId) => openBoard(board, [detail], materialId)} disabled={locked || !!deletionTargets} />
-          </> : null}
         </section>
         <section className="process-quality-detail-section">
         <Descriptions title="处置" bordered size="small" column={{ xs: 1, sm: 2 }}
@@ -714,8 +723,6 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
           onUploadCompleted={() => { void openDetail(detail.id, true); }} onRemoved={() => { void openDetail(detail.id, true); }} onAccessDenied={revoke} onWriteAccessDenied={denyBoard} /></RouteContent>
         <section className="process-quality-detail-section">
           <Typography.Title level={5}>已关联问题</Typography.Title>
-          {!detail.archivedAt && detail.responsibilityCategory === 'MATERIAL' && permissions.includes('material-analysis:requests:read') ?
-            <ProcessMaterialAnalysisSourceActions sourceId={detail.id} organizationId={organizationId} materials={detail.materials} /> : null}
           {canLinkExisting && validExistingSources([detail]) ? <Button size="small" disabled={locked || !!deletionTargets || !!detailError} onClick={() => openExistingEightD([detail])}>关联已有问题</Button> : null}
           <RecordList items={linked} itemKey={problem => problem.id} renderItem={problem => <Link to={scoped(`/app/problem-workspace/${problem.id}`)}>{problem.reportNumber}</Link>} empty={<Typography.Text type="secondary">尚未关联正式问题</Typography.Text>} />
         </section>
@@ -750,8 +757,8 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
 
 type Material = Defect['materials'][number];
 
-function MaterialDetails({ record, supplierName, canEdit, canReview, onEdit, disabled }: {
-  record: Defect; supplierName: (item: Material) => string; canEdit: boolean; canReview?: (item: Material) => boolean;
+export function ProcessFailureMaterials({ record, organizationId, supplierName, canEdit, canReview, onEdit, disabled }: {
+  record: Defect; organizationId?: string; supplierName: (item: Material) => string; canEdit: boolean; canReview?: (item: Material) => boolean;
   onEdit: (board: 'RESPONSIBILITY' | 'MATERIAL_REVIEW', id: string) => void; disabled: boolean;
 }) {
   function editBoard(item: Material) {
@@ -759,7 +766,8 @@ function MaterialDetails({ record, supplierName, canEdit, canReview, onEdit, dis
     if (canReview?.(item)) return 'MATERIAL_REVIEW';
     return undefined;
   }
-  return <Table<Material> rowKey={item => item.id ?? String(item.position)} dataSource={record.materials ?? []} size="small" pagination={false} scroll={{ x: 540 }} locale={{ emptyText: '暂无物料明细' }}
+  if (!record.materials?.length && record.responsibilityCategory !== 'MATERIAL') return null;
+  const renderRows: NonNullable<React.ComponentProps<typeof ProcessMaterialAnalysisSourceActions>['renderRows']> = renderAction => <Table<Material> rowKey={item => item.id ?? String(item.position)} dataSource={record.materials ?? []} size="small" pagination={false} scroll={{ x: 540 }} locale={{ emptyText: '暂无物料明细' }}
     onRow={item => {
       const board = editBoard(item);
       const id = item.id;
@@ -781,5 +789,13 @@ function MaterialDetails({ record, supplierName, canEdit, canReview, onEdit, dis
       return id && canEdit && canReview?.(item) ? <button type="button" className="process-quality-material-link" aria-label={`复核异常物料 ${item.materialCode ?? '—'}`} disabled={disabled}
         onClick={event => { event.stopPropagation(); onEdit('MATERIAL_REVIEW', id); }}>{label}</button> : label;
     } },
+    ...(!record.archivedAt && record.responsibilityCategory === 'MATERIAL' ? [{ title: '物料解析', render: (_: unknown, item: Material) =>
+      <div onClick={event => event.stopPropagation()}>{renderAction(item)}</div> }] : []),
   ]} />;
+  return <>
+    <Typography.Title level={5}>失效物料</Typography.Title>
+    {!record.archivedAt && record.responsibilityCategory === 'MATERIAL' ? <ProcessMaterialAnalysisSourceActions
+      sourceId={record.id} organizationId={organizationId} sourceVersion={record.version} materials={record.materials} disabled={disabled} renderRows={renderRows} />
+      : renderRows(() => null)}
+  </>;
 }

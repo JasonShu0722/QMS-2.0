@@ -1,14 +1,15 @@
 import type { components } from '@qms/contracts';
-import { Alert, Button, Descriptions, Drawer, Empty, Input, Space, Table, Tabs, Tag, type TableColumnsType } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Empty, Input, Pagination, Space, Table, Tabs, Tag, type TableColumnsType } from 'antd';
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { LedgerRefreshAction, LedgerTable } from '../../ui/ledger';
+import { usePhoneLayout } from '../../ui/usePhoneLayout';
 import { subscribeSessionSignals } from '../auth/session-invalidation';
 import { IncomingError, incomingCalendarLabel, useIncomingLedger, useIncomingScope } from '../supplier-incoming/incomingUi';
 import { incomingUrl } from '../supplier-incoming/incomingRoutes';
-import { MaterialDefectFilters, ledgerStatuses, problemStatuses, severities, sourceLabels, useMaterialDefectFilters, type MaterialDefectView } from './material-defect-filters';
+import { MaterialDefectFilters, ledgerStatuses, problemStatuses, severities, sourceLabels, typeLabels, useMaterialDefectFilters, type MaterialDefectView } from './material-defect-filters';
 import { useMaterialDefectBatch } from './MaterialDefectBatch';
 import './material-defects.css';
 
@@ -44,6 +45,13 @@ const materialTitle = (row: Material) => [row.materialCode, row.materialName].fi
 const supplierTitle = (row: Material) => row.supplierName && row.supplierCode ? row.supplierName + '（' + row.supplierCode + '）' : row.supplierName ?? row.supplierCode ?? '—';
 const verificationTitle = (row: Material) => row.verification ? verificationLabels[row.verification] ?? row.verification : '未记录';
 const selectedValue = (materials: Material[], read: (row: Material) => string) => materials.length === 1 ? read(materials[0]) : '—';
+
+function MaterialValues({ materials, field }: { materials: Material[]; field: 'materialCode' | 'materialName' }) {
+  const values = materials.map(item => item[field] || '—');
+  return values.length ? <span className="material-defects-cell-values" title={values.join('、')}>
+    {values.map((value, index) => <span key={index}>{index > 0 ? '、' : null}<span>{value}</span></span>)}
+  </span> : '—';
+}
 
 function MaterialRows({ materials }: { materials: Material[] }) {
   const columns: TableColumnsType<Material> = [
@@ -83,6 +91,7 @@ function MaterialDefectsContent({ organizationId }: { organizationId?: string })
 }
 
 function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectView; organizationId?: string }) {
+  const phone = usePhoneLayout();
   const { filters, setFilters, serialized } = useMaterialDefectFilters(view, organizationId);
   const [search, setSearch] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -109,13 +118,16 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
   const batch = useMaterialDefectBatch({ rows, enabled: view === 'ledger' && !denied, organizationId, refreshing: read.loading,
     scope: JSON.stringify([view, organizationId, parameters.toString(), read.pagination.current, read.pagination.pageSize]), reload: read.reload });
   const rowKey = (row: LedgerRow | Problem) => 'sources' in row ? row.id : row.source + ':' + row.id;
-  const material = (row: LedgerRow | Problem) => row.materials.length > 1 ? row.materials.length + ' 项物料' : selectedValue(row.materials, materialTitle);
   const columns = (header: (name: string) => ReactNode): TableColumnsType<LedgerRow | Problem> => {
+    const materialColumns: TableColumnsType<LedgerRow | Problem> = [
+      { key: 'material', title: header('materialCode'), width: 175, ellipsis: true, render: (_, row) => <MaterialValues materials={row.materials} field="materialCode" /> },
+      { key: 'materialName', title: '物料名称', width: 185, align: 'left', ellipsis: true, render: (_, row) => <MaterialValues materials={row.materials} field="materialName" /> },
+    ];
     if (view === 'ledger') return [
-      { key: 'source', title: header('source'), width: 170, render: (_, row) => !('sources' in row) && <Space><Tag>{sourceLabels[row.source]}</Tag><Button type="link" onClick={() => open(row)}>{row.sourceNumber || '查看原单'}</Button></Space> },
+      { key: 'source', title: header('source'), width: 125, render: (_, row) => !('sources' in row) && <Tag>{typeLabels[row.source]}</Tag> },
       { key: 'problemDate', title: header('problemDate'), width: 130, sorter: true, sortOrder: sortDirection === 'asc' ? 'ascend' : 'descend', render: (_, row) => !('sources' in row) && <span title={row.source === 'INCOMING' ? '来料登记日期' : '问题发生日期'}>{formatDate(row.problemDate)}</span> },
       { key: 'description', title: '不良描述', width: 255, align: 'left', ellipsis: true, render: (_, row) => !('sources' in row) && <button className="process-quality-detail-link" type="button" title={row.description ?? ''} onClick={() => open(row)}>{row.description || '查看不良详情'}</button> },
-      { key: 'material', title: header('materialCode'), width: 185, render: (_, row) => material(row) },
+      ...materialColumns,
       { key: 'quantity', title: header('defectQuantity'), width: 120, render: (_, row) => !('sources' in row) && (row.defectQuantity ?? '—') },
       { key: 'batch', title: header('materialBatch'), width: 150, render: (_, row) => selectedValue(row.materials, value => value.materialBatch ?? '—') },
       { key: 'supplier', title: header('supplierName'), width: 180, render: (_, row) => selectedValue(row.materials, supplierTitle) },
@@ -131,8 +143,8 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
     return [
       { key: 'reportNumber', title: '8D 编号', width: 170, render: (_, row) => 'sources' in row && <Button type="link" onClick={() => open(row)}>{row.reportNumber}</Button> },
       { key: 'title', title: '问题标题', width: 240, align: 'left', ellipsis: true, render: (_, row) => 'sources' in row && <button type="button" className="process-quality-detail-link" onClick={() => open(row)} title={row.title}>{row.title}</button> },
-      { key: 'source', title: header('source'), width: 145, render: (_, row) => 'sources' in row && [...new Set(row.sources.map(source => source.source))].map(source => <Tag key={source}>{sourceLabels[source]}</Tag>) },
-      { key: 'material', title: header('materialCode'), width: 185, render: (_, row) => material(row) },
+      { key: 'source', title: header('source'), width: 242, render: (_, row) => 'sources' in row && [...new Set(row.sources.map(source => source.source))].map(source => <Tag key={source}>{typeLabels[source]}</Tag>) },
+      ...materialColumns,
       { key: 'supplier', title: header('supplierName'), width: 170, render: (_, row) => selectedValue(row.materials, supplierTitle) },
       { key: 'severity', title: header('severity'), width: 110, render: (_, row) => row.severity ? severities[row.severity as keyof typeof severities] ?? row.severity : '—' },
       { key: 'status', title: header('eightDStatus'), width: 125, render: (_, row) => 'sources' in row && <Tag>{problemStatuses[row.status as keyof typeof problemStatuses] ?? row.status}</Tag> },
@@ -147,19 +159,23 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
     <MaterialDefectFilters view={view} applied={filters} onApply={next => requestLeave(() => { setFilters(next); read.resetPage(); })}>
       {(filter, header) => <LedgerTable<LedgerRow | Problem> compactHeaders compactLayout fillWidth pinnedHorizontalScroll className="process-quality-ledger" ledgerId={ledgerId}
         organizationId={organizationId} requiredColumnKeys={view === 'ledger' ? ['source', 'description'] : ['reportNumber', 'title']}
-        defaultVisibleColumnKeys={view === 'ledger' ? ['source', 'problemDate', 'description', 'material', 'quantity', 'supplier', 'sqe', 'verification', 'status', 'eightD'] : undefined}
+        defaultVisibleColumnKeys={view === 'ledger' ? ['source', 'problemDate', 'description', 'material', 'materialName', 'quantity', 'supplier', 'sqe', 'verification', 'status', 'eightD'] : undefined}
+        insertNewColumnsBefore={[[ 'materialName', view === 'ledger' ? 'quantity' : 'supplier', true ]]}
         rowKey={rowKey} columns={columns(header).map(column => ({ align: 'center', ...column }))} dataSource={rows} selectionColumn={batch.selectionColumn}
-        expandable={{ rowExpandable: row => row.materials.length > 0, expandedRowRender: row => <MaterialRows materials={row.materials} /> }}
         actionBar={<Space wrap>
-          <Input.Search allowClear aria-label="搜索物料不良" placeholder="原单、物料、供应商或问题" value={search} maxLength={200} onChange={event => setSearch(event.target.value)} onSearch={value => requestLeave(() => { setKeyword(value.trim()); read.resetPage(); })} />
+          <Input.Search className="material-defects-search" allowClear aria-label={view === 'ledger' ? '搜索物料不良台账' : '搜索物料不良问题清单'}
+            placeholder={view === 'ledger' ? '项目号、原单、物料、供应商或不良描述' : '项目号、8D 编号、问题标题或描述'} value={search} maxLength={200}
+            onChange={event => setSearch(event.target.value)} onSearch={value => requestLeave(() => { setKeyword(value.trim()); read.resetPage(); })} />
           {filter}<LedgerRefreshAction loading={read.loading} onClick={() => requestLeave(read.reload)} />
-        </Space>} loading={read.loading} pagination={{ ...read.pagination, disabled: batch.locked }}
+        </Space>} loading={read.loading} pagination={false}
+        toolbarContent={read.error ? undefined : <Pagination {...read.pagination} size="small" simple={phone} showQuickJumper={!phone}
+          disabled={read.loading || batch.locked} showTotal={total => `共 ${total} 条`} />}
         onChange={(_, _filters, sorter, extra) => {
           if (extra.action !== 'sort' || Array.isArray(sorter)) return;
           requestLeave(() => { setSortDirection(sorter.order === 'ascend' ? 'asc' : 'desc'); read.resetPage(); });
         }}
         bodyFallback={denied ? <Alert type="warning" showIcon title="暂无物料不良一元表访问权限" /> : read.error ? <IncomingError error={read.error} retry={read.reload} fallback="物料不良一元表加载失败" /> : undefined}
-        locale={{ emptyText: <Empty description={keyword || serialized ? '未找到符合筛选条件的记录' : view === 'ledger' ? '暂无物料不良台账' : '暂无关联 8D'} /> }} />}
+        locale={{ emptyText: read.loading ? null : <Empty description={keyword || serialized ? '未找到符合筛选条件的记录' : view === 'ledger' ? '暂无物料不良台账' : '暂无关联 8D'} /> }} />}
     </MaterialDefectFilters>
     {selected && !denied && !('sources' in selected) && selected.source === 'INCOMING' ? <Suspense fallback={null}>
       <IncomingReview row={selected} organizationId={organizationId} originalPath={sourcePath(selected, organizationId)} onClose={close} onSaved={saved} onDenied={deniedDetail} />
@@ -169,7 +185,8 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
         { key: 'title', label: '问题标题', children: selected.title },
         { key: 'sources', label: '关联台账', children: <Space wrap>{selected.sources.map(source => <Link key={source.source + ':' + source.id} to={sourcePath(source, organizationId)}>{sourceLabels[source.source]} {source.sourceNumber ?? '原单'}</Link>)}</Space> },
       ]} /> : <Descriptions size="small" column={1} items={[
-        { key: 'source', label: '来源', children: sourceLabels[selected.source] },
+        { key: 'source', label: '类型', children: typeLabels[selected.source] },
+        { key: 'sourceNumber', label: '原单编号', children: selected.sourceNumber ?? '—' },
         { key: 'date', label: '问题日期', children: formatDate(selected.problemDate) },
         { key: 'description', label: '不良描述', children: selected.description || '—' },
         { key: 'eightD', label: '关联 8D', children: <Space wrap>{selected.eightDs.map(problem => <Link key={problem.id} to={problemPath(problem, organizationId)}>{problem.reportNumber}</Link>)}</Space> },

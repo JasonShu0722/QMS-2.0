@@ -78,7 +78,17 @@ export class MaterialAnalysisSourceStateDto {
   @ApiProperty() analysisCompleted!: boolean;
   @ApiProperty() canConfirm!: boolean;
   @ApiProperty() canCreate!: boolean;
+  @ApiProperty() sourceComplete!: boolean;
   @ApiPropertyOptional({ format: 'uuid', nullable: true }) responsibleSqeId?: string | null;
+  @ApiProperty({ type: String, nullable: true }) responsibleSqeName!: string | null;
+  @ApiProperty() sourceLabel!: string;
+  @ApiProperty({ type: String, nullable: true }) defectDescription!: string | null;
+  @ApiProperty({ type: String, nullable: true }) materialCode!: string | null;
+  @ApiProperty({ type: String, nullable: true }) materialName!: string | null;
+  @ApiProperty({ type: String, nullable: true }) supplierName!: string | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) supplierId!: string | null;
+  @ApiProperty({ type: String, nullable: true }) materialBatch!: string | null;
+  @ApiProperty({ type: String, nullable: true }) traceCode!: string | null;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) latestRequestId!: string | null;
   @ApiProperty({ type: String, nullable: true }) latestRequestNumber!: string | null;
   @ApiProperty({ enum: MATERIAL_ANALYSIS_STATUSES, nullable: true }) latestRequestStatus!: MaterialAnalysisStatus | null;

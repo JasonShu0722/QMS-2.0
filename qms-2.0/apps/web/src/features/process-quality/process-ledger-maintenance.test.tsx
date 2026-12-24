@@ -126,11 +126,36 @@ it('shows detail facts in board order and displays supplier name with its code o
   const supplier = await detail.findByText('联创电子（2000428）');
   expect(supplier.closest('tr')).not.toHaveTextContent('原说明');
   expect(detail.queryByRole('columnheader', { name: '操作' })).not.toBeInTheDocument();
-  expect(detail.getByText('异常物料信息登记')).toBeInTheDocument();
-  const facts = [detail.getByText('登记人'), detail.getByText('分析进展'), detail.getByText('责任类别'), supplier, detail.getByText('处置方案'), detail.getByText('台账状态'), detail.getByText('evidence-one'), detail.getByText('已关联问题'), detail.getByText('更新记录')];
+  expect(detail.getByText('失效物料')).toBeInTheDocument();
+  const facts = [detail.getByText('登记人'), detail.getByText('分析进展'), supplier, detail.getByText('责任类别'), detail.getByText('处置方案'), detail.getByText('台账状态'), detail.getByText('evidence-one'), detail.getByText('已关联问题'), detail.getByText('更新记录')];
   for (const [index, fact] of facts.slice(1).entries()) {
     expect(facts[index].compareDocumentPosition(fact) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }
+});
+
+it('keeps responsibility classification separate from failure material entry', async () => {
+  detailRecord = { ...record, responsibilityCategory: null, materials: [] } as unknown as typeof record;
+  mount();
+  fireEvent.click(await screen.findByText(record.description, { selector: '.process-quality-detail-link' }));
+  const detail = within(await screen.findByRole('dialog', { name: '不良品详情' }));
+  const responsibility = await openBoard('责任判定', detail);
+  fireEvent.click(responsibility.getByLabelText('物料'));
+  expect(responsibility.queryByText('新增物料明细')).not.toBeInTheDocument();
+  await save(responsibility);
+  expect(payload().sources[0].fields).toEqual({ responsibilityCategory: 'MATERIAL' });
+});
+
+it('allows saving failure materials before assigning responsibility', async () => {
+  detailRecord = { ...record, responsibilityCategory: null, materials: [] } as unknown as typeof record;
+  mount();
+  fireEvent.click(await screen.findByText(record.description, { selector: '.process-quality-detail-link' }));
+  const detail = within(await screen.findByRole('dialog', { name: '不良品详情' }));
+  const maintenance = await openBoard('失效物料维护', detail);
+  expect(maintenance.queryByLabelText('责任类别')).not.toBeInTheDocument();
+  fireEvent.click(maintenance.getByRole('button', { name: '新增物料明细' }));
+  await fillSharedMaterial(maintenance, 'B2');
+  await save(maintenance);
+  expect(payload().sources[0].fields).toEqual({ materials: [{ materialCode: 'MAT-1', materialBatch: 'B2', supplierProfileId: 'profile' }] });
 });
 
 it('opens an assigned review by clicking a material row when the user only has the review capability', async () => {
@@ -195,7 +220,7 @@ it.each([false, true])('retains the selected supplier label after an off-page sa
   const toolbar = await selectRecords(record);
   fireEvent.click(within(document.querySelector<HTMLElement>('.ant-table-pagination')!).getByText('2'));
   await screen.findByLabelText(`选择制程不良 ${other.description}`);
-  const board = changed ? '责任判定' : '分析进度维护';
+  const board = changed ? '失效物料维护' : '分析进度维护';
   const editor = await openBoard(board, toolbar);
   if (changed) {
     fireEvent.click(editor.getByRole('checkbox', { name: /^MAT-1/ }));
@@ -205,7 +230,7 @@ it.each([false, true])('retains the selected supplier label after an off-page sa
   } else fireEvent.change(editor.getByLabelText('分析进度'), { target: { value: '已复查' } });
   await save(editor);
   await waitFor(() => expect(screen.queryByRole('dialog', { name: board })).not.toBeInTheDocument());
-  const responsibility = await openBoard('责任判定', toolbar);
+  const responsibility = await openBoard('失效物料维护', toolbar);
   fireEvent.click(responsibility.getByRole('checkbox', { name: /^MAT-1/ }));
   const label = changed ? '新供应商（2000429）' : '联创电子（2000428）';
   expect(await responsibility.findByTitle(label)).toHaveTextContent(label);
@@ -267,7 +292,6 @@ it('keeps saved detail visible and retries after a transient linked-issues refre
 });
 
 async function fillSharedMaterial(dialog: ReturnType<typeof within>, batch: string) {
-  fireEvent.click(dialog.getByLabelText('物料', { selector: 'input' }));
   expect(dialog.getAllByLabelText('物料编码 1')).toHaveLength(1);
   const save = dialog.getByText('保存维护', { selector: 'button span' }).closest('button');
   expect(save).toBeDisabled();
@@ -287,15 +311,15 @@ async function fillSharedMaterial(dialog: ReturnType<typeof within>, batch: stri
 function mountSharedMaterialDialog(records: LedgerFixture[], supplierOrganizationId: string | null = null) {
   supplierReference = { ...supplierReference, supplierOrganizationId };
   readBatchDetail ??= async id => records.find(item => item.id === id)!;
-  render(<ProcessDefectBoardDialog board="RESPONSIBILITY" records={records as unknown as Defect[]} organizationId={organizationId} userId="user"
+  render(<ProcessDefectBoardDialog board="RESPONSIBILITY" materialEntry records={records as unknown as Defect[]} organizationId={organizationId} userId="user"
     suppliers={[supplierReference]} canReadSuppliers
     onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} />);
-  return within(screen.getByText('责任判定', { selector: '.ant-modal-title' }).closest<HTMLElement>('[role="dialog"]')!);
+  return within(screen.getByText('失效物料维护', { selector: '.ant-modal-title' }).closest<HTMLElement>('[role="dialog"]')!);
 }
 
 it('uses one material form, preserves a matching line and creates an independent line for the other ledger', async () => {
   const dialog = mountSharedMaterialDialog([record, other]);
-  expect(dialog.queryByLabelText('物料编码 1')).not.toBeInTheDocument();
+  expect(dialog.queryByLabelText('责任类别')).not.toBeInTheDocument();
   await fillSharedMaterial(dialog, 'B1');
   await save(dialog);
   expect(payload()).toEqual({ organizationId, board: 'RESPONSIBILITY', sources: [
@@ -348,7 +372,7 @@ it.each(['覆盖', '跳过本条'] as const)('reviews the precise conflict befor
   fireEvent.click(button('确认保存'));
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(maintenance, expect.objectContaining({ method: 'PATCH' }), expect.anything()));
   expect(payload()).toEqual({ organizationId, board: 'RESPONSIBILITY', sources: [
-    ...(decision === '覆盖' ? [{ defectId: record.id, expectedVersion: record.version, fields: { responsibilityCategory: 'MATERIAL', materials: [{ id: 'material-one', materialBatch: 'B2' }] } }] : []),
+    ...(decision === '覆盖' ? [{ defectId: record.id, expectedVersion: record.version, fields: { materials: [{ id: 'material-one', materialBatch: 'B2' }] } }] : []),
     { defectId: other.id, expectedVersion: other.version, fields: { materials: [{ materialCode: 'MAT-1', materialBatch: 'B2', supplierProfileId: 'profile' }] } },
     { defectId: matching.id, expectedVersion: matching.version, compareOnly: true, fields: {} },
   ] });
@@ -371,11 +395,11 @@ it('reads scoped versions before checking a batch conflict and only overwrites t
   expect(payload().sources[0]).toEqual({ defectId: record.id, expectedVersion: 6, fields: { materials: [{ id: 'material-one', materialBatch: 'B1' }] } });
 });
 
-it('marks removal explicitly in single-record responsibility and sends only removed IDs', async () => {
+it('marks removal explicitly in the material maintenance form and sends only removed IDs', async () => {
   mount();
   fireEvent.click(await screen.findByText(record.description, { selector: '.process-quality-detail-link' }));
   const detail = within(await screen.findByRole('dialog', { name: '不良品详情' }));
-  const dialog = await openBoard('责任判定', detail);
+  const dialog = await openBoard('失效物料维护', detail);
   expect(dialog.getByRole('button', { name: '保存维护' })).toBeDisabled();
   fireEvent.click(dialog.getByLabelText('移除物料 MAT-2'));
   expect(dialog.getByLabelText(/MAT-2/, { selector: 'input[name="material-edit"]' })).toBeDisabled();

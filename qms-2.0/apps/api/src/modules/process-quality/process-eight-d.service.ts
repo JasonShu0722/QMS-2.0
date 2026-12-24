@@ -7,6 +7,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { ControlledValidationException } from '../../common/contracts/controlled-validation.exception.js';
 import { assertProblemWorkflowPosition } from '../../common/problem-workflow/problem-workflow-access.js';
 import { adminPermissions, assertAdminAccess } from '../../common/security/admin-mutation.service.js';
+import { employeeNumberMask } from '../../common/security/employee-number.js';
 import { InternalEightDAdministrativeQueryDto, InternalEightDAdministrativeReconfigureDto, type InternalEightDAdministrativePendingPageDto,
   type InternalEightDAdministrativePendingItemDto, type InternalEightDAdministrativeResultDto } from '../../common/eight-d/internal-eight-d-administrative.dto.js';
 import { effectivePositionAssignmentWhere } from '../../common/security/effective-role-grants.js';
@@ -315,7 +316,7 @@ export class ProcessEightDService {
     return this.transaction(async tx => {
       const record = await this.lockRecord(tx, actor, problemId, 'READ');
       await this.authorizeEdit(tx, actor, record);
-      return readOrganizationMemberOptions(tx, record.problem.organizationId, 'INTERNAL', query);
+      return readOrganizationMemberOptions(tx, record.problem.organizationId, 'INTERNAL', query, actor.id);
     });
   }
 
@@ -409,7 +410,7 @@ export class ProcessEightDService {
       }
       const ids = [...new Set(events.flatMap(event => event.userId ? [event.userId] : []))];
       const people = await tx.user.findMany({ where: { organizationId, id: { in: ids } }, select: { id: true, fullName: true, username: true } });
-      const names = new Map(people.map(person => [person.id, person.fullName?.trim() || person.username]));
+      const names = new Map(people.map(person => [person.id, person.fullName?.trim() || '******']));
       return [...events.map(({ occurredAt, content, userId, order }) => ({ occurredAt, content, order, person: userId ? names.get(userId) ?? '历史操作人' : '系统' })),
         ...rounds.flatMap(round => (round.context.flowRecords ?? []).map(record => ({ ...record, order: 1 })))]
         .sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.order - right.order)
@@ -510,6 +511,7 @@ export class ProcessEightDService {
       };
       await authorize();
       const search = query.search?.trim(), skip = (query.page - 1) * query.pageSize;
+      const revealEmployeeNumber = await this.feature(tx, actor.organizationId, actor.id, 'account:users:update');
       const sectionAssignment = Prisma.sql`(${query.action === 'COLLABORATORS' ? Prisma.sql`TRUE` : Prisma.sql`pos.department_id IS NOT NULL`}
         ${sectionId ? Prisma.sql`AND pos.department_id = ${sectionId}::uuid` : Prisma.empty})`;
       const departments = await this.responsibilities.workflowDepartmentOptions(tx, actor.organizationId, search, query.pageSize, skip,
@@ -518,7 +520,7 @@ export class ProcessEightDService {
       const read = featurePredicate(Prisma.sql`u.id`, Prisma.sql`${actor.organizationId}::uuid`, this.tables.readPermission);
       const pattern = `%${search?.replace(/[\\%_]/g, '\\$&') ?? ''}%`;
       const [page] = await tx.$queryRaw<{ users: ProcessEightDAssignmentOptionsDto['users']; userTotal: number }[]>(Prisma.sql`
-        WITH eligible AS MATERIALIZED (SELECT u.id, u.username, u.full_name AS "fullName", identity."departmentName" FROM users u
+        WITH eligible AS MATERIALIZED (SELECT u.id, ${revealEmployeeNumber ? Prisma.sql`u.username` : Prisma.sql`${employeeNumberMask}::text`} AS username, u.full_name AS "fullName", identity."departmentName" FROM users u
           JOIN LATERAL (SELECT string_agg(DISTINCT dept.name, '、' ORDER BY dept.name) FILTER (WHERE ${sectionAssignment}) AS "departmentName"
               FROM user_positions a JOIN positions pos ON pos.id = a.position_id
               LEFT JOIN departments dept ON dept.id = pos.department_id JOIN organizations org ON org.id = a.organization_id
@@ -529,7 +531,7 @@ export class ProcessEightDService {
               HAVING count(*) FILTER (WHERE ${sectionAssignment}) > 0) identity ON TRUE
           WHERE u.organization_id = ${actor.organizationId}::uuid AND u.account_type = 'INTERNAL' AND u.status = 'ACTIVE'
             AND u.deleted_at IS NULL AND NOT u.configuration_required
-            AND ${work} AND ${read} ${search ? Prisma.sql`AND (u.username ILIKE ${pattern} OR u.full_name ILIKE ${pattern})` : Prisma.empty}
+            AND ${work} AND ${read} ${search ? Prisma.sql`AND (u.full_name ILIKE ${pattern} ${revealEmployeeNumber ? Prisma.sql`OR u.username ILIKE ${pattern}` : Prisma.empty})` : Prisma.empty}
             ${query.action === 'COLLABORATORS' ? Prisma.sql`AND u.id <> ${record!.problem.ownerId}::uuid` : Prisma.empty})
         SELECT (SELECT count(*)::int FROM eligible) AS "userTotal",
           COALESCE((SELECT jsonb_agg(selected ORDER BY username, id) FROM (SELECT * FROM eligible ORDER BY username, id LIMIT ${query.pageSize} OFFSET ${skip}) selected), '[]'::jsonb) AS users`);
@@ -1153,7 +1155,7 @@ export class ProcessEightDService {
       record.problem.ownerId ? tx.user.findFirst({ where: { id: record.problem.ownerId, organizationId }, select: { fullName: true, username: true } }) : null,
       tx.department.findFirst({ where: { id: record.report.responsibleSectionDepartmentId, organizationId }, select: { name: true } }),
     ]);
-    return { ownerName: owner ? owner.fullName || owner.username : null, responsibleSectionName: section?.name ?? null };
+    return { ownerName: owner ? owner.fullName?.trim() || '******' : null, responsibleSectionName: section?.name ?? null };
   }
 
   private async contextFromRecord(tx: Prisma.TransactionClient, record: ProcessEightDRecord): Promise<WorkflowClosureContext> {

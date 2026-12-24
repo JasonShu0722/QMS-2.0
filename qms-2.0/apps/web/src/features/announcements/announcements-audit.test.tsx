@@ -24,7 +24,7 @@ function mountAnnouncements() {
     if (path === '/api/v1/announcements/announcement-b/receipts') return second.promise;
     if (path === '/api/v1/announcements/mine') return json({ items: [], unreadMustReadCount: 0 });
     if (path.startsWith('/api/v1/announcements/manage?')) return json({ items: ['a', 'b'].map((id) => ({ id: `announcement-${id}`, title: `公告${id.toUpperCase()}`, content: `正文${id.toUpperCase()}`, status: 'PUBLISHED', importance: 'NORMAL', audience: 'ALL', recipientCount: 1, readCount: 1, version: 1, mustRead: false, recipientUserIds: [] })), total: 2, page: 1, pageSize: 20 });
-    if (path === '/api/v1/announcements/audience-users') return json({ items: [], total: 0 });
+    if (path === '/api/v1/announcements/audience-users') return json({ items: [{ id: 'reader-a', username: '******', fullName: '阅读人甲' }, { id: 'reader-b', username: '******', fullName: '阅读人乙' }], total: 2 });
     throw new Error(`unexpected ${path}`);
   }));
   render(<ConfigProvider locale={zhCN} theme={{ token: { motion: false } }}><AnnouncementsPage /></ConfigProvider>);
@@ -46,7 +46,7 @@ it('keeps the audit drawer closed when its pending receipt response arrives', as
 
   await act(async () => { first.resolve(json(receipts('a'))); });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  expect(screen.queryByText('reader-a')).not.toBeInTheDocument();
+  expect(screen.queryByText('阅读人甲')).not.toBeInTheDocument();
 }, 30000);
 
 it.each(['success', 'error'] as const)('keeps announcement B audit receipts when the closed announcement A returns a late %s', async (result) => {
@@ -58,13 +58,13 @@ it.each(['success', 'error'] as const)('keeps announcement B audit receipts when
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   const secondDrawer = await openAudit(user, 1);
   await act(async () => { second.resolve(json(receipts('b'))); });
-  expect(await within(secondDrawer).findByText('reader-b')).toBeVisible();
+  expect(await within(secondDrawer).findByText('阅读人乙')).toBeVisible();
   expect(within(secondDrawer).getByText('receipt-b')).toBeVisible();
 
   await act(async () => { first.resolve(result === 'success' ? json(receipts('a')) : json({ code: 'FEATURE_PERMISSION_DENIED' }, 403)); });
-  expect(within(secondDrawer).getByText('reader-b')).toBeVisible();
+  expect(within(secondDrawer).getByText('阅读人乙')).toBeVisible();
   expect(within(secondDrawer).getByText('receipt-b')).toBeVisible();
-  expect(screen.queryByText('reader-a')).not.toBeInTheDocument();
+  expect(screen.queryByText('阅读人甲')).not.toBeInTheDocument();
   expect(screen.queryByText('receipt-a')).not.toBeInTheDocument();
   expect(within(secondDrawer).queryByText('无权执行此操作')).not.toBeInTheDocument();
 }, 30000);

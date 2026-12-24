@@ -126,6 +126,8 @@ export function UserAdministration({ organization, organizations, targetUserId, 
   const canRead = allows(organization, 'users:read');
   const canCreate = allows(organization, 'users:create');
   const canUpdate = allows(organization, 'users:update');
+  const showUsername = (user: AdminUser) => user.accountType === 'SUPPLIER' || (canUpdate && user.organizationId === organization.id) ? user.username : '******';
+  const identifyUser = (user: AdminUser) => user.fullName || (showUsername(user) === '******' ? text('未填写姓名', 'Name not provided') : showUsername(user));
   const canStatus = allows(organization, 'users:status');
   const canTransfer = allows(organization, 'users:transfer');
   const canReset = allows(organization, 'users:reset');
@@ -422,7 +424,7 @@ export function UserAdministration({ organization, organizations, targetUserId, 
   const organizationOptions = organizations.filter((entry) => allows(entry, editing === 'new' ? 'users:create' : 'users:transfer')).map((entry) => ({ value: entry.id, label: entry.name }));
   if (lifecycleDenied) return <Alert type="error" showIcon title={t('管理权限或会话已失效，已清除用户内容')} description={<>{error && t(error)}{errorDescription}</>} />;
   const actionBar = <div className="admin-toolbar"><Space wrap>
-    {canRead && <><Input.Search aria-label={t('搜索用户')} placeholder={text('用户名、姓名或邮箱', 'Username, full name or email')} allowClear disabled={!!bulk} onSearch={value => { if (value !== search) { setSelectedUserIds([]); setPage(1); setSearch(value); } }} />
+    {canRead && <><Input.Search aria-label={t('搜索用户')} placeholder={canUpdate || organization.type === 'SUPPLIER' ? text('工号、姓名或邮箱', 'Employee number, full name or email') : text('姓名或邮箱', 'Full name or email')} allowClear disabled={!!bulk} onSearch={value => { if (value !== search) { setSelectedUserIds([]); setPage(1); setSearch(value); } }} />
       <Select aria-label={t('用户状态')} placeholder={t('全部状态')} allowClear disabled={!!bulk} value={status} onChange={value => { setSelectedUserIds([]); setPage(1); setStatus(value); }} options={[{ value: 'ACTIVE', label: t('启用') }, { value: 'DISABLED', label: t('停用') }]} />
       <Button aria-label={t('刷新')} loading={loading} disabled={bulkBlocked || !!bulk} onClick={() => setListRefresh(value => value + 1)}>{t('刷新')}</Button></>}
     {canCreate && <Button type="primary" disabled={busy || commandPending || mutationUnknown || !!bulk} onClick={() => edit('new')}>{t('创建用户')}</Button>}
@@ -445,7 +447,7 @@ export function UserAdministration({ organization, organizations, targetUserId, 
   return <>
     {targetUserId !== undefined && (!canRead ? <Alert type="error" title={t('无权查看目标账号')} showIcon /> : target?.organizationId === organization.id && target.userId === targetUserId && target.error ? <Alert type="error" title={t(target.error)} showIcon /> : target?.organizationId === organization.id && target.userId === targetUserId && target.user ? <section aria-label={t('目标账号')}>
       <Typography.Title level={4}>{t('目标账号')}</Typography.Title>
-      <Descriptions column={1} items={[{ key: 'username', label: t('用户名'), children: target.user.username }, { key: 'name', label: t('姓名'), children: target.user.fullName || t('未填写') }, { key: 'phone', label: t('电话'), children: target.user.phone || t('未填写') }, { key: 'email', label: t('邮箱'), children: target.user.email ?? '—' }, { key: 'type', label: t('账号类型'), children: target.user.accountType === 'INTERNAL' ? t('内部账号') : t('供应商账号') }, { key: 'organization', label: t('主组织'), children: target.user.organization.name }, { key: 'status', label: t('状态'), children: target.user.status === 'ACTIVE' ? t('启用') : t('停用') }]} />
+      <Descriptions column={1} items={[{ key: 'username', label: t('工号'), children: showUsername(target.user) }, { key: 'name', label: t('姓名'), children: target.user.fullName || t('未填写') }, { key: 'phone', label: t('电话'), children: target.user.phone || t('未填写') }, { key: 'email', label: t('邮箱'), children: target.user.email ?? '—' }, { key: 'type', label: t('账号类型'), children: target.user.accountType === 'INTERNAL' ? t('内部账号') : t('供应商账号') }, { key: 'organization', label: t('主组织'), children: target.user.organization.name }, { key: 'status', label: t('状态'), children: target.user.status === 'ACTIVE' ? t('启用') : t('停用') }]} />
       <Button disabled={busy || mutationUnknown || !!bulk} onClick={() => edit(target.user!)}>{t('管理用户')}</Button>
     </section> : <QmsLoading label={t('正在加载目标账号')} />)}
     {error && !editing && !assignment && !reset && <Alert type="error" title={t(error)} description={errorDescription} showIcon />}
@@ -456,9 +458,9 @@ export function UserAdministration({ organization, organizations, targetUserId, 
       fixed: true, selectedRowKeys: selectedUserIds, preserveSelectedRowKeys: true,
       onChange: keys => { if (!bulkBlocked && !loading && !bulk && !actionLock.current) setSelectedUserIds(keys.map(String)); },
       getTitleCheckboxProps: () => ({ disabled: bulkBlocked || loading || !!bulk || !users.length, 'aria-label': text('选择当前页账号', 'Select accounts on this page') }),
-      getCheckboxProps: user => ({ disabled: bulkBlocked || loading || !!bulk || user.organizationId !== organization.id, 'aria-label': user.username }),
+      getCheckboxProps: user => ({ disabled: bulkBlocked || loading || !!bulk || user.organizationId !== organization.id, 'aria-label': identifyUser(user) }),
     } : undefined} pagination={{ current: page, pageSize, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], disabled: busy || batchBusy || !!bulk, onChange: (nextPage, size) => requestLeave(() => { setPage(size === pageSize ? nextPage : 1); setPageSize(size); }) }} columns={[
-      { key: 'username', title: t('用户名'), dataIndex: 'username' }, { key: 'fullName', title: t('姓名'), render: (_, user) => user.fullName || t('未填写') }, { key: 'phone', title: t('电话'), render: (_, user) => user.phone || t('未填写') }, { key: 'email', title: t('邮箱'), dataIndex: 'email' },
+      { key: 'username', title: t(organization.type === 'INTERNAL' ? '工号' : '用户名'), render: (_, user) => showUsername(user) }, { key: 'fullName', title: t('姓名'), render: (_, user) => user.fullName || t('未填写') }, { key: 'phone', title: t('电话'), render: (_, user) => user.phone || t('未填写') }, { key: 'email', title: t('邮箱'), dataIndex: 'email' },
       { key: 'accountType', title: t('账号类型'), render: (_, user) => user.accountType === 'INTERNAL' ? t('内部') : t('供应商') },
       { key: 'organization', title: t('主组织'), render: (_, user) => user.organization.name },
       { key: 'positions', title: t('任职摘要'), width: 240, render: (_, user) => user.positions?.length ? <Typography.Paragraph className="admin-user-positions-summary" ellipsis={{ rows: 2, tooltip: user.positions.map(position => `${position.department?.name ?? t('组织直属')} · ${position.name}`).join('；') }}>{user.positions.map(position => `${position.department?.name ?? t('组织直属')} · ${position.name}`).join('；')}{(user.totalPositions ?? 0) > user.positions.length && `；${t('更多任职请查看详情')}`}</Typography.Paragraph> : user.accountType === 'INTERNAL' && user.status === 'DISABLED' && user.totalPositions === 0 ? text('待任职', 'Pending appointment') : '—' },
@@ -491,21 +493,21 @@ export function UserAdministration({ organization, organizations, targetUserId, 
       {bulk.operation === 'disable' && !bulk.started && <Alert type="warning" showIcon title={text('停用后，所选账号将无法登录。', 'Selected accounts will no longer be able to sign in.')} />}
       {bulk.reauthenticated && <Alert type="info" showIcon title={text('身份验证已完成，请重新确认删除。', 'Identity verified. Please reconfirm deletion.')} />}
       <ul aria-live="polite">{bulk.entries.map(({ user, outcome }) => <li key={user.id}>
-        {user.username}{outcome && `${text('：', ': ')}${outcome.message}`}{outcome?.traceId && <> · <code>{outcome.traceId}</code></>}
+        {identifyUser(user)}{outcome && `${text('：', ': ')}${outcome.message}`}{outcome?.traceId && <> · <code>{outcome.traceId}</code></>}
       </li>)}</ul>
     </Modal>}
-    {positionUser && canReadPositions && <UserPositionsEditor key={`${sessionScope}:${organization.id}:${positionUser.id}`} organizationId={organization.id} user={positionUser} readOnly={!canAssignPositions || positionUser.status !== 'ACTIVE'} onClose={() => setPositionUser(undefined)} onSessionEnding={() => { sessionEnding.current = true; }} onSaved={() => { setPositionUser(undefined); setSuccess('任职已保存'); setRevision(value => value + 1); }} />}
+    {positionUser && canReadPositions && <UserPositionsEditor key={`${sessionScope}:${organization.id}:${positionUser.id}`} organizationId={organization.id} user={{ ...positionUser, username: showUsername(positionUser) }} readOnly={!canAssignPositions || positionUser.status !== 'ACTIVE'} onClose={() => setPositionUser(undefined)} onSessionEnding={() => { sessionEnding.current = true; }} onSaved={() => { setPositionUser(undefined); setSuccess('任职已保存'); setRevision(value => value + 1); }} />}
     {mfa && canRead && mfa.organizationId === organization.id && <UserMfaPolicy key={`${organization.id}:${mfa.user.id}`} user={mfa.user} organizationId={organization.id} canWrite={canReset} onClose={() => setMfa(undefined)} onSaved={() => { setRevision((value) => value + 1); setSuccess('MFA 设置已保存'); }} />}
     <Modal title={t('批量创建账号')} open={batch && canCreate} closable={!batchBusy} keyboard={!batchBusy} mask={{ closable: !batchBusy }} onCancel={() => { if (batchPending.current) return; requestLeave(() => setBatch(false)); }} footer={null} destroyOnHidden width={950}>
       {batch && canCreate && <UserBatchCreate organizationId={organization.id} canReadPasswords={canReset} canAuthorize={canPreviewPositions(organization)} busyChanged={reportBatchBusy} onCreated={refreshImportedUsers} />}
     </Modal>
-    <Modal zIndex={1100} title={temporary ? `${temporary.username} · ${t('临时密码')}` : t('临时密码')} open={!!temporary && canReset} closable={!temporaryBusy} keyboard={!temporaryBusy} mask={{ closable: !temporaryBusy }} onCancel={() => { if (!temporaryBusy) requestLeave(() => setTemporary(undefined)); }} footer={null} destroyOnHidden>
-      {temporary && canReset && <UserTemporaryPassword key={`${sessionScope}:${organization.id}:${temporary.id}`} user={temporary} organizationId={organization.id} busyChanged={setTemporaryBusy} />}
+    <Modal zIndex={1100} title={temporary ? `${identifyUser(temporary)} · ${t('临时密码')}` : t('临时密码')} open={!!temporary && canReset} closable={!temporaryBusy} keyboard={!temporaryBusy} mask={{ closable: !temporaryBusy }} onCancel={() => { if (!temporaryBusy) requestLeave(() => setTemporary(undefined)); }} footer={null} destroyOnHidden>
+      {temporary && canReset && <UserTemporaryPassword key={`${sessionScope}:${organization.id}:${temporary.id}`} user={{ id: temporary.id, username: showUsername(temporary), fullName: temporary.fullName }} organizationId={organization.id} busyChanged={setTemporaryBusy} />}
     </Modal>
     <Modal title={editing === 'new' ? t('创建用户') : t('管理用户')} open={!!editing} afterClose={memberDialog?.onClose} width={editing === 'new' ? 520 : 800} keyboard={!busy && !actionLock.current && !commandPending && !mutationUnknown} closable={!busy && !actionLock.current && !commandPending && !mutationUnknown} mask={{ closable: !busy && !actionLock.current && !commandPending && !mutationUnknown }} onCancel={() => { if (busy || actionLock.current ||commandPending || mutationUnknown) return; requestLeave(() => { setEditing(undefined); setDirty(false); form.resetFields(); mutate.current = createAdminMutation(); }, true); }} footer={null} destroyOnHidden>
       {editing && editing !== 'new' && <>
         <Descriptions className="admin-user-identity" column={{ xs: 1, sm: 2 }} size="small" items={[
-          { key: 'name', label: t('姓名'), children: editing.fullName || t('未填写') }, { key: 'username', label: t('用户名'), children: editing.username },
+          { key: 'name', label: t('姓名'), children: editing.fullName || t('未填写') }, { key: 'username', label: t(editing.accountType === 'INTERNAL' ? '工号' : '用户名'), children: showUsername(editing) },
           { key: 'organization', label: t('主组织'), children: editing.organization.name }, { key: 'type', label: t('账号类型'), children: t(editing.accountType === 'INTERNAL' ? '内部账号' : '供应商账号') },
           { key: 'status', label: t('状态'), children: t(editing.status === 'ACTIVE' ? '启用' : '停用') },
         ]} />
@@ -552,13 +554,13 @@ export function UserAdministration({ organization, organizations, targetUserId, 
         </Space></div>
       </>}
     </Modal>
-    <Modal zIndex={1100} title={sourceUser ? `${sourceUser.username} · ${t('授权来源')}` : t('授权来源')} open={!!sourceUser && canReadSources && sourceUser.accountType === 'INTERNAL' && sourceUser.organizationId === organization.id} onCancel={() => setSourceUser(undefined)} footer={null} destroyOnHidden>
+    <Modal zIndex={1100} title={sourceUser ? `${identifyUser(sourceUser)} · ${t('授权来源')}` : t('授权来源')} open={!!sourceUser && canReadSources && sourceUser.accountType === 'INTERNAL' && sourceUser.organizationId === organization.id} onCancel={() => setSourceUser(undefined)} footer={null} destroyOnHidden>
       {sourceUser && canReadSources && sourceUser.accountType === 'INTERNAL' && sourceUser.organizationId === organization.id && <AuthorizationSources organization={organization} userId={sourceUser.id} onDenied={cause => {
         if (cause.status === 401) sessionEnding.current = true;
         setSourceUser(undefined); setEditing(undefined); setAssignment(undefined); setPositionUser(undefined); setTarget(undefined); setUsers([]); setLifecycleDenied(true); setFailure(cause); onDenied?.(cause);
       }} />}
     </Modal>
-    <Modal zIndex={1100} title={assignment ? `${assignment.user.username} · ${t('授权来源')}` : t('授权来源')} open={!!assignment} closable={!busy} keyboard={!busy} mask={{ closable: !busy }} onCancel={() => { if (actionLock.current) return; setAssignment(undefined); }} footer={null} destroyOnHidden>
+    <Modal zIndex={1100} title={assignment ? `${identifyUser(assignment.user)} · ${t('授权来源')}` : t('授权来源')} open={!!assignment} closable={!busy} keyboard={!busy} mask={{ closable: !busy }} onCancel={() => { if (actionLock.current) return; setAssignment(undefined); }} footer={null} destroyOnHidden>
       {error && <Alert type="error" title={t(error)} description={errorDescription} showIcon />}
       {assignment && canReadRoles && <Space orientation="vertical" className="admin-form-stack">
         {assignment.authorization.effectiveRoles?.map(role => <div key={role.id}><Typography.Text strong>{role.name}</Typography.Text>{role.sources.map((source, index) => <p key={index}>{source.kind === 'DIRECT' ? t('历史直接分配（只读）') : `${t('岗位继承')} · ${source.positionId ?? t('未知岗位')}`}</p>)}</div>)}

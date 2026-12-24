@@ -168,7 +168,7 @@ it('shows effective sources as historical read-only authorization without any di
   const sources = manager.getByText('查看授权来源', { selector: 'button > span' }).closest('button')!;
   expect(sources).toHaveAccessibleName('查看授权来源');
   await userEvent.click(sources);
-  const dialog = within(await screen.findByLabelText('alice · 授权来源', { selector: '[role="dialog"]' }));
+  const dialog = within(await screen.findByLabelText('Alice · 授权来源', { selector: '[role="dialog"]' }));
   await waitFor(() => expect(dialog.getByText('岗位继承 · p1')).toBeVisible());
   expect(dialog.queryByRole('button', { name: '保存角色分配' })).not.toBeInTheDocument();
   expect(dialog.queryByRole('combobox')).not.toBeInTheDocument();

@@ -84,7 +84,7 @@ export function AccountAvatar({ profile, size = 28 }: { profile?: AccountProfile
     return () => { controller.abort(); read?.release(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [fileId, key, retry]);
   return <Space size={4}>
-    <Avatar size={size} src={image?.key === key ? image.url : undefined} alt={t('本人头像')} onError={() => { setFailed(true); return false; }}>{(profile?.username?.[0] ?? '?').toUpperCase()}</Avatar>
+    <Avatar size={size} src={image?.key === key ? image.url : undefined} alt={t('本人头像')} onError={() => { setFailed(true); return false; }}>{(profile?.fullName?.[0] ?? (profile?.username !== '******' ? profile?.username?.[0] : undefined) ?? '?').toUpperCase()}</Avatar>
     {failed && size > 28 ? <Button size="small" onClick={() => setRetry((value) => value + 1)}>{t('重试加载头像')}</Button> : null}
   </Space>;
 }

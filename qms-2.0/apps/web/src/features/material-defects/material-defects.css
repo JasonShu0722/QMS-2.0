@@ -10,3 +10,24 @@
   height: auto;
   padding: 0;
 }
+
+.material-defects-page .material-defects-search {
+  inline-size: min(348px, 100%);
+}
+
+.material-defects-page .material-defects-cell-values {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-defects-page .process-quality-ledger.ant-table-wrapper .ant-table-container > :is(.ant-table-content, .ant-table-body) > table > .ant-table-tbody > .ant-table-placeholder > td > * {
+  max-height: none;
+}
+
+.material-defects-page .qms-ledger__tools > .ant-pagination {
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}

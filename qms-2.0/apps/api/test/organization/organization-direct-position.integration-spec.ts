@@ -127,6 +127,28 @@ describe('organization-direct positions with real PostgreSQL and HTTP', () => {
     expect((await get('/positions').expect(200)).body).toContainEqual(expect.objectContaining({ id: p.id, departmentId: null }));
   });
 
+  it('masks employee numbers and searches by name for a read-only roster viewer', async () => {
+    const organizationId = f.organization.id;
+    const dept = await department();
+    const positionRow = await position(dept.id);
+    const subject = await f.target();
+    const fullName = 'Roster privacy fixture ' + randomUUID();
+    await f.prisma.user.update({ where: { id: subject.id }, data: { fullName } });
+    await f.prisma.userPosition.create({ data: { organizationId, positionId: positionRow.id, userId: subject.id, startedAt: new Date(Date.now() - 1000) } });
+    const viewer = await appointed('organization:structure:read');
+    const read = await f.prisma.permission.findUniqueOrThrow({ where: { code: 'account:users:read' } });
+    await f.prisma.rolePermission.create({ data: { roleId: viewer.role.roleId, permissionId: read.id } });
+    const token = await f.app.get(SessionService).create(viewer.user.id, f.prisma, { mfaVerified: true, reauthenticated: true });
+    const viewerGet = (suffix: string) => request(f.app.getHttpServer()).get(path(suffix)).set('Cookie', 'qms_session=' + token);
+    const roster = '/position-members?departmentId=' + dept.id;
+    const assignments = '/responsibility-assignments?departmentId=' + dept.id + '&search=';
+    expect((await viewerGet(roster).expect(200)).body.items).toEqual([expect.objectContaining({ userId: subject.id, username: '******', fullName })]);
+    expect((await viewerGet(assignments + encodeURIComponent(subject.username)).expect(200)).body).toEqual({ items: [], total: 0 });
+    expect((await viewerGet(assignments + encodeURIComponent(fullName)).expect(200)).body.items).toEqual([expect.objectContaining({ userId: subject.id, username: '******' })]);
+    expect((await get(roster).expect(200)).body.items).toEqual([expect.objectContaining({ userId: subject.id, username: subject.username })]);
+    expect((await get(assignments + encodeURIComponent(subject.username)).expect(200)).body.items).toEqual([expect.objectContaining({ userId: subject.id, username: subject.username })]);
+  });
+
   it('configures, previews and appoints a direct position without a synthetic department', async () => {
     const p = await position();
     await send('put', `/positions/${p.id}/permissions`, { permissionCodes: ['workbench:read'], expectedPermissionCodes: [], mfaRequired: false, expectedMfaRequired: false, expectedRoleVersion: 1 }).expect(200);

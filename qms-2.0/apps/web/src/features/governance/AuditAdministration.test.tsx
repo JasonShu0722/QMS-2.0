@@ -76,6 +76,13 @@ it('links a summary only with account read permission in the event organization'
   expect(await screen.findByRole('link', { name: 'current-alice' })).toHaveAttribute('href', `/app/admin?organizationId=${organization.id}&section=users&userId=${userId}`);
 });
 
+it('shows the operator name even when the employee number is masked', async () => {
+  const actorSummary = { ...event.actorSummary, username: '******', fullName: '历史操作人甲' };
+  vi.stubGlobal('fetch', vi.fn(async () => json({ items: [{ ...event, actorSummary }], total: 1, nextCursor: null })));
+  render(<AuditAdministration organization={organization} />);
+  expect(await screen.findByText('历史操作人甲')).toBeVisible();
+});
+
 it('shows explicit denial without making requests when audit read permission is absent', () => {
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);

@@ -1,6 +1,7 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { assertProblemWorkflowScope } from '../../common/problem-workflow/problem-workflow-access.js';
 import { AdminMutationService, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, employeeNumberMask, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { Prisma, type MaterialAnalysis } from '../../generated/prisma/client.js';
@@ -94,8 +95,16 @@ export class MaterialAnalysisService {
         where: { organizationId, sourceDomain: ref.domain, sourceId: ref.id, materialObjectId: ref.materialId ?? ref.id },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: { id: true, number: true, status: true },
       }) : null;
+      const sqe = source.responsibleSqeId ? await tx.user.findFirst({ where: { id: source.responsibleSqeId, organizationId, deletedAt: null },
+        select: { fullName: true, username: true } }) : null;
+      const canReadSupplier = granted.includes('supplier-quality:profiles:read');
       return { sourceVersion: source.version, eligible: source.eligible, analysisCompleted: source.analysisCompleted,
-        responsibleSqeId: source.responsibleSqeId, latestRequestId: latest?.id ?? null, latestRequestNumber: latest?.number ?? null,
+        sourceComplete: !!(source.materialCode && source.supplierId && normalize(source.defectDescription)),
+        sourceLabel: source.sourceLabel, defectDescription: source.defectDescription, materialCode: source.materialCode, materialName: source.materialName,
+        supplierId: canReadSupplier ? source.supplierId : null, supplierName: canReadSupplier ? source.supplierName : null,
+        materialBatch: source.materialBatch, traceCode: source.traceCode ?? null,
+        responsibleSqeId: source.responsibleSqeId, responsibleSqeName: sqe ? sqe.fullName || projectEmployeeNumber(sqe.username, canReadEmployeeNumber(granted)) : null,
+        latestRequestId: latest?.id ?? null, latestRequestNumber: latest?.number ?? null,
         latestRequestStatus: latest?.status as MaterialAnalysisStatus | undefined ?? null,
         canConfirm: (ref.domain === 'PROCESS' || ref.domain === 'INCOMING') && source.eligible && granted.includes(permissions.create)
           && await this.sources.canConfirm?.(tx, { ...actor, scopeOrganizationId: organizationId }, ref) === true,
@@ -157,7 +166,7 @@ export class MaterialAnalysisService {
         materialCode: contains(escapeContains(query.materialCode)), dueOn: dueFrom || dueTo ? { gte: dueFrom, lte: dueTo } : undefined, AND: filters };
       const rows = await tx.materialAnalysis.findMany({ where, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize });
       const assignees = await tx.user.findMany({ where: { organizationId, id: { in: [...new Set(rows.map(row => row.assigneeUserId))] }, deletedAt: null }, select: { id: true, fullName: true, username: true } });
-      const names = new Map(assignees.map(user => [user.id, user.fullName || user.username]));
+      const names = new Map(assignees.map(user => [user.id, user.fullName || projectEmployeeNumber(user.username, canReadEmployeeNumber(granted))]));
       const items: MaterialAnalysisItemDto[] = [];
       for (const row of rows) items.push(this.item(row, names.get(row.assigneeUserId) ?? null, await this.readCurrentSource(tx, scoped, row), today));
       return { page, pageSize, total: await tx.materialAnalysis.count({ where }), items };
@@ -198,12 +207,13 @@ export class MaterialAnalysisService {
       const search = query.search?.trim().toLowerCase();
       const organization = Prisma.sql`${organizationId}::uuid`;
       const user = Prisma.sql`candidate.id`;
+      const showEmployeeNumber = canReadEmployeeNumber(granted);
       return tx.$queryRaw<Array<{ id: string; name: string }>>(Prisma.sql`
-        SELECT candidate.id, COALESCE(NULLIF(candidate.full_name, ''), candidate.username) AS name FROM users candidate
+        SELECT candidate.id, COALESCE(NULLIF(candidate.full_name, ''), ${showEmployeeNumber ? Prisma.sql`candidate.username` : employeeNumberMask}) AS name FROM users candidate
         WHERE candidate.organization_id = ${organization} AND candidate.account_type = 'INTERNAL' AND candidate.status = 'ACTIVE'
           AND candidate.deleted_at IS NULL AND NOT candidate.configuration_required AND NOT candidate.must_change_password
           ${query.selectedId ? Prisma.sql`AND candidate.id = ${query.selectedId}::uuid` : Prisma.empty}
-          ${search ? Prisma.sql`AND strpos(lower(concat_ws(' ', candidate.full_name, candidate.username)), ${search}) > 0` : Prisma.empty}
+          ${search ? Prisma.sql`AND strpos(lower(concat_ws(' ', candidate.full_name, ${showEmployeeNumber ? Prisma.sql`candidate.username` : Prisma.sql`NULL`})), ${search}) > 0` : Prisma.empty}
           AND ${featurePredicate(user, organization, Prisma.sql`${permissions.handle}`)}
           AND ${featurePredicate(user, organization, Prisma.sql`${permissions.read}`)}
         ORDER BY name ASC, candidate.id ASC LIMIT 20`);
@@ -250,8 +260,8 @@ export class MaterialAnalysisService {
       if (source.version !== body.sourceVersion) analysisError('CONCURRENCY_CONFLICT', 409);
       if (!source.eligible || !source.analysisCompleted) analysisError('MATERIAL_ANALYSIS_SOURCE_NOT_READY', 409);
       if (!source.materialCode || !source.supplierId || !normalize(source.defectDescription)) analysisError('MATERIAL_ANALYSIS_SOURCE_INCOMPLETE', 409);
-      const assignee = ref.domain === 'CUSTOMER' ? body.assigneeUserId : source.responsibleSqeId;
-      if (!assignee || (ref.domain !== 'CUSTOMER' && body.assigneeUserId && body.assigneeUserId !== assignee)) analysisError('MATERIAL_ANALYSIS_ASSIGNEE_INVALID', 409);
+      const assignee = source.responsibleSqeId ?? body.assigneeUserId;
+      if (!assignee || (body.assigneeUserId && body.assigneeUserId !== assignee)) analysisError('MATERIAL_ANALYSIS_ASSIGNEE_INVALID', 409);
       await this.assertAssignee(tx, organizationId, assignee);
       const siblings = { organizationId, sourceDomain: ref.domain, sourceId: ref.id, materialObjectId };
       if (await tx.materialAnalysis.findFirst({ where: { ...siblings, status: { in: [...MATERIAL_ANALYSIS_ACTIVE] } }, select: { id: true } })) analysisError('MATERIAL_ANALYSIS_ALREADY_ACTIVE', 409);
@@ -375,7 +385,7 @@ export class MaterialAnalysisService {
       if (row.status === 'PENDING') allowedActions.push('ACCEPT', 'REJECT');
       if (row.status === 'IN_ANALYSIS') allowedActions.push('UPDATE', 'COMPLETE', 'TERMINATE');
     }
-    return { ...this.item(row, user?.fullName || user?.username || null, current), submittedById: row.submittedById, createdAt: row.createdAt.toISOString(),
+    return { ...this.item(row, user ? user.fullName || projectEmployeeNumber(user.username, canReadEmployeeNumber(granted)) : null, current), submittedById: row.submittedById, createdAt: row.createdAt.toISOString(),
       acceptedAt: row.acceptedAt?.toISOString() ?? null, previousId: row.previousId, previousNumber: previous?.number ?? null,
       sourceChanged: current ? current.version !== row.sourceVersion || !current.eligible || !current.analysisCompleted : true, allowedActions,
       defectDescription: textField(snapshot, 'defectDescription') ?? '', traceCode: current ? textField(snapshot, 'traceCode') : null,

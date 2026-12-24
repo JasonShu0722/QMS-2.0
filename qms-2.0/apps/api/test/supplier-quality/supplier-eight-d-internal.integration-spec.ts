@@ -55,8 +55,8 @@ describe('controlled supplier 8D core before external disclosure', () => {
   it('keeps unbound supplier profiles/drafts but rejects SUPPLIER formal issue before creating an index or control', async () => {
     const f = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
     const profile = (await f.http(f.sqe.cookie, 'post', 'supplier-quality/profiles', { businessCode: randomUUID(), displayName: 'Unbound enterprise draft' }).expect(201)).body;
-    const draft = (await f.http(f.sqe.cookie, 'post', 'supplier-quality/drafts', { profileId: profile.id, title: 'Unbound supplier draft', materialCode: 'UNBOUND',
-      defectDescription: 'Actual observation', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' }).expect(201)).body;
+    const draft = await f.seedDraft(f.sqe, { profileId: profile.id, title: 'Unbound supplier draft', materialCode: 'UNBOUND',
+      defectDescription: 'Actual observation', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' });
     const response = await f.http(f.sqe.cookie, 'post', `supplier-quality/eight-d/drafts/${draft.id}/issue`, { expectedVersion: draft.version, sqeAssignmentId: f.f.owner.assignment.id });
     expect(response.status).toBe(409);
     expect(response.body.code).toBe('SUPPLIER_COLLABORATION_NOT_ENABLED');
@@ -64,8 +64,8 @@ describe('controlled supplier 8D core before external disclosure', () => {
     expect(row.problemIndexId).toBeNull();
     expect(row.releasedToSupplierAt).toBeNull();
     expect(await f.db.problemIndex.count({ where: { sourceId: draft.id, domainCode: 'supplier-quality' } })).toBe(0);
-    const internalDraft = (await f.http(f.sqe.cookie, 'post', 'supplier-quality/drafts', { profileId: profile.id, title: 'Internal handling without enterprise', materialCode: 'INTERNAL-UNBOUND',
-      defectDescription: 'Actual observation', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'INTERNAL', internalResponderId: f.outsider.actor.id }).expect(201)).body;
+    const internalDraft = await f.seedDraft(f.sqe, { profileId: profile.id, title: 'Internal handling without enterprise', materialCode: 'INTERNAL-UNBOUND',
+      defectDescription: 'Actual observation', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'INTERNAL', internalResponderId: f.outsider.actor.id });
     const internal = (await f.http(f.sqe.cookie, 'post', `supplier-quality/eight-d/drafts/${internalDraft.id}/issue`, { expectedVersion: internalDraft.version, sqeAssignmentId: f.f.owner.assignment.id }).expect(201)).body;
     expect(internal.releasedToSupplierAt).toBeNull();
     expect((await f.db.supplierQualityProblem.findUniqueOrThrow({ where: { id: internalDraft.id } })).supplierOrganizationId).toBeNull();

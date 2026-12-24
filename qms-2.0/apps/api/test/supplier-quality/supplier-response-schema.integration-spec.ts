@@ -5,6 +5,7 @@ import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
+import { seedSupplierProblemDraft } from './supplier-problem-draft.fixture.js';
 import { SessionService } from '../../src/modules/identity/session.service.js';
 import { WorkflowDefinitionService } from '../../src/modules/workflow/workflow-definition.service.js';
 import { NumberingService } from '../../src/modules/problem-index/numbering.service.js';
@@ -76,8 +77,8 @@ describe('supplier response submission with real HTTP and PostgreSQL', () => {
   async function prepare(owner: Awaited<ReturnType<typeof context>>, replyMode: 'INTERNAL' | 'SUPPLIER' = 'SUPPLIER') {
     const version = await flow(owner);
     await request(app.getHttpServer()).put('/api/v1/supplier-quality/workflow-bindings').set('Cookie', owner.ownerCookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ severity: 'HIGH', responseForm: 'BRIEF', replyMode, expectedVersion: 0, workflowVersionId: version.id, enabled: true }).expect(200);
-    const draft = await request(app.getHttpServer()).post('/api/v1/supplier-quality/drafts').set('Cookie', owner.ownerCookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ profileId: owner.profile.id, title: 'Problem awaiting response', materialCode: 'MAT-RESPONSE', defectDescription: 'Batch defect detected', defectQuantity: 4, severity: 'HIGH', responseForm: 'BRIEF', replyMode, ...(replyMode === 'INTERNAL' ? { internalResponderId: owner.verifierUserId } : {}) }).expect(201);
-    const issued = await request(app.getHttpServer()).post('/api/v1/supplier-quality/drafts/' + draft.body.id + '/issue').set('Cookie', owner.ownerCookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ expectedVersion: draft.body.version }).expect(201);
+    const draft = await seedSupplierProblemDraft(prisma, owner.ownerUserId, { profileId: owner.profile.id, title: 'Problem awaiting response', materialCode: 'MAT-RESPONSE', defectDescription: 'Batch defect detected', defectQuantity: 4, severity: 'HIGH', responseForm: 'BRIEF', replyMode, ...(replyMode === 'INTERNAL' ? { internalResponderId: owner.verifierUserId } : {}) }, true);
+    const issued = await request(app.getHttpServer()).post('/api/v1/supplier-quality/drafts/' + draft.id + '/issue').set('Cookie', owner.ownerCookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ expectedVersion: draft.version }).expect(201);
     return issued.body as { id: string; version: number };
   }
 

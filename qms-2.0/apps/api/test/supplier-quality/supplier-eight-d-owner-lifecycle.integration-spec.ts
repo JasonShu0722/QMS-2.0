@@ -73,8 +73,8 @@ describe('supplier portal after actual internal owner force deletion', () => {
     context = (await f.db.$transaction(tx => core.notificationContext(tx, f.f.org.id, f.draft.id)))!;
     expect(context).not.toBeNull();
     expect(await f.db.$transaction(tx => core.canTaskRecipient(tx, context, f.vendor.user.id, 'HANDLING'))).toBe(true);
-    const historicalDraft = (await f.http(f.sqe.cookie, 'post', 'supplier-quality/drafts', { profileId: f.profile.id, title: 'Retained approved supplier history',
-      materialCode: 'HISTORY-PART', defectDescription: 'Real approved history', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' }).expect(201)).body;
+    const historicalDraft = await f.seedDraft(f.sqe, { profileId: f.profile.id, title: 'Retained approved supplier history',
+      materialCode: 'HISTORY-PART', defectDescription: 'Real approved history', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' });
     historicalId = historicalDraft.id;
     let historical = (await f.http(f.sqe.cookie, 'post', `supplier-quality/eight-d/drafts/${historicalId}/issue`, { expectedVersion: historicalDraft.version, sqeAssignmentId: f.f.owner.assignment.id }).expect(201)).body;
     const historicalPrefix = `supplier-quality/eight-d/${historicalId}`, historicalPortal = `supplier-portal/eight-d/${historicalId}`;

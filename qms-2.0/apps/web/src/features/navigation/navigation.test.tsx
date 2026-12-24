@@ -21,7 +21,7 @@ const hiddenSupplierEntries = [
   ['/app/supplier-ppap', 'supplier-ppap:read'],
   ['/app/supplier-asn', 'supplier-asn:read'],
 ] as const;
-const supplierSidebarPaths = ['/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/material-defects', '/app/material-analysis', '/app/site-scanning'];
+const supplierSidebarPaths = ['/app/material-defects', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/material-analysis', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/site-scanning'];
 
 describe('portal navigation', () => {
   beforeEach(() => {
@@ -51,6 +51,18 @@ describe('portal navigation', () => {
     expect(internalDomains[0]?.children.map(entry => entry.path)).toEqual(['/app/quality-data', '/app/problem-center', '/app/task-statistics', '/app/risk-dashboard']);
     expect(internalDomains.find((domain) => domain.label === '供应商质量')?.children.map((entry) => entry.path)).toEqual(supplierSidebarPaths);
     expect(internalDomains.find((domain) => domain.label === '制程质量')?.children.map((entry) => entry.path)).toEqual(['/app/process-quality', '/app/process-quality/problems', '/app/process-quality/shipment-reports']);
+  });
+
+  it('retires standalone supplier ledger routes while preserving authorized detail routes', () => {
+    const authorized = { status: 'ready', grants: new Set(['supplier-quality:problems:read', 'supplier-quality:problems:write', 'supplier-quality:issues:read']) } as const;
+    for (const path of ['/app/supplier-quality', '/app/supplier-quality/new', '/app/supplier-quality/profiles']) {
+      expect(internalEntryAccess(path, authorized, 'route')).toBe('unknown');
+      expect(activeInternalDomain(path)).toBeUndefined();
+    }
+    for (const path of ['/app/supplier-quality/problems/11111111-1111-4111-8111-111111111111', '/app/supplier-quality/eight-d/11111111-1111-4111-8111-111111111111']) {
+      expect(internalEntryAccess(path, authorized, 'route')).toBe('allowed');
+      expect(internalEntryAccess(path, { status: 'ready', grants: new Set() }, 'route')).toBe('denied');
+    }
   });
 
   it.each(hiddenSupplierEntries)('preserves route access and work tab metadata for %s', (path, grant) => {

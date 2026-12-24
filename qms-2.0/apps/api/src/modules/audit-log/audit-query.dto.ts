@@ -46,6 +46,7 @@ export class AuditQueryDto {
 
 export class AuditActorSummaryDto {
   @ApiProperty() username!: string;
+  @ApiProperty({ type: String, nullable: true }) fullName!: string | null;
   @ApiProperty({ enum: ['INTERNAL', 'SUPPLIER'] }) accountType!: 'INTERNAL' | 'SUPPLIER';
   @ApiProperty() organizationName!: string;
 }

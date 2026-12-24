@@ -37,7 +37,7 @@ export class AdministrativeProblemReconfigurationService {
       const permissions = query.duty === Duty.RESPONDER ? ['supplier-quality:responses:read', 'supplier-quality:responses:write', 'supplier-quality:issues:read', 'workflow:act']
         : query.duty === Duty.OWNER || domain === Domain.SUPPLIER ? [`${prefix}:read`, `${prefix}:work`, 'workflow:act'] : [`${prefix}:read`, `${prefix}:issue`, 'workflow:act'];
       return this.responsibilities.workflowAppointmentOptions(tx, query.organizationId,
-        { search: query.search, limit: query.pageSize, offset: query.offset }, permissions);
+        { search: query.search, limit: query.pageSize, offset: query.offset }, permissions, actor.id);
     }, { isolationLevel: 'ReadCommitted' });
   }
   reconfigure(actor: AdminActor, domain: Domain, id: string, input: AdministrativeProblemReconfigureDto, traceId: string, key?: string) {

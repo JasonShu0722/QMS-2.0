@@ -45,6 +45,8 @@ it('lists ordinary direct customer collaborators consistently with writes withou
     await app.init();
     const f = await domainFixture(app, 'customer-quality'), id = await f.issue([f.chainSource]), direct = await f.person(f.section.id);
     const prisma = f.prisma;
+    const directName = `Collaborator ${randomUUID()}`;
+    await prisma.user.update({ where: { id: direct.user.id }, data: { fullName: directName } });
     await prisma.position.update({ where: { id: direct.position.id }, data: { departmentId: null } });
     await prisma.userRole.deleteMany({ where: { userId: direct.user.id } });
     const permissions = await prisma.permission.findMany({ where: { code: { in: ['customer-quality:issues:read', 'customer-quality:issues:work'] } } });
@@ -55,9 +57,10 @@ it('lists ordinary direct customer collaborators consistently with writes withou
     expect((await f.read(id)).collaboratorUserIds).toEqual([direct.user.id]);
     const cookie = `qms_session=${await app.get(SessionService).create(f.owner.user.id, prisma, { reauthenticated: true, mfaVerified: true })}`;
     const options = async (action = 'COLLABORATORS', extra: Record<string, string> = {}) => (await request(app.getHttpServer())
-      .get(`/api/v1/customer-quality/eight-d/assignment-options?${new URLSearchParams({ action, ...(action === 'ISSUE' ? {} : { problemId: id }), search: direct.user.username, pageSize: '1', ...extra })}`)
+      .get(`/api/v1/customer-quality/eight-d/assignment-options?${new URLSearchParams({ action, ...(action === 'ISSUE' ? {} : { problemId: id }), search: directName, pageSize: '1', ...extra })}`)
       .set('Cookie', cookie).expect(200)).body;
-    expect(await options()).toMatchObject({ users: [{ id: direct.user.id, username: direct.user.username, fullName: null }], userTotal: 1 });
+    expect(await options()).toMatchObject({ users: [{ id: direct.user.id, username: '******', fullName: directName }], userTotal: 1 });
+    expect(await options('COLLABORATORS', { search: direct.user.username })).toMatchObject({ users: [], userTotal: 0 });
     expect(await options('COLLABORATORS', { page: '2' })).toMatchObject({ users: [], userTotal: 1 });
     expect(await options('COLLABORATORS', { sectionDepartmentId: f.section.id })).toMatchObject({ users: [], userTotal: 0 });
     for (const action of ['ISSUE', 'REASSIGN']) expect(await options(action)).toMatchObject({ users: [], userTotal: 0 });

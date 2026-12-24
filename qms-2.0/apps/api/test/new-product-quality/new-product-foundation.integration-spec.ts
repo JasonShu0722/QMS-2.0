@@ -261,6 +261,18 @@ describe('new product foundation on PostgreSQL', () => {
     expect(actions.map((item) => item.action)).toEqual(expect.arrayContaining(['NEW_PRODUCT_ISSUE_ASSIGNED', 'NEW_PRODUCT_ISSUE_MEASURE_RECORDED', 'NEW_PRODUCT_ISSUE_VERIFIED', 'NEW_PRODUCT_ISSUE_CLOSED']));
   });
 
+  it('keeps trial issue owner names readable without disclosing employee numbers', async () => {
+    const created = await project(), issueId = randomUUID();
+    const assignee = await prisma.user.create({ data: { organizationId, username: randomUUID(), fullName: '试产责任人甲', accountType: 'INTERNAL', passwordHash: 'test-only' } });
+    await prisma.$executeRaw`INSERT INTO new_product_issues(id, organization_id, project_id, response_form, complexity, severity, created_by_id) VALUES (${issueId}::uuid,${organizationId}::uuid,${created.id}::uuid,'BRIEF','SIMPLE','HIGH',${userId}::uuid)`;
+    const expected = { id: issueId, owner_user_id: assignee.id, owner_username: '******', owner_full_name: assignee.fullName };
+    const assigned = await service.assignIssue(actor, issueId, { expectedVersion: 1, assigneeUserId: assignee.id }, trace(), key());
+    expect(assigned).toMatchObject(expected);
+    const list = await service.issueListForProject(actor, created.id);
+    expect(list.items).toMatchObject([expected]);
+    expect(JSON.stringify([assigned, list])).not.toContain(assignee.username);
+  });
+
   it('pages partial-name trial issue assignees over the original active internal organization scope', async () => {
     const created = await project(); const issueId = randomUUID(); const marker = randomUUID();
     await prisma.$executeRaw`INSERT INTO new_product_issues(id, organization_id, project_id, response_form, complexity, severity, created_by_id) VALUES (${issueId}::uuid,${organizationId}::uuid,${created.id}::uuid,'BRIEF','SIMPLE','HIGH',${userId}::uuid)`;
@@ -273,7 +285,8 @@ describe('new product foundation on PostgreSQL', () => {
     for (const person of people) await prisma.userPosition.create({ data: { organizationId, userId: person.id, positionId: position.id, startedAt: new Date(Date.now() - 1000) } });
     const first = await service.issueAssignees(actor, issueId, { search: `张${marker}`, page: 1, pageSize: 1 });
     const second = await service.issueAssignees(actor, issueId, { search: `张${marker}`, page: 2, pageSize: 1 });
-    expect(first).toMatchObject({ total: 3, page: 1, pageSize: 1, items: [{ fullName: `候选张${marker}`, departmentName: department.name }] });
+    expect(first).toMatchObject({ total: 3, page: 1, pageSize: 1, items: [{ username: '******', fullName: `候选张${marker}`, departmentName: department.name }] });
+    expect((await service.issueAssignees(actor, issueId, { search: people[0]!.username, page: 1, pageSize: 20 })).total).toBe(0);
     expect(second).toMatchObject({ total: 3, page: 2, pageSize: 1 });
     expect(second.items[0]!.id).not.toBe(first.items[0]!.id);
     expect(people.some(person => person.id === second.items[0]!.id)).toBe(true);

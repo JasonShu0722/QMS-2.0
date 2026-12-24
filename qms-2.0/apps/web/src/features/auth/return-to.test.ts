@@ -29,6 +29,10 @@ it.each(['/app/workflow-designer', `/app/workflow-designer/${id}/${id}`, `/conso
   expect(readReturnTo({ returnTo }, 'INTERNAL')).toBeUndefined();
 });
 
+it.each(['/app/supplier-quality', '/app/supplier-quality/new', '/app/supplier-quality/profiles'])('drops the retired supplier ledger target %s', returnTo => {
+  expect(readReturnTo({ returnTo }, 'INTERNAL')).toBeUndefined();
+});
+
 describe('controlled authentication return target', () => {
   it.each([
     '/console', '/console/users', '/console/organizations', '/console/configuration', '/console/workflows', '/console/eight-d-bindings',
@@ -37,7 +41,7 @@ describe('controlled authentication return target', () => {
     '/console/api-monitoring', '/console/data-exchanges', '/console/services', '/console/backup-monitoring',
     `/app/problem-workspace/${id}`,
     '/app', '/app/admin', '/app/workbench', '/app/customer-quality/problems', '/supplier/inbox', '/supplier/account',
-    '/app/supplier-quality/new', '/app/supplier-quality/profiles', `/app/supplier-quality/problems/${id}`, `/supplier/corrections/problems/${id}`,
+    `/app/supplier-quality/problems/${id}`, `/supplier/corrections/problems/${id}`,
     `/app/supplier-quality/eight-d/${id}`,
   ])('accepts only a known application target: %s', target => {
     expect(readReturnTo({ returnTo: target })).toBe(target);

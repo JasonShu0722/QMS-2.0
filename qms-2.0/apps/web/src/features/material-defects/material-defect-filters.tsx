@@ -5,13 +5,14 @@ import { preferenceKey } from '../../ui/ledger/model';
 import { useLedgerScope, usePreference } from '../../ui/ledger/preferences';
 
 export const sourceLabels = { PROCESS: '制程', CUSTOMER: '客诉', INCOMING: '来料' };
+export const typeLabels = { PROCESS: '制程不良', CUSTOMER: '客诉不良', INCOMING: '来料不良' };
 export const ledgerStatuses = { DRAFT: '草稿', FOLLOWING: '跟进中', CLOSED: '已关闭' };
 export const problemStatuses = { OPEN: '待处理', IN_PROGRESS: '处理中', PENDING: '等待处理', RESOLVED: '已解决', CLOSED: '已关闭', ARCHIVED: '已归档' };
 export const severities = { LOW: '低', MEDIUM: '中', HIGH: '高', CRITICAL: '重大' };
 
 type Field = { name: string; label: string; kind: 'text' | 'date' | 'number' | 'enum'; options?: Record<string, string> };
 const commonFields: Field[] = [
-  { name: 'source', label: '来源', kind: 'enum', options: sourceLabels },
+  { name: 'source', label: '类型', kind: 'enum', options: typeLabels },
   { name: 'materialCode', label: '物料编码', kind: 'text' },
   { name: 'materialBatch', label: '物料批次', kind: 'text' },
   { name: 'supplierName', label: '供应商', kind: 'text' },

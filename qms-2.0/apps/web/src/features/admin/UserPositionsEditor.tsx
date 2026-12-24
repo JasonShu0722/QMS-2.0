@@ -72,7 +72,7 @@ export function UserPositionsEditor({ organizationId, user, onClose, onSaved, on
     } finally { pending.current = false; if (alive.current) setBusy(false); }
   }
   const names = (ids: string[]) => ids.map(id => directory?.positions.find(position => position.id === id)?.name ?? id).join(', ') || t('无');
-  return <Modal zIndex={1100} title={`${user.username} · ${t('用户任职')}`} open footer={null} width={760} destroyOnHidden keyboard={!busy && !loading} closable={!busy && !loading} mask={{ closable: !busy && !loading }} onCancel={() => { if (!pending.current && !loading) requestLeave(onClose); }}>
+  return <Modal zIndex={1100} title={`${user.fullName || (user.username === '******' ? t('未填写') : user.username)} · ${t('用户任职')}`} open footer={null} width={760} destroyOnHidden keyboard={!busy && !loading} closable={!busy && !loading} mask={{ closable: !busy && !loading }} onCancel={() => { if (!pending.current && !loading) requestLeave(onClose); }}>
     <Space orientation="vertical" className="admin-form-stack">
       {error && <Alert type="error" showIcon title={t(error)} />}
       {unknown && <Alert type="warning" showIcon title={t('原请求结果尚未确认，请重试原请求或明确放弃。')} />}
