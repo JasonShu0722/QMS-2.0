@@ -5,6 +5,7 @@ import { Prisma, ProcessDefectDispositionPlan, type ProcessDefect } from '../../
 import { PrismaService } from '../../database/prisma.service.js';
 import { ControlledValidationException } from '../../common/contracts/controlled-validation.exception.js';
 import { AdminMutationService, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, employeeNumberMask } from '../../common/security/employee-number.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import { effectivePositionAssignmentWhere } from '../../common/security/effective-role-grants.js';
@@ -907,10 +908,11 @@ export class ProcessDefectLedgerService {
     return this.prisma.$transaction(async tx => {
       await assertActiveAuthentication(tx, actor);
       await assertAdminAccess(tx, actor, organizationId, 'process-quality:defects:read');
+      const showEmployeeNumber = canReadEmployeeNumber(await adminPermissions(tx, actor.id, organizationId));
       const pattern = `%${(query.search ?? '').replace(/[\\%_]/g, '\\$&')}%`;
       const [result] = await tx.$queryRaw<{ items: { id: string; username: string; fullName: string | null; departmentName: string | null }[]; total: number }[]>(Prisma.sql`
         WITH eligible AS MATERIALIZED (
-          SELECT candidate.id, candidate.username, candidate.full_name AS "fullName",
+          SELECT candidate.id, ${showEmployeeNumber ? Prisma.sql`candidate.username` : employeeNumberMask} AS username, candidate.full_name AS "fullName",
             (SELECT string_agg(DISTINCT dept.name, '、' ORDER BY dept.name) FROM user_positions assignment
               JOIN positions pos ON pos.id = assignment.position_id JOIN departments dept ON dept.id = pos.department_id
               JOIN organizations org ON org.id = assignment.organization_id
@@ -922,7 +924,7 @@ export class ProcessDefectLedgerService {
           FROM users candidate
           WHERE candidate.organization_id = ${organizationId}::uuid AND candidate.account_type = 'INTERNAL' AND candidate.status = 'ACTIVE'
             AND ${featurePredicate(Prisma.sql`candidate.id`, Prisma.sql`${organizationId}::uuid`, Prisma.sql`'process-quality:materials:review'`)}
-            ${query.search ? Prisma.sql`AND (candidate.username ILIKE ${pattern} OR candidate.full_name ILIKE ${pattern})` : Prisma.empty}
+            ${query.search ? Prisma.sql`AND (candidate.full_name ILIKE ${pattern} ${showEmployeeNumber ? Prisma.sql`OR candidate.username ILIKE ${pattern}` : Prisma.empty})` : Prisma.empty}
         ), selected AS (SELECT * FROM eligible ORDER BY username, id LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize})
         SELECT COALESCE((SELECT jsonb_agg(selected ORDER BY username, id) FROM selected), '[]'::jsonb) AS items,
           (SELECT count(*)::int FROM eligible) AS total`);
@@ -1316,7 +1318,7 @@ export class ProcessDefectLedgerService {
     const classificationsByDefect = groupByDefect(classificationRows);
     const dispositionsByDefect = groupByDefect(dispositionRows);
     const countsByDefect = new Map(duplicateRows.map(row => [row.id, Number(row.duplicateCount)]));
-    const registrantsById = new Map(registrants.map(user => [user.id, user.fullName ?? user.username]));
+    const registrantsById = new Map(registrants.map(user => [user.id, user.fullName ?? employeeNumberMask]));
     return records.map(record => {
       const materials = materialsByDefect.get(record.id) ?? [];
       const saved = processProjectSnapshot(record.projectSnapshot);

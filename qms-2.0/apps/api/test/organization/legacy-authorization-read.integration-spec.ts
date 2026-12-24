@@ -152,6 +152,18 @@ describe('legacy authorization read models with real PostgreSQL and HTTP', () =>
     const detail = await get(`authorization-sources?userId=${user.id}`).expect(200);
     expect(detail.body.currentSources.total).toBe(0);
     expect(detail.body.history.items).toContainEqual(expect.objectContaining({ roleId: source.id }));
+    const viewer = await f.target();
+    const viewerRole = await role('Read authorization history');
+    for (const code of ['account:roles:read', 'organization:structure:read', 'account:users:read']) {
+      const permission = await f.prisma.permission.findUniqueOrThrow({ where: { code } });
+      await f.prisma.rolePermission.create({ data: { roleId: viewerRole.id, permissionId: permission.id } });
+    }
+    await direct(viewer.id, viewerRole.id);
+    const session = await f.app.get(SessionService).create(viewer.id, f.prisma, { mfaVerified: true, reauthenticated: true });
+    const masked = await request(f.app.getHttpServer()).get(`/api/v1/organizations/${f.organization.id}/authorization-sources?userId=${user.id}`).set('Cookie', 'qms_session=' + session).expect(200);
+    expect(masked.body.labels.users).toContainEqual(expect.objectContaining({ id: user.id, username: '******' }));
+    expect(masked.body.history.items.find((item: { roleId: string }) => item.roleId === source.id).labels.users).toContainEqual(expect.objectContaining({ id: user.id, username: '******', fullName: 'Renamed before commit' }));
+    expect(JSON.stringify(masked.body)).not.toContain(user.username);
   });
 
   it('projects readable department labels for a mapped source without relying on the current directory', async () => {

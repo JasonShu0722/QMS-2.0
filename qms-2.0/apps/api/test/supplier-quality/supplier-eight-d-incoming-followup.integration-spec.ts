@@ -84,6 +84,7 @@ describe('incoming supplier 8D follow-up', () => {
 
   it('filters and pages real incoming reports using the current stage deadline', async () => {
     const fixture = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
+    await fixture.db.user.update({ where: { id: fixture.sqe.actor.id }, data: { fullName: '来料验证 SQE' } });
     const core = app.get(SupplierEightDService);
     const organizationId = fixture.f.org.id;
     const query = { page: 1, pageSize: 1 };
@@ -120,6 +121,7 @@ describe('incoming supplier 8D follow-up', () => {
       supplierName: 'Supplier actual profile', materialCode: 'CAP_248%', ownerId: fixture.sqe.actor.id,
       stage: 'ANALYSIS', analysisDueAt, analysisCompletedAt: null, effectiveDueAt: analysisDueAt })] });
     expect(page.items[0]?.phase).toBeTruthy();
+    expect(page.items[0]?.ownerName).toBe('来料验证 SQE');
     expect((await core.listIncomingFollowup(fixture.sqe.actor, { ...query, search: report.reportNumber })).total).toBe(1);
     for (const search of ['Supplier actual', page.items[0]!.phase, page.items[0]!.ownerName!]) {
       expect((await core.listIncomingFollowup(fixture.sqe.actor, { ...query, search })).total).toBe(2);

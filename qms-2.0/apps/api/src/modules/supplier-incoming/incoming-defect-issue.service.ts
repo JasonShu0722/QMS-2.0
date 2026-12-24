@@ -2,6 +2,7 @@ import { HttpException, Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { assertProblemWorkflowPosition } from '../../common/problem-workflow/problem-workflow-access.js';
 import { AdminMutationService, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { effectivePositionAssignmentWhere } from '../../common/security/effective-role-grants.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -105,6 +106,7 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
     const organizationId = scope(actor, query.organizationId);
     return this.prisma.$transaction(async tx => {
       await assertAdminAccess(tx, actor, organizationId, workflowPermission);
+      const showEmployeeNumber = canReadEmployeeNumber(await adminPermissions(tx, actor.id, organizationId));
       const { page, pageSize } = query;
       const search = query.search?.trim();
       const contains = search ? { contains: search.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } : undefined;
@@ -113,13 +115,13 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
           ...effectivePositionAssignmentWhere(), organizationId,
           user: { organizationId, accountType: 'INTERNAL', status: 'ACTIVE', deletedAt: null, configurationRequired: false },
           AND: [{ position: { departmentId: { not: null } } }, ...(contains ? [{ OR: [
-            { user: { username: contains } }, { user: { fullName: contains } },
+            ...(showEmployeeNumber ? [{ user: { username: contains } }] : []), { user: { fullName: contains } },
             { position: { name: contains } }, { position: { department: { name: contains } } },
           ] }] : [])],
         },
         select: { id: true, user: { select: { id: true, username: true, fullName: true } },
           position: { select: { name: true, department: { select: { name: true } } } } },
-        orderBy: [{ user: { username: 'asc' } }, { userId: 'asc' }, { id: 'asc' }],
+        orderBy: [{ user: showEmployeeNumber ? { username: 'asc' } : { fullName: 'asc' } }, { userId: 'asc' }, { id: 'asc' }],
       });
       if (!candidates.length) return { items: [], total: 0, page, pageSize };
       const userIds = [...new Set(candidates.map(({ user }) => user.id))];
@@ -129,7 +131,7 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
       const matches = candidates.filter(({ user }) => eligible.has(user.id));
       const start = (page - 1) * pageSize;
       const items = matches.slice(start, start + pageSize).map(({ id, user, position }) => ({
-        userId: user.id, assignmentId: id, username: user.username, name: user.fullName || user.username,
+        userId: user.id, assignmentId: id, username: projectEmployeeNumber(user.username, showEmployeeNumber), name: user.fullName || projectEmployeeNumber(user.username, showEmployeeNumber),
         department: position.department?.name ?? null, jobTitle: position.name,
       }));
       return { items, total: matches.length, page, pageSize };
@@ -149,14 +151,14 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
     const grants = await adminPermissions(tx, actor.id, organizationId);
     const grant = permissions.find(code => grants.includes(code));
     if (!grant) fail('FEATURE_PERMISSION_DENIED', 403);
-    await assertAdminAccess(tx, actor, organizationId, grant);
+    return assertAdminAccess(tx, actor, organizationId, grant);
   }
 
   references(actor: AdminActor, query: IncomingReferenceQueryDto) {
     const organizationId = scope(actor, query.organizationId);
     return this.prisma.$transaction(async tx => {
       const allowed = query.kind === 'profiles' ? [DEFECT_READ, KEY_READ, READ_PERMISSION] : query.kind === 'sqes' ? [DEFECT_READ] : [KEY_READ];
-      await this.assertReferenceAccess(tx, actor, organizationId, allowed);
+      const showEmployeeNumber = canReadEmployeeNumber(await this.assertReferenceAccess(tx, actor, organizationId, allowed));
       if (query.businessCode !== undefined) {
         const code = query.businessCode.trim();
         if (query.kind !== 'profiles' || query.selectedId !== undefined || query.search !== undefined || !code) fail('SUPPLIER_INCOMING_INPUT_INVALID');
@@ -170,9 +172,9 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
           ...(query.kind === 'sqes' ? [{ position: { departmentId: { not: null } } }] : []),
         ] } },
         ...(query.selectedId ? { id: query.selectedId } : query.search?.trim() ? { OR: [
-          { username: { contains: query.search.trim(), mode: 'insensitive' } }, { fullName: { contains: query.search.trim(), mode: 'insensitive' } },
+          ...(showEmployeeNumber ? [{ username: { contains: query.search.trim(), mode: 'insensitive' as const } }] : []), { fullName: { contains: query.search.trim(), mode: 'insensitive' } },
         ] } : {}),
-      }, select: { id: true, username: true, fullName: true }, orderBy: [{ username: 'asc' }, { id: 'asc' }] });
+      }, select: { id: true, username: true, fullName: true }, orderBy: [showEmployeeNumber ? { username: 'asc' } : { fullName: 'asc' }, { id: 'asc' }] });
       if (!candidates.length) return { items: [], total: 0 };
       const person = Prisma.sql`candidate.id`;
       const organization = Prisma.sql`${organizationId}::uuid`;
@@ -184,7 +186,7 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
       const matches = candidates.filter(user => eligible.has(user.id));
       const start = query.selectedId ? 0 : (query.page - 1) * query.pageSize;
       return { items: matches.slice(start, start + query.pageSize).map(user => ({ id: user.id,
-        label: user.fullName?.trim() ? `${user.fullName} · ${user.username}` : user.username,
+        label: user.fullName?.trim() || projectEmployeeNumber(user.username, showEmployeeNumber),
       })), total: matches.length };
     });
   }

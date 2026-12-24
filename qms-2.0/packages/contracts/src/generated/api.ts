@@ -20585,6 +20585,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             username: string;
+            fullName: string | null;
         };
         AnnouncementAudienceUsersDto: {
             items: components["schemas"]["AnnouncementAudienceUserDto"][];

@@ -2,6 +2,8 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { isUUID, validateSync } from 'class-validator';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { adminPermissions } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, employeeNumberMask } from '../../common/security/employee-number.js';
 import type { WorkflowActor } from '../workflow/workflow-access-policy.js';
 import { ProblemQueryService } from '../problem-index/problem-query.service.js';
 import { ProblemWorkspaceService } from '../problem-index/problem-workspace.service.js';
@@ -27,6 +29,7 @@ export class ProblemAuditQueryService {
     const pageSize = query.pageSize ?? 25;
     return this.prisma.$transaction(async (tx) => {
       const { adapter, context } = await this.problems.authorized(tx, actor, organizationId, id, 'history');
+      const canRead = actor.accountType === 'INTERNAL' && canReadEmployeeNumber(await adminPermissions(tx, actor.id, organizationId));
       const revisionIds = adapter.listRevisionIds ? await adapter.listRevisionIds(tx, context) : null;
       const revisions = revisionIds ?? [];
       if (revisions.length > 1000 || revisions.some((revisionId) => !isUUID(revisionId)) || new Set(revisions).size !== revisions.length) throw new BadRequestException();
@@ -42,7 +45,11 @@ export class ProblemAuditQueryService {
       if (revisions.length) resources.push(Prisma.sql`(event.resource_type = ${adapter.revisionResourceType!} AND event.resource_id IN (${Prisma.join([...revisions])}))`);
       const after = cursor ? Prisma.sql`AND (event.created_at, event.id) < (${cursor.at}, ${cursor.id}::uuid)` : Prisma.empty;
       const events = await tx.$queryRaw<{ id: string; action: string; outcome: string; resourceType: string; resourceId: string; actorUserId: string | null; actorName: string | null; createdAt: Date; resourceVersion: unknown; reasonCode: unknown }[]>(Prisma.sql`
-        SELECT event.id, event.action, event.outcome, event.resource_type AS "resourceType", event.resource_id AS "resourceId", event.actor_user_id AS "actorUserId", actor.username AS "actorName", event.created_at AS "createdAt", event.metadata->'resourceVersion' AS "resourceVersion", event.metadata->'reasonCode' AS "reasonCode"
+        SELECT event.id, event.action, event.outcome, event.resource_type AS "resourceType", event.resource_id AS "resourceId", event.actor_user_id AS "actorUserId",
+          COALESCE(NULLIF(BTRIM(actor.full_name), ''), CASE
+            WHEN actor.account_type = 'SUPPLIER' OR (${canRead} AND actor.organization_id = event.organization_id) THEN actor.username
+            WHEN actor.id IS NOT NULL THEN ${employeeNumberMask}
+          END) AS "actorName", event.created_at AS "createdAt", event.metadata->'resourceVersion' AS "resourceVersion", event.metadata->'reasonCode' AS "reasonCode"
         FROM audit_events event LEFT JOIN users actor ON actor.id = event.actor_user_id
         WHERE event.organization_id = ${organizationId}::uuid AND (${Prisma.join(resources, ' OR ')}) ${after}
         ORDER BY event.created_at DESC, event.id DESC LIMIT ${pageSize + 1}`);

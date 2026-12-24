@@ -1,4 +1,5 @@
 import type { Prisma } from '../../generated/prisma/client.js';
+import { projectEmployeeNumber } from '../../common/security/employee-number.js';
 import type { AuditActorSummaryDto } from './audit-query.dto.js';
 
 // 审计专用跨模块读取模型：只选当前资料摘要，不能将 User 全量投影到审计响应。
@@ -241,8 +242,8 @@ export function auditActionFilter(keyword?: string): Prisma.AuditEventWhereInput
   ] };
 }
 
-export function auditActorSummary(event: Prisma.AuditEventGetPayload<{ select: typeof auditEventReadSelect }>): AuditActorSummaryDto | null {
+export function auditActorSummary(event: Prisma.AuditEventGetPayload<{ select: typeof auditEventReadSelect }>, canRead: boolean): AuditActorSummaryDto | null {
   const actor = event.actor;
   if (!actor || actor.organizationId !== event.organizationId) return null;
-  return { username: actor.username, accountType: actor.accountType, organizationName: actor.organization.name };
+  return { username: projectEmployeeNumber(actor.username, canRead, actor.accountType), accountType: actor.accountType, organizationName: actor.organization.name };
 }

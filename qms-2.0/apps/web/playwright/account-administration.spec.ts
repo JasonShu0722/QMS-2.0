@@ -340,16 +340,28 @@ test('B imports a disabled account, assigns a position and enables it from the f
   } finally { await actor.close(); }
 });
 
-test('B read-only administrator cannot enter batch creation or pending users', async ({ page, admin }) => {
+test('B masks employee numbers for read-only administrators and restores them with the edit grant', async ({ page, admin }) => {
   const fixture = await admin.createUser();
   await changePositionPermissions(admin.client, admin.organization.id, fixture.grant.position.id, ['account:users:read']);
   await uiLogin(page, fixture.user.username, fixture.secret);
   await page.goto(`/console/users?organizationId=${admin.organization.id}`);
-  await searchUser(page, fixture.user.username);
+  const usersPath = scope('users', admin.organization.id);
+  const initial = await page.request.get(usersPath);
+  expect(initial.status()).toBe(200);
+  expect((await initial.json() as User[]).find(row => row.id === fixture.user.id)?.username).toBe('******');
+  const search = await page.request.get(usersPath + '&search=' + encodeURIComponent(fixture.user.username));
+  expect(await search.json()).toEqual([]);
+  await expect(page.getByRole('columnheader', { name: '工号' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '******' }).first()).toBeVisible();
+  await expect(page.getByRole('cell', { name: fixture.user.username, exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '批量创建账号', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '待配置用户', exact: true })).toHaveCount(0);
   const denied = await write(page.request, scope('users/batch/preview', admin.organization.id), 'POST', { rows: [] });
   expect(denied.status()).toBe(403);
+  await changePositionPermissions(admin.client, admin.organization.id, fixture.grant.position.id, ['account:users:read', 'account:users:update']);
+  await uiLogin(page, fixture.user.username, fixture.secret);
+  await page.goto('/console/users?organizationId=' + admin.organization.id);
+  await searchUser(page, fixture.user.username);
 });
 
 test('C position permissions and appointments grant access while all six legacy writes stay frozen', async ({ page, browser, admin }) => {

@@ -91,8 +91,8 @@ export class OrganizationResponsibilityController {
   @Get('management-responsibilities')
   @ApiOkResponse({ type: ManagementResponsibilitiesDto })
   @RequireAccess({ featurePermission: 'organization:structure:read', organizationScope: scope })
-  managementResponsibilities(@Param('organizationId', ParseUUIDPipe) organizationId: string, @Query() query: ManagementResponsibilitiesQueryDto) {
-    return this.responsibilities.managementResponsibilities(organizationId, query.sectionDepartmentId);
+  managementResponsibilities(@Param('organizationId', ParseUUIDPipe) organizationId: string, @Query() query: ManagementResponsibilitiesQueryDto, @Req() request: Request) {
+    return this.responsibilities.managementResponsibilities(organizationId, query.sectionDepartmentId, this.actor(request).id);
   }
 
   @Get('position-member-counts')
@@ -105,15 +105,15 @@ export class OrganizationResponsibilityController {
   @Get('position-members')
   @ApiOkResponse({ type: PositionMembersDto })
   @RequireAccess({ featurePermission: 'organization:structure:read', featurePermissions: () => ['organization:structure:read', 'account:users:read'], organizationScope: scope })
-  positionMembers(@Param('organizationId', ParseUUIDPipe) organizationId: string, @Query() query: PositionMembersQueryDto) {
-    return this.responsibilities.positionMembers(organizationId, query);
+  positionMembers(@Param('organizationId', ParseUUIDPipe) organizationId: string, @Query() query: PositionMembersQueryDto, @Req() request: Request) {
+    return this.responsibilities.positionMembers(organizationId, query, this.actor(request).id);
   }
 
   @Get('responsibility-assignments')
   @ApiOkResponse({ type: ResponsibilityAssignmentsDto })
   @RequireAccess({ featurePermission: 'organization:structure:read', organizationScope: scope })
-  responsibilityAssignments(@Param('organizationId', ParseUUIDPipe) organizationId: string, @Query() query: ResponsibilityAssignmentsQueryDto) {
-    return this.responsibilities.responsibilityAssignments(organizationId, query);
+  responsibilityAssignments(@Param('organizationId', ParseUUIDPipe) organizationId: string, @Query() query: ResponsibilityAssignmentsQueryDto, @Req() request: Request) {
+    return this.responsibilities.responsibilityAssignments(organizationId, query, this.actor(request).id);
   }
 
   private actor(request: Request) {

@@ -4,6 +4,7 @@ import { assertProblemWorkflowPosition, type ProblemWorkflowStage } from '../../
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AdminMutationService, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
 import { readWorkflowProblem } from '../problem-index/workflow-problem-read.js';
@@ -43,12 +44,12 @@ export class CustomerComplaintProcessingService {
   async assignees(actor: AdminActor) {
     const organizationId = this.scope(actor);
     return this.prisma.$transaction(async (tx) => {
-      await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read');
+      const revealEmployeeNumber = canReadEmployeeNumber(await assertAdminAccess(tx, actor, organizationId, 'customer-quality:complaints:read'));
       const [departments, users] = await Promise.all([
         tx.department.findMany({ where: { organizationId, status: 'ACTIVE' }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
-        tx.user.findMany({ where: { organizationId, status: 'ACTIVE', accountType: 'INTERNAL' }, select: { id: true, username: true }, orderBy: { username: 'asc' } }),
+        tx.user.findMany({ where: { organizationId, status: 'ACTIVE', accountType: 'INTERNAL' }, select: { id: true, username: true, fullName: true }, orderBy: [revealEmployeeNumber ? { username: 'asc' } : { fullName: 'asc' }, { id: 'asc' }] }),
       ]);
-      return { departments, users };
+      return { departments, users: users.map(user => ({ id: user.id, username: user.fullName || projectEmployeeNumber(user.username, revealEmployeeNumber) })) };
     });
   }
 

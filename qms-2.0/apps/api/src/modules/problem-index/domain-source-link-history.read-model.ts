@@ -14,7 +14,7 @@ export function recentDomainSourceLinkChanges(tx: Prisma.TransactionClient, scop
 }, limit: number) {
   return tx.$queryRaw<{ id: string; changedAt: Date; action: 'LINKED' | 'UNLINKED'; actorName: string }[]>(Prisma.sql`
     SELECT history.id, history.changed_at AS "changedAt", history.action,
-      COALESCE(NULLIF(BTRIM(actor.full_name), ''), actor.username) AS "actorName"
+      NULLIF(BTRIM(actor.full_name), '') AS "actorName"
     FROM domain_source_issue_link_history history
     JOIN users actor ON actor.id = history.actor_user_id AND actor.organization_id = history.organization_id
       AND actor.account_type = 'INTERNAL'

@@ -1,4 +1,6 @@
 import { Prisma } from '../../generated/prisma/client.js';
+import { adminPermissions } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, employeeNumberMask } from '../../common/security/employee-number.js';
 import { AdministrativeIdentityReadModel } from '../identity/administrative-identity-read-model.js';
 
 type MemberOption = { userId: string; assignmentId: string | null; name: string; username: string; department: string | null; jobTitle: string | null };
@@ -6,10 +8,12 @@ type AccountType = 'INTERNAL' | 'SUPPLIER';
 type TeamMemberSnapshot = { id: string; userId?: string; assignmentId?: string | null; name: string; department: string; jobTitle?: string };
 const identity = new AdministrativeIdentityReadModel();
 
-function organizationMemberDirectory(organizationId: string, accountType: AccountType, filter: Prisma.Sql) {
+function organizationMemberDirectory(organizationId: string, accountType: AccountType, filter: Prisma.Sql, reveal: boolean) {
+  const username = reveal ? Prisma.sql`member.username` : Prisma.sql`${employeeNumberMask}::text`;
+  const fallback = accountType === 'SUPPLIER' ? Prisma.sql`member.username` : Prisma.sql`'未填写姓名'::text`;
   return Prisma.sql`
     WITH members AS (${identity.activeDirectoryUsers(organizationId, accountType)}), directory AS (
-      SELECT member.id AS "userId", member.username, COALESCE(NULLIF(member.full_name, ''), member.username) AS name,
+      SELECT member.id AS "userId", ${username} AS username, COALESCE(NULLIF(member.full_name, ''), ${fallback}) AS name,
         appointment.id AS "assignmentId", appointment.department, appointment."jobTitle"
       FROM members member
       JOIN organizations org ON org.id = ${organizationId}::uuid
@@ -32,16 +36,18 @@ function organizationMemberDirectory(organizationId: string, accountType: Accoun
 }
 
 export async function readOrganizationMemberOptions(tx: Prisma.TransactionClient, organizationId: string,
-  accountType: AccountType, query: { page: number; pageSize: number; search?: string }) {
+  accountType: AccountType, query: { page: number; pageSize: number; search?: string }, viewerId?: string) {
+  const reveal = accountType === 'SUPPLIER' || (!!viewerId && canReadEmployeeNumber(await adminPermissions(tx, viewerId, organizationId)));
+  const order = reveal ? Prisma.sql`username` : Prisma.sql`name`;
   const search = query.search?.trim();
   const pattern = `%${search?.replace(/[\\%_]/g, '\\$&') ?? ''}%`;
-  const filter = search ? Prisma.sql`AND (member.username ILIKE ${pattern} OR member.full_name ILIKE ${pattern}
+  const filter = search ? Prisma.sql`AND (${reveal ? Prisma.sql`member.username ILIKE ${pattern} OR ` : Prisma.empty}member.full_name ILIKE ${pattern}
     OR appointment.department ILIKE ${pattern} OR appointment."jobTitle" ILIKE ${pattern})` : Prisma.empty;
   const [result] = await tx.$queryRaw<{ items: MemberOption[]; total: number }[]>(Prisma.sql`
-    ${organizationMemberDirectory(organizationId, accountType, filter)}
+    ${organizationMemberDirectory(organizationId, accountType, filter, reveal)}
     SELECT (SELECT count(*)::int FROM directory) AS total,
-      COALESCE((SELECT jsonb_agg(page ORDER BY page.username, page."userId", page."assignmentId")
-        FROM (SELECT * FROM directory ORDER BY username, "userId", "assignmentId"
+      COALESCE((SELECT jsonb_agg(page ORDER BY ${order}, "userId", "assignmentId")
+        FROM (SELECT * FROM directory ORDER BY ${order}, "userId", "assignmentId"
           LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}) page), '[]'::jsonb) AS items`);
   return { items: result?.items ?? [], total: result?.total ?? 0, page: query.page, pageSize: query.pageSize };
 }
@@ -60,7 +66,7 @@ export async function resolveOrganizationMemberSnapshots(tx: Prisma.TransactionC
   });
   const userIds = [...new Set(changed.flatMap(({ userId }) => userId ?? []))];
   const options = userIds.length ? await tx.$queryRaw<MemberOption[]>(Prisma.sql`
-    ${organizationMemberDirectory(organizationId, accountType, Prisma.sql`AND member.id = ANY(${userIds}::uuid[])`)}
+    ${organizationMemberDirectory(organizationId, accountType, Prisma.sql`AND member.id = ANY(${userIds}::uuid[])`, accountType === 'SUPPLIER')}
     SELECT * FROM directory`) : [];
   const issues: { path: string; message: string }[] = [];
   for (const { row, index, userId, assignmentId } of changed) {

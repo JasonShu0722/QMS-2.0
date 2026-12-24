@@ -4,6 +4,7 @@ import { isUUID } from 'class-validator';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AdminMutationService, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
@@ -148,15 +149,17 @@ export class CustomerComplaintAnalysisService {
       else if (existing && section === 'FAE') { await this.writer(tx, actor, existing, source); departmentId = existing.departmentId; }
       else await this.dispatcher(tx, actor, source);
       const search = query.search?.trim();
+      const revealEmployeeNumber = canReadEmployeeNumber(await adminPermissions(tx, actor.id, organizationId));
       const users = await tx.user.findMany({ where: { organizationId, accountType: 'INTERNAL', status: 'ACTIVE',
-        ...(search ? { OR: [{ username: { contains: search, mode: 'insensitive' as const } }, { fullName: { contains: search, mode: 'insensitive' as const } }] } : {}) }, select: { id: true }, orderBy: { id: 'asc' } });
+        ...(search ? { OR: [...(revealEmployeeNumber ? [{ username: { contains: search, mode: 'insensitive' as const } }] : []), { fullName: { contains: search, mode: 'insensitive' as const } }] } : {}) }, select: { id: true }, orderBy: { id: 'asc' } });
       const result = [];
       for (const user of users) {
         const permissions = await adminPermissions(tx, user.id, organizationId);
         if ([LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write, ANALYSIS_PERMISSIONS[section]].some(code => !permissions.includes(code))) continue;
         for (const assignment of await this.organizations.currentAssignments(user.id, organizationId, new Date(), tx)) {
           if (!assignment.department || departmentId && assignment.department.id !== departmentId) continue;
-          result.push(await this.candidate(tx, organizationId, user.id, assignment.id, section));
+          const candidate = await this.candidate(tx, organizationId, user.id, assignment.id, section);
+          result.push({ ...candidate, username: projectEmployeeNumber(candidate.username, revealEmployeeNumber) });
         }
       }
       return result.slice(query.offset ?? 0, query.limit === undefined ? undefined : (query.offset ?? 0) + query.limit);

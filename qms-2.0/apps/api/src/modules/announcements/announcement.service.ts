@@ -1,6 +1,7 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../database/prisma.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { AdminMutationService, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 
@@ -129,13 +130,14 @@ export class AnnouncementService {
   async audienceUsers(actor: AdminActor) {
     const organizationId = this.scope(actor);
     return this.prisma.$transaction(async (transaction) => {
-      await assertAdminAccess(transaction, actor, organizationId, 'announcement:manage');
+      const grants = await assertAdminAccess(transaction, actor, organizationId, 'announcement:manage');
+      const canRead = canReadEmployeeNumber(grants);
       const where = { organizationId, status: 'ACTIVE' as const, accountType: 'INTERNAL' as const };
       const [total, users] = await Promise.all([
         transaction.user.count({ where }),
-        transaction.user.findMany({ where, select: { id: true, username: true }, orderBy: { username: 'asc' }, take: 1000 }),
+        transaction.user.findMany({ where, select: { id: true, username: true, fullName: true }, orderBy: [{ fullName: 'asc' }, { id: 'asc' }], take: 1000 }),
       ]);
-      return { items: users, total };
+      return { items: users.map(user => ({ ...user, username: projectEmployeeNumber(user.username, canRead) })), total };
     });
   }
 

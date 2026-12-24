@@ -71,10 +71,13 @@ describe('authorized audit queries on PostgreSQL', () => {
       const page = await service.list(actor, { resourceType: 'SummaryTest' });
       const same = page.items.find((entry) => entry.actorUserId === sameId)!;
       expect(same.actionLabel).toBe('更新用户');
-      expect(same.actorSummary).toEqual({ username: `${prefix}-disabled`, accountType: 'INTERNAL', organizationName: 'Audit test' });
+      expect(same.actorSummary).toEqual({ username: '******', accountType: 'INTERNAL', organizationName: 'Audit test' });
       expect(page.items.find((entry) => entry.actorUserId === foreignId)?.actorSummary).toBeNull();
       expect(page.items.find((entry) => entry.actorUserId === null)).toMatchObject({ actionLabel: 'UNKNOWN_ACTION', actorSummary: null });
-      expect(JSON.stringify(page)).not.toMatch(/foreign-secret|never-project-password|private.test|passwordHash|email/);
+      expect(JSON.stringify(page)).not.toMatch(/disabled|foreign-secret|never-project-password|private.test|passwordHash|email/);
+      const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'account:users:update' } });
+      await prisma.rolePermission.create({ data: { roleId, permissionId: permission.id } });
+      expect((await service.list(actor, { actorUserId: sameId })).items[0]?.actorSummary?.username).toBe(`${prefix}-disabled`);
       await prisma.user.update({ where: { id: sameId }, data: { username: `${prefix}-renamed` } });
       expect((await service.list(actor, { actorUserId: sameId })).items[0]?.actorSummary?.username).toBe(`${prefix}-renamed`);
       await prisma.user.update({ where: { id: sameId }, data: { organizationId: organizations[1]!, username: `${prefix}-moved-private` } });
@@ -85,6 +88,7 @@ describe('authorized audit queries on PostgreSQL', () => {
       const deleted = (await service.list(actor, { resourceType: 'SummaryTest' })).items.find((entry) => entry.id === same.id)!;
       expect(deleted).toMatchObject({ actorUserId: null, actorSummary: null });
     } finally {
+      await prisma.rolePermission.deleteMany({ where: { roleId, permission: { code: 'account:users:update' } } });
       await prisma.auditEvent.deleteMany({ where: { traceId: summaryTrace } });
       await prisma.user.deleteMany({ where: { id: { in: [sameId, foreignId] } } });
     }

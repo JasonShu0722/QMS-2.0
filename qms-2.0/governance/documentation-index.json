@@ -522,7 +522,7 @@
           },
           {
             "path": "apps/web/src/features/governance/OrganizationWorkspace.test.tsx",
-            "sha256": "56ed0482f6d793e9d3231bccfd0c0fd2672ab8275990d893ffd342303c172bb4"
+            "sha256": "381ee060d6f31909e71c47eeb950a163586d0acc52deeb07db4d92b8845ce166"
           },
           {
             "path": "apps/web/src/features/governance/OrganizationWorkspace.css",
@@ -550,7 +550,7 @@
           },
           {
             "path": "apps/web/src/i18n/Language.tsx",
-            "sha256": "0d6d5377f9a700a3cba061263df96d368584ae48679919db453af423ed85d11b"
+            "sha256": "f7d8f2302b1a9ab6be5a660e5c0b411f301afbf74ccc7ae221086779bb3e5937"
           },
           {
             "path": "apps/web/component-project-preview.html",
@@ -778,11 +778,11 @@
           },
           {
             "path": "apps/web/src/features/governance/PositionMembers.tsx",
-            "sha256": "23f823b4c64d4820321c1bbc6b1cd089011bb0f677e0a73a56f63b44c064dea0"
+            "sha256": "4c4f2f3cb36af410421dad162226e3860419f025ce7ea18997c68c4f919fcf07"
           },
           {
             "path": "apps/web/src/features/admin/UserAdministration.tsx",
-            "sha256": "395e0209b2c5c737bad7dc4ebfa121498fc4758d60780cfee89fc714b62605e6"
+            "sha256": "b647bd77b7419b064b7871efaa0ed0dee35e625c6f08476125821ff071dbc537"
           },
           {
             "path": "apps/web/src/features/attachments/AttachmentCameraDialog.tsx",

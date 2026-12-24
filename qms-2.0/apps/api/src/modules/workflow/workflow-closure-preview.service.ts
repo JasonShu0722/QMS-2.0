@@ -3,6 +3,8 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { adminPermissions } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { effectivePositionAssignmentWhere } from '../../common/security/effective-role-grants.js';
 import { isSecurityConcurrencyConflict, mfaPolicy } from '../../common/security/session-security.js';
 import { OrganizationResponsibilityService } from '../organization/organization-responsibility.service.js';
@@ -23,17 +25,18 @@ export class WorkflowClosurePreviewService {
     if (actor.accountType !== 'INTERNAL') workflowError('ORGANIZATION_SCOPE_DENIED', 403);
     return this.prisma.$transaction(async tx => {
       await this.authorize(tx, actor);
+      const canRead = canReadEmployeeNumber(await adminPermissions(tx, actor.id, actor.organizationId));
       const search = query.search?.trim(); const skip = (query.page - 1) * query.pageSize;
       const assignmentWhere = { organizationId: actor.organizationId, ...effectivePositionAssignmentWhere(), AND: { position: { departmentId: { not: null } } } };
       const departments = await this.responsibilities.workflowDepartmentOptions(tx, actor.organizationId, search, query.pageSize, skip);
       const where: Prisma.UserWhereInput = { organizationId: actor.organizationId, accountType: 'INTERNAL', status: 'ACTIVE',
         positions: { some: { organizationId: actor.organizationId, ...effectivePositionAssignmentWhere(), AND: { position: { departmentId: { not: null } } } } },
-        ...(search ? { OR: [{ username: { contains: search, mode: 'insensitive' } }, { fullName: { contains: search, mode: 'insensitive' } }] } : {}) };
+        ...(search ? { OR: [{ fullName: { contains: search, mode: 'insensitive' } }, ...(canRead ? [{ username: { contains: search, mode: 'insensitive' as const } }] : [])] } : {}) };
       const [users, userTotal] = await Promise.all([tx.user.findMany({ where, select: { id: true, username: true, fullName: true,
-        positions: { where: assignmentWhere, select: { position: { select: { department: { select: { name: true } } } } } } }, orderBy: [{ username: 'asc' }, { id: 'asc' }], take: query.pageSize, skip }), tx.user.count({ where })]);
+        positions: { where: assignmentWhere, select: { position: { select: { department: { select: { name: true } } } } } } }, orderBy: [{ fullName: 'asc' }, { id: 'asc' }], take: query.pageSize, skip }), tx.user.count({ where })]);
       await this.authorize(tx, actor);
       return { departments: departments.items, departmentTotal: departments.total,
-        users: users.map(({ positions, ...user }) => ({ ...user, departmentName: [...new Set(positions.map(assignment => assignment.position.department!.name))].sort().join('、') || null })),
+        users: users.map(({ positions, ...user }) => ({ ...user, username: projectEmployeeNumber(user.username, canRead), departmentName: [...new Set(positions.map(assignment => assignment.position.department!.name))].sort().join('、') || null })),
         userTotal, page: query.page, pageSize: query.pageSize };
     }, { isolationLevel: 'ReadCommitted' });
   }
@@ -46,6 +49,7 @@ export class WorkflowClosurePreviewService {
     try {
       return await this.prisma.$transaction(async tx => {
         await this.authorize(tx, actor);
+        const canRead = canReadEmployeeNumber(await adminPermissions(tx, actor.id, actor.organizationId));
         const section = await tx.department.findFirst({ where: { id: body.responsibleSectionDepartmentId, organizationId: actor.organizationId } });
         if (!section) workflowError('STRUCTURE_REFERENCE_INVALID', 409);
         if (body.domainCode === 'process-quality') {
@@ -57,7 +61,7 @@ export class WorkflowClosurePreviewService {
           if (!plan.duties[0]?.participant) issues.push({ duty: 'PROFESSIONAL', code: 'PARTICIPANT_NOT_ELIGIBLE' });
           const duties = await Promise.all(plan.duties.map(async ({ duty, status, participant }) => {
             const identity = participant && await tx.user.findFirst({ where: { id: participant.userId, organizationId }, select: { username: true, fullName: true } });
-            return { duty, status, participant: identity && participant ? { ...participant, ...identity } : null };
+            return { duty, status, participant: identity && participant ? { ...participant, ...identity, username: projectEmployeeNumber(identity.username, canRead) } : null };
           }));
           await this.authorize(tx, actor);
           return { duties, executionMode: plan.executionMode, samePersonGroups: plan.samePersonGroups, issues,
@@ -87,7 +91,10 @@ export class WorkflowClosurePreviewService {
           ownerUserId: ownerUserId ?? undefined, professional,
           sectionManager: resolved.SECTION_MANAGER ?? null, minister: resolved.MINISTER ?? null });
         await this.authorize(tx, actor);
-        return { ...plan, duties: plan.duties.map(item => ({ ...item, participant: item.participant as WorkflowClosureParticipantDto | null })),
+        return { ...plan, duties: plan.duties.map(item => {
+          const participant = item.participant as WorkflowClosureParticipantDto | null;
+          return { ...item, participant: participant ? { ...participant, username: projectEmployeeNumber(participant.username, canRead) } : null };
+        }),
           previewOnly: true, configurationReady: issues.length === 0, organizationId: actor.organizationId, sectionDepartmentId: section.id, at: at.toISOString(), issues };
       }, { isolationLevel: 'ReadCommitted' });
     } catch (error) {

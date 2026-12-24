@@ -199,9 +199,10 @@ describe('process 8D real domain transactions with managed workflow configuratio
       expect(body).toMatchObject({ total: 2, page: 1, pageSize: 1 });
       expect(next).toMatchObject({ total: 2, page: 2, pageSize: 1 });
       expect([...body.items, ...next.items]).toEqual(expect.arrayContaining([
-        { assignmentId: f.owner.assignment.id, userId: f.owner.user.id, name, username: f.owner.user.username, department: f.section.name, jobTitle: f.owner.position.name },
-        { assignmentId: second.id, userId: f.owner.user.id, name, username: f.owner.user.username, department: f.otherSection.name, jobTitle: f.collaborator.position.name },
+        { assignmentId: f.owner.assignment.id, userId: f.owner.user.id, name, username: '******', department: f.section.name, jobTitle: f.owner.position.name },
+        { assignmentId: second.id, userId: f.owner.user.id, name, username: '******', department: f.otherSection.name, jobTitle: f.collaborator.position.name },
       ]));
+      expect((await get(ownerCookie, `/team-options?search=${encodeURIComponent(f.owner.user.username)}`).expect(200)).body.total).toBe(0);
     } finally { await app.close(); }
   }, 30_000);
 
@@ -318,7 +319,8 @@ describe('process 8D real domain transactions with managed workflow configuratio
     const f = await fixture(), source = await f.source();
     const target = await f.person(f.otherSection.id);
     const query = (input: Partial<ProcessEightDAssignmentOptionsQueryDto>) => Object.assign(new ProcessEightDAssignmentOptionsQueryDto(), input);
-    const initial = query({ sectionDepartmentId: f.section.id, search: f.owner.user.username, pageSize: 1 });
+    await prisma.user.update({ where: { id: f.owner.user.id }, data: { fullName: '制程责任人' } });
+    const initial = query({ sectionDepartmentId: f.section.id, search: '制程责任人', pageSize: 1 });
     expect(await service.assignmentOptions(f.issuer.actor, query({ ...initial, sectionDepartmentId: f.otherSection.id }))).toMatchObject({ users: [], userTotal: 0 });
     expect(await service.assignmentOptions(f.issuer.actor, initial)).toMatchObject({ users: [{ id: f.owner.user.id }], userTotal: 1 });
     const id = String((await service.issue(f.issuer.actor, f.input([source]), randomUUID(), randomUUID())).problem.id);
@@ -328,7 +330,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
     await prisma.rolePermission.deleteMany({ where: { roleId: f.role.id, permission: { code: 'process-quality:issues:reassign' } } });
     const current = await f.read(id);
     expect(await service.read(f.manager.actor, id)).toMatchObject({ allowedActions: expect.arrayContaining(['reassign']) });
-    expect(await service.assignmentOptions(f.manager.actor, query({ action: 'REASSIGN', problemId: id }))).toMatchObject({ users: expect.arrayContaining([{ id: f.manager.user.id, username: f.manager.user.username, fullName: null, departmentName: f.section.name }]), userTotal: 2 });
+    expect(await service.assignmentOptions(f.manager.actor, query({ action: 'REASSIGN', problemId: id }))).toMatchObject({ users: expect.arrayContaining([{ id: f.manager.user.id, username: '******', fullName: null, departmentName: f.section.name }]), userTotal: 2 });
     await expect(service.reassign(f.manager.actor, id, { expectedVersion: current.version, ownerUserId: target.user.id, responsibleSectionDepartmentId: f.section.id }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
     await service.reassign(f.manager.actor, id, { expectedVersion: current.version, ownerUserId: f.manager.user.id, responsibleSectionDepartmentId: f.section.id }, randomUUID(), randomUUID());
     expect(await f.read(id)).toMatchObject({ ownerUserId: f.manager.user.id, analysisCompletedAt: current.analysisCompletedAt });
@@ -394,7 +396,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
     ]));
     expect(await rounds.eligibleDuties(f.manager.actor)).toEqual([]);
     expect(await rounds.eligibleDuties(f.issuer.actor)).toEqual([expect.objectContaining({ problemId: id, duty: 'PROFESSIONAL' })]);
-    expect(await service.flowRecords(f.owner.actor, id)).toContainEqual({ occurredAt: expect.any(String), person: '系统', content: `${f.manager.user.username}为问题负责人，跳过管理审核` });
+    expect(await service.flowRecords(f.owner.actor, id)).toContainEqual({ occurredAt: expect.any(String), person: '系统', content: `******为问题负责人，跳过管理审核` });
   }, 120_000);
 
   it('lets an appointment-free platform admin issue and professionally approve when no management reviewer can be found', async () => {
@@ -418,12 +420,12 @@ describe('process 8D real domain transactions with managed workflow configuratio
     expect(await f.read(id)).toMatchObject({ status: 'CLOSED' });
     const records = await service.flowRecords(f.owner.actor, id);
     expect(records).toEqual(expect.arrayContaining([
-      { occurredAt: expect.any(String), person: admin.user.username, content: '发起制程 8D' },
-      { occurredAt: expect.any(String), person: f.owner.user.username, content: '提交关闭审核' },
-      { occurredAt: expect.any(String), person: '系统', content: `专业审核派给${admin.user.username}` },
+      { occurredAt: expect.any(String), person: '******', content: '发起制程 8D' },
+      { occurredAt: expect.any(String), person: '******', content: '提交关闭审核' },
+      { occurredAt: expect.any(String), person: '系统', content: `专业审核派给******` },
       { occurredAt: expect.any(String), person: '系统', content: expect.stringContaining('跳过管理审核') },
-      { occurredAt: expect.any(String), person: admin.user.username, content: '专业审核通过：核验完成' },
-      { occurredAt: expect.any(String), person: admin.user.username, content: '关闭制程 8D' },
+      { occurredAt: expect.any(String), person: '******', content: '专业审核通过：核验完成' },
+      { occurredAt: expect.any(String), person: '******', content: '关闭制程 8D' },
     ]));
     expect(records.filter(record => record.content === '专业审核通过：核验完成')).toHaveLength(1);
     const app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication();
@@ -508,10 +510,10 @@ describe('process 8D real domain transactions with managed workflow configuratio
     const second = await decide('MINISTER', first.version, '同意关闭');
     expect(second.status).toBe('APPROVED');
     expect(await service.flowRecords(f.owner.actor, id)).toEqual(expect.arrayContaining([
-      { occurredAt: expect.any(String), person: '系统', content: `专业审核派给${f.issuer.user.username}` },
-      { occurredAt: expect.any(String), person: '系统', content: `管理审核派给${f.issuer.user.username}` },
-      { occurredAt: expect.any(String), person: f.issuer.user.username, content: '专业审核通过：已核验对策' },
-      { occurredAt: expect.any(String), person: f.issuer.user.username, content: '管理审核通过：同意关闭' },
+      { occurredAt: expect.any(String), person: '系统', content: `专业审核派给******` },
+      { occurredAt: expect.any(String), person: '系统', content: `管理审核派给******` },
+      { occurredAt: expect.any(String), person: '******', content: '专业审核通过：已核验对策' },
+      { occurredAt: expect.any(String), person: '******', content: '管理审核通过：同意关闭' },
     ]));
   }, 120_000);
 
@@ -552,7 +554,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
     await service.submit(f.owner.actor, id, { expectedVersion: report.version }, randomUUID(), randomUUID());
     expect(await rounds.readProjection(prisma, f.organization.id, id)).toMatchObject({ roundNumber: 2,
       duties: expect.arrayContaining([expect.objectContaining({ duty: 'SECTION_MANAGER', userId: alternate.user.id })]) });
-    expect(await service.flowRecords(f.owner.actor, id)).toContainEqual({ occurredAt: expect.any(String), person: f.manager.user.username,
+    expect(await service.flowRecords(f.owner.actor, id)).toContainEqual({ occurredAt: expect.any(String), person: '******',
       content: '管理审核退回：补充验证证据' });
   }, 120_000);
 
@@ -636,7 +638,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
     ]);
   }, 120_000);
 
-  it('reads authorized followup names without management grants or full reports, falls back to username and denies revoked readers', async () => {
+  it('reads authorized followup names without management grants or full reports, masks missing names and denies revoked readers', async () => {
     const f = await fixture(), id = await f.issue();
     await prisma.user.update({ where: { id: f.owner.user.id }, data: { fullName: '实际负责人' } });
     const summary = () => prisma.$transaction(async tx => {
@@ -652,7 +654,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
         analysisCompletedAt: null, submittedAt: null,
       });
       await prisma.user.update({ where: { id: f.owner.user.id }, data: { fullName: '  ' } });
-      expect((await summary()).fields!.find(field => field.key === 'ownerName')!.value).toBe(f.owner.user.username);
+      expect((await summary()).fields!.find(field => field.key === 'ownerName')!.value).toBe('******');
       const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'process-quality:issues:read' } });
       await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: f.role.id, permissionId: permission.id } } });
       await expect(summary()).rejects.toMatchObject({ status: 403 });
@@ -708,8 +710,8 @@ describe('process 8D real domain transactions with managed workflow configuratio
     expect(audits).toHaveLength(2);
     const flow = await service.flowRecords(f.owner.actor, problemId);
     expect(flow).toEqual(expect.arrayContaining([
-      expect.objectContaining({ person: f.issuer.user.username, content: `新增关联来源（2 条）：${[first.id, second.id].sort().map(id => id === first.id ? '原始批次压伤' : '端面裂纹').join('、')}` }),
-      expect.objectContaining({ person: f.issuer.user.username, content: '移除关联来源（1 条）：原始批次压伤' }),
+      expect.objectContaining({ person: '******', content: `新增关联来源（2 条）：${[first.id, second.id].sort().map(id => id === first.id ? '原始批次压伤' : '端面裂纹').join('、')}` }),
+      expect.objectContaining({ person: '******', content: '移除关联来源（1 条）：原始批次压伤' }),
     ]));
     expect(flow.map(entry => entry.content).join('\n')).not.toMatch(/台账后续修改|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i);
     await prisma.rolePermission.deleteMany({ where: { roleId: f.role.id, permission: { code: 'process-quality:defects:read' } } });
@@ -811,7 +813,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
     expect(page.items.map(item => item.id)).toEqual(expect.arrayContaining([id, activeId]));
     expect(page.items.find(item => item.id === id)).toMatchObject({ status: 'ARCHIVED', summary: { domainUiKey: 'process-eight-d', fields: expect.arrayContaining([
       { key: 'stage', label: '当前阶段', value: '已归档' },
-      { key: 'ownerName', label: '负责人', value: f.owner.user.username },
+      { key: 'ownerName', label: '负责人', value: '******' },
       { key: 'responsibleSectionName', label: '责任科室', value: f.section.name },
       { key: 'analysisDueAt', label: '分析期限', value: '2026-11-01T00:00:00.000Z' },
     ]) } });
@@ -905,7 +907,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
     if (operation === 'LIST') {
       const page = await query.list(home.issuer.actor, { organizationId: target.organization.id, domainCode: 'process-quality' });
       expect(page).toMatchObject({ total: 1, items: [{ id, organizationId: target.organization.id, summary: { fields: expect.arrayContaining([
-        { key: 'ownerName', label: '负责人', value: target.owner.user.username },
+        { key: 'ownerName', label: '负责人', value: '******' },
       ]) } }] });
       const problem = await prisma.problemIndex.findUniqueOrThrow({ where: { id } });
       await prisma.$transaction(tx => problems.archive(tx, target.organization.id, id, problem.version, target.issuer.user.id));
@@ -1256,10 +1258,12 @@ describe('process 8D real domain transactions with managed workflow configuratio
     try {
       await app.init();
       const cookie = `qms_session=${await app.get(SessionService).create(f.owner.user.id, app.get(PrismaService), { reauthenticated: true, mfaVerified: true })}`;
+      await prisma.user.update({ where: { id: direct.user.id }, data: { fullName: '直属协作人员' } });
       const options = async (action = 'COLLABORATORS', extra: Record<string, string> = {}) => (await request(app.getHttpServer())
-        .get(`/api/v1/process-quality/eight-d/assignment-options?${new URLSearchParams({ action, ...(action === 'ISSUE' ? {} : { problemId: id }), search: direct.user.username, pageSize: '1', ...extra })}`)
+        .get(`/api/v1/process-quality/eight-d/assignment-options?${new URLSearchParams({ action, ...(action === 'ISSUE' ? {} : { problemId: id }), search: '直属协作人员', pageSize: '1', ...extra })}`)
         .set('Cookie', cookie).expect(200)).body;
-      expect(await options()).toMatchObject({ users: [{ id: direct.user.id, username: direct.user.username, fullName: null }], userTotal: 1 });
+      expect(await options()).toMatchObject({ users: [{ id: direct.user.id, username: '******', fullName: '直属协作人员' }], userTotal: 1 });
+      expect(await options('COLLABORATORS', { search: direct.user.username })).toMatchObject({ users: [], userTotal: 0 });
       expect(await options('COLLABORATORS', { page: '2' })).toMatchObject({ users: [], userTotal: 1 });
       expect(await options('COLLABORATORS', { sectionDepartmentId: f.section.id })).toMatchObject({ users: [], userTotal: 0 });
       for (const action of ['ISSUE', 'REASSIGN']) expect(await options(action)).toMatchObject({ users: [], userTotal: 0 });
@@ -1286,22 +1290,22 @@ describe('process 8D real domain transactions with managed workflow configuratio
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: f.role.id, permissionId: workflowManage.id } } });
     const query = (input: Partial<ProcessEightDAssignmentOptionsQueryDto>) => Object.assign(new ProcessEightDAssignmentOptionsQueryDto(), input);
     const selected = await service.assignmentOptions(f.issuer.actor, query({ sectionDepartmentId: f.section.id, search: f.owner.user.username }));
-    expect(selected.users).toEqual([{ id: f.owner.user.id, username: f.owner.user.username, fullName: null, departmentName: f.section.name }]);
-    expect(selected.userTotal).toBe(1);
-    expect(Object.keys(selected.users[0]!).sort()).toEqual(['departmentName', 'fullName', 'id', 'username']);
+    expect(selected).toMatchObject({ users: [], userTotal: 0 });
     await prisma.user.update({ where: { id: f.owner.user.id }, data: { fullName: '张三' } });
     const named = await service.assignmentOptions(f.issuer.actor, query({ sectionDepartmentId: f.section.id, search: '张', pageSize: 1 }));
-    expect(named).toMatchObject({ users: [{ id: f.owner.user.id, username: f.owner.user.username, fullName: '张三', departmentName: f.section.name }], userTotal: 1 });
+    expect(named).toMatchObject({ users: [{ id: f.owner.user.id, username: '******', fullName: '张三', departmentName: f.section.name }], userTotal: 1 });
+    expect(Object.keys(named.users[0]!).sort()).toEqual(['departmentName', 'fullName', 'id', 'username']);
     expect(selected.departments.every(department => [f.section.id, f.department.id, f.otherSection.id].includes(department.id))).toBe(true);
     const page = await service.assignmentOptions(f.issuer.actor, query({ sectionDepartmentId: f.section.id, pageSize: 1, page: 2 }));
     expect(page.users).toHaveLength(1); expect(page.userTotal).toBe(2);
     const outsider = await service.assignmentOptions(f.issuer.actor, query({ sectionDepartmentId: other.section.id }));
     expect(outsider.users).toEqual([]); expect(outsider.userTotal).toBe(0);
     const id = await f.issue();
-    const collaborators = await service.assignmentOptions(f.owner.actor, query({ action: 'COLLABORATORS', problemId: id, search: f.collaborator.user.username }));
+    await prisma.user.update({ where: { id: f.collaborator.user.id }, data: { fullName: '制程协作人员' } });
+    const collaborators = await service.assignmentOptions(f.owner.actor, query({ action: 'COLLABORATORS', problemId: id, search: '制程协作人员' }));
     expect(collaborators.users.map(user => user.id)).toEqual([f.collaborator.user.id]);
     await prisma.userPosition.update({ where: { id: f.collaborator.assignment.id }, data: { endedAt: new Date(Date.now() - 1_000) } });
-    expect((await service.assignmentOptions(f.owner.actor, query({ action: 'COLLABORATORS', problemId: id, search: f.collaborator.user.username }))).userTotal).toBe(0);
+    expect((await service.assignmentOptions(f.owner.actor, query({ action: 'COLLABORATORS', problemId: id, search: '制程协作人员' }))).userTotal).toBe(0);
     await expect(service.assignmentOptions(f.collaborator.actor, query({ action: 'COLLABORATORS', problemId: id }))).rejects.toMatchObject({ status: 403 });
     const issuePermission = await prisma.permission.findUniqueOrThrow({ where: { code: 'process-quality:issues:issue' } });
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: f.role.id, permissionId: issuePermission.id } } });
@@ -1450,7 +1454,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
     const closedSummary = await followup();
     expect(closedSummary.fields).toEqual(expect.arrayContaining([
       { key: 'stage', label: '当前阶段', value: '已关闭' },
-      { key: 'ownerName', label: '负责人', value: f.owner.user.username },
+      { key: 'ownerName', label: '负责人', value: '******' },
       { key: 'analysisDueAt', label: '分析期限', value: closed.analysisDueAt },
       { key: 'submittedAt', label: '完整提交时间', value: closed.submittedAt },
     ]));
@@ -1528,9 +1532,9 @@ describe('process 8D real domain transactions with managed workflow configuratio
     expect((await rounds.readProjection(prisma, f.organization.id, id))!.duties).toEqual(signed.duties);
     expect((await f.read(id)).contentVersion).toBe(before.contentVersion);
     expect(await service.flowRecords(f.owner.actor, id)).toEqual(expect.arrayContaining([
-      { occurredAt: expect.any(String), person: f.owner.user.username, content: `关闭期限：申请延期至 ${requestedDueAt}：Keep the original deadline until both actual approvals` },
-      { occurredAt: expect.any(String), person: f.manager.user.username, content: expect.stringContaining('关闭期限：管理审核通过') },
-      { occurredAt: expect.any(String), person: f.issuer.user.username, content: expect.stringContaining('关闭期限：专业审核通过，延期生效') },
+      { occurredAt: expect.any(String), person: '******', content: `关闭期限：申请延期至 ${requestedDueAt}：Keep the original deadline until both actual approvals` },
+      { occurredAt: expect.any(String), person: '******', content: expect.stringContaining('关闭期限：管理审核通过') },
+      { occurredAt: expect.any(String), person: '******', content: expect.stringContaining('关闭期限：专业审核通过，延期生效') },
     ]));
   }, 120_000);
 
@@ -1617,7 +1621,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
     expect(audited.metadata).not.toHaveProperty('reason');
     expect(audited.metadata).toMatchObject({ previousSeverity: 'LOW', severity: 'HIGH' });
     expect(await service.flowRecords(f.owner.actor, id)).toContainEqual(expect.objectContaining({
-      person: f.issuer.user.username, content: '调整风险：低风险 → 高风险',
+      person: '******', content: '调整风险：低风险 → 高风险',
     }));
     expect(await service.risk(f.issuer.actor, id, input, randomUUID(), key)).toEqual(changed);
     expect(await prisma.outboxEvent.count({ where: { aggregateId: id, eventType: 'PROCESS_EIGHT_D_CHANGED' } })).toBe(1);

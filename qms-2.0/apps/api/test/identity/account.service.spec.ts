@@ -53,7 +53,7 @@ describe('account center service', () => {
     prisma.user.update.mockResolvedValue({ securityVersion: 2 });
   });
 
-  it('returns a safe profile without the password hash', async () => {
+  it('returns a safe profile without the employee number or password hash', async () => {
     prisma.user.findUnique.mockResolvedValue({
       id: 'user-1', username: 'alice', email: 'alice@example.test', accountType: 'INTERNAL',
       fullName: null, phone: null, profileVersion: 1, emailVerifiedAt: null,
@@ -62,7 +62,7 @@ describe('account center service', () => {
     });
 
     await expect(service.profile('user-1')).resolves.toEqual({
-      id: 'user-1', username: 'alice', email: 'alice@example.test', accountType: 'INTERNAL',
+      id: 'user-1', username: '******', email: 'alice@example.test', accountType: 'INTERNAL',
       fullName: null, phone: null, profileVersion: 1, emailVerifiedAt: null,
       status: 'ACTIVE', mfaEnabled: false, avatarFileId: null, avatarVersion: 1, organization: { id: 'org-1', code: 'internal', name: 'Internal' },
     });

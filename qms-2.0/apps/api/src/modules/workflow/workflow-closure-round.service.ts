@@ -491,8 +491,8 @@ export class WorkflowClosureRoundService {
   }
 
   private async processDisplayName(tx: Prisma.TransactionClient, organizationId: string, userId: string) {
-    const user = await tx.user.findFirst({ where: { id: userId, organizationId }, select: { fullName: true, username: true } });
-    return user?.fullName?.trim() || user?.username || userId;
+    const user = await tx.user.findFirst({ where: { id: userId, organizationId }, select: { fullName: true } });
+    return user?.fullName?.trim() || '******';
   }
 
   private async recordProcessDispatch(tx: Prisma.TransactionClient, organizationId: string, plan: WorkflowClosurePlan): Promise<WorkflowClosureFlowRecord[]> {

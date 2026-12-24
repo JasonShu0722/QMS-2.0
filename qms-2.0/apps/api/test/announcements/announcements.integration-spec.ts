@@ -45,6 +45,13 @@ describe('announcements on PostgreSQL', () => {
 
   afterAll(async () => prisma.$disconnect());
 
+  it('keeps selected recipients identifiable without disclosing employee numbers to announcement editors', async () => {
+    await prisma.user.update({ where: { id: recipientId }, data: { fullName: '公告接收测试人员' } });
+    const list = await service.audienceUsers(publisher);
+    expect(list.items).toContainEqual({ id: recipientId, username: '******', fullName: '公告接收测试人员' });
+    expect(list.items.some(user => user.id === outsiderId)).toBe(false);
+  });
+
   it('rejects an explicit organization outside the authenticated user scope at the unread-count endpoint', async () => {
     const app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication();
     try {

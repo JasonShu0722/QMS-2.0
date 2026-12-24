@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { HttpException, Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { AdminMutationService, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { adminPermissions, AdminMutationService, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, employeeNumberMask, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { ProblemIndexService } from '../problem-index/problem-index.service.js';
 import { WorkflowRuntimeService } from '../workflow/workflow-runtime.service.js';
@@ -59,9 +60,9 @@ export class NewProductQualityService {
     return actor.scopeOrganizationId ?? actor.organizationId;
   }
 
-  private async read<Result>(actor: AdminActor, work: (tx: AdminTransaction, organizationId: string) => Promise<Result>, isolationLevel: Prisma.TransactionIsolationLevel = 'ReadCommitted'): Promise<Result> {
+  private async read<Result>(actor: AdminActor, work: (tx: AdminTransaction, organizationId: string, grants: readonly string[]) => Promise<Result>, isolationLevel: Prisma.TransactionIsolationLevel = 'ReadCommitted'): Promise<Result> {
     const organizationId = this.scope(actor);
-    return this.prisma.$transaction(async (tx) => { await assertAdminAccess(tx, actor, organizationId, READ); return work(tx, organizationId); }, { isolationLevel });
+    return this.prisma.$transaction(async (tx) => work(tx, organizationId, await assertAdminAccess(tx, actor, organizationId, READ)), { isolationLevel });
   }
 
   private async record(tx: AdminTransaction, actor: AdminActor, organizationId: string, action: string, resourceType: string, resourceId: string, traceId: string) {
@@ -87,7 +88,7 @@ export class NewProductQualityService {
 
   async projectDetail(actor: AdminActor, projectId: string) {
     const id = uuid(projectId);
-    return this.read(actor, async (tx, organizationId) => {
+    return this.read(actor, async (tx, organizationId, grants) => {
       const [project] = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM new_product_projects WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid`);
       if (!project) fail('NEW_PRODUCT_PROJECT_NOT_FOUND', 404);
       const stages = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM new_product_stages WHERE project_id = ${id}::uuid AND organization_id = ${organizationId}::uuid ORDER BY created_at, id`);
@@ -97,7 +98,7 @@ export class NewProductQualityService {
       if (selected_defects.length) await NewProductEightDSourceService.assertRead(tx, actor, organizationId);
       const [handover] = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM new_product_handovers WHERE project_id = ${id}::uuid AND organization_id = ${organizationId}::uuid`);
       const [earlyFlow] = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT flow.*, release.decision AS release_decision, release.note AS release_note, release.evidence_object_id AS release_evidence_object_id, release.decided_by_id AS release_decided_by_id, release.decided_at AS release_decided_at, release.flow_version AS release_flow_version FROM new_product_early_flows flow LEFT JOIN new_product_early_flow_releases release ON release.early_flow_id = flow.id AND release.organization_id = flow.organization_id AND release.flow_version = flow.version WHERE flow.project_id = ${id}::uuid AND flow.organization_id = ${organizationId}::uuid`);
-      const issues = await this.issueList(tx, organizationId, id);
+      const issues = await this.issueList(tx, organizationId, id, canReadEmployeeNumber(grants));
       return { ...project, stages, lessons, batches, selected_defects, handover: handover ?? null, early_flow: earlyFlow ? this.earlyFlowDto(earlyFlow) : null, issues };
     });
   }
@@ -112,8 +113,8 @@ export class NewProductQualityService {
     };
   }
 
-  private async issueList(tx: AdminTransaction, organizationId: string, projectId: string) {
-    const items = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT issue.*, owner.username AS owner_username FROM new_product_issues issue LEFT JOIN users owner ON owner.id = issue.owner_user_id AND owner.organization_id = issue.organization_id WHERE issue.project_id = ${projectId}::uuid AND issue.organization_id = ${organizationId}::uuid ORDER BY issue.created_at, issue.id`);
+  private async issueList(tx: AdminTransaction, organizationId: string, projectId: string, canRead: boolean) {
+    const items = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT issue.*, CASE WHEN owner.id IS NULL THEN NULL WHEN ${canRead} OR owner.account_type = 'SUPPLIER' THEN owner.username ELSE ${employeeNumberMask} END AS owner_username FROM new_product_issues issue LEFT JOIN users owner ON owner.id = issue.owner_user_id AND owner.organization_id = issue.organization_id WHERE issue.project_id = ${projectId}::uuid AND issue.organization_id = ${organizationId}::uuid ORDER BY issue.created_at, issue.id`);
     const [counts] = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'OPEN')::int AS open, count(*) FILTER (WHERE status = 'ESCALATED')::int AS escalated, count(*) FILTER (WHERE status = 'IN_PROGRESS')::int AS in_progress, count(*) FILTER (WHERE status = 'VERIFIED')::int AS verified, count(*) FILTER (WHERE status = 'CLOSED')::int AS closed FROM new_product_issues WHERE project_id = ${projectId}::uuid AND organization_id = ${organizationId}::uuid`);
     const internalEightDIssues = await this.projectEightDIssues(tx, organizationId, projectId);
     const count = (status: string) => internalEightDIssues.filter(issue => issue.status === status).length;
@@ -136,10 +137,10 @@ export class NewProductQualityService {
 
   async issueListForProject(actor: AdminActor, projectId: string) {
     const id = uuid(projectId);
-    return this.read(actor, async (tx, organizationId) => {
+    return this.read(actor, async (tx, organizationId, grants) => {
       const [project] = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT id FROM new_product_projects WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid`);
       if (!project) fail('NEW_PRODUCT_PROJECT_NOT_FOUND', 404);
-      return this.issueList(tx, organizationId, id);
+      return this.issueList(tx, organizationId, id, canReadEmployeeNumber(grants));
     });
   }
 
@@ -559,7 +560,8 @@ export class NewProductQualityService {
     if (!Number.isSafeInteger(query.page) || query.page < 1 || !Number.isSafeInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 100
       || query.search !== undefined && (typeof query.search !== 'string' || query.search.length > 200)) fail('NEW_PRODUCT_INPUT_INVALID', 400);
     return this.read(actor, async (tx, organizationId) => {
-      await assertAdminAccess(tx, actor, organizationId, WRITE);
+      const grants = await assertAdminAccess(tx, actor, organizationId, WRITE);
+      const canRead = canReadEmployeeNumber(grants);
       const [issue] = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT issue.status, project.status AS project_status FROM new_product_issues issue
         JOIN new_product_projects project ON project.id = issue.project_id AND project.organization_id = issue.organization_id
         WHERE issue.id = ${id}::uuid AND issue.organization_id = ${organizationId}::uuid`);
@@ -568,30 +570,33 @@ export class NewProductQualityService {
       if (issue.project_status !== 'ACTIVE') fail('NEW_PRODUCT_PROJECT_ARCHIVED', 409);
       const search = query.search?.trim();
       const where: Prisma.UserWhereInput = { organizationId, accountType: 'INTERNAL', status: 'ACTIVE',
-        ...(search ? { OR: [{ username: { contains: search, mode: 'insensitive' } }, { fullName: { contains: search, mode: 'insensitive' } }] } : {}) };
+        ...(search ? { OR: [{ fullName: { contains: search, mode: 'insensitive' } }, ...(canRead ? [{ username: { contains: search, mode: 'insensitive' as const } }] : [])] } : {}) };
       const [users, total] = await Promise.all([tx.user.findMany({ where, select: { id: true, username: true, fullName: true,
         positions: { where: { organizationId, ...effectivePositionAssignmentWhere() }, select: { position: { select: { department: { select: { name: true } } } } } } },
-        orderBy: [{ username: 'asc' }, { id: 'asc' }], take: query.pageSize, skip: (query.page - 1) * query.pageSize }), tx.user.count({ where })]);
-      return { items: users.map(({ positions, ...user }) => ({ ...user, departmentName: [...new Set(positions.flatMap(assignment => assignment.position.department ? [assignment.position.department.name] : []))].sort().join('、') || null })),
+        orderBy: [{ fullName: 'asc' }, { id: 'asc' }], take: query.pageSize, skip: (query.page - 1) * query.pageSize }), tx.user.count({ where })]);
+      return { items: users.map(({ positions, ...user }) => ({ ...user, username: projectEmployeeNumber(user.username, canRead), departmentName: [...new Set(positions.flatMap(assignment => assignment.position.department ? [assignment.position.department.name] : []))].sort().join('、') || null })),
         total, page: query.page, pageSize: query.pageSize };
     });
   }
 
   async assignIssue(actor: AdminActor, issueId: string, input: { expectedVersion: number; assigneeUserId: string }, traceId: string, key?: string) {
     const organizationId = this.scope(actor); const id = uuid(issueId); const expectedVersion = version(input.expectedVersion); const assignee = uuid(input.assigneeUserId);
-    return this.mutations.run({ actor, organizationId, key, traceId, action: 'NEW_PRODUCT_ISSUE_ASSIGNED', payload: { id, expectedVersion, assignee }, permission: WRITE }, async (tx) => {
+    const result = await this.mutations.run({ actor, organizationId, key, traceId, action: 'NEW_PRODUCT_ISSUE_ASSIGNED', payload: { id, expectedVersion, assignee }, permission: WRITE }, async (tx) => {
       const [issue] = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM new_product_issues WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`);
       if (!issue) fail('NEW_PRODUCT_ISSUE_NOT_FOUND', 404);
       if (issue.version !== expectedVersion || !['OPEN', 'ESCALATED'].includes(issue.status)) fail('NEW_PRODUCT_ISSUE_STATE_INVALID', 409);
       const [project] = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT status FROM new_product_projects WHERE id = ${issue.project_id}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`);
       if (project?.status !== 'ACTIVE') fail('NEW_PRODUCT_PROJECT_ARCHIVED', 409);
-      const [user] = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT id, username FROM users WHERE id = ${assignee}::uuid AND organization_id = ${organizationId}::uuid AND account_type = 'INTERNAL' AND status = 'ACTIVE'`);
+      const [user] = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT id FROM users WHERE id = ${assignee}::uuid AND organization_id = ${organizationId}::uuid AND account_type = 'INTERNAL' AND status = 'ACTIVE'`);
       if (!user) fail('NEW_PRODUCT_ISSUE_ASSIGNEE_INVALID', 400);
       const [row] = await tx.$queryRaw<Row[]>(Prisma.sql`UPDATE new_product_issues SET owner_user_id = ${assignee}::uuid, status = 'IN_PROGRESS', version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ${id}::uuid AND organization_id = ${organizationId}::uuid AND version = ${expectedVersion} RETURNING *`);
       if (!row) fail('CONCURRENCY_CONFLICT', 409);
       await this.record(tx, actor, organizationId, 'NEW_PRODUCT_ISSUE_ASSIGNED', 'NewProductIssue', id, traceId);
-      return { ...this.issueDto(row), owner_username: user.username };
+      return this.issueDto(row);
     });
+    const canRead = canReadEmployeeNumber(await adminPermissions(this.prisma, actor.id, organizationId));
+    const owner = canRead ? await this.prisma.user.findFirst({ where: { id: assignee, organizationId, deletedAt: null }, select: { username: true } }) : null;
+    return { ...result, owner_username: canRead ? owner?.username ?? null : employeeNumberMask };
   }
 
   async recordIssueMeasure(actor: AdminActor, issueId: string, input: { expectedVersion: number; measurePlan: string; measureDueAt?: string }, traceId: string, key?: string) {

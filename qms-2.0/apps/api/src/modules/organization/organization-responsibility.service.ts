@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../database/prisma.service.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import { AdminMutationService, adminError, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { AdminMutationService, adminError, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, employeeNumberMask, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { assertRecentAuthentication, isSecurityConcurrencyConflict } from '../../common/security/session-security.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { AdministrativeIdentityReadModel } from '../identity/administrative-identity-read-model.js';
@@ -82,15 +83,17 @@ export class OrganizationResponsibilityService {
   }
 
   async workflowAppointmentOptions(tx: AdminTransaction, organizationId: string,
-    query: { departmentId?: string; search?: string; limit: number; offset: number }, requiredPermissions: readonly string[]) {
+    query: { departmentId?: string; search?: string; limit: number; offset: number }, requiredPermissions: readonly string[], viewerId?: string) {
     await this.activeOrganization(tx, organizationId);
     if (!Number.isSafeInteger(query.limit) || query.limit < 1 || query.limit > 100 || !Number.isSafeInteger(query.offset)
       || query.offset < 0 || query.offset > 10000 || requiredPermissions.length < 1 || requiredPermissions.length > 10) adminError('ORGANIZATION_DIRECTORY_QUERY_INVALID', 400);
     const pattern = `%${query.search?.replace(/[\\%_]/g, '\\$&') ?? ''}%`;
+    const reveal = await this.canReadNumbers(tx, organizationId, viewerId);
+    const order = reveal ? Prisma.sql`username` : Prisma.sql`"fullName"`;
     type Item = { assignmentId: string; userId: string; username: string; fullName: string | null; positionName: string; departmentId: string; departmentName: string };
     const [page] = await tx.$queryRaw<{ items: Item[]; total: number }[]>(Prisma.sql`
       WITH identity_users AS (${this.identity.workflowEligibleUsers(organizationId)}), eligible AS MATERIALIZED (
-        SELECT a.id AS "assignmentId", u.id AS "userId", u.username, u.full_name AS "fullName",
+        SELECT a.id AS "assignmentId", u.id AS "userId", ${reveal ? Prisma.sql`u.username` : Prisma.sql`${employeeNumberMask}::text`} AS username, u.full_name AS "fullName",
           pos.name AS "positionName", dept.id AS "departmentId", dept.name AS "departmentName"
         FROM user_positions a JOIN identity_users u ON u.id = a.user_id
         JOIN positions pos ON pos.id = a.position_id AND pos.organization_id = a.organization_id
@@ -100,11 +103,11 @@ export class OrganizationResponsibilityService {
           AND pos.status = 'ACTIVE' AND dept.status = 'ACTIVE'
           AND pos.deleted_at IS NULL AND dept.deleted_at IS NULL AND NOT pos.configuration_required AND NOT dept.configuration_required
           ${query.departmentId ? Prisma.sql`AND dept.id = ${query.departmentId}::uuid` : Prisma.empty}
-          ${query.search ? Prisma.sql`AND (u.username ILIKE ${pattern} OR u.full_name ILIKE ${pattern} OR pos.name ILIKE ${pattern})` : Prisma.empty}
+          ${query.search ? Prisma.sql`AND (${reveal ? Prisma.sql`u.username ILIKE ${pattern} OR ` : Prisma.empty}u.full_name ILIKE ${pattern} OR pos.name ILIKE ${pattern})` : Prisma.empty}
           AND ${Prisma.join(requiredPermissions.map(permission => featurePredicate(Prisma.sql`u.id`, Prisma.sql`${organizationId}::uuid`, Prisma.sql`${permission}`)), ' AND ')}
       ) SELECT (SELECT count(*)::int FROM eligible) AS total,
-        COALESCE((SELECT jsonb_agg(page ORDER BY page.username, page."assignmentId") FROM
-          (SELECT * FROM eligible ORDER BY username, "assignmentId" LIMIT ${query.limit} OFFSET ${query.offset}) page), '[]'::jsonb) AS items`);
+        COALESCE((SELECT jsonb_agg(page ORDER BY ${order}, "assignmentId") FROM
+          (SELECT * FROM eligible ORDER BY ${order}, "assignmentId" LIMIT ${query.limit} OFFSET ${query.offset}) page), '[]'::jsonb) AS items`);
     return page ?? { items: [], total: 0 };
   }
 
@@ -331,9 +334,16 @@ export class OrganizationResponsibilityService {
     });
   }
 
-  async managementResponsibilities(organizationId: string, sectionDepartmentId: string): Promise<ManagementResponsibilitiesDto> {
+  private async canReadNumbers(tx: AdminTransaction, organizationId: string, viewerId?: string): Promise<boolean> {
+    return !!viewerId && canReadEmployeeNumber(await adminPermissions(tx, viewerId, organizationId));
+  }
+
+  async managementResponsibilities(organizationId: string, sectionDepartmentId: string, viewerId?: string): Promise<ManagementResponsibilitiesDto> {
     try {
-      return await this.prisma.$transaction((tx) => this.resolveManagementResponsibilities(tx, organizationId, sectionDepartmentId));
+      return await this.prisma.$transaction(async tx => {
+        const reveal = await this.canReadNumbers(tx, organizationId, viewerId);
+        return this.resolveManagementResponsibilities(tx, organizationId, sectionDepartmentId, undefined, [], false, reveal);
+      });
     } catch (error) {
       if (isSecurityConcurrencyConflict(error)) adminError('CONCURRENCY_CONFLICT', 409);
       throw error;
@@ -375,11 +385,13 @@ export class OrganizationResponsibilityService {
     return counts!;
   }
 
-  async positionMembers(organizationId: string, query: PositionMembersQueryDto): Promise<PositionMembersDto> {
+  async positionMembers(organizationId: string, query: PositionMembersQueryDto, viewerId?: string): Promise<PositionMembersDto> {
     await this.assertWorkflowOrganizationActive(this.prisma, organizationId);
+    const reveal = await this.canReadNumbers(this.prisma, organizationId, viewerId);
+    const order = reveal ? Prisma.sql`username` : Prisma.sql`"fullName"`;
     const [page] = await this.prisma.$queryRaw<PositionMembersDto[]>(Prisma.sql`
       ${this.memberScope(organizationId)}, members AS (
-        SELECT user_id AS "userId", username, full_name AS "fullName",
+        SELECT user_id AS "userId", ${reveal ? Prisma.sql`username` : Prisma.sql`${employeeNumberMask}::text`} AS username, full_name AS "fullName",
           array_agg(name ORDER BY code, id) AS "positionNames",
           COALESCE(array_agg(DISTINCT department_name ORDER BY department_name) FILTER (WHERE department_id IS NOT NULL), ARRAY[]::text[]) AS "departmentNames",
           bool_or(department_id IS NULL) AS "organizationDirect"
@@ -387,31 +399,32 @@ export class OrganizationResponsibilityService {
         ${query.departmentId ? Prisma.sql`WHERE department_id IN (SELECT department_id FROM lineage WHERE ancestor_id = ${query.departmentId}::uuid)` : Prisma.empty}
         GROUP BY user_id, username, full_name
       ), page AS (
-        SELECT * FROM members ORDER BY username, "userId" LIMIT ${query.limit ?? 20} OFFSET ${query.offset ?? 0}
+        SELECT * FROM members ORDER BY ${order}, "userId" LIMIT ${query.limit ?? 20} OFFSET ${query.offset ?? 0}
       )
       SELECT (SELECT count(*)::int FROM members) AS total, (SELECT to_jsonb(counts) FROM counts) AS counts,
-        COALESCE(jsonb_agg(page ORDER BY username, "userId"), '[]'::jsonb) AS items FROM page
+        COALESCE(jsonb_agg(page ORDER BY ${order}, "userId"), '[]'::jsonb) AS items FROM page
     `);
     return page!;
   }
 
-  async responsibilityAssignments(organizationId: string, query: ResponsibilityAssignmentsQueryDto): Promise<ResponsibilityAssignmentsDto> {
+  async responsibilityAssignments(organizationId: string, query: ResponsibilityAssignmentsQueryDto, viewerId?: string): Promise<ResponsibilityAssignmentsDto> {
     await this.activeOrganization(this.prisma, organizationId);
+    const reveal = await this.canReadNumbers(this.prisma, organizationId, viewerId);
     const at = new Date();
     const pattern = `%${query.search?.replace(/[\\%_]/g, '\\$&') ?? ''}%`;
     const select = Prisma.sql`${this.effectiveAssignments(organizationId, at)}
       ${query.departmentId ? Prisma.sql`AND p.department_id = ${query.departmentId}::uuid` : Prisma.empty}
-      ${query.search ? Prisma.sql`AND (u.username ILIKE ${pattern} OR u.full_name ILIKE ${pattern} OR p.name ILIKE ${pattern})` : Prisma.empty}`;
+      ${query.search ? Prisma.sql`AND (${reveal ? Prisma.sql`u.username ILIKE ${pattern} OR ` : Prisma.empty}u.full_name ILIKE ${pattern} OR p.name ILIKE ${pattern})` : Prisma.empty}`;
     const [rows, counts] = await this.prisma.$transaction([
       this.prisma.$queryRaw<Assignment[]>(Prisma.sql`${select} ORDER BY a.position_id, a.id LIMIT ${query.limit ?? 100} OFFSET ${query.offset ?? 0}`),
       this.prisma.$queryRaw<{ total: number }[]>(Prisma.sql`WITH eligible AS (${select}) SELECT count(*)::int AS total FROM eligible`),
     ]);
-    return { items: rows.map((row) => this.assignmentResult(row)), total: counts[0]!.total };
+    return { items: rows.map((row) => this.assignmentResult(row, reveal)), total: counts[0]!.total };
   }
 
-  async resolveManagementResponsibilities(tx: AdminTransaction, organizationId: string, sectionDepartmentId: string, at = new Date(), additionalUserIds: string[] = [], fenceUserLocks = false): Promise<ManagementResponsibilitiesDto> {
+  async resolveManagementResponsibilities(tx: AdminTransaction, organizationId: string, sectionDepartmentId: string, at = new Date(), additionalUserIds: string[] = [], fenceUserLocks = false, reveal = false): Promise<ManagementResponsibilitiesDto> {
     try {
-      return await this.resolveLockedResponsibilities(tx, organizationId, sectionDepartmentId, at, additionalUserIds, fenceUserLocks);
+      return await this.resolveLockedResponsibilities(tx, organizationId, sectionDepartmentId, at, additionalUserIds, fenceUserLocks, reveal);
     } catch (error) {
       if (isSecurityConcurrencyConflict(error)) adminError('CONCURRENCY_CONFLICT', 409);
       throw error;
@@ -443,7 +456,7 @@ export class OrganizationResponsibilityService {
     return validSources;
   }
 
-  private async resolveLockedResponsibilities(tx: AdminTransaction, organizationId: string, sectionDepartmentId: string, at: Date, additionalUserIds: string[], fenceUserLocks: boolean): Promise<ManagementResponsibilitiesDto> {
+  private async resolveLockedResponsibilities(tx: AdminTransaction, organizationId: string, sectionDepartmentId: string, at: Date, additionalUserIds: string[], fenceUserLocks: boolean, reveal: boolean): Promise<ManagementResponsibilitiesDto> {
     if (!Number.isFinite(at.getTime())) adminError('STRUCTURE_REFERENCE_INVALID', 409);
     const result: ManagementResponsibilitiesDto = { organizationId, sectionDepartmentId, at, responsibilities: [], issues: [] };
     // Authentication writers lock users first; callers must resolve before taking structure locks.
@@ -498,7 +511,7 @@ export class OrganizationResponsibilityService {
         result.issues.push({ responsibility, code: assignments.length ? 'ASSIGNMENT_AMBIGUOUS' : 'ASSIGNMENT_MISSING' });
         continue;
       }
-      result.responsibilities.push({ ...this.assignmentResult(assignments[0]!), responsibility,
+      result.responsibilities.push({ ...this.assignmentResult(assignments[0]!, reveal), responsibility,
         bindingId: binding.id, bindingVersion: binding.version, scopeId: scope?.id ?? null, scopeVersion: scope?.version ?? null,
         departmentVersion: department.version, sectionDepartmentVersion: section.version, organizationVersion: organization.version,
       });
@@ -658,9 +671,9 @@ export class OrganizationResponsibilityService {
         AND NOT p.configuration_required AND NOT d.configuration_required AND NOT o.configuration_required`;
   }
 
-  private assignmentResult(row: Assignment): ResponsibilityAssignmentDto {
+  private assignmentResult(row: Assignment, reveal: boolean): ResponsibilityAssignmentDto {
     if (row.position.departmentId === null) adminError('STRUCTURE_REFERENCE_INVALID', 409);
-    return { assignmentId: row.id, userId: row.userId, username: row.user.username, fullName: row.user.fullName,
+    return { assignmentId: row.id, userId: row.userId, username: projectEmployeeNumber(row.user.username, reveal), fullName: row.user.fullName,
       positionId: row.positionId, positionName: row.position.name, positionVersion: row.position.version,
       departmentId: row.position.departmentId, startedAt: row.startedAt, endedAt: row.endedAt,
     };

@@ -101,7 +101,7 @@ export class SupplierEightDService {
           JOIN workflow_versions version ON version.organization_id = control.organization_id AND version.id = instance.workflow_version_id AND version.status = 'PUBLISHED'
           JOIN workflow_nodes node ON node.organization_id = control.organization_id AND node.workflow_version_id = version.id AND node.id = instance.current_node_id
           LEFT JOIN users owner ON owner.organization_id = control.organization_id AND owner.id = control.sqe_user_id
-          CROSS JOIN LATERAL (SELECT COALESCE(NULLIF(BTRIM(owner.full_name), ''), owner.username) AS name) person
+          CROSS JOIN LATERAL (SELECT NULLIF(BTRIM(owner.full_name), '') AS name) person
           CROSS JOIN LATERAL (SELECT CASE
             WHEN problem.archived_at IS NOT NULL OR problem.status = 'ARCHIVED' THEN 'ARCHIVED'
             WHEN control.closed_at IS NOT NULL OR problem.closed_at IS NOT NULL OR problem.status = 'CLOSED' THEN 'CLOSED'
@@ -123,7 +123,7 @@ export class SupplierEightDService {
             ${from ? Prisma.sql`AND deadline.due_at >= ${from}` : Prisma.empty}
             ${to ? Prisma.sql`AND deadline.due_at <= ${to}` : Prisma.empty}
             ${search ? Prisma.sql`AND strpos(lower(concat_ws(' ', problem.report_number, supplier.title, supplier.material_code,
-              profile.display_name, profile.business_code, node.name, state.stage, person.name, owner.username)), lower(${search})) > 0` : Prisma.empty}
+              profile.display_name, profile.business_code, node.name, state.stage, person.name)), lower(${search})) > 0` : Prisma.empty}
         ), selected AS (SELECT * FROM matching ORDER BY "createdAt" DESC, id DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize})
         SELECT (SELECT count(*)::int FROM matching) AS total,
           COALESCE((SELECT jsonb_agg(to_jsonb(selected) - 'createdAt' ORDER BY "createdAt" DESC, id DESC) FROM selected), '[]'::jsonb) AS items`);
@@ -306,7 +306,7 @@ export class SupplierEightDService {
       const record = await this.lockRecord(tx, actor, id, true);
       await this.authorizeSave(tx, actor, record);
       if (!record.control.closedAt) this.editable(record);
-      return readOrganizationMemberOptions(tx, actor.organizationId, actor.accountType, query);
+      return readOrganizationMemberOptions(tx, actor.organizationId, actor.accountType, query, actor.id);
     });
   }
 

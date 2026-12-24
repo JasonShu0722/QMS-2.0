@@ -3,6 +3,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { PasswordService } from './password.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { AdminMutationService, adminError, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { PasswordResetService } from './password-reset.service.js';
 import type { CreateAdminUserDto, AdminUserListQueryDto, UpdateAdminUserDto, AdminMfaPolicyInputDto } from './dto/admin-user.dto.js';
 import { userUpdatePermissions } from '../authorization/permission-catalog.js';
@@ -27,31 +28,32 @@ export class AdminUserService {
 
   async list(actor: AdminUserActor, query: AdminUserListQueryDto) {
     const organizationId = query.organizationId ?? actor.scopeOrganizationId ?? actor.organizationId;
-    await assertAdminAccess(this.prisma, actor, organizationId, 'account:users:read');
+    const grants = await assertAdminAccess(this.prisma, actor, organizationId, 'account:users:read');
+    const canRead = canReadEmployeeNumber(grants);
     const users = await this.prisma.user.findMany({
       where: { organizationId, deletedAt: null, configurationRequired: false,
         ...(query.status ? { status: query.status } : {}),
         ...(query.accountType ? { accountType: query.accountType } : {}),
         ...(query.search ? { OR: [
-          { username: { contains: query.search, mode: 'insensitive' } },
+          { ...(canRead ? {} : { accountType: 'SUPPLIER' }), username: { contains: query.search, mode: 'insensitive' } },
           { email: { contains: query.search, mode: 'insensitive' } },
           { fullName: { contains: query.search, mode: 'insensitive' } },
         ] } : {}),
-      }, select: USER_SELECT, orderBy: [{ status: 'asc' }, { username: 'asc' }],
+      }, select: USER_SELECT, orderBy: canRead ? [{ status: 'asc' }, { username: 'asc' }] : [{ status: 'asc' }, { fullName: 'asc' }, { id: 'asc' }],
     });
     const summaries = new Map<string, { positions: Awaited<ReturnType<PositionOnboardingService['summariesForUsers']>>[number]['positions']; totalPositions: number }>();
     for (let offset = 0; offset < users.length; offset += 100) {
       for (const { userId, ...summary } of await this.onboarding.summariesForUsers(this.prisma, organizationId, users.slice(offset, offset + 100).map(({ id }) => id))) summaries.set(userId, summary);
     }
-    return users.map((user) => ({ ...user, ...summaries.get(user.id) }));
+    return users.map((user) => ({ ...user, ...summaries.get(user.id), username: projectEmployeeNumber(user.username, canRead, user.accountType) }));
   }
 
   async detail(actor: AdminUserActor, userId: string, organizationId = actor.scopeOrganizationId ?? actor.organizationId) {
-    await assertAdminAccess(this.prisma, actor, organizationId, 'account:users:read');
+    const canRead = canReadEmployeeNumber(await assertAdminAccess(this.prisma, actor, organizationId, 'account:users:read'));
     const user = await this.prisma.user.findFirst({ where: { id: userId, organizationId, deletedAt: null }, select: USER_SELECT });
     if (!user) adminError('ADMIN_USER_NOT_FOUND', 404);
     const [summary] = await this.onboarding.summariesForUsers(this.prisma, organizationId, [user.id]);
-    return { ...user, ...(summary ? { positions: summary.positions, totalPositions: summary.totalPositions } : {}) };
+    return { ...user, username: projectEmployeeNumber(user.username, canRead, user.accountType), ...(summary ? { positions: summary.positions, totalPositions: summary.totalPositions } : {}) };
   }
 
   async getMfaPolicy(actor: AdminUserActor, userId: string, organizationId = actor.scopeOrganizationId ?? actor.organizationId) {
@@ -182,11 +184,11 @@ export class AdminUserService {
 
   private mutationProjection(actor: AdminActor, userId: string, organizationId: string, targetOrganizationId: string, permissions: string[]) {
     return this.prisma.$transaction(async (transaction) => {
-      await assertAdminAccess(transaction, actor, organizationId, permissions);
-      if (targetOrganizationId !== organizationId) await assertAdminAccess(transaction, actor, targetOrganizationId, 'account:users:transfer');
+      const sourceGrants = await assertAdminAccess(transaction, actor, organizationId, permissions);
+      const grants = targetOrganizationId === organizationId ? sourceGrants : await assertAdminAccess(transaction, actor, targetOrganizationId, 'account:users:transfer');
       const user = await transaction.user.findFirst({ where: { id: userId, organizationId: targetOrganizationId, deletedAt: null }, select: USER_SELECT });
       if (!user) adminError('ADMIN_USER_NOT_FOUND', 404);
-      return user;
+      return { ...user, username: projectEmployeeNumber(user.username, canReadEmployeeNumber(grants), user.accountType) };
     });
   }
 

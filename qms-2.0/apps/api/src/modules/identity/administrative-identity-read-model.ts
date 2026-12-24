@@ -1,5 +1,6 @@
 import { Injectable, Module } from '@nestjs/common';
 import { Prisma, type User } from '../../generated/prisma/client.js';
+import { employeeNumberMask, projectEmployeeNumber } from '../../common/security/employee-number.js';
 
 const lifecycleUserSelect = { id: true, securityVersion: true, status: true, configurationRequired: true } as const;
 type LifecycleUser = Pick<User, keyof typeof lifecycleUserSelect>;
@@ -16,17 +17,17 @@ export function findActiveInternalUser(tx: Prisma.TransactionClient, organizatio
 }
 
 export async function listActiveInternalUsers(tx: Prisma.TransactionClient, organizationId: string,
-  { search, selectedId, page, pageSize }: { search?: string; selectedId?: string; page: number; pageSize: number }) {
+  { search, selectedId, page, pageSize, revealEmployeeNumber = false }: { search?: string; selectedId?: string; page: number; pageSize: number; revealEmployeeNumber?: boolean }) {
   const where: Prisma.UserWhereInput = { ...activeInternalUserWhere(organizationId),
-    ...(selectedId ? { id: selectedId } : search ? { OR: [{ fullName: { contains: search, mode: 'insensitive' } }, { username: { contains: search, mode: 'insensitive' } }] } : {}),
+    ...(selectedId ? { id: selectedId } : search ? { OR: [{ fullName: { contains: search, mode: 'insensitive' } }, ...(revealEmployeeNumber ? [{ username: { contains: search, mode: 'insensitive' as const } }] : [])] } : {}),
   };
   const items = await tx.user.findMany({ where, take: pageSize, skip: selectedId ? 0 : (page - 1) * pageSize,
-    orderBy: [{ fullName: 'asc' }, { username: 'asc' }], select: internalUserReferenceSelect });
-  return { items, total: await tx.user.count({ where }) };
+    orderBy: [{ fullName: 'asc' }, revealEmployeeNumber ? { username: 'asc' } : { id: 'asc' }], select: internalUserReferenceSelect });
+  return { items: items.map(user => ({ ...user, username: projectEmployeeNumber(user.username, revealEmployeeNumber) })), total: await tx.user.count({ where }) };
 }
 
 export function administrativeUserDisplayName(userId: Prisma.Sql): Prisma.Sql {
-  return Prisma.sql`(SELECT COALESCE(person.full_name, person.username) FROM users person WHERE person.id = ${userId})`;
+  return Prisma.sql`(SELECT COALESCE(NULLIF(BTRIM(person.full_name), ''), ${employeeNumberMask}) FROM users person WHERE person.id = ${userId})`;
 }
 
 // Server-authorized lifecycle callers only; authorization and transaction ownership stay with the caller.

@@ -354,7 +354,7 @@ it.each(['account:users:read', 'account:roles:read'])('does not offer user role 
   const fetch = vi.fn().mockResolvedValue(json([user]));
   vi.stubGlobal('fetch', fetch);
   render(<UserAdministration organization={{ ...organization, permissions: ['account:users:read', 'account:roles:read', 'account:roles:assign'].filter(permission => permission !== missing) }} organizations={[organization]} />);
-  if (missing !== 'account:users:read') await screen.findByText('alice');
+  if (missing !== 'account:users:read') await screen.findByRole('cell', { name: '******' });
   expect(screen.queryByRole('button', { name: '分配角色' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '查看角色' })).not.toBeInTheDocument();
   expect(fetch.mock.calls.some(([path]) => String(path).includes('/roles'))).toBe(false);

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service.js';
-import { AdminMutationService, adminError, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { AdminMutationService, adminError, adminPermissions, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
 import { AdministrativeReconfigurationKind as Kind, type AdministrativeReconfigurationDto, type AdministrativeReconfigurationQueryDto,
   type AdministrativeReconfigurationPageDto, type AdministrativeReconfigurationResultDto } from '../../common/security/administrative-reconfiguration.dto.js';
 import { isSecurityConcurrencyConflict } from '../../common/security/session-security.js';
@@ -22,10 +23,14 @@ export class AdminUserReconfigurationService {
         const rows = await tx.user.findMany({ where, orderBy: { id: 'asc' }, take: query.pageSize, skip: query.offset,
           select: { id: true, fullName: true, username: true, organizationId: true, securityVersion: true } });
         const items = [];
+        const employeeNumberAccess = new Map<string, boolean>();
         for (const row of rows) {
           const scope = await this.organizations.scope(tx, row.organizationId, false, false);
           const missingScope = scope.status !== 'ACTIVE' || !!scope.deletedAt || scope.configurationRequired;
-          items.push({ kind: Kind.USER, id: row.id, label: row.fullName || row.username, originalOrganizationId: row.organizationId,
+          if (!row.fullName && !missingScope && !employeeNumberAccess.has(row.organizationId)) {
+            employeeNumberAccess.set(row.organizationId, canReadEmployeeNumber(await adminPermissions(tx, actor.id, row.organizationId)));
+          }
+          items.push({ kind: Kind.USER, id: row.id, label: row.fullName || projectEmployeeNumber(row.username, employeeNumberAccess.get(row.organizationId) === true), originalOrganizationId: row.organizationId,
             version: row.securityVersion, reason: missingScope ? 'ORGANIZATION_UNAVAILABLE' : 'APPOINTMENT_UNAVAILABLE',
             requiredConfiguration: missingScope ? ['targetOrganizationId'] : ['appointmentAfterReconfiguration'] });
         }

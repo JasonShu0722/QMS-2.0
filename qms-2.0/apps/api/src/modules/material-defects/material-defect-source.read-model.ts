@@ -23,7 +23,7 @@ function processSources(organizationId: string, readProfiles: boolean): Prisma.S
   const supplier = readProfiles ? Prisma.sql`profile.display_name` : Prisma.sql`NULL::text`;
   const supplierCode = readProfiles ? Prisma.sql`profile.business_code` : Prisma.sql`NULL::text`;
   const item = material(Prisma.sql`item.id`, Prisma.sql`item.material_code`, Prisma.sql`item.material_name`, Prisma.sql`item.material_batch`,
-    supplier, supplierCode, Prisma.sql`item.sqe_user_id`, Prisma.sql`COALESCE(NULLIF(sqe.full_name, ''), sqe.username)`, Prisma.sql`item.verification`);
+    supplier, supplierCode, Prisma.sql`item.sqe_user_id`, Prisma.sql`NULLIF(BTRIM(sqe.full_name), '')`, Prisma.sql`item.verification`);
   return Prisma.sql`SELECT defect.id, 'PROCESS'::text AS source, 'process-quality'::text AS source_domain, 'process-defect'::text AS source_type,
     COALESCE(NULLIF(defect.external_record_key, ''), NULLIF(defect.work_order_code, '')) AS source_number, defect.version,
     (defect.occurred_at AT TIME ZONE 'Asia/Shanghai')::date::text AS problem_date,
@@ -75,7 +75,7 @@ function customerSources(organizationId: string, readProfiles: boolean): Prisma.
 function incomingSources(organizationId: string): Prisma.Sql {
   const item = material(Prisma.sql`NULL::uuid`, Prisma.sql`defect.facts ->> 'materialCode'`, Prisma.sql`defect.facts ->> 'materialName'`,
     Prisma.sql`defect.facts ->> 'incomingBatch'`, Prisma.sql`defect.facts ->> 'supplierName'`, Prisma.sql`defect.facts ->> 'supplierBusinessCode'`,
-    Prisma.sql`sqe.id`, Prisma.sql`COALESCE(NULLIF(sqe.full_name, ''), sqe.username)`, Prisma.sql`NULL::text`);
+    Prisma.sql`sqe.id`, Prisma.sql`NULLIF(BTRIM(sqe.full_name), '')`, Prisma.sql`NULL::text`);
   return Prisma.sql`SELECT defect.id, 'INCOMING'::text AS source, 'supplier-incoming'::text AS source_domain, 'supplier-incoming-defect'::text AS source_type,
     NULLIF(defect.facts ->> 'oaNumber', '') AS source_number, defect.version, (defect.created_at AT TIME ZONE 'Asia/Shanghai')::date::text AS problem_date,
     defect.facts ->> 'defectDescription' AS description,

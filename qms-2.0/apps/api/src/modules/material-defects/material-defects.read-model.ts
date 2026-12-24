@@ -133,7 +133,7 @@ function eightDReadModel(organizationId: string, visibility: Prisma.Sql, registr
     CASE state.stage WHEN 'ANALYSIS' THEN COALESCE(control.analysis_due_at, p.due_at)
       WHEN 'SUBMISSION' THEN control.submission_due_at
       WHEN 'CLOSURE' THEN control.closure_due_at WHEN 'CLOSURE_REVIEW' THEN control.closure_due_at END AS due_at,
-    supplier.title, supplier.defect_description AS description, NULL::text AS project_code, COALESCE(NULLIF(owner.full_name, ''), owner.username) AS owner_name
+    supplier.title, supplier.defect_description AS description, NULL::text AS project_code, NULLIF(BTRIM(owner.full_name), '') AS owner_name
     FROM problem_indexes p JOIN supplier_quality_problems supplier ON supplier.owner_organization_id = p.organization_id
       AND supplier.id = p.source_id AND supplier.problem_index_id = p.id
     LEFT JOIN supplier_eight_d_controls control ON control.organization_id = p.organization_id AND control.problem_index_id = p.id

@@ -2,6 +2,7 @@ import { HttpException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service.js';
 import { Prisma, type ProblemIndex, type WorkflowInstance, type WorkflowNode } from '../../generated/prisma/client.js';
 import { AdminMutationService, adminError, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber } from '../../common/security/employee-number.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { OrganizationService } from '../organization/organization.service.js';
 import { IdentityService } from '../identity/identity.service.js';
@@ -182,10 +183,9 @@ export class SupplierQualityService {
   async options(actor: AdminActor, query: SupplierReferenceQueryDto) {
     this.internal(actor);
     return this.prisma.$transaction(async (transaction) => {
-      await assertAdminAccess(transaction, actor, this.scope(actor), 'supplier-quality:problems:write');
+      const grants = await assertAdminAccess(transaction, actor, this.scope(actor), 'supplier-quality:problems:write');
       if (query.kind === 'responders') {
-        const { items, total } = await this.identities.internalResponders(this.scope(actor), query, transaction);
-        return { items: items.map((entry) => ({ id: entry.id, label: entry.username })), total };
+        return this.identities.internalResponders(this.scope(actor), query, transaction, canReadEmployeeNumber(grants));
       }
       return this.profileReferences(transaction, this.scope(actor), query);
     });

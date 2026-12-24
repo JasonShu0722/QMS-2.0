@@ -5,8 +5,8 @@
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "aaac97bfb6d8085e10d6b5e9ca35f025c3299a2caf0897eac88a36058d249f65",
       "apps/web/src/features/navigation/internal-route-access.ts": "643424c931a2a3ed2cb3222914ba8113b601b0c33f4eb2d750300021bb2e6aa8",
-      "apps/web/src/features/account/AccountMenu.tsx": "1db8ef17f5d6f57b375719ff3fe1a79328de6baad70090d59e6782de5ce7bf92",
-      "apps/web/src/features/account/AccountCenterPage.tsx": "eddbd7340db37e57bac38d7ac65838284e703c78168d6d87af8b08c3848a2b2b",
+      "apps/web/src/features/account/AccountMenu.tsx": "6557802871ff954640091ec78579df08c623487500c2dee5dc5d9fddfc522d8d",
+      "apps/web/src/features/account/AccountCenterPage.tsx": "ba9c5d7665216e657b231e2b5ec1c0cda7e24ef1178c6423184a12ccffbf6886",
       "apps/web/src/features/account/AccountSettingsDialog.tsx": "221022fccd0c225e3defae24e3f06e3aa86c00c25d8aad9450e2801d31fef677",
       "apps/web/src/features/account/AvatarEditor.tsx": "772051fef21c8c689584e569c5da0474e073406d5fb39fb66fb576fb25b41906",
       "apps/web/src/features/account/PasswordChangeDialog.tsx": "bee51c1fdc6da3dc6c3c327fe34215141a89b70dbb19fe9f404ce398b255d726",
@@ -30,7 +30,7 @@
       "apps/web/src/features/navigation/navigation.ts": "aaac97bfb6d8085e10d6b5e9ca35f025c3299a2caf0897eac88a36058d249f65",
       "apps/web/src/features/navigation/internal-route-access.ts": "643424c931a2a3ed2cb3222914ba8113b601b0c33f4eb2d750300021bb2e6aa8",
       "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "00ca166930ec3bf2e2e8ef3135e3191aa4d67302a903bbc9329b914a258b59d2",
-      "apps/api/src/modules/process-quality/process-defect-ledger.service.ts": "a0ee39b9f9f6323dfbca3731f23dd6396d43511fbf9dfb75b596c4fd64548275",
+      "apps/api/src/modules/process-quality/process-defect-ledger.service.ts": "fd54b255e8667035b7652699d67ffaa67144e0c090bb4dc49632fdff40a4198f",
       "apps/web/src/features/attachments/AttachmentCameraDialog.tsx": "3815da1725437b7832c552c7557dec7df347cb339d149a833d30012eb1063713",
       "apps/web/src/features/attachments/useAttachmentStaging.ts": "acbde225daf2256d3b4e640a3f2b5a29a24a518f9d7e95d2e29e149c16d8ea11",
       "apps/web/src/features/process-quality/ProcessTraceScanner.tsx": "e2940228b814ca2b36ba68c35d99248ef0814bf7e1c538674cbd32933ee01347",
@@ -52,7 +52,7 @@
       "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "23d908c96248bff2b028a2b3cab968d7638b56ad2ebab7b69bcec47c5fd860b4",
       "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "00ca166930ec3bf2e2e8ef3135e3191aa4d67302a903bbc9329b914a258b59d2",
       "apps/web/src/features/process-quality/ProcessEightDIssueDrawer.tsx": "b062f9258dd29248d3b3fe91361b94caad60bb86038a5488b87b845997bd2d86",
-      "apps/api/src/modules/process-quality/process-eight-d.service.ts": "1b047676d0c0f5a0d835f2c5ccf1950841834519b557951af879e478eef92638"
+      "apps/api/src/modules/process-quality/process-eight-d.service.ts": "1f668b99b402e8665b3885a4ef02b03157ae8f5a2ca9b4b9024d26194db0f159"
     }
   },
   "customer-ledger": {
@@ -62,7 +62,7 @@
       "apps/web/src/features/navigation/navigation.ts": "aaac97bfb6d8085e10d6b5e9ca35f025c3299a2caf0897eac88a36058d249f65",
       "apps/web/src/features/navigation/internal-route-access.ts": "643424c931a2a3ed2cb3222914ba8113b601b0c33f4eb2d750300021bb2e6aa8",
       "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "59fe8d08533bc74ccccfdc2242fe0549922c5039238d5f19374e473eef71605c",
-      "apps/api/src/modules/customer-quality/customer-complaint-ledger.service.ts": "e85c53517933563c689d39068ab85fd598479c4f7056613fbdb5c8eef26fbb9c",
+      "apps/api/src/modules/customer-quality/customer-complaint-ledger.service.ts": "adcf9c0238399a8e790bd4ccc99059aaa13df9528a8952782a1f19070c2ea494",
       "apps/web/src/features/attachments/AttachmentCameraDialog.tsx": "3815da1725437b7832c552c7557dec7df347cb339d149a833d30012eb1063713",
       "apps/web/src/features/attachments/useAttachmentStaging.ts": "acbde225daf2256d3b4e640a3f2b5a29a24a518f9d7e95d2e29e149c16d8ea11",
       "apps/web/src/features/process-quality/ProcessTraceScanner.tsx": "e2940228b814ca2b36ba68c35d99248ef0814bf7e1c538674cbd32933ee01347",

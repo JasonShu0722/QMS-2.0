@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { assertAdminAccess, type AdminActor } from '../../common/security/admin-mutation.service.js';
+import { canReadEmployeeNumber } from '../../common/security/employee-number.js';
 import { AuditLogService } from './audit-log.service.js';
 import { AuditPageDto, AuditQueryDto } from './audit-query.dto.js';
 import { auditActionFilter, auditActionLabel, auditActorSummary, auditEventReadSelect } from './audit-event-read-model.js';
@@ -18,7 +19,8 @@ export class AuditQueryService {
     if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100 || (from && !Number.isFinite(from.getTime())) || (to && !Number.isFinite(to.getTime())) || (from && to && from > to)) throw new BadRequestException();
     const cursor = this.cursor(query.cursor);
     return this.prisma.$transaction(async (transaction) => {
-      await assertAdminAccess(transaction, actor, organizationId, 'audit:read');
+      const grants = await assertAdminAccess(transaction, actor, organizationId, 'audit:read');
+      const canRead = canReadEmployeeNumber(grants);
       const where: Prisma.AuditEventWhereInput = {
         organizationId, actorUserId: query.actorUserId, ...auditActionFilter(query.action), resourceType: query.resourceType,
         resourceId: query.resourceId, outcome: query.outcome,
@@ -33,7 +35,7 @@ export class AuditQueryService {
       const last = visible.at(-1);
       return {
         total,
-        items: visible.map((entry) => ({ id: entry.id, organizationId: entry.organizationId!, actorUserId: entry.actorUserId, action: entry.action, actionLabel: auditActionLabel(entry.action), actorSummary: auditActorSummary(entry), resourceType: entry.resourceType, resourceId: entry.resourceId, outcome: entry.outcome, traceId: entry.traceId, createdAt: entry.createdAt.toISOString(), metadata: this.audit.safeMetadata(entry.metadata && typeof entry.metadata === 'object' && !Array.isArray(entry.metadata) ? entry.metadata as Prisma.InputJsonObject : {}, entry) })),
+        items: visible.map((entry) => ({ id: entry.id, organizationId: entry.organizationId!, actorUserId: entry.actorUserId, action: entry.action, actionLabel: auditActionLabel(entry.action), actorSummary: auditActorSummary(entry, canRead), resourceType: entry.resourceType, resourceId: entry.resourceId, outcome: entry.outcome, traceId: entry.traceId, createdAt: entry.createdAt.toISOString(), metadata: this.audit.safeMetadata(entry.metadata && typeof entry.metadata === 'object' && !Array.isArray(entry.metadata) ? entry.metadata as Prisma.InputJsonObject : {}, entry) })),
         nextCursor: more && last ? Buffer.from(JSON.stringify([last.createdAt.toISOString(), last.id])).toString('base64url') : null,
       };
     }, { isolationLevel: 'RepeatableRead' });

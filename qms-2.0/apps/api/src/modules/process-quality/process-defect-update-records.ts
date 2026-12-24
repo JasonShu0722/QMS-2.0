@@ -44,10 +44,10 @@ export async function processDefectUpdateRecords(audit: AuditLogService, tx: Pri
     const updated = [...new Set(fields.filter(field => !actionFields.has(field)).map(field => updateFieldLabels[field]))];
     const actions = fields.filter(field => actionFields.has(field)).map(field => updateFieldLabels[field]);
     const content = [...(updated.length ? [`更新${updated.join('、')}`] : []), ...actions].join('；');
-    return [{ id: event.id, occurredAt: event.createdAt.toISOString(), content, actorName: event.actor?.fullName?.trim() || event.actor?.username || '—' }];
+    return [{ id: event.id, occurredAt: event.createdAt.toISOString(), content, actorName: event.actor?.fullName?.trim() || '—' }];
   });
   for (const link of links) {
-    records.push({ id: link.id, occurredAt: link.changedAt.toISOString(), actorName: link.actorName,
+    records.push({ id: link.id, occurredAt: link.changedAt.toISOString(), actorName: link.actorName ?? '—',
       content: link.action === 'LINKED' ? '关联问题' : '取消关联问题' });
   }
   return records.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt) || right.id.localeCompare(left.id)).slice(0, updateRecordLimit);

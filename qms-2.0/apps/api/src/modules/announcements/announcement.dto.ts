@@ -87,6 +87,7 @@ export class AnnouncementReadDto {
 export class AnnouncementAudienceUserDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() username!: string;
+  @ApiProperty({ type: String, nullable: true }) fullName!: string | null;
 }
 
 export class AnnouncementAudienceUsersDto {

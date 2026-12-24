@@ -127,8 +127,8 @@ describe('account batch PostgreSQL partial commit and replay', () => {
       const preview = previewResponse.body;
       expect((await f.post('/admin/users/batch/preview', body, previewKey).expect(201)).body).toEqual(preview);
       expect(preview.rows).toMatchObject([
-        { rowNumber: 2, status: 'READY', organizationName: f.organization.name },
-        { rowNumber: 3, status: 'READY', organizationName: other.name },
+        { rowNumber: 2, status: 'READY', organizationName: f.organization.name, username: first.username },
+        { rowNumber: 3, status: 'READY', organizationName: other.name, username: second.username },
         { rowNumber: 4, status: 'SKIPPED', code: 'ADMIN_USER_DUPLICATE' },
         { rowNumber: 5, status: 'SKIPPED', code: 'ADMIN_BATCH_ROW_INVALID' },
         { rowNumber: 6, status: 'SKIPPED', code: 'ADMIN_BATCH_ROW_INVALID' },
@@ -162,12 +162,12 @@ describe('account batch PostgreSQL partial commit and replay', () => {
 
       await f.prisma.rolePermission.delete({ where: { roleId_permissionId: grant } });
       const replayPreview = (await f.post('/admin/users/batch/preview', body, previewKey).expect(201)).body;
-      expect(replayPreview.rows[0]).toEqual(preview.rows[0]);
-      expect(replayPreview.rows[1]).toEqual({ rowNumber: second.rowNumber, username: second.username,
+      expect(replayPreview.rows[0]).toEqual({ ...preview.rows[0], username: '******' });
+      expect(replayPreview.rows[1]).toEqual({ rowNumber: second.rowNumber, username: '******',
         fullName: second.fullName, accountType: second.accountType, organizationCode: second.organizationCode,
         status: 'SKIPPED', code: 'FEATURE_PERMISSION_DENIED', message: expect.any(String) });
       const replay = (await f.post('/admin/users/batch/confirm', confirm, key).expect(201)).body;
-      expect(replay).toEqual({ ...result, rows: [result.rows[0], { rowNumber: second.rowNumber, username: second.username,
+      expect(replay).toEqual({ ...result, rows: [{ ...result.rows[0], username: '******' }, { rowNumber: second.rowNumber, username: '******',
         status: 'SKIPPED', code: 'FEATURE_PERMISSION_DENIED' }, ...result.rows.slice(2)] });
       await f.prisma.rolePermission.create({ data: grant });
       const renamedTarget = { ...second, username: `rename-${randomUUID()}` };
@@ -221,7 +221,7 @@ describe('account batch PostgreSQL partial commit and replay', () => {
     });
     expect(await service.purgeExpired()).toBe(1);
     expect(await service.purgeExpired()).toBe(0);
-    expect((await staged(expired.previewId)).result).toEqual({ preview: expired.rows[0] });
+    expect((await staged(expired.previewId)).result).toEqual({ preview: { ...expired.rows[0], username: row.username } });
     expect((await staged(live.previewId)).result).toHaveProperty('sealedHash');
     expect(await service.confirm(actor, { previewId: confirmed.previewId }, randomUUID(), confirmedKey)).toEqual(receipt);
     expect(await f.prisma.user.count({ where: { username: row.username } })).toBe(0);
@@ -396,7 +396,7 @@ describe('account batch PostgreSQL partial commit and replay', () => {
     try {
       const username = `create-only-${randomUUID()}`;
       const response = await f.post('/admin/users/batch', { organizationId: f.organization.id, rows: [{ rowNumber: 2, username, accountType: 'INTERNAL', ...initial }] }).expect(201);
-      expect(response.body.rows[0]).toMatchObject({ username, status: 'SUCCESS', temporaryPassword: { status: 'UNAVAILABLE' } });
+      expect(response.body.rows[0]).toMatchObject({ username: '******', status: 'SUCCESS', temporaryPassword: { status: 'UNAVAILABLE' } });
       expect(response.body.rows[0].temporaryPassword).not.toHaveProperty('temporaryPassword');
       expect(await f.prisma.user.count({ where: { username } })).toBe(1);
     } finally { await f.prisma.rolePermission.create({ data: { roleId: assignment.roleId, permissionId: assignment.permissionId } }); }

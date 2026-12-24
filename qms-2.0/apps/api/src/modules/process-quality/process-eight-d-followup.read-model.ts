@@ -47,7 +47,7 @@ export function processEightDFollowupSql(domain: InternalEightDDomainDescriptor 
   const sectionId = Prisma.sql`facts.section_id`;
   const stage = Prisma.sql`current_stage.code`;
   const sectionName = Prisma.sql`section.name`;
-  const ownerName = Prisma.sql`COALESCE(NULLIF(BTRIM(owner.full_name), ''), owner.username)`;
+  const ownerName = Prisma.sql`NULLIF(BTRIM(owner.full_name), '')`;
   return {
     joins: Prisma.sql`
       JOIN ${tables.reports} report ON report.organization_id = p.organization_id AND report.problem_id = p.id
@@ -142,7 +142,7 @@ export async function readProcessEightDFollowupSummaries(tx: Prisma.TransactionC
     const ownerIds = [...new Set(group.map(r => facts.get(r.problem.id)!.ownerId).filter((id): id is string => id !== null))];
     const sectionIds = [...new Set(group.map(r => facts.get(r.problem.id)!.sectionId))];
     const names = await tx.$queryRaw<NameRow[]>(Prisma.sql`
-      SELECT 'owner' AS kind, id, COALESCE(NULLIF(BTRIM(full_name), ''), username) AS name FROM users
+      SELECT 'owner' AS kind, id, COALESCE(NULLIF(BTRIM(full_name), ''), '******') AS name FROM users
         WHERE organization_id = ${organizationId}::uuid AND ${ownerIds.length ? Prisma.sql`id IN (${Prisma.join(ownerIds.map(id => Prisma.sql`${id}::uuid`))})` : Prisma.sql`FALSE`}
       UNION ALL SELECT 'section' AS kind, id, name FROM departments
         WHERE organization_id = ${organizationId}::uuid AND id IN (${Prisma.join(sectionIds.map(id => Prisma.sql`${id}::uuid`))})`);

@@ -273,7 +273,8 @@ describe('new product foundation on PostgreSQL', () => {
     for (const person of people) await prisma.userPosition.create({ data: { organizationId, userId: person.id, positionId: position.id, startedAt: new Date(Date.now() - 1000) } });
     const first = await service.issueAssignees(actor, issueId, { search: `张${marker}`, page: 1, pageSize: 1 });
     const second = await service.issueAssignees(actor, issueId, { search: `张${marker}`, page: 2, pageSize: 1 });
-    expect(first).toMatchObject({ total: 3, page: 1, pageSize: 1, items: [{ fullName: `候选张${marker}`, departmentName: department.name }] });
+    expect(first).toMatchObject({ total: 3, page: 1, pageSize: 1, items: [{ username: '******', fullName: `候选张${marker}`, departmentName: department.name }] });
+    expect((await service.issueAssignees(actor, issueId, { search: people[0]!.username, page: 1, pageSize: 20 })).total).toBe(0);
     expect(second).toMatchObject({ total: 3, page: 2, pageSize: 1 });
     expect(second.items[0]!.id).not.toBe(first.items[0]!.id);
     expect(people.some(person => person.id === second.items[0]!.id)).toBe(true);
