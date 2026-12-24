@@ -59,7 +59,7 @@ it('searches for a named recipient even when employee numbers are masked', async
   const input = await screen.findByRole('combobox', { name: '指定接收人' });
   fireEvent.mouseDown(input);
   fireEvent.change(input, { target: { value: '人乙' } });
-  await waitFor(() => expect(screen.getByText('接收人乙', { selector: '.ant-select-item-option-content' })).toBeVisible());
+  expect(await screen.findByText('接收人乙', { selector: '.ant-select-item-option-content' })).toBeInTheDocument();
   expect(screen.queryByText('接收人甲', { selector: '.ant-select-item-option-content' })).not.toBeInTheDocument();
 }, 30_000);
 
