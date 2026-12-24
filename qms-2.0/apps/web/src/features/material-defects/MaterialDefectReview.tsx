@@ -6,14 +6,14 @@ import { apiRequest } from '../../api/client';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { CustomerLedgerDetail } from '../customer-quality/customer-ledger-detail';
 import { ledgerBase, scopedLedger, type LedgerDetail } from '../customer-quality/customer-ledger-ui';
-import { boardLabels, ProcessDefectBoardDialog, type MaintenanceTarget } from '../process-quality/ProcessDefectBoardDialog';
+import { boardLabels, materialEntryLabel, ProcessDefectBoardDialog, type MaintenanceTarget } from '../process-quality/ProcessDefectBoardDialog';
+import { ProcessFailureMaterials } from '../process-quality/ProcessDefectLedgerPage';
 import { DefectEditor } from '../supplier-incoming/IncomingDefectLedgerPage';
 import { incomingApi, incomingUrl } from '../supplier-incoming/incomingRoutes';
 import { IncomingError, isIncomingDenied, useIncomingGrants, useIncomingRead, useIncomingScope } from '../supplier-incoming/incomingUi';
 import { ProcessEightDWorkspace } from '../process-eight-d/ProcessEightDWorkspace';
 import { SupplierEightDWorkspace } from '../supplier-eight-d/SupplierEightDWorkspace';
 import { InternalEightDSourcePicker } from '../internal-eight-d/InternalEightDSourcePicker';
-import { MaterialAnalysisSourceActions, ProcessMaterialAnalysisSourceActions } from '../material-analysis/MaterialAnalysisSourceActions';
 
 type Schemas = components['schemas'];
 type Problem = Schemas['MaterialDefectEightDItemDto'];
@@ -52,16 +52,17 @@ function ProcessReview({ row, organizationId, onSaved, onDenied }: ReviewProps) 
   const canReadSuppliers = grants.has('supplier-quality:profiles:read');
   return <section className="material-defect-review" aria-label="制程复核与维护">
     <Space wrap>{allowed.map(board => <Button key={board} onClick={() => setTarget({ board, records: [record] })}>{boardLabels[board]}</Button>)}</Space>
-    {boards.includes('MATERIAL_REVIEW') ? <Space wrap>{record.materials.filter(material => material.id && material.sqeUserId === userId).map(material =>
-      <Button key={material.id} onClick={() => setTarget({ board: 'MATERIAL_REVIEW', records: [record], materialId: material.id ?? undefined })}>
-        复核 {material.materialCode ?? material.materialName ?? '异常物料'}
-      </Button>)}</Space> : null}
+    <section aria-label="分析">
+      {boards.includes('RESPONSIBILITY') ? <Button size="small" onClick={() => setTarget({ board: 'RESPONSIBILITY', records: [record], materialEntry: true })}>{materialEntryLabel}</Button> : null}
+      <ProcessFailureMaterials record={record} organizationId={organizationId} canEdit={boards.includes('RESPONSIBILITY')}
+        canReview={boards.includes('MATERIAL_REVIEW') ? material => material.sqeUserId === userId && !!userId : undefined}
+        supplierName={material => record.supplierReferences?.find(reference => material.supplierProfileId === reference.id ||
+          (!!material.supplierOrganizationId && material.supplierOrganizationId === reference.supplierOrganizationId))?.displayName ?? '—'}
+        onEdit={(board, materialId) => setTarget({ board, records: [record], materialId, materialEntry: board === 'RESPONSIBILITY' })} disabled={!!target} />
+    </section>
     <AttachmentPanel variant="standard" resource={{ resourceType: 'process-defect', resourceId: record.id }}
       fileIds={record.attachmentIds ?? (record.evidence ?? []).map(evidence => evidence.id)} readOnly={!boards.length || !grants.has('process-quality:defects:write')}
       onUploadCompleted={detail.reload} onRemoved={detail.reload} onAccessDenied={onDenied} onWriteAccessDenied={() => { capabilities.reload(); grants.reload(); }} />
-    {!record.archivedAt && record.responsibilityCategory === 'MATERIAL' && record.materials.some(material => material.id) ?
-      <ProcessMaterialAnalysisSourceActions sourceId={record.id} organizationId={organizationId}
-        materials={record.materials.flatMap(material => material.id ? [{ ...material, id: material.id }] : [])} /> : null}
     {target ? <ProcessDefectBoardDialog {...target} organizationId={organization} userId={userId} canReadSuppliers={canReadSuppliers}
       suppliers={canReadSuppliers ? record.supplierReferences ?? [] : []} onClose={() => setTarget(undefined)}
       onSaved={result => { setTarget(undefined); detail.reload(); onSaved(result.items.find(item => item.id === record.id)?.responsibilityCategory === 'MATERIAL'); }}
@@ -105,7 +106,6 @@ function CustomerReview({ row, organizationId, onSaved, onDenied }: ReviewProps)
     <CustomerLedgerDetail record={record} candidates={[]} permissions={[...permissions]} stages={stages} organizationId={organizationId} userId={userId}
       onDenied={onDenied} onSaved={value => { setUpdated(current => ({ ...(current ?? record), ...value })); onSaved(value.responsibilityCategory === 'MATERIAL'); }}
       refreshDetail={refreshDetail} />
-    {!record.archived && record.responsibilityCategory === 'MATERIAL' ? <MaterialAnalysisSourceActions sourceDomain="CUSTOMER" sourceId={record.id} organizationId={organizationId} /> : null}
   </section>;
 }
 

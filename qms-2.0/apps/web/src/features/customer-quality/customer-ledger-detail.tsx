@@ -4,6 +4,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
+import { MaterialAnalysisSourceActions } from '../material-analysis/MaterialAnalysisSourceActions';
 import { ledgerFields, rawText } from './customer-ledger-import';
 import { CustomerLedgerEditor, isRegistrationFieldVisible } from './customer-ledger-editor';
 import { CustomerLedgerSourceAttachments } from './customer-ledger-source-attachments';
@@ -133,7 +134,11 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
       <dl className="process-quality-registration-fields">
         <div><dt>分析人员</dt><dd>{maintenance?.analysisUserName ?? '—'}</dd></div>
         <div><dt>分析完成日期</dt><dd>{maintenance?.analysisCompletedOn ?? '—'}</dd></div>
-        <div><dt>失效物料</dt><dd>{[maintenance?.materialCode, maintenance?.materialName].filter(Boolean).join(' · ') || '—'}</dd></div>
+        <div><dt>失效物料</dt><dd><Space wrap>
+          {[maintenance?.materialCode, maintenance?.materialName].filter(Boolean).join(' · ') || '—'}
+          {!record.archived && record.responsibilityCategory === 'MATERIAL' && permissions.includes('material-analysis:requests:read') ?
+            <MaterialAnalysisSourceActions key={record.version} sourceDomain="CUSTOMER" sourceId={record.id} organizationId={organizationId} /> : null}
+        </Space></dd></div>
         <div><dt>供应商</dt><dd>{maintenance?.supplierName ?? '—'}</dd></div>
         <div className="customer-ledger-detail-wide"><dt>分析内容</dt><dd className="customer-ledger-raw">{maintenance?.analysisNotes ?? '—'}</dd></div>
         {record.normalized.investigation ? <div className="customer-ledger-detail-wide"><dt>调查情况</dt><dd className="customer-ledger-raw">{record.normalized.investigation}</dd></div> : null}

@@ -11,9 +11,7 @@ const rules = {
   '/app/task-statistics': 'task:read',
   '/app/risk-dashboard': qualityDataRead,
   '/app/announcements': 'announcement:read',
-  '/app/supplier-quality': 'supplier-quality:problems:read',
-  '/app/supplier-quality/new': 'supplier-quality:problems:write',
-  '/app/supplier-quality/profiles': 'supplier-quality:profiles:read',
+  '/app/supplier-quality/problems': 'supplier-quality:problems:read',
   '/app/supplier-quality/eight-d': 'supplier-quality:issues:read',
   '/app/supplier-incoming': 'supplier-incoming:inspections:read',
   '/app/supplier-incoming/key-materials': 'supplier-incoming:key-materials:read',
@@ -79,9 +77,10 @@ export function scopedProcessLedgerOrganization(pathname: string, search: string
 export function internalRoute(pathname: string): InternalRoute | undefined {
   const path = pathname.replace(/\/$/, '');
   if (path === '/app') return '/app/workbench';
+  if (path === '/app/supplier-quality/problems') return undefined;
   if (Object.hasOwn(rules, path)) return path as InternalRoute;
   if (/^\/app\/problem-workspace\/[^/]+$/.test(path)) return '/app/problem-workspace';
-  if (/^\/app\/supplier-quality\/problems\/[0-9a-f-]{36}$/i.test(path)) return '/app/supplier-quality';
+  if (/^\/app\/supplier-quality\/problems\/[0-9a-f-]{36}$/i.test(path)) return '/app/supplier-quality/problems';
   if (/^\/app\/supplier-quality\/eight-d\/[^/]+$/.test(path)) return '/app/supplier-quality/eight-d';
   return undefined;
 }

@@ -12,7 +12,7 @@ if (process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || !isDisposableLoopbackPostgr
   throw new Error('Legacy supplier read scope requires disposable loopback PostgreSQL, never preview 55440.');
 }
 
-describe('legacy supplier reads enforce the controlled read scope before pagination', () => {
+describe('supplier details and portal list enforce the controlled read scope', () => {
   let app: INestApplication;
   beforeAll(async () => {
     app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication();
@@ -51,19 +51,18 @@ describe('legacy supplier reads enforce the controlled read scope before paginat
     }).expect(200);
   }
 
-  it('allows both read grants, then hides items, total and detail after real issues:read revocation in the same session', async () => {
+  it('retires standalone list and creation while preserving authorized controlled detail', async () => {
     const f = await supplierEightDFixture(app);
-    expect((await f.http(f.sqe.cookie, 'get', 'supplier-quality/problems?pageSize=1').expect(200)).body)
-      .toMatchObject({ total: 1, items: [{ id: f.draft.id, controlledEightD: true }] });
+    await f.http(f.sqe.cookie, 'get', 'supplier-quality/problems?pageSize=1').expect(404);
+    await f.http(f.sqe.cookie, 'post', 'supplier-quality/drafts', { profileId: f.profile.id, title: 'Retired standalone draft',
+      materialCode: 'NO-SOURCE', defectDescription: 'No source', defectQuantity: 1, severity: 'LOW', responseForm: 'BRIEF', replyMode: 'SUPPLIER' }).expect(404);
     await f.http(f.sqe.cookie, 'get', `supplier-quality/problems/${f.draft.id}`).expect(200);
     await revoke(f);
-    expect((await f.http(f.sqe.cookie, 'get', 'supplier-quality/problems?pageSize=1').expect(200)).body)
-      .toMatchObject({ total: 0, items: [] });
     await f.http(f.sqe.cookie, 'get', `supplier-quality/problems/${f.draft.id}`).expect(404);
     await f.http(f.sqe.cookie, 'get', f.prefix).expect(403);
   }, 30_000);
 
-  it('retains legacy BRIEF/EIGHT_D, INTERNAL replies and controlled-route draft maintenance without issues:read', async () => {
+  it('retains legacy BRIEF/EIGHT_D, INTERNAL replies and prepared controlled draft maintenance without issues:read', async () => {
     const f = await supplierEightDFixture(app);
     const old = [];
     for (const form of ['BRIEF', 'EIGHT_D'] as const) {
@@ -72,23 +71,11 @@ describe('legacy supplier reads enforce the controlled read scope before paginat
     await revoke(f);
     const input = { profileId: f.profile.id, title: 'Prepared full 8D draft', materialCode: 'PREPARED',
       defectDescription: 'Draft facts', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' };
-    const draft = (await f.http(f.sqe.cookie, 'post', 'supplier-quality/drafts', input).expect(201)).body;
-    expect(draft).toMatchObject({ controlledEightD: true, stage: 'DRAFT', canEditFacts: true });
+    const draft = await f.seedDraft(f.sqe, input);
+    expect((await f.http(f.sqe.cookie, 'get', `supplier-quality/problems/${draft.id}`).expect(200)).body)
+      .toMatchObject({ controlledEightD: true, stage: 'DRAFT', canEditFacts: true });
     await f.http(f.sqe.cookie, 'put', `supplier-quality/drafts/${draft.id}`, { ...input, expectedVersion: draft.version, title: 'Edited draft' }).expect(200);
-    await f.db.supplierQualityProblem.update({ where: { id: f.draft.id }, data: { updatedAt: new Date('2099-01-01') } });
-    const expected = [...old.map(entry => entry.record.id), draft.id].sort();
-    const seen: string[] = [];
-    for (let page = 1; page <= expected.length + 1; page++) {
-      const result = (await f.http(f.sqe.cookie, 'get', `supplier-quality/problems?pageSize=1&page=${page}`).expect(200)).body;
-      expect(result.total).toBe(expected.length);
-      expect(result.items).toHaveLength(page <= expected.length ? 1 : 0);
-      seen.push(...result.items.map((row: { id: string }) => row.id));
-    }
-    expect(seen.sort()).toEqual(expected);
-    for (const id of expected) await f.http(f.sqe.cookie, 'get', `supplier-quality/problems/${id}`).expect(200);
-    const drafts = (await f.http(f.sqe.cookie, 'get', 'supplier-quality/problems?stage=DRAFT').expect(200)).body;
-    expect(drafts).toMatchObject({ total: 1, items: [{ id: draft.id }] });
-    expect((await f.http(f.sqe.cookie, 'get', 'supplier-quality/problems?stage=ISSUED&responseForm=BRIEF&severity=LOW').expect(200)).body.total).toBe(2);
+    for (const id of [...old.map(entry => entry.record.id), draft.id]) await f.http(f.sqe.cookie, 'get', `supplier-quality/problems/${id}`).expect(200);
   }, 30_000);
 
   it.each(['SUPPLIER', 'INTERNAL'] as const)('returns 404 for issued controlled %s detail without substituting legacy read permission', async mode => {
@@ -129,8 +116,6 @@ describe('legacy supplier reads enforce the controlled read scope before paginat
       userRoles: { create: { organizationId: f.f.org.id, roleId: f.f.role.id } } } });
     const cookie = `qms_session=${await app.get(SessionService).create(user.id, f.db, { mfaVerified: true })}`;
     const query = `organizationId=${f.f.org.id}`;
-    const result = (await f.http(cookie, 'get', `supplier-quality/problems?${query}`).expect(200)).body;
-    expect(result).toMatchObject({ total: 1, items: [{ id: old.record.id }] });
     await f.http(cookie, 'get', `supplier-quality/problems/${old.record.id}?${query}`).expect(200);
     await f.http(cookie, 'get', `supplier-quality/problems/${f.draft.id}?${query}`).expect(404);
   }, 30_000);
@@ -142,11 +127,10 @@ describe('legacy supplier reads enforce the controlled read scope before paginat
     await f.db.supplierQualityProblem.update({ where: { id: a.record.id }, data: { title: 'MiXeD 100%_OK', updatedAt } });
     await f.db.supplierQualityProblem.update({ where: { id: b.record.id }, data: { materialCode: 'MiXeD 100%_OK', updatedAt } });
     await f.db.supplierQualityProblem.update({ where: { id: decoy.record.id }, data: { title: 'mixed 100xxOK', updatedAt } });
-    await revoke(f);
     const query = `search=${encodeURIComponent('mixed 100%_')}&stage=ISSUED&responseForm=BRIEF&severity=LOW&pageSize=1`;
     const ids = [a.record.id, b.record.id].sort();
     for (const [index, id] of ids.entries()) {
-      expect((await f.http(f.sqe.cookie, 'get', `supplier-quality/problems?${query}&page=${index + 1}`).expect(200)).body)
+      expect((await f.http(f.vendor.cookie, 'get', `supplier-portal/problems?${query}&page=${index + 1}`).expect(200)).body)
         .toMatchObject({ total: 2, items: [{ id }] });
     }
   }, 30_000);

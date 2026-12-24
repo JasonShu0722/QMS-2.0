@@ -10,7 +10,8 @@ type Request = components['schemas']['BulkMaintainProcessDefectsDto'];
 type Result = components['schemas']['BulkMaintainProcessDefectsResultDto'];
 type Fields = Request['sources'][number]['fields'];
 export type MaintenanceBoard = Request['board'];
-export type MaintenanceTarget = { board: MaintenanceBoard; records: Defect[]; materialId?: string };
+export type MaintenanceTarget = { board: MaintenanceBoard; records: Defect[]; materialId?: string; materialEntry?: boolean };
+export const materialEntryLabel = '失效物料维护';
 export const maintenanceLimit = 100;
 export const boardLabels = {
   ANALYSIS: '分析进度维护', RESPONSIBILITY: '责任判定', DISPOSITION: '处置维护', CLOSURE: '关闭判定', MATERIAL_REVIEW: '物料复核',
@@ -42,13 +43,12 @@ async function readBatchDetails(records: Defect[], organizationId: string, signa
   return results;
 }
 
-export function ProcessDefectBoardDialog({ board: targetBoard, records, materialId, organizationId, userId, suppliers, canReadSuppliers, canReviewSelectedMaterial, onClose, onSaved, onDenied }: MaintenanceTarget & {
-  organizationId: string; userId?: string; suppliers: Supplier[]; canReadSuppliers: boolean; canReviewSelectedMaterial?: boolean;
+export function ProcessDefectBoardDialog({ board, records, materialId, materialEntry, organizationId, userId, suppliers, canReadSuppliers, onClose, onSaved, onDenied }: MaintenanceTarget & {
+  organizationId: string; userId?: string; suppliers: Supplier[]; canReadSuppliers: boolean;
   onClose: () => void; onSaved: (result: Result, supplierReferences: Supplier[]) => void; onDenied: (cause?: unknown) => void;
 }) {
   const formId = useId();
   const single = records.length === 1 ? records[0] : undefined;
-  const [board, setBoard] = useState(targetBoard);
   const initialStatus = single ? single.ledgerStatus === 'CLOSED' ? 'FOLLOWING' : 'CLOSED' : undefined;
   const [draft, setDraft] = useState<Fields>({});
   const [completion, setCompletion] = useState<string>();
@@ -71,11 +71,10 @@ export function ProcessDefectBoardDialog({ board: targetBoard, records, material
   const completionIso = completion ? new Date(completion) : undefined;
   const invalidCompletion = !!completionIso && !Number.isFinite(completionIso.getTime());
   const category = draft.responsibilityCategory === undefined ? single?.responsibilityCategory : draft.responsibilityCategory;
-  const showMaterials = board === 'MATERIAL_REVIEW' || board === 'RESPONSIBILITY' && (!!materialId || category === 'MATERIAL' || !!single?.materials?.length);
-  const sharedMaterials = !single && board === 'RESPONSIBILITY' && category === 'MATERIAL';
+  const showMaterials = board === 'MATERIAL_REVIEW' || board === 'RESPONSIBILITY' && !!materialEntry;
+  const sharedMaterials = !single && board === 'RESPONSIBILITY' && !!materialEntry;
   const resolving = !!preflight;
   const currentConflicts = preflight?.conflicts ?? [];
-  const canSwitchBoard = targetBoard === 'RESPONSIBILITY' && !!materialId && canReviewSelectedMaterial && !!userId && single?.materials?.some(item => item.id === materialId && item.sqeUserId === userId);
 
   function buildSources(targets: Defect[], changes: MaterialDrafts, conflicts: MaterialConflict[] = [], choices: ConflictChoices = {}, compareUnchanged = false): Request['sources'] {
     return targets.flatMap(record => {
@@ -165,7 +164,7 @@ export function ProcessDefectBoardDialog({ board: targetBoard, records, material
     </Form.Item>;
   }
 
-  return <Modal open title={targetBoard === 'RESPONSIBILITY' && materialId ? '编辑异常物料' : boardLabels[board]} onCancel={close} closable={!busy} keyboard={!busy} mask={{ closable: false }} width={680}
+  return <Modal open title={materialEntry ? materialEntryLabel : boardLabels[board]} onCancel={close} closable={!busy} keyboard={!busy} mask={{ closable: false }} width={680}
     styles={{ body: { maxHeight: '60vh', overflowY: 'auto' } }} footer={<Space wrap>
       <Button onClick={close} disabled={busy}>{resolving && !writer.uncertain ? '返回修改' : '取消'}</Button>
       <Button type="primary" onClick={() => void submit()} loading={busy} disabled={busy || invalid && !writer.uncertain}>{saveLabel}</Button>
@@ -193,16 +192,8 @@ export function ProcessDefectBoardDialog({ board: targetBoard, records, material
       </fieldset>)}
     </section> : null}
     <div hidden={resolving}><Form layout="vertical" disabled={disabled || resolving}>
-      {canSwitchBoard ? <Form.Item>
-        <Radio.Group aria-label="物料维护板块" value={board} disabled={disabled} onChange={event => {
-          const next = event.target.value;
-          requestLeave(() => {
-            setMaterials({}); setIncompleteMaterials(false); setLookupPending(false); setError(undefined); setBoard(next);
-          }, true);
-        }} optionType="button" options={[{ label: '物料信息', value: 'RESPONSIBILITY' }, { label: '物料复核', value: 'MATERIAL_REVIEW' }]} />
-      </Form.Item> : null}
       {board === 'ANALYSIS' ? textField('analysisProgress', '分析进度', single?.analysisProgress) : null}
-      {board === 'RESPONSIBILITY' && !materialId ? <Form.Item label="责任类别">
+      {board === 'RESPONSIBILITY' && !materialEntry ? <Form.Item label="责任类别">
         <Radio.Group aria-label="责任类别" value={category ?? (single || draft.responsibilityCategory === null ? '' : undefined)}
           onChange={event => setDraft(current => ({ ...current, responsibilityCategory: event.target.value || null }))}>
           <Space wrap>{categoryOptions.map(({ value, label }) => <Radio key={value} value={value}>{label}</Radio>)}<Radio value="">待分析</Radio></Space>
@@ -231,7 +222,7 @@ export function ProcessDefectBoardDialog({ board: targetBoard, records, material
         </Radio.Group></Form.Item>
         {status ? textField('reason', status === 'FOLLOWING' ? '恢复原因' : '关闭说明', undefined, status === 'FOLLOWING') : null}
       </> : null}
-      {board === 'RESPONSIBILITY' || board === 'MATERIAL_REVIEW' ? <ProcessDefectBoardMaterials key={board} board={board} records={records} materialId={materialId} organizationId={organizationId} userId={userId}
+      {showMaterials && (board === 'RESPONSIBILITY' || board === 'MATERIAL_REVIEW') ? <ProcessDefectBoardMaterials key={board} board={board} records={records} materialId={materialId} organizationId={organizationId} userId={userId}
         suppliers={availableSuppliers} canReadSuppliers={canReadSuppliers} disabled={disabled || resolving} showMaterials={showMaterials} onChange={setMaterials} onPendingChange={setLookupPending}
         onSupplierResolved={supplier => setResolvedSuppliers(current => [supplier, ...current.filter(item => item.id !== supplier.id)])}
         onIncompleteChange={setIncompleteMaterials} onSharedChange={setSharedDraft} /> : null}

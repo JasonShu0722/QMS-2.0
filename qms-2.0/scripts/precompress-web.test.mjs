@@ -225,7 +225,7 @@ test('nginx negotiates gzip sidecars without exposing or caching excluded respon
     const approved = [
       '/process-quality/shipment-reports', '/supplier-incoming/inspections', '/supplier-incoming/defects',
       '/supplier-incoming/problems', '/supplier-incoming/key-material-checks', '/problem-index/process-followup',
-      '/problem-index/customer-followup', '/supplier-quality/problems', '/supplier-portal/problems',
+      '/problem-index/customer-followup', '/supplier-portal/problems',
     ];
     for (const route of approved) {
       const path = `/api/v1${route}`;
@@ -241,7 +241,7 @@ test('nginx negotiates gzip sidecars without exposing or caching excluded respon
         assert.equal(unchanged.headers['cache-control'], 'private, no-store');
       }
     }
-    for (const route of ['/problem-index', '/customer-quality/ledger', '/supplier-quality/profiles', '/supplier-incoming/solderability-records', '/admin/console/data-exchanges', '/my-inbox/tasks']) {
+    for (const route of ['/problem-index', '/customer-quality/ledger', '/supplier-quality/profiles', '/supplier-quality/problems', '/supplier-incoming/solderability-records', '/admin/console/data-exchanges', '/my-inbox/tasks']) {
       const result = await request(port, `/api/v1${route}`, 'gzip', true);
       assert.equal(result.headers['content-encoding'], undefined, route);
     }

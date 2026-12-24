@@ -9,7 +9,7 @@ export const sourcePermissions: Readonly<Record<MaterialDefectSource, string>> =
 
 const emptySource = Prisma.sql`SELECT NULL::uuid AS id, NULL::text AS source, NULL::text AS source_domain, NULL::text AS source_type,
   NULL::text AS source_number, NULL::int AS version, NULL::text AS problem_date, NULL::text AS description, NULL::int AS defect_quantity,
-  NULL::text AS status, NULL::text AS severity, NULL::text AS trace_code, NULL::text AS analysis_completed_on,
+  NULL::text AS status, NULL::text AS severity, NULL::text AS trace_code, NULL::text AS project_code, NULL::text AS analysis_completed_on,
   NULL::timestamptz AS updated_at, NULL::jsonb AS materials, NULL::uuid AS incoming_problem_id, NULL::uuid AS incoming_legacy_problem_id
   WHERE FALSE`;
 
@@ -28,7 +28,8 @@ function processSources(organizationId: string, readProfiles: boolean): Prisma.S
     COALESCE(NULLIF(defect.external_record_key, ''), NULLIF(defect.work_order_code, '')) AS source_number, defect.version,
     (defect.occurred_at AT TIME ZONE 'Asia/Shanghai')::date::text AS problem_date,
     NULLIF(defect.description, '') AS description, defect.defect_quantity, defect.ledger_status::text AS status, NULL::text AS severity,
-    defect.trace_code, NULL::text AS analysis_completed_on, defect.updated_at,
+    defect.trace_code, COALESCE(NULLIF(defect.project_snapshot #>> '{project,code}', ''), NULLIF(defect.project_code, '')) AS project_code,
+    NULL::text AS analysis_completed_on, defect.updated_at,
     COALESCE((SELECT jsonb_agg(${item} ORDER BY item.position, item.id)
       FROM process_defect_material_items item
       ${readProfiles ? Prisma.sql`LEFT JOIN supplier_business_profiles profile ON profile.owner_organization_id = item.organization_id
@@ -52,11 +53,19 @@ function customerSources(organizationId: string, readProfiles: boolean): Prisma.
     CASE WHEN jsonb_typeof(complaint.ledger_normalized -> 'quantity') = 'number' THEN (complaint.ledger_normalized ->> 'quantity')::integer END AS defect_quantity,
     COALESCE(complaint.ledger_status, CASE WHEN complaint.status = 'CLOSED' THEN 'CLOSED' ELSE 'FOLLOWING' END) AS status,
     complaint.severity, COALESCE(complaint.ledger_normalized ->> 'barcode', complaint.ledger_normalized #>> '{barcodes,0}') AS trace_code,
+    COALESCE(mapped_project.code, entered_project.code) AS project_code,
     complaint.ledger_maintenance ->> 'analysisCompletedOn' AS analysis_completed_on, complaint.updated_at,
     CASE WHEN COALESCE(complaint.ledger_maintenance ->> 'materialCode', complaint.ledger_maintenance ->> 'supplierProfileId') IS NOT NULL
       THEN jsonb_build_array(${item}) ELSE '[]'::jsonb END AS materials,
     NULL::uuid AS incoming_problem_id, NULL::uuid AS incoming_legacy_problem_id
     FROM customer_quality_complaints complaint
+    LEFT JOIN component_project_mappings mapping ON mapping.organization_id = complaint.organization_id AND mapping.status = 'ACTIVE'
+      AND mapping.component_code = COALESCE(complaint.ledger_normalized ->> 'componentCode', complaint.product_code)
+    LEFT JOIN component_project_records mapped_project ON mapped_project.organization_id = complaint.organization_id
+      AND mapped_project.id = mapping.project_record_id AND mapped_project.status = 'ACTIVE'
+    LEFT JOIN component_project_records entered_project ON entered_project.organization_id = complaint.organization_id
+      AND entered_project.code = COALESCE(NULLIF(BTRIM(complaint.ledger_raw ->> 'projectCode'), ''), complaint.ledger_normalized ->> 'projectCode')
+      AND entered_project.status = 'ACTIVE'
     ${readProfiles ? Prisma.sql`LEFT JOIN supplier_business_profiles profile ON profile.owner_organization_id = complaint.organization_id
       AND profile.id::text = complaint.ledger_maintenance ->> 'supplierProfileId'` : Prisma.empty}
     WHERE complaint.organization_id = ${organizationId}::uuid AND complaint.deleted_at IS NULL AND complaint.archived_at IS NULL
@@ -72,7 +81,7 @@ function incomingSources(organizationId: string): Prisma.Sql {
     defect.facts ->> 'defectDescription' AS description,
     CASE WHEN jsonb_typeof(defect.facts -> 'defectQuantity') = 'number' THEN (defect.facts ->> 'defectQuantity')::integer END AS defect_quantity,
     CASE WHEN defect.status = 'DRAFT' THEN 'DRAFT' WHEN defect.facts ->> 'disposition' = 'CLOSED' THEN 'CLOSED' ELSE 'FOLLOWING' END AS status,
-    defect.facts ->> 'severity' AS severity, defect.facts ->> 'reelCode' AS trace_code, NULL::text AS analysis_completed_on, defect.updated_at,
+    defect.facts ->> 'severity' AS severity, defect.facts ->> 'reelCode' AS trace_code, NULL::text AS project_code, NULL::text AS analysis_completed_on, defect.updated_at,
     CASE WHEN COALESCE(defect.facts ->> 'materialCode', defect.facts ->> 'profileId', defect.facts ->> 'responsibleSqeId') IS NOT NULL
       THEN jsonb_build_array(${item}) ELSE '[]'::jsonb END AS materials,
     defect.problem_id AS incoming_problem_id, defect.legacy_problem_id AS incoming_legacy_problem_id

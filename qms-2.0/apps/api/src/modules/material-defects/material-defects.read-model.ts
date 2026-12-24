@@ -35,7 +35,7 @@ function sourceConditions(filters: readonly LedgerFilter[], join: ' AND ' | ' OR
 
 function sourceSearch(search?: string) {
   if (!search?.trim()) return Prisma.sql`TRUE`;
-  return Prisma.sql`(strpos(lower(concat_ws(' ', row.source_number, row.description, row.trace_code)), lower(${search.trim()})) > 0
+  return Prisma.sql`(strpos(lower(concat_ws(' ', row.source_number, row.description, row.trace_code, row.project_code)), lower(${search.trim()})) > 0
     OR EXISTS (SELECT 1 FROM jsonb_array_elements(row.materials) AS material(data)
       WHERE strpos(lower(concat_ws(' ', material.data ->> 'materialCode', material.data ->> 'materialName', material.data ->> 'materialBatch',
         material.data ->> 'supplierCode', material.data ->> 'supplierName', material.data ->> 'sqeName')), lower(${search.trim()})) > 0))`;
@@ -114,19 +114,26 @@ export function ledgerPageQuery(organizationId: string, sourceRows: Prisma.Sql, 
       'updatedAt', row.updated_at, 'materials', row.materials, 'eightDs', ${related}) ORDER BY ${sort}) FROM selected row), '[]'::jsonb) AS items`;
 }
 
-function eightDReadModel(organizationId: string, visibility: Prisma.Sql, registry: ProblemDomainRegistry, actor: AdminActor) {
+function eightDReadModel(organizationId: string, visibility: Prisma.Sql, registry: ProblemDomainRegistry, actor: AdminActor, canReadProjects: boolean) {
   const problemFields = Prisma.sql`p.id, p.report_number, p.domain_code, p.source_type, p.source_id, p.status, p.severity, p.owner_id, p.updated_at`;
   const where = Prisma.sql`p.organization_id = ${organizationId}::uuid AND p.archived_at IS NULL AND p.status <> 'ARCHIVED' AND ${visibility}`;
   const internal = [INTERNAL_EIGHT_D_DOMAINS.PROCESS, INTERNAL_EIGHT_D_DOMAINS.CUSTOMER, INTERNAL_EIGHT_D_DOMAINS.NEW_PRODUCT].map(domain => {
     const { sql, predicate } = registry.followup(domain.domainCode, domain.sourceType, actor, organizationId);
-    return Prisma.sql`SELECT ${problemFields}, ${sql.stage} AS stage, ${sql.dueAt} AS due_at, display.title, ${sql.ownerName} AS owner_name
-      FROM problem_indexes p ${sql.joins} WHERE ${where} AND ${predicate}`;
+    const projectJoin = canReadProjects && domain === INTERNAL_EIGHT_D_DOMAINS.NEW_PRODUCT;
+    return Prisma.sql`SELECT ${problemFields}, ${sql.stage} AS stage, ${sql.dueAt} AS due_at, display.title, display.description,
+      ${projectJoin ? Prisma.sql`report_project.code` : Prisma.sql`NULL::text`} AS project_code, ${sql.ownerName} AS owner_name
+      FROM problem_indexes p ${sql.joins}
+      ${projectJoin ? Prisma.sql`LEFT JOIN new_product_issues report_issue ON report_issue.organization_id = p.organization_id
+        AND report_issue.id = p.source_id AND report_issue.problem_index_id = p.id
+        LEFT JOIN new_product_projects report_project ON report_project.organization_id = p.organization_id
+          AND report_project.id = report_issue.project_id` : Prisma.empty}
+      WHERE ${where} AND ${predicate}`;
   });
   const supplier = Prisma.sql`SELECT ${problemFields}, state.stage,
     CASE state.stage WHEN 'ANALYSIS' THEN COALESCE(control.analysis_due_at, p.due_at)
       WHEN 'SUBMISSION' THEN control.submission_due_at
       WHEN 'CLOSURE' THEN control.closure_due_at WHEN 'CLOSURE_REVIEW' THEN control.closure_due_at END AS due_at,
-    supplier.title, COALESCE(NULLIF(owner.full_name, ''), owner.username) AS owner_name
+    supplier.title, supplier.defect_description AS description, NULL::text AS project_code, COALESCE(NULLIF(owner.full_name, ''), owner.username) AS owner_name
     FROM problem_indexes p JOIN supplier_quality_problems supplier ON supplier.owner_organization_id = p.organization_id
       AND supplier.id = p.source_id AND supplier.problem_index_id = p.id
     LEFT JOIN supplier_eight_d_controls control ON control.organization_id = p.organization_id AND control.problem_index_id = p.id
@@ -157,11 +164,11 @@ export function eightDPageQuery(organizationId: string, sourceRows: Prisma.Sql, 
   if (sourceFilters.length) problemFilters.push(Prisma.sql`EXISTS (${matchingSource} AND (${Prisma.join(sourceFilters, join)}))`);
   const search = query.search?.trim();
   const eligible = Prisma.sql`SELECT eight_d.* FROM eight_d_rows eight_d WHERE EXISTS (${matchingSource})
-    ${search ? Prisma.sql`AND (strpos(lower(concat_ws(' ', eight_d.report_number, eight_d.title)), lower(${search})) > 0
+    ${search ? Prisma.sql`AND (strpos(lower(concat_ws(' ', eight_d.report_number, eight_d.title, eight_d.description, eight_d.project_code)), lower(${search})) > 0
       OR EXISTS (${matchingSource} AND ${sourceSearch(search)}))` : Prisma.empty}
     ${problemFilters.length ? Prisma.sql`AND (${Prisma.join(problemFilters, join)})` : Prisma.empty}`;
   return Prisma.sql`WITH source_rows AS MATERIALIZED (${sourceRows}), problem_source_matches AS MATERIALIZED (${problemSourceMatches(organizationId, 'source_rows', canReadProjects)}),
-    eight_d_rows AS (${eightDReadModel(organizationId, visibility, registry, actor)}),
+    eight_d_rows AS (${eightDReadModel(organizationId, visibility, registry, actor, canReadProjects)}),
     ${readPage(eligible, query, sort)}
     SELECT (SELECT count(*)::int FROM eligible) AS total, COALESCE((SELECT jsonb_agg(${problemRef('eight_d')} || jsonb_build_object(
       'title', eight_d.title, 'severity', eight_d.severity, 'stage', eight_d.stage, 'ownerId', eight_d.owner_id, 'ownerName', eight_d.owner_name,

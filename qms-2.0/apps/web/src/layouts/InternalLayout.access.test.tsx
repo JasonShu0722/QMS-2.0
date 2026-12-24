@@ -284,7 +284,7 @@ it('opens a permitted route, then retires its access and navigation on revalidat
 it('refreshes the visible navigation on explicit authorization changes and clears it when verification fails', async () => {
   let finishRefresh!: (value: ReturnType<typeof ownPermissions>) => void;
   let failRefresh!: (reason: Error) => void;
-  const readPermissions = vi.fn().mockResolvedValueOnce(ownPermissions('problem-index:read', 'supplier-quality:problems:read'))
+  const readPermissions = vi.fn().mockResolvedValueOnce(ownPermissions('problem-index:read', 'material-defects:ledger:read'))
     .mockImplementation(() => new Promise((resolve, reject) => { finishRefresh = resolve; failRefresh = reject; }));
   vi.mocked(apiRequest).mockImplementation(async request => request === permissionsPath ? readPermissions() : ownPermissions());
   await act(async () => { mount('/app/quality-data'); });
@@ -297,7 +297,7 @@ it('refreshes the visible navigation on explicit authorization changes and clear
   expect(navigation.queryByText('问题管理面板', sidebarLink)).not.toBeInTheDocument();
   expect(supplier()).toBeUndefined();
   expect(navigation.queryByText('任务统计', sidebarLink)).not.toBeInTheDocument();
-  await act(async () => finishRefresh(ownPermissions('problem-index:read', 'supplier-quality:problems:read')));
+  await act(async () => finishRefresh(ownPermissions('problem-index:read', 'material-defects:ledger:read')));
   expect(navigation.getByText('问题管理面板', sidebarLink)).toHaveAttribute('href', ledger);
   expect(supplier()).toBeEnabled();
 
@@ -351,7 +351,7 @@ it.each(['allowed', 'denied', 'unavailable'] as const)('retains an active draft 
     .mockImplementationOnce(() => new Promise((resolve, reject) => { finishRefresh = resolve; failRefresh = reject; }))
     .mockResolvedValue(grant);
   vi.mocked(apiRequest).mockImplementation(async request => request === permissionsPath ? readPermissions() : result([]));
-  mount('/app/supplier-quality/new');
+  mount('/app/supplier-quality/problems/11111111-1111-4111-8111-111111111111');
   const title = await screen.findByRole('textbox', { name: '问题标题' }, { timeout: 5000 });
   fireEvent.change(title, { target: { value: 'Unsaved draft' } });
   title.focus();
@@ -365,7 +365,7 @@ it.each(['allowed', 'denied', 'unavailable'] as const)('retains an active draft 
   expect(title).toHaveValue('Unsaved draft');
   expect(title).toHaveFocus();
   expect(navigation.scrollTop).toBe(123);
-  expect(menu().getByRole('link', { name: '供应商问题台账' })).toHaveAttribute('aria-current', 'page');
+  expect(menu().queryByRole('link', { name: '供应商问题台账' })).not.toBeInTheDocument();
 
   await act(async () => publishSessionSignal('revalidate'));
   expect(readPermissions).toHaveBeenCalledTimes(2);

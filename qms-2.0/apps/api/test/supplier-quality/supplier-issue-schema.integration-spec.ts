@@ -6,6 +6,7 @@ import request from 'supertest';
 import { jest } from '@jest/globals';
 import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
+import { seedSupplierProblemDraft } from './supplier-problem-draft.fixture.js';
 import { SessionService } from '../../src/modules/identity/session.service.js';
 import { WorkflowDefinitionService } from '../../src/modules/workflow/workflow-definition.service.js';
 import { NumberingService } from '../../src/modules/problem-index/numbering.service.js';
@@ -60,8 +61,7 @@ describe('supplier issue transaction with real HTTP and PostgreSQL', () => {
 
   async function draft(owner: Awaited<ReturnType<typeof context>>) {
     const body = { profileId: owner.profile.id, title: '需正式发单的问题', materialCode: 'MAT-ISSUE', defectDescription: '发现批次缺陷', defectQuantity: 4, severity: 'HIGH', responseForm: 'BRIEF', replyMode: 'SUPPLIER' };
-    const response = await request(app.getHttpServer()).post('/api/v1/supplier-quality/drafts').set('Cookie', owner.cookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send(body).expect(201);
-    return response.body as { id: string; version: number };
+    return seedSupplierProblemDraft(prisma, owner.user.id, body, true);
   }
 
   async function bind(owner: Awaited<ReturnType<typeof context>>, workflowVersionId: string) {
@@ -93,6 +93,17 @@ describe('supplier issue transaction with real HTTP and PostgreSQL', () => {
     await issue(owner, record.id).expect(409);
     expect(await prisma.problemIndex.count({ where: { sourceId: record.id } })).toBe(0);
     expect((await prisma.supplierQualityProblem.findUniqueOrThrow({ where: { id: record.id } })).releasedToSupplierAt).toBeNull();
+  });
+
+  it('rejects legacy issue for an unlinked draft even with a binding and write access', async () => {
+    const owner = await context();
+    const version = await flow(owner);
+    await bind(owner, version.id);
+    const record = await seedSupplierProblemDraft(prisma, owner.user.id, { profileId: owner.profile.id,
+      title: 'Unlinked legacy draft', materialCode: 'NO-SOURCE', defectDescription: 'Retired origin', defectQuantity: 1,
+      severity: 'HIGH', responseForm: 'BRIEF', replyMode: 'SUPPLIER' });
+    await issue(owner, record.id).expect(404);
+    expect(await prisma.problemIndex.count({ where: { sourceId: record.id } })).toBe(0);
   });
 
   it('replays the same issue key and rejects changed payloads or concurrent issuers', async () => {

@@ -94,8 +94,16 @@ export class MaterialAnalysisService {
         where: { organizationId, sourceDomain: ref.domain, sourceId: ref.id, materialObjectId: ref.materialId ?? ref.id },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: { id: true, number: true, status: true },
       }) : null;
+      const sqe = source.responsibleSqeId ? await tx.user.findFirst({ where: { id: source.responsibleSqeId, organizationId, deletedAt: null },
+        select: { fullName: true, username: true } }) : null;
+      const canReadSupplier = granted.includes('supplier-quality:profiles:read');
       return { sourceVersion: source.version, eligible: source.eligible, analysisCompleted: source.analysisCompleted,
-        responsibleSqeId: source.responsibleSqeId, latestRequestId: latest?.id ?? null, latestRequestNumber: latest?.number ?? null,
+        sourceComplete: !!(source.materialCode && source.supplierId && normalize(source.defectDescription)),
+        sourceLabel: source.sourceLabel, defectDescription: source.defectDescription, materialCode: source.materialCode, materialName: source.materialName,
+        supplierId: canReadSupplier ? source.supplierId : null, supplierName: canReadSupplier ? source.supplierName : null,
+        materialBatch: source.materialBatch, traceCode: source.traceCode ?? null,
+        responsibleSqeId: source.responsibleSqeId, responsibleSqeName: sqe?.fullName || sqe?.username || null,
+        latestRequestId: latest?.id ?? null, latestRequestNumber: latest?.number ?? null,
         latestRequestStatus: latest?.status as MaterialAnalysisStatus | undefined ?? null,
         canConfirm: (ref.domain === 'PROCESS' || ref.domain === 'INCOMING') && source.eligible && granted.includes(permissions.create)
           && await this.sources.canConfirm?.(tx, { ...actor, scopeOrganizationId: organizationId }, ref) === true,
@@ -250,8 +258,8 @@ export class MaterialAnalysisService {
       if (source.version !== body.sourceVersion) analysisError('CONCURRENCY_CONFLICT', 409);
       if (!source.eligible || !source.analysisCompleted) analysisError('MATERIAL_ANALYSIS_SOURCE_NOT_READY', 409);
       if (!source.materialCode || !source.supplierId || !normalize(source.defectDescription)) analysisError('MATERIAL_ANALYSIS_SOURCE_INCOMPLETE', 409);
-      const assignee = ref.domain === 'CUSTOMER' ? body.assigneeUserId : source.responsibleSqeId;
-      if (!assignee || (ref.domain !== 'CUSTOMER' && body.assigneeUserId && body.assigneeUserId !== assignee)) analysisError('MATERIAL_ANALYSIS_ASSIGNEE_INVALID', 409);
+      const assignee = source.responsibleSqeId ?? body.assigneeUserId;
+      if (!assignee || (body.assigneeUserId && body.assigneeUserId !== assignee)) analysisError('MATERIAL_ANALYSIS_ASSIGNEE_INVALID', 409);
       await this.assertAssignee(tx, organizationId, assignee);
       const siblings = { organizationId, sourceDomain: ref.domain, sourceId: ref.id, materialObjectId };
       if (await tx.materialAnalysis.findFirst({ where: { ...siblings, status: { in: [...MATERIAL_ANALYSIS_ACTIVE] } }, select: { id: true } })) analysisError('MATERIAL_ANALYSIS_ALREADY_ACTIVE', 409);

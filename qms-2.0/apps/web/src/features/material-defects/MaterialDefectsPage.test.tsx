@@ -14,8 +14,9 @@ const incomingId = '22222222-0000-4000-8000-222222222222';
 const problemId = '33333333-0000-4000-8000-333333333333';
 const ledgerPath = '/api/v1/material-defects/ledger';
 const problemPath = '/api/v1/material-defects/eight-d';
-const incoming = { id: incomingId, source: 'INCOMING', sourceNumber: 'OA-101', problemDate: '2026-12-20', description: '来料表面划伤', defectQuantity: 2, status: 'DRAFT', materials: [], eightDs: [] };
-const problem = { id: problemId, reportNumber: 'IQ-001', title: '来料划伤调查', sources: [incoming], domainCode: 'supplier-quality', sourceType: 'supplier-quality', sourceId: problemId, status: 'OPEN', severity: 'LOW', materials: [] };
+const materials = [{ materialCode: 'PART-01', materialName: '外壳' }, { materialCode: 'PART-02', materialName: '压接端子' }];
+const incoming = { id: incomingId, source: 'INCOMING', sourceNumber: 'OA-101', problemDate: '2026-12-20', description: '来料表面划伤', defectQuantity: 2, status: 'DRAFT', materials, eightDs: [] };
+const problem = { id: problemId, reportNumber: 'IQ-001', title: '来料划伤调查', sources: [incoming, { ...incoming, id: 'other-incoming' }, { ...incoming, id: 'process', source: 'PROCESS' }], domainCode: 'supplier-quality', sourceType: 'supplier-quality', sourceId: problemId, status: 'OPEN', severity: 'LOW', materials };
 
 beforeEach(() => {
   localStorage.clear();
@@ -36,7 +37,7 @@ function renderPage() {
 
 it('shows persisted incoming drafts in the ledger and the associated 8D in the independent tab', async () => {
   renderPage();
-  const source = await screen.findByText(incoming.sourceNumber);
+  const source = await screen.findByText(incoming.description);
   expect(source.closest('tr')).toHaveTextContent('草稿');
   expect(screen.queryByText(problem.reportNumber)).toBeNull();
   fireEvent.click(screen.getByText('问题清单（8D）'));
@@ -44,9 +45,35 @@ it('shows persisted incoming drafts in the ledger and the associated 8D in the i
   expect(screen.queryByText(incoming.description)).toBeNull();
 });
 
+it('shows type and separates multi-material codes and names in both views', async () => {
+  renderPage();
+  const ledgerRow = (await screen.findByText(incoming.description)).closest('tr')!;
+  expect(within(ledgerRow).getByText('来料不良')).toBeVisible();
+  expect(screen.getByRole('columnheader', { name: /类型/ })).toBeVisible();
+  expect(screen.queryByRole('columnheader', { name: '明细' })).toBeNull();
+  expect(within(ledgerRow).getByText('PART-01').closest('td')).toHaveTextContent('PART-02');
+  expect(within(ledgerRow).getByText('PART-01').closest('td')).not.toHaveTextContent('外壳');
+  expect(within(ledgerRow).getByText('外壳').closest('td')).toHaveTextContent('压接端子');
+  fireEvent.click(screen.getByText('问题清单（8D）'));
+  const problemRow = (await screen.findByText(problem.title)).closest('tr')!;
+  expect(within(problemRow).getAllByText('来料不良')).toHaveLength(1);
+  expect(within(problemRow).getByText('制程不良')).toBeVisible();
+  expect(within(problemRow).getByText('外壳').closest('td')).not.toHaveTextContent('PART-01');
+});
+
+it('retains result count and column settings in the empty 8D toolbar', async () => {
+  vi.mocked(apiRequest).mockImplementation(async path => path === '/api/v1/system/my-permissions'
+    ? { organizationId, permissions: [] } : { items: [], total: 0 });
+  renderPage();
+  fireEvent.click(screen.getByText('问题清单（8D）'));
+  expect(await screen.findByText('暂无关联 8D')).toBeVisible();
+  const controls = screen.getByRole('button', { name: '列设置' }).closest('.qms-ledger__tools')!;
+  expect(within(controls as HTMLElement).getByText('共 0 条')).toBeVisible();
+});
+
 it('applies a column filter to the server query and opens the same condition from the toolbar', async () => {
   const { container } = renderPage();
-  await screen.findByText(incoming.sourceNumber);
+  await screen.findByText(incoming.description);
   fireEvent.click(within(container.querySelector('thead')!).getByLabelText('按台账状态筛选', { selector: 'button' }));
   const dialog = await screen.findByRole('dialog', { name: '台账筛选' });
   fireEvent.change(within(dialog).getByRole('combobox', { name: '状态值' }), { target: { value: 'DRAFT' } });

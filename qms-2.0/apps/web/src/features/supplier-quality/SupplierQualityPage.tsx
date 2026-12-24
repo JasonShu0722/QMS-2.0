@@ -3,11 +3,10 @@ import { LedgerTable, useLedgerPageSize } from '../../ui/ledger';
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../../i18n/Language';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { createSupplierMutation, severityLabels, statusLabels, supplierApi, supplierError, supplierPath, type ProblemDraft, type ProblemPage, type ProblemQuery, type ResponseContent, type SupplierProblem } from './supplierQuality';
 import { SupplierReferenceSelect } from './SupplierReferenceSelect';
-import { SupplierProfilesPage } from './SupplierProfilesPage';
 import { SupplierResponseHistory } from './SupplierResponseHistory';
 import { SupplierWorkflowActions } from './SupplierWorkflowActions';
 import { useSupplierData } from './useSupplierData';
@@ -22,30 +21,25 @@ function LoadError({ error, retry }: { error?: string; retry: () => void }) {
   return error ? <Alert type="error" showIcon title={error} action={<Button onClick={retry}>重新加载</Button>} /> : null;
 }
 
-function ProblemLedger({ portal }: { portal: boolean }) {
-  const [pageSize, setPageSize] = useLedgerPageSize('supplier-quality');
+function PortalCorrectionList() {
+  const [pageSize, setPageSize] = useLedgerPageSize('supplier-portal-corrections');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [severity, setSeverity] = useState<ProblemQuery['severity']>();
   const [responseForm, setResponseForm] = useState<ProblemQuery['responseForm']>();
-  const [stage, setStage] = useState<ProblemQuery['stage']>();
-  const navigate = useNavigate();
   const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize), search });
   if (severity) query.set('severity', severity);
   if (responseForm) query.set('responseForm', responseForm);
-  if (stage && !portal) query.set('stage', stage);
-  const result = useSupplierData<ProblemPage>(`${supplierApi(portal)}/problems?${query}`);
+  const result = useSupplierData<ProblemPage>(`${supplierApi(true)}/problems?${query}`);
   return <>
     <LoadError error={result.error} retry={result.reload} />
-    <LedgerTable<SupplierProblem> compactHeaders={!portal} compactLayout={!portal} pinnedHorizontalScroll={!portal} className={portal ? undefined : 'supplier-problem-ledger'} ledgerId="supplier-quality" requiredColumnKeys={['title']} rowKey="id" loading={result.loading} dataSource={result.data?.items ?? []} scroll={portal ? { x: 850 } : undefined} actionBar={<Space wrap className="supplier-filters">
+    <LedgerTable<SupplierProblem> ledgerId="supplier-quality" requiredColumnKeys={['title']} rowKey="id" loading={result.loading} dataSource={result.data?.items ?? []} scroll={{ x: 850 }} actionBar={<Space wrap className="supplier-filters">
       <Input.Search aria-label="搜索问题" placeholder="搜索问题标题或物料号" maxLength={100} allowClear onSearch={(value) => { setSearch(value); setPage(1); }} />
       <Select aria-label="筛选严重度" placeholder="全部严重度" allowClear value={severity} onChange={(value) => { setSeverity(value); setPage(1); }} options={Object.entries(severityLabels).map(([value, label]) => ({ value, label }))} />
       <Select aria-label="筛选回复形式" placeholder="全部回复形式" allowClear value={responseForm} onChange={(value) => { setResponseForm(value); setPage(1); }} options={[{ value: 'BRIEF', label: '简报' }, { value: 'EIGHT_D', label: '8D' }]} />
-      {!portal ? <Select aria-label="筛选发单状态" placeholder="全部发单状态" allowClear value={stage} onChange={(value) => { setStage(value); setPage(1); }} options={[{ value: 'DRAFT', label: '草稿' }, { value: 'ISSUED', label: '已发单' }]} /> : null}
-      {result.data?.canCreateDraft ? <Button type="primary" onClick={() => navigate(`${supplierPath(portal)}/new`)}>创建问题草稿</Button> : null}
-    </Space>} pagination={result.error ? false : { current: page, pageSize, total: result.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); } }} locale={{ emptyText: result.error ? '—' : <Empty description={portal ? '尚未收到问题单' : '暂无问题草稿'} /> }} columns={[
-      { title: '问题 / 编号', key: 'title', render: (_, record) => <><Link className={portal ? undefined : 'supplier-problem-title'} title={portal ? undefined : record.title} to={`${supplierPath(portal)}/problems/${record.id}`}>{record.title}</Link><div className="supplier-secondary">{record.reportNumber ?? '未发单'}</div></> },
-      { key: 'supplierName', title: '供应商', dataIndex: 'supplierName', ellipsis: !portal }, { key: 'materialCode', title: '物料号', dataIndex: 'materialCode', ellipsis: !portal },
+    </Space>} pagination={result.error ? false : { current: page, pageSize, total: result.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); } }} locale={{ emptyText: result.error ? '—' : <Empty description="尚未收到问题单" /> }} columns={[
+      { title: '问题 / 编号', key: 'title', render: (_, record) => <><Link to={`${supplierPath(true)}/problems/${record.id}`}>{record.title}</Link><div className="supplier-secondary">{record.reportNumber ?? '未发单'}</div></> },
+      { key: 'supplierName', title: '供应商', dataIndex: 'supplierName' }, { key: 'materialCode', title: '物料号', dataIndex: 'materialCode' },
       { title: '严重度', key: 'severity', render: (_, record) => <Tag color={record.severity === 'CRITICAL' || record.severity === 'HIGH' ? 'red' : 'default'}>{severityLabels[record.severity]}</Tag> },
       { title: '回复形式', key: 'form', render: (_, record) => record.responseForm === 'BRIEF' ? '简报' : '8D' },
       { title: '进度', key: 'stage', render: (_, record) => record.problemStatus ? statusLabels[record.problemStatus] : '草稿' },
@@ -56,7 +50,7 @@ function ProblemLedger({ portal }: { portal: boolean }) {
 
 const required = [{ required: true, message: '请填写此项' }];
 
-function ProblemForm({ record, saved, onIssued, onDenied }: { record?: SupplierProblem; saved: (value: SupplierProblem, notice: string) => void; onIssued?: () => void; onDenied?: (cause: unknown) => void }) {
+function ProblemForm({ record, saved, onIssued, onDenied }: { record: SupplierProblem; saved: (value: SupplierProblem, notice: string) => void; onIssued?: () => void; onDenied?: (cause: unknown) => void }) {
   const [form] = Form.useForm<ProblemDraft>();
   const mode = Form.useWatch('replyMode', form);
   const [mutate] = useState(createSupplierMutation);
@@ -70,7 +64,7 @@ function ProblemForm({ record, saved, onIssued, onDenied }: { record?: SupplierP
     if (busy || issueBusy) return;
     setBusy(true); setError(undefined);
     const body: ProblemDraft = { profileId: values.profileId, title: values.title, materialCode: values.materialCode, materialCategory: values.materialCategory, defectDescription: values.defectDescription, defectQuantity: values.defectQuantity, severity: values.severity, responseForm: values.responseForm, replyMode: values.replyMode, ...(values.replyMode === 'INTERNAL' ? { internalResponderId: values.internalResponderId } : {}) };
-    try { const result = await mutate<SupplierProblem>(`${supplierApi(false)}/drafts${record ? `/${record.id}` : ''}`, record ? 'PUT' : 'POST', record ? { ...body, expectedVersion: record.version } : body); setDirty(false); saved(result, '草稿已保存'); }
+    try { const result = await mutate<SupplierProblem>(`${supplierApi(false)}/drafts/${record.id}`, 'PUT', { ...body, expectedVersion: record.version }); setDirty(false); saved(result, '草稿已保存'); }
     catch (cause) { setError(supplierError(cause)); }
     finally { setBusy(false); }
   }
@@ -191,7 +185,7 @@ function ProblemDetail({ id, portal }: { id: string; portal: boolean }) {
   }
   if (result.loading && !record && !accessDenied && !result.error) return <EightDWorkspaceLoading />;
   const refreshingEightD = result.refreshing && !!record && keepIssuedEightD(record);
-  return <div data-eight-d-loading-shell><div className="supplier-toolbar"><Link to={supplierPath(portal)}>返回台账</Link><Button loading={!!refreshingEightD} onClick={() => leave(reload)}>重新加载</Button></div>
+  return <div data-eight-d-loading-shell><div className="supplier-toolbar">{portal ? <Link to={supplierPath(true)}>返回台账</Link> : null}<Button loading={!!refreshingEightD} onClick={() => leave(reload)}>重新加载</Button></div>
     <LoadError error={result.error} retry={() => leave(reload)} />
     {accessDenied ? <Alert type="error" showIcon title="当前会话或权限已失效，敏感资料已清除；请重新加载核对。" /> : null}
     {result.loading && !refreshingEightD ? <Spin /> : null}
@@ -223,7 +217,6 @@ function ProblemDetail({ id, portal }: { id: string; portal: boolean }) {
 export function SupplierQualityPage({ portal = false }: { portal?: boolean }) {
   const { t } = useLanguage();
   const location = useLocation();
-  const navigate = useNavigate();
   const sessionScope = useWorkTabsStore(state => state.sessionScope);
   const base = supplierPath(portal);
   const suffix = location.pathname.slice(base.length);
@@ -234,8 +227,8 @@ export function SupplierQualityPage({ portal = false }: { portal?: boolean }) {
   if (direct) return <main className="supplier-quality-page">{directMatch
     ? <SupplierEightDWorkspace supplierProblemId={directMatch[1]} organizationId={organizationId} portal={false} />
     : <Alert role="alert" type="error" showIcon title={t('无效的供应商8D问题标识')} />}</main>;
-  return <main className="supplier-quality-page"><div className="supplier-heading">{portal ? <div><Typography.Title level={1}>问题与整改</Typography.Title></div> : <h1 className="sr-only">{t('供应商问题台账')}</h1>}
-    {!portal ? <Space wrap><Link to={base}>问题台账</Link><Link to={`${base}/profiles`}>供应商资料</Link></Space> : null}</div>
-    {match ? <ProblemDetail key={JSON.stringify([sessionScope, portal, match[1]])} id={match[1]} portal={portal} /> : !portal && suffix === '/new' ? <><Link to={base}>返回台账</Link><ProblemForm saved={(value) => navigate(`${base}/problems/${value.id}`)} /></> : !portal && suffix === '/profiles' ? <SupplierProfilesPage /> : <ProblemLedger portal={portal} />}
+  return <main className="supplier-quality-page">
+    {portal ? <div className="supplier-heading"><Typography.Title level={1}>问题与整改</Typography.Title></div> : <h1 className="sr-only">{t('供应商问题详情')}</h1>}
+    {match ? <ProblemDetail key={JSON.stringify([sessionScope, portal, match[1]])} id={match[1]} portal={portal} /> : portal ? <PortalCorrectionList /> : null}
   </main>;
 }

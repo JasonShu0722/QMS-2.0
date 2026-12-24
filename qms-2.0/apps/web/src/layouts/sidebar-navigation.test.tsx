@@ -16,7 +16,7 @@ import { useNavigationBusy, useUnsavedChanges } from './UnsavedChanges';
 
 vi.mock('../workbench/Workbench', () => ({ Workbench: () => <GuardProbe /> }));
 vi.mock('../features/supplier-pcn/SupplierPcnPage', () => ({ SupplierPcnPage: () => <><div>PCN ledger</div><GuardProbe /></> }));
-vi.mock('../features/supplier-quality/SupplierQualityPage', () => ({ SupplierQualityPage: () => <div>Supplier ledger</div> }));
+vi.mock('../features/material-defects/MaterialDefectsPage', () => ({ MaterialDefectsPage: () => <div>Material defects ledger</div> }));
 vi.mock('../layouts/AnnouncementReminder', () => ({ AnnouncementReminder: () => null }));
 vi.mock('../console/console-api', () => ({ getConsoleContext: vi.fn() }));
 
@@ -40,7 +40,7 @@ beforeEach(() => {
   getContext.mockReset(); getContext.mockResolvedValue(context);
   vi.stubGlobal('fetch', vi.fn(async (path: string) => {
     if (path.endsWith('/auth/session')) return response(session);
-    return response({ items: [], organizationId: 'a', permissions: ['supplier-pcn:requests:read', 'supplier-quality:problems:read'] });
+    return response({ items: [], organizationId: 'a', permissions: ['supplier-pcn:requests:read', 'material-defects:ledger:read'] });
   }));
 });
 afterEach(() => { vi.unstubAllGlobals(); process.env.NODE_ENV = originalNodeEnvironment; });
@@ -67,8 +67,8 @@ it('retains business scroll and expanded domains without reverifying on ordinary
   fireEvent.click(await businessNavigation().findByRole('button', { name: '供应商质量' }));
   const sidebar = document.querySelector<HTMLElement>('.qms-primary-navigation')!;
   sidebar.scrollTop = 240; fireEvent.scroll(sidebar);
-  fireEvent.click(businessNavigation().getByRole('link', { name: '供应商问题台账' }));
-  await screen.findByText('Supplier ledger');
+  fireEvent.click(businessNavigation().getByRole('link', { name: '物料不良一元表' }));
+  await screen.findByText('Material defects ledger');
   expect(sidebar.isConnected).toBe(true);
   expect(vi.mocked(fetch).mock.calls.filter(([path]) => typeof path === 'string' && path.endsWith('/auth/session'))).toHaveLength(1);
   expect(businessNavigation().getByRole('button', { name: '质量数据' })).toHaveAttribute('aria-expanded', 'true');
@@ -216,7 +216,7 @@ it.each(['dirty', 'busy'] as const)('keeps the real mobile navigation and scroll
     fireEvent.click(screen.getByRole('button', { name: '打开导航' }));
     const drawer = within(screen.getByRole('dialog', { name: '业务导航' }));
     fireEvent.click(await drawer.findByRole('button', { name: '供应商质量' }));
-    fireEvent.click(drawer.getByRole('link', { name: '供应商问题台账' }));
+    fireEvent.click(drawer.getByRole('link', { name: '物料不良一元表' }));
     expect(router.state.location.pathname).toBe('/app/workbench');
     expect(screen.getByRole('dialog', { name: '业务导航' })).toBeInTheDocument();
     expect(sidebar.scrollTop).toBe(240);

@@ -192,7 +192,7 @@ test('platform administrator can open protected entries and keeps a draft during
   await login(page, data!.administrator);
   const permissions = await page.request.get('/api/v1/system/my-permissions');
   expect(permissions.status()).toBe(200);
-  expect(await permissions.json()).toMatchObject({ permissions: expect.arrayContaining(['problem-index:read', 'supplier-quality:problems:write']) });
+  expect(await permissions.json()).toMatchObject({ permissions: expect.arrayContaining(['problem-index:read', 'process-quality:defects:write']) });
   const navigation = page.getByRole('navigation', { name: '内部领域导航', exact: true });
   const quality = navigation.getByRole('button', { name: '质量数据', exact: true });
   if (await quality.getAttribute('aria-expanded') === 'false') await quality.click();
@@ -200,16 +200,19 @@ test('platform administrator can open protected entries and keeps a draft during
   const detail = await graphDetail(page);
   await expect(detail.getByRole('link', { name: '打开入口', exact: true })).toHaveAttribute('href', '/app/process-quality');
 
-  await page.goto('/app/supplier-quality/new');
-  const title = page.getByRole('textbox', { name: '问题标题' });
-  await title.fill('Unsaved browser draft');
+  await page.goto('/app/process-quality');
+  await page.getByRole('button', { name: '登记不良', exact: true }).click();
+  const description = page.getByRole('dialog', { name: '登记不良', exact: true }).getByLabel('不良描述', { exact: true });
+  await description.fill('Unsaved browser draft');
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/api/v1/system/my-permissions', async request => { await pending; await request.continue(); });
   try {
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', {
+      key: 'qms:session-signal:v1', newValue: JSON.stringify({ signal: 'revalidate', nonce: 'inbox-e2e' }),
+    })));
     await expect(page.getByText('正在核验页面权限', { exact: true })).toBeVisible();
-    await expect(title).toBeHidden();
+    await expect(description).toBeHidden();
     await navigation.getByRole('link', { name: '综合工作台', exact: true }).click();
     const discard = page.getByRole('dialog', { name: '当前草稿尚未保存，继续将放弃修改。' });
     await expect(discard).toBeVisible();
@@ -217,5 +220,5 @@ test('platform administrator can open protected entries and keeps a draft during
   } finally {
     release();
   }
-  await expect(title).toHaveValue('Unsaved browser draft');
+  await expect(description).toHaveValue('Unsaved browser draft');
 });

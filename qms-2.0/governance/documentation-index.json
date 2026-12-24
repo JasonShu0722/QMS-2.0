@@ -550,7 +550,7 @@
           },
           {
             "path": "apps/web/src/i18n/Language.tsx",
-            "sha256": "375e5195c430887c95ea9e3c57c23ccf67ece43de1b22a5ce46d9f39636af789"
+            "sha256": "0d6d5377f9a700a3cba061263df96d368584ae48679919db453af423ed85d11b"
           },
           {
             "path": "apps/web/component-project-preview.html",
@@ -646,7 +646,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "892b53ccf65c8efc5d26928c5f145664ea32dffb7bac807ae4edcfadc568ac3a"
+            "sha256": "59fe8d08533bc74ccccfdc2242fe0549922c5039238d5f19374e473eef71605c"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
@@ -658,7 +658,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-detail.tsx",
-            "sha256": "de0d16f568a9abf27ac5cc48597bd4eee45674b3505d90ccd8eeb67dcab49246"
+            "sha256": "4f5ba01774dc78e4591c5026dc449ebd832113e5bc69b436cdbdb37036b70e49"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-write.ts",
@@ -738,7 +738,7 @@
           },
           {
             "path": "apps/web/src/layouts/InternalLayout.tsx",
-            "sha256": "8f5c019e5e1b5266dbac2291b4c2a52129e1df81e53c040e71f9a0eb988d54e4"
+            "sha256": "4c27c83b5cfdc49cbc9c7137b02fb600b37486b135b472a288ad39e06fabd101"
           },
           {
             "path": "apps/web/src/layouts/sidebarState.ts",
@@ -750,7 +750,7 @@
           },
           {
             "path": "apps/web/src/layouts/sidebar-navigation.test.tsx",
-            "sha256": "eddb2a6838a8f1d88fb4006438ad3e9578e4f6049681bd33fc1d9866a33463e5"
+            "sha256": "02f801a268d9cd110e447c5acfefe319c064af10bd04f762b9b0d64e8eef5901"
           },
           {
             "path": "apps/web/src/interaction-preview/console/ConsolePreview.test.tsx",
@@ -830,11 +830,11 @@
           },
           {
             "path": "apps/web/src/features/supplier-incoming/IncomingDefectLedgerPage.tsx",
-            "sha256": "1f0400e6c92b81fcfd808bff66b5b95564c175db362ea681b845961069db84db"
+            "sha256": "7819c4538a1d908171f0ab2d4a5e1c43f3117712add8c484d16af37b444ed938"
           },
           {
             "path": "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx",
-            "sha256": "0b1dd30454e9daa8f39a9b6b96f94701d8991f828d9a2128e648751e59ae23d9"
+            "sha256": "00ca166930ec3bf2e2e8ef3135e3191aa4d67302a903bbc9329b914a258b59d2"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-import-panel.tsx",

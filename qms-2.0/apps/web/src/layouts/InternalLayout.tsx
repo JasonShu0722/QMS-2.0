@@ -59,9 +59,7 @@ const pages = {
   '/app/my-tasks': <MyTasksPage />,
   '/app/my-notifications': <MyNotificationsPage />,
   '/app/account': <AccountCenterPage />,
-  '/app/supplier-quality': <SupplierQualityPage />,
-  '/app/supplier-quality/new': <SupplierQualityPage />,
-  '/app/supplier-quality/profiles': <SupplierQualityPage />,
+  '/app/supplier-quality/problems': <SupplierQualityPage />,
   '/app/supplier-quality/eight-d': <SupplierQualityPage />,
   '/app/supplier-incoming': <SupplierIncomingPage />,
   '/app/supplier-incoming/defects': <IncomingDefectLedgerPage />,
@@ -133,8 +131,10 @@ function InternalShell({ sessionScope }: { sessionScope?: string }) {
   const navigationElement = useRef<HTMLDivElement>(null);
   const [menuCollapsed, setMenuCollapsed] = useState(sidebar.value.collapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const activeDomain = internalEntryAccess(active?.path ?? '', snapshot) === 'allowed'
-    ? internalDomains.find((domain) => domain.children.some((entry) => entry.path === active?.path)) : undefined;
+  const activeDomain = active && (route === '/app/supplier-quality/problems' || route === '/app/supplier-quality/eight-d')
+    ? internalDomains.find(domain => domain.path === '/app/supplier-quality')
+    : internalEntryAccess(active?.path ?? '', snapshot) === 'allowed'
+      ? internalDomains.find(domain => domain.children.some(entry => entry.path === active?.path)) : undefined;
   const [expandedDomains, setExpandedDomains] = useState<string[]>(sidebar.value.expandedDomains);
   const problemId = /^\/app\/problem-workspace\/([0-9a-f-]{36})\/?$/i.exec(location.pathname)?.[1];
   const supplierReportId = /^\/app\/supplier-quality\/eight-d\/([0-9a-f-]{36})$/i.exec(location.pathname)?.[1];

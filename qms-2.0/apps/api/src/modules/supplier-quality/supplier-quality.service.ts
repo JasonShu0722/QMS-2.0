@@ -236,11 +236,11 @@ export class SupplierQualityService {
     });
   }
 
-  async list(actor: AdminActor, query: SupplierProblemQueryDto, portal: boolean) {
-    portal ? this.portal(actor) : this.internal(actor);
+  async listPortalProblems(actor: AdminActor, query: SupplierProblemQueryDto) {
+    this.portal(actor);
     return this.prisma.$transaction(async (transaction) => {
-      const granted = await assertAdminAccess(transaction, actor, this.scope(actor), portal ? 'supplier-quality:responses:read' : 'supplier-quality:problems:read');
-      const where = Prisma.sql`${this.readScope(actor, portal, granted)}
+      const granted = await assertAdminAccess(transaction, actor, this.scope(actor), 'supplier-quality:responses:read');
+      const where = Prisma.sql`${this.readScope(actor, true, granted)}
         ${query.severity ? Prisma.sql`AND supplier.severity = ${query.severity}` : Prisma.empty}
         ${query.responseForm ? Prisma.sql`AND supplier.response_form = ${query.responseForm}` : Prisma.empty}
         ${query.stage ? query.stage === 'DRAFT' ? Prisma.sql`AND supplier.problem_index_id IS NULL` : Prisma.sql`AND supplier.problem_index_id IS NOT NULL` : Prisma.empty}
@@ -261,7 +261,7 @@ export class SupplierQualityService {
       const draftByProblem = new Map(drafts.map(draft => [draft.problemId, draft]));
       return { items: await Promise.all(records.map(record => this.serialize(transaction, actor,
         { ...record, responseDraft: draftByProblem.get(record.id) ?? null }, granted, controlledIds.has(record.id)))),
-      total, canCreateDraft: !portal && granted.includes('supplier-quality:problems:write') };
+      total, canCreateDraft: false };
     });
   }
 
@@ -274,16 +274,6 @@ export class SupplierQualityService {
       if (!visible) adminError('SUPPLIER_RECORD_NOT_FOUND', 404);
       return this.serializeDetail(transaction, actor, await this.find(transaction, actor, id, portal), granted, query);
     }, { isolationLevel: 'ReadCommitted' });
-  }
-
-  createDraft(actor: AdminActor, dto: SupplierProblemDraftDto, traceId: string, key?: string) {
-    this.internal(actor);
-    return this.mutations.run({ actor, organizationId: this.scope(actor), key, traceId, action: 'SUPPLIER_PROBLEM_DRAFT_CREATED', payload: dto, permission: 'supplier-quality:problems:write' }, async (transaction, granted) => {
-      const facts = await this.facts(transaction, actor, dto);
-      const record = await transaction.supplierQualityProblem.create({ data: { ...facts, ownerOrganizationId: this.scope(actor), profileId: dto.profileId, createdById: actor.id }, include: problemInclude });
-      await this.record(transaction, actor, record.ownerOrganizationId, 'SUPPLIER_PROBLEM_DRAFT_CREATED', record.id, traceId);
-      return this.serialize(transaction, actor, record, granted);
-    });
   }
 
   async createDraftFromIncoming(transaction: AdminTransaction, actor: AdminActor, dto: SupplierProblemDraftDto, traceId: string): Promise<{ id: string; version: number }> {
@@ -311,6 +301,7 @@ export class SupplierQualityService {
       if (!key || !/^[a-zA-Z0-9._:-]{8,128}$/.test(key)) adminError('IDEMPOTENCY_KEY_REQUIRED', 400);
       let record = await transaction.supplierQualityProblem.findFirst({ where: { id, ownerOrganizationId: organizationId }, include: problemInclude });
       if (!record) adminError('SUPPLIER_RECORD_NOT_FOUND', 404);
+      if (!await this.hasDraftSource(transaction, record)) adminError('SUPPLIER_RECORD_NOT_FOUND', 404);
       if (await this.controlled(transaction, record.id)) adminError('SUPPLIER_DRAFT_LOCKED', 409);
       if (record.problemIndexId && !record.workflowBindingId) adminError('SUPPLIER_DRAFT_LOCKED', 409);
       if (!record.problemIndexId && record.version !== dto.expectedVersion) adminError('CONCURRENCY_CONFLICT', 409);
@@ -354,7 +345,9 @@ export class SupplierQualityService {
   updateDraft(actor: AdminActor, id: string, dto: UpdateSupplierProblemDraftDto, traceId: string, key?: string) {
     this.internal(actor);
     const authorize = async (transaction: AdminTransaction) => {
-      if ((await this.find(transaction, actor, id, false)).problemIndexId) adminError('SUPPLIER_DRAFT_LOCKED', 409);
+      const record = await this.find(transaction, actor, id, false);
+      if (record.problemIndexId) adminError('SUPPLIER_DRAFT_LOCKED', 409);
+      if (!await this.canMaintainDraft(transaction, record)) adminError('SUPPLIER_RECORD_NOT_FOUND', 404);
     };
     return this.mutations.run({ actor, organizationId: this.scope(actor), key, traceId, action: 'SUPPLIER_PROBLEM_DRAFT_UPDATED', payload: { id, dto }, permission: 'supplier-quality:problems:write' }, async (transaction, granted) => {
       const facts = await this.facts(transaction, actor, dto);
@@ -560,6 +553,23 @@ export class SupplierQualityService {
     return !!record;
   }
 
+  private async hasDraftSource(transaction: AdminTransaction, record: ProblemRecord) {
+    const [row] = await transaction.$queryRaw<{ linked: boolean }[]>`SELECT EXISTS (
+      SELECT 1 FROM supplier_incoming_problem_links link
+      WHERE link.owner_organization_id = ${record.ownerOrganizationId}::uuid AND link.problem_id = ${record.id}::uuid
+    ) OR EXISTS (
+      SELECT 1 FROM supplier_copy_provenance copy
+      WHERE copy.organization_id = ${record.ownerOrganizationId}::uuid AND copy.supplier_problem_id = ${record.id}::uuid
+    ) AS linked`;
+    return row?.linked === true;
+  }
+
+  private async canMaintainDraft(transaction: AdminTransaction, record: ProblemRecord) {
+    return await this.bindings.controlledDraft(transaction, record.ownerOrganizationId,
+      { severity: record.severity as SupplierProblemDraftDto['severity'], responseForm: record.responseForm as SupplierProblemDraftDto['responseForm'], replyMode: record.replyMode as SupplierProblemDraftDto['replyMode'] })
+      || await this.hasDraftSource(transaction, record);
+  }
+
   private async serialize(transaction: AdminTransaction, actor: AdminActor, record: ProblemRecord, granted: string[], controlled?: boolean): Promise<SupplierProblemDto> {
     const completeEightD = controlled ?? await this.controlled(transaction, record.id);
     const completeRoute = completeEightD || !record.problemIndexId && await this.bindings.controlledDraft(transaction, record.ownerOrganizationId,
@@ -572,7 +582,8 @@ export class SupplierQualityService {
       defectDescription: record.defectDescription, defectQuantity: record.defectQuantity, severity: record.severity as SupplierProblemDto['severity'], responseForm: record.responseForm as SupplierProblemDto['responseForm'], replyMode: record.replyMode as SupplierProblemDto['replyMode'],
       ...(record.internalResponderId ? { internalResponderId: record.internalResponderId } : {}), version: record.version, updatedAt: record.updatedAt.toISOString(), stage: record.problemIndexId ? 'ISSUED' : 'DRAFT',
       ...(index ? { ...(actor.accountType === 'INTERNAL' ? { problemIndexId: String(index.id) } : {}), reportNumber: String(index.reportNumber), problemStatus: String(index.status) as SupplierProblemDto['problemStatus'], ...(index.dueAt instanceof Date ? { dueAt: index.dueAt.toISOString() } : {}) } : {}),
-      canEditFacts: actor.accountType === 'INTERNAL' && !record.problemIndexId && granted.includes('supplier-quality:problems:write'),
+      canEditFacts: actor.accountType === 'INTERNAL' && !record.problemIndexId && granted.includes('supplier-quality:problems:write')
+        && (completeRoute || await this.hasDraftSource(transaction, record)),
       canEditResponse: !completeRoute && ownReply && granted.includes('supplier-quality:responses:write') && await this.openForDraft(transaction, record),
       responseDraft: (completeRoute ? {} : record.responseDraft?.content ?? {}) as SupplierProblemDto['responseDraft'],
       ...(completeRoute ? { controlledEightD: true } : {}),

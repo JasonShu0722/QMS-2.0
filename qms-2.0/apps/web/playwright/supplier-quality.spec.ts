@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
+import type { components } from '@qms/contracts';
 import { completeMfa } from './mfa-login';
 import { fillSecret } from './secret-input';
 
@@ -35,9 +36,9 @@ test.beforeAll(async () => {
     if (index === 0) ownerUserId = user.id;
     const role = await prisma.role.create({ data: { code: 'SQ_BROWSER', name: '供应商浏览器验证', organizationId: organization.id } });
     const grants = await prisma.permission.findMany({ where: { code: { in: index === 0
-      ? ['supplier-quality:profiles:read', 'supplier-quality:profiles:write', 'supplier-quality:problems:read', 'supplier-quality:problems:write', 'supplier-quality:responses:read', 'supplier-quality:responses:write', 'configuration:read', 'configuration:manage', 'workflow:manage', 'workflow:start', 'workflow:act']
+      ? ['supplier-quality:profiles:read', 'supplier-quality:profiles:write', 'supplier-quality:problems:read', 'supplier-quality:problems:write', 'supplier-quality:responses:read', 'supplier-quality:responses:write', 'configuration:read', 'configuration:manage', 'workflow:manage', 'workflow:start', 'workflow:act', 'supplier-incoming:inspections:write']
       : ['supplier-quality:responses:read', 'supplier-quality:responses:write', 'workflow:act'] } } });
-    expect(grants).toHaveLength(index === 0 ? 11 : 3);
+    expect(grants).toHaveLength(index === 0 ? 12 : 3);
     await prisma.rolePermission.createMany({ data: grants.map((permission) => ({ roleId: role.id, permissionId: permission.id })) });
     await prisma.userRole.create({ data: { userId: user.id, roleId: role.id, organizationId: organization.id } });
     if (index === 0) {
@@ -65,11 +66,22 @@ async function loginAs(page: Page, username: string, expectedPath: string) {
   await expect(page).toHaveURL(new RegExp(expectedPath));
 }
 
-async function select(page: Page, label: string, option: string) {
-  const input = page.getByLabel(label, { exact: true });
-  await input.click();
-  if (label === '供应商企业' || label === '责任供应商') await input.fill(option);
-  await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').filter({ hasText: option }).click();
+async function createIncomingDraft(page: Page, profile: { id: string; supplierOrganizationId: string | null; businessCode: string; displayName: string }, materialCode: string, facts: Omit<components['schemas']['LinkIncomingProblemDto'], 'expectedVersion'>) {
+  const inspectionId = randomUUID();
+  await prisma.$executeRaw `INSERT INTO supplier_incoming_inspections (id, owner_organization_id, profile_id, supplier_organization_id,
+    supplier_business_code, supplier_name, material_code, incoming_batch, received_quantity, sampled_quantity,
+    conclusion, status, inspector_id, source_system, source_snapshot, inspected_at, created_by_id)
+    VALUES (${inspectionId}::uuid, ${organizations[0]}::uuid, ${profile.id}::uuid, ${profile.supplierOrganizationId}::uuid,
+      ${profile.businessCode}, ${profile.displayName}, ${materialCode}, ${inspectionId}, 100, 10, 'NG', 'COMPLETED',
+      ${ownerUserId}::uuid, 'MANUAL', '{}'::jsonb, CURRENT_TIMESTAMP, ${ownerUserId}::uuid)`;
+  const csrfToken = (await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken as string;
+  const linked = await page.request.post(`/api/v1/supplier-incoming/inspections/${inspectionId}/problem-links`, {
+    headers: { 'x-csrf-token': csrfToken, 'Idempotency-Key': randomUUID() }, data: { expectedVersion: 1, ...facts },
+  });
+  expect(linked.status(), await linked.text()).toBe(201);
+  const { problem_id: problemId } = await linked.json() as { problem_id: string };
+  await page.goto(`/app/supplier-quality/problems/${problemId}`);
+  return problemId;
 }
 
 async function configureSupplierWorkflow(page: Page) {
@@ -99,23 +111,10 @@ test('internal issue and supplier submission use live HTTP with isolated Postgre
   test.setTimeout(120000);
   await login(page, 0);
   await configureSupplierWorkflow(page);
-  await page.goto('/app/supplier-quality/profiles');
-  await select(page, '供应商企业', `BROWSER-1-${suffix}`);
-  await page.getByLabel('业务编码', { exact: true }).fill('SQ-BROWSER-001');
-  await page.getByLabel('联系人', { exact: true }).fill('测试联系人');
-  await page.getByRole('button', { name: '登记供应商', exact: true }).click();
-  await expect(page.getByRole('cell', { name: 'SQ-BROWSER-001', exact: true })).toBeVisible();
-  await page.goto('/app/supplier-quality/new');
-  await page.getByLabel('问题标题', { exact: true }).fill('浏览器来料质量验证');
-  await select(page, '责任供应商', 'SQ-BROWSER-001');
-  await page.getByLabel('物料号', { exact: true }).fill('MAT-BROWSER');
-  await page.getByLabel('不良数量', { exact: true }).fill('12');
-  await select(page, '严重度', '高');
-  await select(page, '回复形式', '简报');
-  await page.getByLabel('不良描述', { exact: true }).fill('测试夹具：端子表面氧化');
-  await page.getByRole('button', { name: '保存问题草稿', exact: true }).click();
-  await expect(page).toHaveURL(/\/app\/supplier-quality\/problems\/[0-9a-f-]+$/);
-  const problemId = new URL(page.url()).pathname.split('/').at(-1)!;
+  const profile = await prisma.supplierBusinessProfile.create({ data: { ownerOrganizationId: organizations[0]!, supplierOrganizationId: organizations[1]!, businessCode: 'SQ-BROWSER-001', displayName: '浏览器验证供应商' } });
+  const problemId = await createIncomingDraft(page, profile, 'MAT-BROWSER', {
+    title: '浏览器来料质量验证', defectDescription: '测试夹具：端子表面氧化', defectQuantity: 12, severity: 'HIGH', responseForm: 'BRIEF', replyMode: 'SUPPLIER',
+  });
   await expect(page.getByRole('button', { name: '正式发单', exact: true })).toBeEnabled();
   await page.getByLabel('问题标题', { exact: true }).fill('浏览器来料质量验证（已修改）');
   await expect(page.getByRole('button', { name: '正式发单', exact: true })).toBeDisabled();
@@ -205,12 +204,12 @@ test('internal issue and supplier submission use live HTTP with isolated Postgre
   } finally { await supplierContext.close(); await otherContext.close(); await verifierContext.close(); }
 });
 
-test('profile conflict recovery, internal 8D and ledger filters preserve editable content', async ({ page }) => {
+test('supplier profiles and incoming draft conflict recovery preserve editable content', async ({ page }) => {
   test.setTimeout(120000);
   const code = `INTERNAL-${suffix}`;
   const profile = await prisma.supplierBusinessProfile.upsert({ where: { ownerOrganizationId_supplierOrganizationId: { ownerOrganizationId: organizations[0]!, supplierOrganizationId: organizations[2]! } }, create: { ownerOrganizationId: organizations[0]!, supplierOrganizationId: organizations[2]!, businessCode: code, displayName: '内部 8D 测试供应商' }, update: {} });
   await login(page, 0);
-  await page.goto('/app/supplier-quality/profiles');
+  await page.goto('/console/master-data/suppliers');
   await page.getByRole('row').filter({ hasText: code }).getByRole('button', { name: '编辑资料' }).click();
   const editor = page.getByRole('dialog', { name: '编辑供应商资料' });
   await editor.getByLabel('联系人', { exact: true }).fill('新联系人');
@@ -230,26 +229,16 @@ test('profile conflict recovery, internal 8D and ledger filters preserve editabl
   await expect(editor.getByLabel('联系人', { exact: true })).toHaveValue('冲突时保留的联系人');
   await editor.getByRole('button', { name: '重新加载资料' }).click();
   await page.getByRole('button', { name: '重新加载', exact: true }).click();
-  await expect(editor.getByLabel('联系人', { exact: true })).toHaveValue('其他编辑者');
+  await expect(editor.getByLabel('联系人', { exact: true })).toHaveValue('冲突时保留的联系人');
   await editor.getByLabel('联系人', { exact: true }).fill('');
   await editor.getByRole('button', { name: '保存供应商资料' }).click();
   await expect(editor).not.toBeVisible();
   expect((await prisma.supplierBusinessProfile.findUniqueOrThrow({ where: { id: profile.id } })).contactName).toBeNull();
 
-  await page.goto('/app/supplier-quality/new');
-  await page.getByLabel('问题标题', { exact: true }).fill('内部 8D 问题');
-  await page.getByLabel('责任供应商', { exact: true }).fill(code);
-  await page.locator('.ant-select-item-option-content').filter({ hasText: code }).click();
-  await page.getByLabel('物料号', { exact: true }).fill('MAT-INTERNAL');
-  await page.getByLabel('不良数量', { exact: true }).fill('5');
-  await select(page, '严重度', '低');
-  await select(page, '回复形式', '8D');
-  await select(page, '回复方', '内部指定人员');
-  await page.getByLabel('内部回复人', { exact: true }).fill(usernames[0]!);
-  await page.locator('.ant-select-item-option-content').filter({ hasText: usernames[0]! }).click();
-  await page.getByLabel('不良描述', { exact: true }).fill('内部验证用夹具');
-  await page.getByRole('button', { name: '保存问题草稿', exact: true }).click();
-  await expect(page).toHaveURL(/\/problems\/[0-9a-f-]+$/);
+  await createIncomingDraft(page, profile, 'MAT-INTERNAL', {
+    title: '内部 8D 问题', defectDescription: '内部验证用夹具', defectQuantity: 5, severity: 'LOW', responseForm: 'EIGHT_D',
+    replyMode: 'INTERNAL', internalResponderId: ownerUserId,
+  });
   for (const label of ['问题描述', '围堵措施', '临时措施', '根本原因', '纠正措施', '预防措施', '整改自验结果']) await page.getByLabel(label, { exact: true }).fill(`夹具：${label}`);
   await page.getByLabel('问题标题', { exact: true }).fill('内部 8D 问题（修改）');
   const factsSaved = page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().includes('/drafts/'));
@@ -264,11 +253,8 @@ test('profile conflict recovery, internal 8D and ledger filters preserve editabl
   await page.reload();
   await expect(page.getByLabel('根本原因', { exact: true })).toHaveValue('夹具：根本原因');
   await expect(page.getByLabel('物料号', { exact: true })).toHaveValue('MAT-INTERNAL');
-  await page.goto('/app/supplier-quality');
-  await select(page, '筛选回复形式', '8D');
-  await select(page, '筛选严重度', '低');
-  await select(page, '筛选发单状态', '草稿');
-  await expect(page.getByRole('link', { name: '内部 8D 问题（修改）' })).toBeVisible();
-  await select(page, '筛选发单状态', '已发单');
-  await expect(page.getByRole('link', { name: '内部 8D 问题（修改）' })).toHaveCount(0);
+  for (const retired of ['/app/supplier-quality', '/app/supplier-quality/new', '/app/supplier-quality/profiles']) {
+    await page.goto(retired);
+    await expect(page.getByText('页面不存在', { exact: true })).toBeVisible();
+  }
 });

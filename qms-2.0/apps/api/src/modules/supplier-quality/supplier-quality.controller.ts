@@ -7,7 +7,7 @@ import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guar
 import { RequireAccess } from '../authorization/access.decorator.js';
 import { MasterDataBulkDeleteDto, MasterDataBulkDeleteResultDto } from '../../common/master-data/master-data-bulk-delete.dto.js';
 import { SupplierQualityService } from './supplier-quality.service.js';
-import { CreateSupplierProfileDto, IssueSupplierProblemDto, SaveSupplierResponseDraftDto, SubmitSupplierResponseDto, SupplierDirectoryQueryDto, SupplierProblemDetailQueryDto, SupplierProblemDto, SupplierProblemDraftDto, SupplierProblemPageDto, SupplierProblemQueryDto, SupplierProfileDto, SupplierProfilePageDto, SupplierProfilesQueryDto, SupplierReferenceQueryDto, SupplierReferenceOptionsDto, SupplierScopeQueryDto, SupplierWorkflowActionDto, UpdateSupplierProblemDraftDto, UpdateSupplierProfileDto } from './supplier-quality.dto.js';
+import { CreateSupplierProfileDto, IssueSupplierProblemDto, SaveSupplierResponseDraftDto, SubmitSupplierResponseDto, SupplierDirectoryQueryDto, SupplierProblemDetailQueryDto, SupplierProblemDto, SupplierProblemPageDto, SupplierProblemQueryDto, SupplierProfileDto, SupplierProfilePageDto, SupplierProfilesQueryDto, SupplierReferenceQueryDto, SupplierReferenceOptionsDto, SupplierScopeQueryDto, SupplierWorkflowActionDto, UpdateSupplierProblemDraftDto, UpdateSupplierProfileDto } from './supplier-quality.dto.js';
 
 function actor(request: Request) {
   const authorized = request as AuthorizedRequest;
@@ -55,18 +55,9 @@ export class SupplierQualityController {
   @RequireAccess({ featurePermission: 'supplier-quality:profiles:write', organizationScope: bodyScope })
   createProfile(@Req() request: Request, @Body() dto: CreateSupplierProfileDto) { return this.service.createProfile(actor(request), dto, requestTraceId(request), request.get('Idempotency-Key')); }
 
-  @Get('problems') @ApiOkResponse({ type: SupplierProblemPageDto })
-  @RequireAccess({ featurePermission: 'supplier-quality:problems:read', organizationScope: queryScope })
-  list(@Req() request: Request, @Query() query: SupplierProblemQueryDto) { return this.service.list(actor(request), query, false); }
-
   @Get('problems/:id') @ApiOkResponse({ type: SupplierProblemDto })
   @RequireAccess({ featurePermission: 'supplier-quality:problems:read', organizationScope: queryScope })
   detail(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Query() query: SupplierProblemDetailQueryDto) { return this.service.detail(actor(request), id, false, query); }
-
-  @Post('drafts') @ApiCreatedResponse({ type: SupplierProblemDto })
-  @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
-  @RequireAccess({ featurePermission: 'supplier-quality:problems:write', organizationScope: bodyScope })
-  create(@Req() request: Request, @Body() dto: SupplierProblemDraftDto) { return this.service.createDraft(actor(request), dto, requestTraceId(request), request.get('Idempotency-Key')); }
 
   @Put('drafts/:id') @ApiOkResponse({ type: SupplierProblemDto })
   @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
@@ -103,7 +94,7 @@ export class SupplierPortalController {
 
   @Get('problems') @ApiOkResponse({ type: SupplierProblemPageDto })
   @RequireAccess({ featurePermission: 'supplier-quality:responses:read', organizationScope: queryScope })
-  list(@Req() request: Request, @Query() query: SupplierProblemQueryDto) { return this.service.list(actor(request), query, true); }
+  list(@Req() request: Request, @Query() query: SupplierProblemQueryDto) { return this.service.listPortalProblems(actor(request), query); }
 
   @Get('problems/:id') @ApiOkResponse({ type: SupplierProblemDto })
   @RequireAccess({ featurePermission: 'supplier-quality:responses:read', organizationScope: queryScope })

@@ -5,6 +5,7 @@ import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
+import { seedSupplierProblemDraft } from './supplier-problem-draft.fixture.js';
 import { SessionService } from '../../src/modules/identity/session.service.js';
 import { WorkflowDefinitionService } from '../../src/modules/workflow/workflow-definition.service.js';
 import { NumberingService } from '../../src/modules/problem-index/numbering.service.js';
@@ -67,11 +68,10 @@ describe('supplier BRIEF to EIGHT_D upgrade with real HTTP and PostgreSQL', () =
     }
     await binding('BRIEF', briefFlow.id);
     if (targetFlow) await binding('EIGHT_D', targetFlow.id);
-    const draft = await request(app.getHttpServer()).post('/api/v1/supplier-quality/drafts').set('Cookie', ownerCookie).set('x-csrf-token', csrf)
-      .set('Idempotency-Key', randomUUID()).send({ profileId: profile.id, title: 'Escalating defect', materialCode: 'MAT-UPGRADE', defectDescription: 'Unstable process', defectQuantity: 4,
-        severity: 'HIGH', responseForm: 'BRIEF', replyMode, ...(replyMode === 'INTERNAL' ? { internalResponderId: engineer.id } : {}) }).expect(201);
-    const issued = await request(app.getHttpServer()).post(`/api/v1/supplier-quality/drafts/${draft.body.id}/issue`).set('Cookie', ownerCookie).set('x-csrf-token', csrf)
-      .set('Idempotency-Key', randomUUID()).send({ expectedVersion: draft.body.version }).expect(201);
+    const draft = await seedSupplierProblemDraft(prisma, engineer.id, { profileId: profile.id, title: 'Escalating defect', materialCode: 'MAT-UPGRADE', defectDescription: 'Unstable process', defectQuantity: 4,
+        severity: 'HIGH', responseForm: 'BRIEF', replyMode, ...(replyMode === 'INTERNAL' ? { internalResponderId: engineer.id } : {}) }, true);
+    const issued = await request(app.getHttpServer()).post(`/api/v1/supplier-quality/drafts/${draft.id}/issue`).set('Cookie', ownerCookie).set('x-csrf-token', csrf)
+      .set('Idempotency-Key', randomUUID()).send({ expectedVersion: draft.version }).expect(201);
     const evidence = replyMode === 'SUPPLIER' ? await prisma.fileObject.create({ data: { organizationId: supplier.id, objectKey: randomUUID(), originalName: 'response.pdf', contentType: 'application/pdf', sizeBytes: 12,
       sha256: 'a'.repeat(64), verifiedSha256: 'a'.repeat(64), verifiedContentType: 'application/pdf', verifiedSizeBytes: 12, objectVersionId: 'upgrade-test-version', uploadCompletedAt: new Date(),
       uploadExpiresAt: new Date(Date.now() + 60_000), scannedAt: new Date(), scannerEngine: 'ClamAV test', scanStatus: 'CLEAN', status: 'AVAILABLE', resourceType: 'supplier-quality',

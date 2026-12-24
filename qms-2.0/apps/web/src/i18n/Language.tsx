@@ -395,7 +395,7 @@ const translations: Record<string, string> = {
   '客诉台账': 'Complaint ledger', '客诉问题跟进': 'Complaint follow-up', '来料检验台账': 'Incoming inspection ledger',
   '重点物料检查': 'Key material inspections', '来料不良台账': 'Incoming defect ledger', '来料问题跟进': 'Incoming problem follow-up',
   '物料不良一元表': 'Material defect ledger', '物料解析': 'Material analysis',
-  '系统服务': 'System services', '平台管理': 'Platform administration', '问题管理面板': 'Problem management panel', '供应商问题台账': 'Supplier problem ledger', '公告': 'Announcements',
+  '系统服务': 'System services', '平台管理': 'Platform administration', '问题管理面板': 'Problem management panel', '供应商问题详情': 'Supplier problem details', '公告': 'Announcements',
   '关键件条码校验': 'Critical part barcode validation', '流程权限加载失败': 'Workflow permissions could not be loaded',
   '流程对象层级': 'Workflow hierarchy', '查看': 'View', '草稿编辑': 'Edit draft', '已发布查看': 'View published version', '已停用版本查看': 'View retired version',
 "供应商协作基础入口已就绪，暂无业务数据。": "The supplier collaboration entry is ready. No business data is available yet.",

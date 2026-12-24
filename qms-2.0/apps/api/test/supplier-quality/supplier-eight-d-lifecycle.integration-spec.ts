@@ -159,8 +159,8 @@ describe('supplier 8D actual domain lifecycle / HTTP / PostgreSQL', () => {
   it('can issue to a bound active enterprise without an active portal account and never fabricates delivery', async () => {
     const f = await supplierEightDFixture(app);
     await f.db.user.update({ where: { id: f.vendor.user.id }, data: { status: 'DISABLED' } });
-    const draft = (await f.http(f.sqe.cookie, 'post', 'supplier-quality/drafts', { profileId: f.profile.id, title: 'No account defect', materialCode: 'NO-ACCOUNT',
-      defectDescription: 'Actual fact', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' }).expect(201)).body;
+    const draft = await f.seedDraft(f.sqe, { profileId: f.profile.id, title: 'No account defect', materialCode: 'NO-ACCOUNT',
+      defectDescription: 'Actual fact', defectQuantity: 1, severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' });
     const issued = (await f.http(f.sqe.cookie, 'post', `supplier-quality/eight-d/drafts/${draft.id}/issue`, { expectedVersion: draft.version, sqeAssignmentId: f.f.owner.assignment.id }).expect(201)).body;
     expect(issued.releasedToSupplierAt).toBeNull();
     const row = await f.db.supplierQualityProblem.findUniqueOrThrow({ where: { id: draft.id } });

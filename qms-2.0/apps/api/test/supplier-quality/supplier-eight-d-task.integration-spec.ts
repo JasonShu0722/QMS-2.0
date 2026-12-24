@@ -48,8 +48,8 @@ describe('supplier 8D tasks and atomic reminder worker / real HTTP and PostgreSQ
       const prior = await f.db.supplierWorkflowBinding.findFirstOrThrow({ where: { organizationId: f.f.org.id, severity, responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' }, orderBy: { version: 'desc' } });
       const binding = (await f.http(f.sqe.cookie, 'put', 'supplier-quality/workflow-bindings', { severity, responseForm: 'EIGHT_D', replyMode: 'SUPPLIER', expectedVersion: prior.version, workflowVersionId: published.id, enabled: false }).expect(200)).body;
       await f.http(f.sqe.cookie, 'put', 'supplier-quality/workflow-bindings/activation', { severity, responseForm: 'EIGHT_D', replyMode: 'SUPPLIER', expectedVersion: binding.version, enabled: true }).expect(200);
-      const draft = (await f.http(f.sqe.cookie, 'post', 'supplier-quality/drafts', { profileId: f.profile.id, title: 'Explicit reminder task', materialCode: 'TASK-1',
-        defectDescription: 'Actual fixture nonconformity', defectQuantity: 1, severity, responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' }).expect(201)).body;
+      const draft = await f.seedDraft(f.sqe, { profileId: f.profile.id, title: 'Explicit reminder task', materialCode: 'TASK-1',
+        defectDescription: 'Actual fixture nonconformity', defectQuantity: 1, severity, responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' });
       await f.http(f.sqe.cookie, 'post', `supplier-quality/eight-d/drafts/${draft.id}/issue`, { expectedVersion: draft.version, sqeAssignmentId: f.f.owner.assignment.id }).expect(201);
       f.draft = draft; f.prefix = `supplier-quality/eight-d/${draft.id}`; f.portal = `supplier-portal/eight-d/${draft.id}`;
       f.read = async () => (await f.http(f.sqe.cookie, 'get', f.prefix).expect(200)).body;
@@ -127,8 +127,8 @@ describe('supplier 8D tasks and atomic reminder worker / real HTTP and PostgreSQ
     const f = await fixture();
     expect((await list(f)).items).toEqual([]);
     expect((await list(f, f.otherVendor)).items).toEqual([]);
-    const draft = (await f.http(f.sqe.cookie, 'post', 'supplier-quality/drafts', { profileId: f.profile.id, title: 'Not formally issued', materialCode: 'DRAFT', defectDescription: 'Draft only', defectQuantity: 1,
-      severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' }).expect(201)).body;
+    const draft = await f.seedDraft(f.sqe, { profileId: f.profile.id, title: 'Not formally issued', materialCode: 'DRAFT', defectDescription: 'Draft only', defectQuantity: 1,
+      severity: 'LOW', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER' });
     expect((await tasks.list(f.sqe.actor, { supplierProblemId: draft.id })).items).toEqual([]);
     await release(f);
     expect((await list(f)).items).toMatchObject([{ kind: 'HANDLING', stage: 'ANALYSIS', userId: f.vendor.actor.id }]);

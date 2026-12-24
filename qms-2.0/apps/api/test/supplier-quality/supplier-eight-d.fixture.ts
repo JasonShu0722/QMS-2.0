@@ -9,6 +9,7 @@ import { NumberingService } from '../../src/modules/problem-index/numbering.serv
 import { createWorkflowClosureFixture } from '../workflow/workflow-closure-round.fixture.js';
 import { normalizeProcessEightDDocument } from '../../src/modules/process-quality/process-eight-d-document.js';
 import type { WorkflowActor } from '../../src/modules/workflow/workflow-access-policy.js';
+import { seedSupplierProblemDraft } from './supplier-problem-draft.fixture.js';
 
 export function supplierEightDDocument() {
   return normalizeProcessEightDDocument({ description: 'Actual supplier defect', occurrenceCause: 'Fixture drift', escapeCause: 'Inspection missed drift',
@@ -60,9 +61,11 @@ export async function supplierEightDFixture(app: INestApplication, severity: 'LO
     permissions: { create: { permissionId: (await db.permission.findUniqueOrThrow({ where: { code: 'account:users:create' } })).id } } } });
   await db.userRole.create({ data: { organizationId: vendor.org.id, userId: sqe.actor.id, roleId: caretaker.id } });
   const profile = (await http(sqe.cookie, 'post', 'supplier-quality/profiles', { supplierOrganizationId: vendor.org.id, businessCode: randomUUID(), displayName: 'Supplier actual profile' }).expect(201)).body;
-  const draft = (await http(sqe.cookie, 'post', 'supplier-quality/drafts', { profileId: profile.id, title: 'Supplier defect', materialCode: 'PART-N5',
+  const seedDraft = (creator: { actor: { id: string } }, facts: Parameters<typeof seedSupplierProblemDraft>[2]) =>
+    seedSupplierProblemDraft(db, creator.actor.id, facts);
+  const draft = await seedDraft(sqe, { profileId: profile.id, title: 'Supplier defect', materialCode: 'PART-N5',
     defectDescription: 'Observed actual nonconformity', defectQuantity: 2, severity, responseForm: 'EIGHT_D', replyMode: mode,
-    ...(mode === 'INTERNAL' ? { internalResponderId: f.professional.user.id } : {}) }).expect(201)).body;
+    ...(mode === 'INTERNAL' ? { internalResponderId: f.professional.user.id } : {}) });
   const issueInput = { expectedVersion: draft.version, sqeAssignmentId: f.owner.assignment.id };
   const issueKey = randomUUID();
   const issued = (await http(sqe.cookie, 'post', `supplier-quality/eight-d/drafts/${draft.id}/issue`, issueInput, issueKey).expect(201)).body;
@@ -71,5 +74,5 @@ export async function supplierEightDFixture(app: INestApplication, severity: 'LO
   const read = async () => (await http(sqe.cookie, 'get', prefix).expect(200)).body;
   const decide = async (person: typeof sqe, round: { id: string; version: number }, duties: string[], decision = 'APPROVE', key = randomUUID()) =>
     (await http(person.cookie, 'post', `workflow-closure/rounds/${round.id}/decide`, { expectedRoundVersion: round.version, duties, decision, comment: 'Actual duty verified' }, key));
-  return { f, db, sqe, manager, minister, outsider, vendor, otherVendor, http, draft, issueInput, issueKey, issued, prefix, portal, version, read, decide, profile, mode };
+  return { f, db, sqe, manager, minister, outsider, vendor, otherVendor, http, seedDraft, draft, issueInput, issueKey, issued, prefix, portal, version, read, decide, profile, mode };
 }

@@ -39,8 +39,14 @@ describe('material unified ledger', () => {
     await db.$executeRaw`INSERT INTO supplier_incoming_defects (id, owner_organization_id, facts, created_by_id)
       VALUES (${incomingId}::uuid, ${org}::uuid, '{"oaNumber":"OA-100","materialCode":"M-01","supplierName":"甲供应商"}'::jsonb, ${sqe.actor.id}::uuid)`;
     const customer = await db.customerQualityComplaint.create({ data: { organizationId: org, complaintNumber: randomUUID(), createdById: sqe.actor.id, updatedById: sqe.actor.id } });
-    await db.$executeRaw`UPDATE customer_quality_complaints SET ledger_maintenance = '{"responsibilityCategory":"MATERIAL","materialCode":"M-01"}'::jsonb WHERE id = ${customer.id}::uuid`;
-    const process = await db.processDefect.create({ data: { organizationId: org, description: 'Material fault', responsibilityCategory: 'MATERIAL',
+    const customerProjectId = randomUUID();
+    await db.$executeRaw`INSERT INTO component_project_records (id, organization_id, code, name, stage, created_by_user_id, updated_by_user_id)
+      VALUES (${customerProjectId}::uuid, ${org}::uuid, 'CUSTOMER-PROJECT-77', 'Customer project', 'MASS_PRODUCTION', ${sqe.actor.id}::uuid, ${sqe.actor.id}::uuid)`;
+    await db.$executeRaw`INSERT INTO component_project_mappings (organization_id, component_code, project_record_id, created_by_user_id, updated_by_user_id)
+      VALUES (${org}::uuid, 'CUSTOMER-COMPONENT', ${customerProjectId}::uuid, ${sqe.actor.id}::uuid, ${sqe.actor.id}::uuid)`;
+    await db.$executeRaw`UPDATE customer_quality_complaints SET ledger_maintenance = '{"responsibilityCategory":"MATERIAL","materialCode":"M-01"}'::jsonb,
+      ledger_normalized = '{"componentCode":"CUSTOMER-COMPONENT","projectCode":"STALE-PROJECT-77"}'::jsonb WHERE id = ${customer.id}::uuid`;
+    const process = await db.processDefect.create({ data: { organizationId: org, description: 'Material fault', projectCode: 'PROJ-UNIQUE-88', responsibilityCategory: 'MATERIAL',
       createdById: sqe.actor.id, updatedById: sqe.actor.id } });
     await db.$executeRaw`INSERT INTO process_defect_material_items (id, organization_id, defect_id, position, material_code, material_batch, supplier_profile_id, created_by_id, updated_by_id)
       VALUES (${randomUUID()}::uuid, ${org}::uuid, ${process.id}::uuid, 1, 'M-01', 'Batch-A', NULL, ${sqe.actor.id}::uuid, ${sqe.actor.id}::uuid),
@@ -57,9 +63,17 @@ describe('material unified ledger', () => {
     expect((await http(sqe.cookie, 'get', `${ledger}?filters=${filter}`).expect(200)).body).toMatchObject({ total: 0, items: [] });
     expect((await http(sqe.cookie, 'get', eightD).expect(200)).body).toMatchObject({ total: 1, items: [{ id: problem.id,
       sources: [{ id: customer.id, source: 'CUSTOMER' }, { id: process.id, source: 'PROCESS' }] }] });
+    expect((await http(sqe.cookie, 'get', `${ledger}?search=unique-88&pageSize=1`).expect(200)).body).toMatchObject({ total: 1, items: [{ id: process.id }] });
+    expect((await http(sqe.cookie, 'get', `${eightD}?search=unique-88`).expect(200)).body).toMatchObject({ total: 1, items: [{ id: problem.id }] });
+    expect((await http(sqe.cookie, 'get', `${eightD}?search=nonconformity`).expect(200)).body).toMatchObject({ total: 1, items: [{ id: problem.id }] });
+    expect((await http(sqe.cookie, 'get', `${eightD}?search=supplier%20defect`).expect(200)).body).toMatchObject({ total: 1, items: [{ id: problem.id }] });
+    expect((await http(sqe.cookie, 'get', `${ledger}?search=customer-project-77`).expect(200)).body).toMatchObject({ total: 1, items: [{ id: customer.id }] });
+    expect((await http(sqe.cookie, 'get', `${eightD}?search=customer-project-77`).expect(200)).body).toMatchObject({ total: 1, items: [{ id: problem.id }] });
+    expect((await http(sqe.cookie, 'get', `${eightD}?search=stale-project-77`).expect(200)).body).toMatchObject({ total: 0, items: [] });
     const customerPermission = await db.permission.findUniqueOrThrow({ where: { code: 'customer-quality:complaints:read' } });
     await db.rolePermission.deleteMany({ where: { roleId: f.role.id, permissionId: customerPermission.id } });
     expect((await http(sqe.cookie, 'get', eightD).expect(200)).body).toMatchObject({ total: 1, items: [{ id: problem.id, sources: [{ id: process.id, source: 'PROCESS' }] }] });
+    expect((await http(sqe.cookie, 'get', `${eightD}?search=customer-project-77`).expect(200)).body).toMatchObject({ total: 0, items: [] });
     await db.domainSourceIssueLink.updateMany({ where: { id: { in: [processLink.id, customerLink.id] } }, data: { removedAt: new Date() } });
     expect((await http(sqe.cookie, 'get', eightD).expect(200)).body).toMatchObject({ total: 0, items: [] });
 

@@ -39,9 +39,9 @@ const defects = [
 ] as const;
 
 const observedRoutes = [
-  '/supplier-quality/profiles', '/supplier-quality/problems', '/my-inbox/tasks', '/supplier-incoming/inspections',
+  '/supplier-quality/profiles', '/supplier-portal/problems', '/my-inbox/tasks', '/supplier-incoming/inspections',
   '/process-quality/shipment-reports', '/problem-index', '/customer-quality/ledger', '/supplier-incoming/defects',
-  '/supplier-quality/drafts', '/supplier-incoming/problems',
+  '/supplier-quality/source-copies/drafts', '/supplier-incoming/problems',
 ];
 
 export async function seedPlatformGzip(prisma: PrismaService, organizationId: string, userId: string, sessions?: SessionService): Promise<{ name: string; path: string; rows: number; cookie?: string; peerCookie?: string }[]> {
@@ -162,7 +162,6 @@ export async function seedPlatformGzip(prisma: PrismaService, organizationId: st
   const to = encodeURIComponent(new Date(cutoff).toISOString());
   return [
     { name: 'supplier-profiles', path: `/api/v1/supplier-quality/profiles?pageSize=${rows}`, rows },
-    { name: 'supplier-problems', path: `/api/v1/supplier-quality/problems?pageSize=${rows}`, rows },
     ...(portalCookies ? [{ name: 'supplier-portal-problems', path: `/api/v1/supplier-portal/problems?pageSize=${rows}`, rows, ...portalCookies }] : []),
     { name: 'my-inbox-tasks', path: `/api/v1/my-inbox/tasks?pageSize=${rows}`, rows },
     { name: 'api-observations', path: `/api/v1/admin/console/api-observations?limit=${rows}&to=${to}`, rows },

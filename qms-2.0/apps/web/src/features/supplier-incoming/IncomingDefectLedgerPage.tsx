@@ -271,7 +271,10 @@ export function DefectEditor({ organizationId, record, source, canEdit, canIssue
             }} />}
         </Space>}
         {record?.legacyProblemId ? <Link to={incomingUrl(`/app/supplier-quality/problems/${record.legacyProblemId}`, organizationId)}>查看原供应商问题</Link> : null}
-        {record?.status === 'SUBMITTED' ? <MaterialAnalysisSourceActions sourceDomain="INCOMING" sourceId={record.id} organizationId={organizationId} /> : null}
+        {record?.status === 'SUBMITTED' ? <Descriptions size="small" column={1} items={[{ key: 'material', label: '登记物料', children: <Space wrap>
+          {[record.materialCode, record.materialName].filter(Boolean).join(' · ') || '—'}
+          <MaterialAnalysisSourceActions key={record.version} sourceDomain="INCOMING" sourceId={record.id} organizationId={organizationId} disabled={dirty || lock} />
+        </Space> }]} /> : null}
         <Form form={form} layout="vertical" disabled={!canEdit || mutation.busy} onValuesChange={changed => {
           setDirty(true);
           if ('reelCode' in changed) resetReelLookup();

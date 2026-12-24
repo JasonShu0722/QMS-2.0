@@ -9,6 +9,8 @@ import { SessionService } from '../../src/modules/identity/session.service.js';
 import { GlobalExceptionFilter } from '../../src/common/contracts/global-exception.filter.js';
 import { AuditLogService } from '../../src/modules/audit-log/audit-log.service.js';
 import { jest } from '@jest/globals';
+import { Prisma } from '../../src/generated/prisma/client.js';
+import { seedSupplierProblemDraft } from './supplier-problem-draft.fixture.js';
 
 if (!process.env.DATABASE_URL) throw new Error('Supplier PostgreSQL integration requires DATABASE_URL; no skipping.');
 
@@ -51,6 +53,10 @@ describe('supplier quality real HTTP and PostgreSQL', () => {
       await prisma.problemIndex.updateMany({ where: { workflowInstanceId: { in: workflowInstances } }, data: { workflowInstanceId: null } });
       await prisma.workflowInstance.deleteMany({ where: { id: { in: workflowInstances } } });
       await prisma.workflowDefinition.deleteMany({ where: { id: { in: workflowDefinitions } } });
+      if (organizations.length) {
+        await prisma.$executeRaw`DELETE FROM supplier_incoming_problem_links WHERE owner_organization_id IN (${Prisma.join(organizations.map(id => Prisma.sql`${id}::uuid`))})`;
+        await prisma.$executeRaw`DELETE FROM supplier_incoming_inspections WHERE owner_organization_id IN (${Prisma.join(organizations.map(id => Prisma.sql`${id}::uuid`))})`;
+      }
       await prisma.supplierQualityProblem.deleteMany({ where: { ownerOrganizationId: { in: organizations } } });
       await prisma.supplierBusinessProfile.deleteMany({ where: { ownerOrganizationId: { in: organizations } } });
       await prisma.problemIndex.deleteMany({ where: { organizationId: { in: organizations } } });
@@ -76,8 +82,8 @@ describe('supplier quality real HTTP and PostgreSQL', () => {
       profile = await prisma.supplierBusinessProfile.create({ data: { ownerOrganizationId: organizations[owner]!, supplierOrganizationId: organizations[supplier]!, businessCode: `CODE-${randomUUID()}`, displayName: `Historical supplier ${supplier}` } });
     }
     const body = { profileId: profile.id, title: '来料测试问题', materialCode: 'MAT-001', defectDescription: '端子表面氧化', defectQuantity: 12, severity: 'HIGH', responseForm: 'BRIEF', replyMode: 'SUPPLIER', ...overrides };
-    const response = await send(owner, 'post', 'supplier-quality/drafts', body).expect(201);
-    return { ...response.body, input: body };
+    const record = await seedSupplierProblemDraft(prisma, users[owner]!.id, body, true);
+    return { ...record, input: body };
   }
 
   async function released() {
@@ -99,16 +105,6 @@ describe('supplier quality real HTTP and PostgreSQL', () => {
     await request(app.getHttpServer()).get('/api/v1/supplier-quality/profiles').set('Cookie', users[2]!.cookie).expect(403);
   });
 
-  it('persists a draft with an audit receipt but no formal index, workflow or Outbox', async () => {
-    const record = await draft();
-    expect(record.stage).toBe('DRAFT');
-    expect(record.version).toBe(1);
-    expect(await prisma.supplierQualityProblem.count({ where: { id: record.id } })).toBe(1);
-    expect(await prisma.problemIndex.count({ where: { sourceId: record.id } })).toBe(0);
-    expect(await prisma.outboxEvent.count({ where: { aggregateId: record.id } })).toBe(0);
-    expect(await prisma.auditEvent.count({ where: { resourceId: record.id, action: 'SUPPLIER_PROBLEM_DRAFT_CREATED' } })).toBe(1);
-  });
-
   it('keeps business identity references stable when users or organizations change', async () => {
     await draft();
     await expect(prisma.user.update({ where: { id: users[0]!.id }, data: { organizationId: organizations[1] } })).rejects.toMatchObject({ code: 'P2003' });
@@ -126,24 +122,28 @@ describe('supplier quality real HTTP and PostgreSQL', () => {
     expect(portal.body.canCreateDraft).toBe(false);
   });
 
-  it('replays identical creation and rejects changed content using the same key', async () => {
+  it('replays an identical linked-draft edit and rejects changed content using the same key', async () => {
     const record = await draft();
     const key = randomUUID();
-    const first = await send(0, 'post', 'supplier-quality/drafts', record.input, key).expect(201);
-    const replay = await send(0, 'post', 'supplier-quality/drafts', record.input, key).expect(201);
+    const path = `supplier-quality/drafts/${record.id}`;
+    const body = { ...record.input, expectedVersion: record.version };
+    const first = await send(0, 'put', path, body, key).expect(200);
+    const replay = await send(0, 'put', path, body, key).expect(200);
     expect(replay.body).toEqual(first.body);
-    const conflict = await send(0, 'post', 'supplier-quality/drafts', { ...record.input, title: '不同内容' }, key).expect(409);
+    const conflict = await send(0, 'put', path, { ...body, title: '不同内容' }, key).expect(409);
     expect(conflict.body.code).toBe('IDEMPOTENCY_REPLAY');
     expect(await prisma.auditEvent.count({ where: { resourceId: first.body.id } })).toBe(1);
   });
 
   it('rejects missing CSRF, guessed profiles and server-owned field injection', async () => {
     const record = await draft();
-    await request(app.getHttpServer()).post('/api/v1/supplier-quality/drafts').set('Cookie', users[0]!.cookie).set('Idempotency-Key', randomUUID()).send(record.input).expect(403);
-    await send(1, 'post', 'supplier-quality/drafts', record.input).expect(404);
-    await send(0, 'post', 'supplier-quality/drafts', { ...record.input, releasedToSupplierAt: new Date().toISOString() }).expect(400);
-    await send(0, 'post', 'supplier-quality/drafts', { ...record.input, responseForm: undefined }).expect(400);
-    await send(0, 'post', 'supplier-quality/drafts', { ...record.input, defectQuantity: 2147483648 }).expect(400);
+    const path = `supplier-quality/drafts/${record.id}`;
+    const body = { ...record.input, expectedVersion: record.version };
+    await request(app.getHttpServer()).put(`/api/v1/${path}`).set('Cookie', users[0]!.cookie).set('Idempotency-Key', randomUUID()).send(body).expect(403);
+    await send(1, 'put', path, body).expect(404);
+    await send(0, 'put', path, { ...body, releasedToSupplierAt: new Date().toISOString() }).expect(400);
+    await send(0, 'put', path, { ...body, responseForm: undefined }).expect(400);
+    await send(0, 'put', path, { ...body, defectQuantity: 2147483648 }).expect(400);
   });
 
   it('rejects internal organizations as suppliers and duplicate business relationships', async () => {
@@ -170,7 +170,7 @@ describe('supplier quality real HTTP and PostgreSQL', () => {
     const record = await draft({ replyMode: 'INTERNAL', internalResponderId: users[0]!.id });
     await send(0, 'put', `supplier-quality/problems/${record.id}/response-draft`, { expectedVersion: 1, content: { rootCause: '内部初步分析' } }).expect(200);
     await send(2, 'put', `supplier-portal/problems/${record.id}/response-draft`, { expectedVersion: 2, content: {} }).expect(404);
-    await send(0, 'post', 'supplier-quality/drafts', { ...record.input, internalResponderId: users[1]!.id }).expect(400);
+    await send(0, 'put', `supplier-quality/drafts/${record.id}`, { ...record.input, expectedVersion: 2, internalResponderId: users[1]!.id }).expect(400);
   });
 
   it('shows released records only to the related supplier and accepts a real reply draft', async () => {
@@ -223,11 +223,13 @@ describe('supplier quality real HTTP and PostgreSQL', () => {
   it('rejects a replay after feature permission revocation', async () => {
     const record = await draft();
     const key = randomUUID();
-    await send(0, 'post', 'supplier-quality/drafts', record.input, key).expect(201);
+    const path = `supplier-quality/drafts/${record.id}`;
+    const body = { ...record.input, expectedVersion: record.version };
+    await send(0, 'put', path, body, key).expect(200);
     const role = await prisma.userRole.findFirstOrThrow({ where: { userId: users[0]!.id } });
     const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'supplier-quality:problems:write' } });
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: role.roleId, permissionId: permission.id } } });
-    try { await send(0, 'post', 'supplier-quality/drafts', record.input, key).expect(403); }
+    try { await send(0, 'put', path, body, key).expect(403); }
     finally { await prisma.rolePermission.create({ data: { roleId: role.roleId, permissionId: permission.id } }); }
   });
 
@@ -240,14 +242,14 @@ describe('supplier quality real HTTP and PostgreSQL', () => {
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: role.roleId, permissionId: permission.id } } });
     try {
       if (code.endsWith(':read')) {
-        const path = portal ? 'supplier-portal/problems' : code.includes(':profiles:') ? 'supplier-quality/profiles' : 'supplier-quality/problems';
+        const path = portal ? 'supplier-portal/problems' : code.includes(':profiles:') ? 'supplier-quality/profiles' : `supplier-quality/problems/${record.id}`;
         await request(app.getHttpServer()).get(`/api/v1/${path}`).set('Cookie', users[actorIndex]!.cookie).expect(403);
       } else if (code.includes(':profiles:')) {
         await send(0, 'post', 'supplier-quality/profiles', { supplierOrganizationId: organizations[3], businessCode: 'DENIED' }).expect(403);
       } else if (portal) {
         await send(2, 'put', `supplier-portal/problems/${record.id}/response-draft`, { expectedVersion: 1, content: {} }).expect(403);
       } else {
-        await send(0, 'post', 'supplier-quality/drafts', record.input).expect(403);
+        await send(0, 'put', `supplier-quality/drafts/${record.id}`, { ...record.input, expectedVersion: record.version }).expect(403);
       }
     } finally { await prisma.rolePermission.create({ data: { roleId: role.roleId, permissionId: permission.id } }); }
   });
@@ -348,16 +350,14 @@ describe('supplier quality real HTTP and PostgreSQL', () => {
     await get(0, 'supplier-options?page=1000000000000').expect(400);
   });
 
-  it('combines ledger filters with the server-owned organization and release scope', async () => {
+  it('combines portal filters with the server-owned organization and release scope', async () => {
     const keyword = `FILTER-${randomUUID()}`;
-    const match = await draft({ title: keyword, severity: 'LOW', responseForm: 'EIGHT_D' });
+    await draft({ title: keyword, severity: 'LOW', responseForm: 'EIGHT_D' });
     await draft({ title: keyword, severity: 'HIGH', responseForm: 'BRIEF' });
     await draft({ title: keyword, severity: 'LOW', responseForm: 'EIGHT_D' }, 1);
     const query = `search=${keyword}&severity=LOW&responseForm=EIGHT_D&stage=DRAFT`;
-    const filtered = await get(0, `problems?${query}`).expect(200);
-    expect(filtered.body.items.map((item: { id: string }) => item.id)).toEqual([match.id]);
     const portal = await request(app.getHttpServer()).get(`/api/v1/supplier-portal/problems?${query}`).set('Cookie', users[2]!.cookie).expect(200);
     expect(portal.body.items).toEqual([]);
-    await get(0, 'problems?severity=INVALID').expect(400);
+    await request(app.getHttpServer()).get('/api/v1/supplier-portal/problems?severity=INVALID').set('Cookie', users[2]!.cookie).expect(400);
   });
 });

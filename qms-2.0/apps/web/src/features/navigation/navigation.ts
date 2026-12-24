@@ -4,7 +4,6 @@ export const internalNavigation: NavigationItem[] = [
   { label: '问题管理面板', path: '/app/problem-center', icon: ShieldAlert, context: [{ label: '问题台账', path: '/app/problem-center' }] },
   { label: '我的待办', path: '/app/my-tasks', icon: ClipboardCheck, context: [{ label: '待处理', path: '/app/my-tasks' }] },
   { label: '我的通知', path: '/app/my-notifications', icon: Inbox },
-  { label: '供应商问题台账', path: '/app/supplier-quality', icon: Users },
   { label: '来料检验台账', path: '/app/supplier-incoming', icon: ScanLine, context: [{ label: '来料检验台账', path: '/app/supplier-incoming' }] },
   { label: '重点物料检查', path: '/app/supplier-incoming/key-materials', icon: ClipboardCheck },
   { label: '来料不良台账', path: '/app/supplier-incoming/defects', icon: ShieldAlert },
@@ -39,7 +38,7 @@ export const internalNavigation: NavigationItem[] = [
 ];
 export const internalDomains = [
   { label: '质量数据', path: '/app/quality-data', icon: Gauge, paths: ['/app/quality-data', '/app/problem-center', '/app/task-statistics', '/app/risk-dashboard'] },
-  { label: '供应商质量', path: '/app/supplier-quality', icon: Users, paths: ['/app/supplier-quality', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/material-defects', '/app/material-analysis', '/app/site-scanning'] },
+  { label: '供应商质量', path: '/app/supplier-quality', icon: Users, paths: ['/app/material-defects', '/app/supplier-incoming/defects', '/app/supplier-incoming/problems', '/app/material-analysis', '/app/supplier-incoming', '/app/supplier-incoming/key-materials', '/app/site-scanning'] },
   { label: '制程质量', path: '/app/process-quality', icon: Target, paths: ['/app/process-quality', '/app/process-quality/problems', '/app/process-quality/shipment-reports'] },
   { label: '客户质量', path: '/app/customer-quality', icon: MessageSquareWarning, paths: ['/app/customer-quality', '/app/customer-quality/problems'] },
   { label: '新品质量', path: '/app/new-product-quality', icon: Target, paths: ['/app/new-product-quality', '/app/new-product-quality/problems'] },
@@ -55,7 +54,9 @@ export const supplierNavigation: NavigationItem[] = [
   { label: '绩效', path: '/supplier/performance', icon: Gauge },
   { label: '账号', path: '/supplier/account', icon: UserCircle },
 ];
+const supplierIssueDetail: NavigationItem = { label: '供应商问题详情', path: '/app/supplier-quality/problems', icon: Users };
 export function activeInternalDomain(pathname: string) {
   if (pathname === '/app/problem-workspace' || pathname.startsWith('/app/problem-workspace/')) return internalNavigation[0];
+  if (/^\/app\/supplier-quality\/(problems|eight-d)\/[^/]+$/.test(pathname)) return supplierIssueDetail;
   return internalNavigation.find(item => pathname === item.path) ?? internalNavigation.find((item) => pathname.startsWith(`${item.path}/`));
 }

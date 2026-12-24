@@ -371,9 +371,9 @@ describe('supplier current-role administrative recovery / actual App and Postgre
     await expect(lookup(f.outsider.actor)).rejects.toMatchObject({ status: 403 });
     await expect(lookup(f.vendor.actor)).rejects.toMatchObject({ status: 403 });
     await expect(lookup(administrator, randomUUID())).rejects.toMatchObject({ status: 404 });
-    const draft = (await f.http(f.outsider.cookie, 'post', 'supplier-quality/drafts', { profileId: f.profile.id,
+    const draft = await f.seedDraft(f.outsider, { profileId: f.profile.id,
       title: 'Unissued lookup fixture', materialCode: 'SCOPE-PART', defectDescription: 'Not yet issued', defectQuantity: 1,
-      severity: 'HIGH', responseForm: 'EIGHT_D', replyMode: 'INTERNAL', internalResponderId: f.outsider.actor.id }).expect(201)).body;
+      severity: 'HIGH', responseForm: 'EIGHT_D', replyMode: 'INTERNAL', internalResponderId: f.outsider.actor.id });
     await expect(lookup(administrator, draft.id)).rejects.toMatchObject({ status: 404 });
     const before = await snapshot(f);
     await expect(configure(f, replacement.assignment.id, f.issued.rowVersion, undefined, wrongScope)).rejects.toMatchObject({ status: 403 });
