@@ -135,7 +135,7 @@ it('offers explicit parent authorization revalidation for a source authorization
 
 it('renders recent authorized audit details and bounds precise resource links to internal routes', async () => {
   const audit: Source = { ...item('audit'), total: undefined, items: [
-    { id: 'event-a', organizationId: targetId, actorUserId: actorId, actorSummary: { username: '真实审核人', accountType: 'INTERNAL', organizationName: '目标组织' }, action: 'USER_UPDATED', actionLabel: '更新用户', resourceType: 'User', resourceId: actorId, outcome: 'SUCCESS', traceId: 'trace-a', createdAt: sourceTime, metadata: {} },
+    { id: 'event-a', organizationId: targetId, actorUserId: actorId, actorSummary: { username: '******', fullName: '真实审核人', accountType: 'INTERNAL', organizationName: '目标组织' }, action: 'USER_UPDATED', actionLabel: '更新用户', resourceType: 'User', resourceId: actorId, outcome: 'SUCCESS', traceId: 'trace-a', createdAt: sourceTime, metadata: {} },
     { id: 'event-b', organizationId: targetId, actorUserId: null, actorSummary: null, action: 'UNKNOWN_ACTION', actionLabel: 'UNKNOWN_ACTION', resourceType: 'Resource', resourceId: null, outcome: 'DENIED', traceId: 'trace-b', createdAt: sourceTime, metadata: {} },
   ] };
   read.mockResolvedValue(result([audit]));
