@@ -300,6 +300,7 @@ export class NewProductIssueDto {
   @ApiProperty() version!: number;
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) owner_user_id!: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) owner_username!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) owner_full_name?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) measure_plan!: string | null;
   @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true }) measure_due_at!: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) verification_summary!: string | null;

@@ -114,7 +114,10 @@ export class NewProductQualityService {
   }
 
   private async issueList(tx: AdminTransaction, organizationId: string, projectId: string, canRead: boolean) {
-    const items = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT issue.*, CASE WHEN owner.id IS NULL THEN NULL WHEN ${canRead} OR owner.account_type = 'SUPPLIER' THEN owner.username ELSE ${employeeNumberMask} END AS owner_username FROM new_product_issues issue LEFT JOIN users owner ON owner.id = issue.owner_user_id AND owner.organization_id = issue.organization_id WHERE issue.project_id = ${projectId}::uuid AND issue.organization_id = ${organizationId}::uuid ORDER BY issue.created_at, issue.id`);
+    const items = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT issue.*, owner.full_name AS owner_full_name,
+      CASE WHEN owner.id IS NULL THEN NULL WHEN ${canRead} OR owner.account_type = 'SUPPLIER' THEN owner.username ELSE ${employeeNumberMask} END AS owner_username
+      FROM new_product_issues issue LEFT JOIN users owner ON owner.id = issue.owner_user_id AND owner.organization_id = issue.organization_id AND owner.deleted_at IS NULL
+      WHERE issue.project_id = ${projectId}::uuid AND issue.organization_id = ${organizationId}::uuid ORDER BY issue.created_at, issue.id`);
     const [counts] = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'OPEN')::int AS open, count(*) FILTER (WHERE status = 'ESCALATED')::int AS escalated, count(*) FILTER (WHERE status = 'IN_PROGRESS')::int AS in_progress, count(*) FILTER (WHERE status = 'VERIFIED')::int AS verified, count(*) FILTER (WHERE status = 'CLOSED')::int AS closed FROM new_product_issues WHERE project_id = ${projectId}::uuid AND organization_id = ${organizationId}::uuid`);
     const internalEightDIssues = await this.projectEightDIssues(tx, organizationId, projectId);
     const count = (status: string) => internalEightDIssues.filter(issue => issue.status === status).length;
@@ -595,8 +598,8 @@ export class NewProductQualityService {
       return this.issueDto(row);
     });
     const canRead = canReadEmployeeNumber(await adminPermissions(this.prisma, actor.id, organizationId));
-    const owner = canRead ? await this.prisma.user.findFirst({ where: { id: assignee, organizationId, deletedAt: null }, select: { username: true } }) : null;
-    return { ...result, owner_username: canRead ? owner?.username ?? null : employeeNumberMask };
+    const owner = await this.prisma.user.findFirst({ where: { id: assignee, organizationId, deletedAt: null }, select: { fullName: true, username: canRead } });
+    return { ...result, owner_full_name: owner?.fullName ?? null, owner_username: owner ? (canRead ? owner.username : employeeNumberMask) : null };
   }
 
   async recordIssueMeasure(actor: AdminActor, issueId: string, input: { expectedVersion: number; measurePlan: string; measureDueAt?: string }, traceId: string, key?: string) {

@@ -8,6 +8,12 @@ import { apiRequest, csrfToken } from '../../api/client';
 vi.mock('../../api/client', async original => ({ ...await original<typeof import('../../api/client')>(), apiRequest: vi.fn(), csrfToken: vi.fn() }));
 beforeEach(() => { vi.mocked(apiRequest).mockReset(); vi.mocked(csrfToken).mockResolvedValue('csrf'); });
 
+it('shows the named trial issue owner while their employee number is masked', () => {
+  const value = { items: [{ id: 'issue-1', status: 'IN_PROGRESS', severity: 'MEDIUM', version: 1, owner_user_id: 'handler', owner_username: '******', owner_full_name: '试产责任人甲' }], stats: { total: 1, open: 0, in_progress: 1 } };
+  render(<MemoryRouter><UnsavedChangesProvider><NewProductIssueClosurePanel projectId="project-1" value={value} active currentUserId="reader" onRefresh={vi.fn()} /></UnsavedChangesProvider></MemoryRouter>);
+  expect(screen.getByText('责任人：试产责任人甲')).toBeVisible();
+});
+
 it('searches trial issue assignees by partial name and preserves selected labels on a later page', async () => {
   const first = { id: 'person-a', username: 'D1411024', fullName: '张三', departmentName: '试产质量部' };
   vi.mocked(apiRequest).mockImplementation(async (path, init) => init?.method ? {} : { items: new URL(path, 'http://localhost').searchParams.get('page') === '2' ? [] : [first], total: 21, pageSize: 20 });

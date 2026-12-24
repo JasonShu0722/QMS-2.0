@@ -17626,6 +17626,7 @@ export interface components {
             /** Format: uuid */
             owner_user_id?: string | null;
             owner_username?: string | null;
+            owner_full_name?: string | null;
             measure_plan?: string | null;
             /** Format: date-time */
             measure_due_at?: string | null;

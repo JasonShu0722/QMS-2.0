@@ -123,10 +123,10 @@ function eightDReadModel(organizationId: string, visibility: Prisma.Sql, registr
     return Prisma.sql`SELECT ${problemFields}, ${sql.stage} AS stage, ${sql.dueAt} AS due_at, display.title, display.description,
       ${projectJoin ? Prisma.sql`report_project.code` : Prisma.sql`NULL::text`} AS project_code, ${sql.ownerName} AS owner_name
       FROM problem_indexes p ${sql.joins}
-      ${projectJoin ? Prisma.sql`LEFT JOIN new_product_issues report_issue ON report_issue.organization_id = p.organization_id
-        AND report_issue.id = p.source_id AND report_issue.problem_index_id = p.id
+      ${projectJoin ? Prisma.sql`LEFT JOIN new_product_defect_selections report_selection ON report_selection.organization_id = p.organization_id
+        AND report_selection.id = p.source_id
         LEFT JOIN new_product_projects report_project ON report_project.organization_id = p.organization_id
-          AND report_project.id = report_issue.project_id` : Prisma.empty}
+          AND report_project.id = report_selection.project_id` : Prisma.empty}
       WHERE ${where} AND ${predicate}`;
   });
   const supplier = Prisma.sql`SELECT ${problemFields}, state.stage,

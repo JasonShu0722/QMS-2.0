@@ -15,6 +15,7 @@ import { WorkflowClosureTemplateService } from '../../src/modules/workflow/workf
 import { WorkflowClosureRoundService } from '../../src/modules/workflow/workflow-closure-round.service.js';
 import { createWorkflowClosureFixture } from '../workflow/workflow-closure-round.fixture.js';
 import { isDisposableLoopbackPostgres } from '../disposable-postgres.js';
+import { MaterialDefectsService } from '../../src/modules/material-defects/material-defects.service.js';
 
 if (process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || !isDisposableLoopbackPostgres(process.env.DATABASE_URL)) {
   throw new Error('Project gates require disposable loopback PostgreSQL, never preview 55440.');
@@ -102,6 +103,22 @@ describe('new-product internal 8D project gates on PostgreSQL', () => {
     await expect(f.handover()).rejects.toMatchObject({ status: 409, response: { code: 'NEW_PRODUCT_HANDOVER_RISK_APPROVAL_REQUIRED' } });
     await quality.approveMassProduction(f.actor, f.project.id, { decision: 'APPROVE', riskStatement: 'Tracked project risks', evidenceObjectId: f.evidence.id }, randomUUID(), randomUUID());
     expect(await f.handover()).toMatchObject({ open_issue_count: 1 });
+  }, 120_000);
+
+  it('finds material 8Ds by the selected project code when the process ledger has no project code', async () => {
+    const fixtureData = await fixture(), problemId = await fixtureData.issue();
+    const permissions = await prisma.permission.findMany({ where: { code: { in: ['material-defects:ledger:read', 'problem-index:read'] } } });
+    expect(permissions).toHaveLength(2);
+    await prisma.rolePermission.createMany({ data: permissions.map(permission => ({ roleId: fixtureData.role.id, permissionId: permission.id })), skipDuplicates: true });
+    await prisma.$executeRaw`UPDATE process_defects SET responsibility_category = 'MATERIAL', project_code = NULL, project_snapshot = NULL
+      WHERE organization_id = ${fixtureData.org.id}::uuid AND id IN (${fixtureData.first.defect_id}::uuid, ${fixtureData.second.defect_id}::uuid)`;
+    const query = { page: 1, pageSize: 20, sortDirection: 'desc' as const, search: fixtureData.project.code };
+    const ledger = app.get(MaterialDefectsService);
+    await expect(ledger.ledger(fixtureData.actor, query)).resolves.toMatchObject({ total: 0 });
+    await expect(ledger.eightD(fixtureData.actor, query)).resolves.toMatchObject({ total: 1, items: [{ id: problemId }] });
+    const projectRead = await prisma.permission.findUniqueOrThrow({ where: { code: 'new-product-quality:projects:read' } });
+    await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: fixtureData.role.id, permissionId: projectRead.id } } });
+    await expect(ledger.eightD(fixtureData.actor, query)).resolves.toMatchObject({ total: 0 });
   }, 120_000);
 
   it('invalidates approved trial facts when a new 8D appears, then closes through real reviews and hands over with zero open issues', async () => {
