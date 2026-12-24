@@ -11,6 +11,7 @@ import { WorkflowDefinitionService } from '../../src/modules/workflow/workflow-d
 import { NumberingService } from '../../src/modules/problem-index/numbering.service.js';
 import { AuditLogService } from '../../src/modules/audit-log/audit-log.service.js';
 import { GlobalExceptionFilter } from '../../src/common/contracts/global-exception.filter.js';
+import { seedSupplierProblemDraft } from './supplier-problem-draft.fixture.js';
 
 if (!process.env.DATABASE_URL) throw new Error('Supplier master workflow requires real PostgreSQL.');
 
@@ -76,7 +77,7 @@ describe('independent supplier workflow and owner-local lazy snapshots', () => {
     await request(app.getHttpServer()).put('/api/v1/supplier-quality/workflow-bindings').set('Cookie', context.operator.cookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ severity: 'HIGH', responseForm: 'BRIEF', replyMode, expectedVersion: 0, workflowVersionId: version.id, enabled: true }).expect(200);
   }
   async function draft(context: Context, replyMode: 'INTERNAL' | 'SUPPLIER') {
-    return (await post(context.operator.cookie, 'drafts', { profileId: context.profile.id, title: 'Independent supplier problem', materialCode: 'MAT-NULL', defectDescription: 'Defect', defectQuantity: 1, severity: 'HIGH', responseForm: 'BRIEF', replyMode, ...(replyMode === 'INTERNAL' ? { internalResponderId: context.operator.user.id } : {}) }).expect(201)).body;
+    return seedSupplierProblemDraft(prisma, context.operator.user.id, { profileId: context.profile.id, title: 'Independent supplier problem', materialCode: 'MAT-NULL', defectDescription: 'Defect', defectQuantity: 1, severity: 'HIGH', responseForm: 'BRIEF', replyMode, ...(replyMode === 'INTERNAL' ? { internalResponderId: context.operator.user.id } : {}) }, true);
   }
 
   async function firstLogin(account: { username: string; temporaryPassword: { temporaryPassword: string } }) {

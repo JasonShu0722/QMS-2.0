@@ -10,6 +10,7 @@ import { PasswordService } from '../../src/modules/identity/password.service.js'
 import { GlobalExceptionFilter } from '../../src/common/contracts/global-exception.filter.js';
 import { AuditLogService } from '../../src/modules/audit-log/audit-log.service.js';
 import { jest } from '@jest/globals';
+import { seedSupplierProblemDraft } from './supplier-problem-draft.fixture.js';
 
 if (!process.env.DATABASE_URL) throw new Error('Supplier master integration requires real PostgreSQL.');
 
@@ -42,6 +43,8 @@ describe('independent supplier master', () => {
   });
   afterAll(async () => {
     if (prisma && owner) {
+      await prisma.$executeRaw`DELETE FROM supplier_incoming_problem_links WHERE owner_organization_id = ${owner}::uuid`;
+      await prisma.$executeRaw`DELETE FROM supplier_incoming_inspections WHERE owner_organization_id = ${owner}::uuid`;
       await prisma.supplierQualityProblem.deleteMany({ where: { ownerOrganizationId: owner } });
       await prisma.supplierBusinessProfile.deleteMany({ where: { ownerOrganizationId: owner } });
       await prisma.auditEvent.deleteMany({ where: { organizationId: owner } });
@@ -101,9 +104,9 @@ describe('independent supplier master', () => {
   });
   it('allows internal draft facts without a supplier boundary and refuses portal release', async () => {
     const profile = (await post('profiles', { businessCode: 'DRAFT', displayName: 'No collaboration' }).expect(201)).body;
-    const response = await post('drafts', { profileId: profile.id, title: 'Internal facts', materialCode: 'M1', defectDescription: 'Defect', defectQuantity: 1, severity: 'HIGH', responseForm: 'BRIEF', replyMode: 'SUPPLIER' }).expect(201);
-    expect(response.body.supplierOrganizationId).toBeNull();
-    const issue = await post(`drafts/${response.body.id}/issue`, { expectedVersion: 1 }).expect(409);
+    const record = await seedSupplierProblemDraft(prisma, operatorId, { profileId: profile.id, title: 'Internal facts', materialCode: 'M1', defectDescription: 'Defect', defectQuantity: 1, severity: 'HIGH', responseForm: 'BRIEF', replyMode: 'SUPPLIER' }, true);
+    expect(record.supplierOrganizationId).toBeNull();
+    const issue = await post(`drafts/${record.id}/issue`, { expectedVersion: record.version }).expect(409);
     expect(issue.body.code).toBe('SUPPLIER_COLLABORATION_NOT_ENABLED');
   });
   it('opens one isolated enterprise for two independent temporary-password accounts', async () => {
@@ -258,7 +261,7 @@ describe('independent supplier master', () => {
       'supplier_meetings', 'supplier_ppap_packages', 'supplier_inspection_standards', 'supplier_barcode_rules', 'supplier_asn_records',
     ].sort());
     const profile = (await post('profiles', { businessCode: 'FOREIGN', displayName: 'Owner protected' }).expect(201)).body;
-    const record = (await post('drafts', { profileId: profile.id, title: 'Protected', materialCode: 'M1', defectDescription: 'Defect', defectQuantity: 1, severity: 'HIGH', responseForm: 'BRIEF', replyMode: 'SUPPLIER' }).expect(201)).body;
+    const record = await seedSupplierProblemDraft(prisma, operatorId, { profileId: profile.id, title: 'Protected', materialCode: 'M1', defectDescription: 'Defect', defectQuantity: 1, severity: 'HIGH', responseForm: 'BRIEF', replyMode: 'SUPPLIER' });
     const other = await prisma.organization.create({ data: { code: `FOREIGN-${randomUUID()}`, name: 'Other owner', type: 'INTERNAL' } });
     boundaries.push(other.id);
     await expect(prisma.supplierQualityProblem.update({ where: { id: record.id }, data: { ownerOrganizationId: other.id } })).rejects.toMatchObject({ code: 'P2003' });
