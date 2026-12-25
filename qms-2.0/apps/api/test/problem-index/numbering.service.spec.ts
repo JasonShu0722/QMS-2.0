@@ -2,6 +2,15 @@ import { jest } from '@jest/globals';
 import { NumberingService } from '../../src/modules/problem-index/numbering.service.js';
 
 describe('NumberingService', () => {
+  it.each([['RMA', 'CUSTOMER_RMA'], ['MFA', 'MATERIAL_MFA']] as const)('allocates %s in a separate Beijing-year scope', async (classification, ruleCode) => {
+    const service = new NumberingService({} as never);
+    const tx = { $queryRaw: jest.fn().mockResolvedValue([{ allocated: 1001n }]) };
+    await expect(service.allocateAnnualBusinessNumber(tx as never, {
+      organizationId: 'org-1', classification, at: new Date('2026-12-31T16:00:00.000Z'),
+    })).resolves.toEqual({ number: 'ZX-' + classification + '-20271001', year: 2027, sequence: 1001 });
+    expect(tx.$queryRaw).toHaveBeenCalledWith(expect.any(Array), expect.any(String), 'org-1', ruleCode, '2027', null, null, 9999n);
+  });
+
   it('allocates a stable classification, YYMM and three-digit sequence', async () => {
     const service = new NumberingService({} as never);
     const tx = {

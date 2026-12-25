@@ -41,6 +41,7 @@ test('an authorized internal user opens the unified ledger and independent analy
   await expect(page.getByRole('columnheader', { name: '明细' })).toHaveCount(0);
   await row.getByRole('button', { name: description, exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText(description);
+  await expect(page.getByRole('dialog').getByRole('button', { name: /发起物料解析|确认分析完成/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.getByRole('tab', { name: '问题清单（8D）' }).click();
@@ -90,16 +91,12 @@ test('process failure material actions follow the selected material and submit t
   const token = (await csrf.json()).csrfToken as string;
   const post = (path: string, data: object) => context.request.post(path, { headers: { 'x-csrf-token': token, 'idempotency-key': randomUUID() }, data });
   const suffix = randomUUID().slice(0, 8);
-  const supplierName = '解析供应商 ' + suffix;
-  const supplier = await post('/api/v1/supplier-quality/profiles', { businessCode: suffix, displayName: supplierName });
-  expect(supplier.status()).toBe(201);
-  const { id: supplierProfileId } = await supplier.json();
   const traceCode = 'TRACE-' + suffix;
   const materialCodes = ['CAP-A-' + suffix, 'CAP-B-' + suffix];
   const source = await post('/api/v1/process-quality/defects', {
     occurredAt: '2026-12-19T08:00:00.000Z', factoryCode: 'FACTORY_1', productCode: 'AP-' + suffix,
-    traceCode, description: '电容复测异常 ' + suffix, analysisProgress: '失效已确认', responsibilityCategory: 'MATERIAL',
-    materials: materialCodes.map(materialCode => ({ materialCode, supplierProfileId, materialBatch: 'LOT-' + suffix })),
+    traceCode, description: '电容复测异常 ' + suffix,
+    materials: materialCodes.map(materialCode => ({ materialCode })),
   });
   expect(source.status()).toBe(201);
   const { id: sourceId, materials } = await source.json();
@@ -110,28 +107,47 @@ test('process failure material actions follow the selected material and submit t
   const responsibility = page.getByRole('dialog', { name: '责任判定' });
   await expect(responsibility.getByText('新增物料明细')).toHaveCount(0);
   await responsibility.getByRole('button', { name: '关闭' }).click();
-  await drawer.getByRole('button', { name: '确认分析完成' }).click();
-  const confirmation = page.getByRole('dialog', { name: '确认分析完成' });
-  await confirmation.getByRole('button', { name: /^确\s*认$/ }).click();
-  await expect(confirmation).toBeHidden();
-
   const button = drawer.getByRole('row').filter({ hasText: materialCodes[1] }).getByRole('button', { name: '发起物料解析 ' + materialCodes[1] });
-  await button.click();
-  const basic = page.getByRole('dialog', { name: '基础信息补充' });
-  await expect(basic.getByText(materialCodes[1], { exact: true })).toBeVisible();
-  await expect(basic.getByText(supplierName, { exact: true })).toBeVisible();
-  await expect(basic.getByText(traceCode, { exact: true })).toBeVisible();
-  await expect(basic.getByText(materialCodes[0], { exact: true })).toHaveCount(0);
-  await basic.getByRole('button', { name: /^取\s*消$/ }).click();
-  await expect(button).toBeFocused();
-  await button.click();
-  await basic.getByRole('combobox', { name: '责任 SQE' }).click();
-  await page.locator('.ant-select-item-option-content').getByText('local.internal', { exact: true }).click({ timeout: 10000 });
-  await basic.getByLabel('计划完成日期').fill(new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10));
   const created = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/material-analysis' && response.request().method() === 'POST');
-  await basic.getByRole('button', { name: '提交申请' }).click();
+  await button.click();
   const result = await created;
   expect(result.status()).toBe(201);
-  expect(await result.json()).toMatchObject({ sourceId, materialId: materials[1].id, materialCode: materialCodes[1] });
-  await expect(page).toHaveURL(url => url.pathname === '/app/material-analysis' && url.searchParams.has('id'));
+  expect(await result.json()).toMatchObject({ sourceId, materialId: materials[1].id, materialCode: materialCodes[1], status: 'PENDING',
+    assigneeUserId: null, dueOn: null, number: expect.stringMatching(/^ZX-MFA-\d{8}$/) });
+});
+
+test('one-click FA registration shares the RMA sequence and reopening preserves it', async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await page.goto('/login');
+  await page.getByLabel('账号', { exact: true }).fill('local.internal');
+  await fillSecret(page.getByLabel('密码', { exact: true }), password);
+  const login = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/login') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await completeMfa(context.request, await login, 'local.internal', page);
+  const csrf = await context.request.get('/api/v1/auth/csrf');
+  const response = await context.request.post('/api/v1/customer-quality/ledger/import/commit', {
+    headers: { 'x-csrf-token': (await csrf.json()).csrfToken, 'idempotency-key': randomUUID() },
+    data: { mode: 'CONTINUE', rows: [{ rowNumber: 1, action: 'ADD', fields: { complaintType: 'AFTER_SALES', defectDescription: 'FA 浏览器验收 ' + randomUUID(), quantity: 2, mileage: 60000 } }] },
+  });
+  expect(response.status()).toBe(201);
+  const { id, complaintNumber } = (await response.json()).items[0].record;
+  const faNumber = complaintNumber.replace('ZX-RMA-', 'ZX-FA-');
+  expect(complaintNumber).toMatch(/^ZX-RMA-\d{8}$/);
+  await page.goto('/app/customer-quality?complaintId=' + id);
+  const rma = page.getByRole('dialog', { name: '客诉详情' });
+  await rma.getByRole('button', { name: '登记客诉解析' }).click();
+  const fa = page.getByRole('dialog', { name: '客诉解析详情' });
+  await expect(fa.getByText(faNumber, { exact: true })).toBeVisible();
+  await fa.getByRole('button', { name: '关闭客诉解析' }).click();
+  await expect(fa).toBeHidden();
+  const headers = page.locator('thead tr').first().getByRole('columnheader');
+  await expect(headers.nth(1)).toHaveText('客诉单号');
+  await expect(headers.nth(2)).toHaveText('FA 单号');
+  const search = page.getByRole('searchbox', { name: '搜索客诉' });
+  await search.fill(faNumber);
+  await search.press('Enter');
+  await expect(page.getByText('暂无符合条件的客诉解析')).toBeVisible();
+  await page.goto('/app/customer-quality?complaintId=' + id);
+  await rma.getByRole('button', { name: '重新开启客诉解析' }).click();
+  await expect(fa.getByText(faNumber, { exact: true })).toBeVisible();
 });

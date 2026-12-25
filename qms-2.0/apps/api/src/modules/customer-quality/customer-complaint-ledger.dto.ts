@@ -114,6 +114,12 @@ export class CustomerLedgerListDto extends CustomerLedgerScopeDto {
   @ApiPropertyOptional({ format: 'date' }) @IsOptional() @IsString() @MaxLength(10) occurredFrom?: string;
   @ApiPropertyOptional({ format: 'date' }) @IsOptional() @IsString() @MaxLength(10) occurredTo?: string;
 }
+export class CustomerFailureAnalysisListDto extends CustomerLedgerListDto {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() analysisUserId?: string;
+  @ApiPropertyOptional({ enum: ['PENDING', 'COMPLETED'] }) @IsOptional() @IsIn(['PENDING', 'COMPLETED']) analysisStatus?: 'PENDING' | 'COMPLETED';
+  @ApiPropertyOptional({ format: 'date' }) @IsOptional() @IsString() @MaxLength(10) analysisFrom?: string;
+  @ApiPropertyOptional({ format: 'date' }) @IsOptional() @IsString() @MaxLength(10) analysisTo?: string;
+}
 export class CustomerLedgerWarningDto {
   @ApiProperty() field!: string;
   @ApiProperty() code!: string;
@@ -149,6 +155,13 @@ export class CustomerLedgerItemDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) organizationId!: string;
   @ApiProperty() complaintNumber!: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) faNumber?: string | null;
+  @ApiPropertyOptional({ type: Boolean }) faOpen?: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true }) analysisUserName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, format: 'date' }) analysisCompletedOn?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, format: 'date' }) analysisDueOn?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) analysisPriority?: string | null;
+  @ApiPropertyOptional({ type: Number }) failureMaterialCount?: number;
   @ApiProperty() version!: number;
   @ApiProperty({ enum: ['FOLLOWING', 'CLOSED'] }) status!: LedgerStatus;
   @ApiProperty() legacyStatus!: string;
@@ -239,6 +252,8 @@ export class CustomerLedgerEventDto {
   @ApiProperty() note!: string;
   @ApiProperty({ format: 'uuid' }) actorUserId!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
+  @ApiPropertyOptional() content?: string;
+  @ApiPropertyOptional() actorName?: string;
 }
 export class CustomerLedgerDetailDto extends CustomerLedgerItemDto {
   @ApiPropertyOptional({ type: CustomerLedgerMaintenanceDto }) maintenance?: CustomerLedgerMaintenanceDto;

@@ -51,6 +51,13 @@ describe('portal navigation', () => {
     expect(internalDomains[0]?.children.map(entry => entry.path)).toEqual(['/app/quality-data', '/app/problem-center', '/app/task-statistics', '/app/risk-dashboard']);
     expect(internalDomains.find((domain) => domain.label === '供应商质量')?.children.map((entry) => entry.path)).toEqual(supplierSidebarPaths);
     expect(internalDomains.find((domain) => domain.label === '制程质量')?.children.map((entry) => entry.path)).toEqual(['/app/process-quality', '/app/process-quality/problems', '/app/process-quality/shipment-reports']);
+    expect(internalDomains.find((domain) => domain.label === '客户质量')?.children.map((entry) => entry.label)).toEqual(['客诉台账', '客诉解析清单', '客诉问题跟进']);
+  });
+
+  it('scopes the customer analysis entry to the complaint read grant', () => {
+    const route = '/app/customer-quality/analyses';
+    expect(internalEntryAccess(route, { status: 'ready', grants: new Set(['customer-quality:complaints:read']) }, 'route')).toBe('allowed');
+    expect(internalEntryAccess(route, { status: 'ready', grants: new Set(['problem-index:read']) }, 'route')).toBe('denied');
   });
 
   it('retires standalone supplier ledger routes while preserving authorized detail routes', () => {

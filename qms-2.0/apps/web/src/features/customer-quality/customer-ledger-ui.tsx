@@ -9,6 +9,7 @@ export type LedgerItem = components['schemas']['CustomerLedgerItemDto'];
 export type LedgerDetail = components['schemas']['CustomerLedgerDetailDto'];
 export type LedgerCandidate = components['schemas']['CustomerLedgerCandidateDto'];
 export const ledgerBase = '/api/v1/customer-quality/ledger';
+export const customerAnalysisPath = '/app/customer-quality/analyses';
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const scopedLedger = (path: string, organizationId?: string) => organizationId ? `${path}${path.includes('?') ? '&' : '?'}organizationId=${encodeURIComponent(organizationId)}` : path;
 export const candidateLabel = (candidate: LedgerCandidate) => personLabel(candidate, true);

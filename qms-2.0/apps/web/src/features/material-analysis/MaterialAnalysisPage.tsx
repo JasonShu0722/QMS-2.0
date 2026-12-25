@@ -24,10 +24,10 @@ export const materialAnalysisPath = '/app/material-analysis';
 const sourceNames = { PROCESS: '制程', CUSTOMER: '客诉', INCOMING: '来料' } satisfies Record<Row['sourceDomain'], string>;
 const sourceLocations = {
   PROCESS: ['/app/process-quality', 'defectId'],
-  CUSTOMER: ['/app/customer-quality', 'complaintId'],
+  CUSTOMER: ['/app/customer-quality/analyses', 'complaintId'],
   INCOMING: ['/app/supplier-incoming/defects', 'defectId'],
 } as const;
-const actions = { ACCEPT: '受理', REJECT: '拒绝', WITHDRAW: '撤回', UPDATE: '保存进度', COMPLETE: '确认结论', TERMINATE: '终止' } satisfies Record<Command['action'], string>;
+const actions = { CLAIM: '认领', ACCEPT: '受理', REJECT: '拒绝', WITHDRAW: '撤回', UPDATE: '保存进度', COMPLETE: '确认结论', TERMINATE: '终止' } satisfies Record<Command['action'], string>;
 const conclusions = { CONFIRMED_DEFECT: '物料失效属实', NOT_REPRODUCED: '未复现', NOT_MATERIAL: '非物料原因', INSUFFICIENT_EVIDENCE: '证据不足' };
 const views = [{ value: '', label: '全部' }, { value: 'MINE', label: '我的在办' }, { value: 'OVERDUE', label: '已逾期' }, { value: 'ENDED', label: '已结束' }];
 const logistics = [{ value: 'NOT_SHIPPED', label: '未寄出' }, { value: 'SHIPPED', label: '已寄出' }, { value: 'RECEIVED', label: '已收件' }];
@@ -72,8 +72,9 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
   const visibleRows = ledger.data?.items ?? [];
   const selectedOnPage = visibleRows.filter(row => selectedRows[row.id]);
   const canBatch = grants.has('material-analysis:requests:handle');
-  const pendingSelection = selectedBatchRows.length > 0 && selectedBatchRows.every(row => row.status === 'PENDING');
+  const pendingSelection = selectedBatchRows.length > 0 && selectedBatchRows.every(row => row.status === 'PENDING' && row.assigneeUserId !== null);
   const analyzingSelection = selectedBatchRows.length > 0 && selectedBatchRows.every(row => row.status === 'IN_ANALYSIS');
+  const hasUnassigned = selectedBatchRows.some(row => row.status === 'PENDING' && row.assigneeUserId === null);
   useNavigationBusy(batchBusy);
   const selectionColumn = canBatch ? ledgerSelectionColumn<Row>({
     label: '选择',
@@ -110,7 +111,7 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
     <span role="status">已选 {selectedBatchRows.length} 条</span><Button disabled={batchBusy} onClick={clearSelection}>取消选择</Button>
     {pendingSelection ? <><Button type="primary" disabled={batchBusy} onClick={() => void runBatch('ACCEPT')}>批量受理</Button><Button disabled={batchBusy} onClick={() => { setBatchAction('REJECT'); setBatchReason(''); }}>批量拒绝</Button></> : null}
     {analyzingSelection ? <Button disabled={batchBusy} onClick={() => { setBatchAction('TERMINATE'); setBatchReason(''); }}>批量终止</Button> : null}
-    {!pendingSelection && !analyzingSelection ? <span>仅支持选择同一进度的解析单</span> : null}
+    {!pendingSelection && !analyzingSelection ? <span>{hasUnassigned ? '未指派的解析单请在详情中认领' : '仅支持选择同一进度的解析单'}</span> : null}
   </div> : null;
   useLayoutEffect(() => {
     if (!restoreHeaderFocus.current || ledger.loading) return;
@@ -202,13 +203,13 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
         { key: 'materialCode', title: '物料', width: 180, render: (_, row) => [row.materialCode, row.materialName].filter(Boolean).join(' · ') },
         { key: 'materialBatch', title: '物料批次', width: 125, dataIndex: 'materialBatch' },
         { key: 'supplierName', title: '供应商 / 原厂', width: 185, render: (_, row) => [row.supplierName, row.manufacturer].filter(Boolean).join(' / ') || '—' },
-        { key: 'assigneeName', title: '责任 SQE', width: 115, dataIndex: 'assigneeName' },
+        { key: 'assigneeName', title: '责任 SQE', width: 115, render: (_, row) => row.assigneeName ?? (row.assigneeUserId ? '—' : '未指派') },
         { key: 'status', title: <LedgerFilterHeader aria-label="进度" triggerLabel="按解析进度筛选" active={!!filters.status} expanded={filterOwner === 'status'}
           onOpen={element => openFilters(element, 'status')} wrapTrigger={button => <Popover open={filterOwner === 'status'} trigger="click" placement="bottomLeft"
             content={filterOwner === 'status' ? filterContents : undefined} onOpenChange={next => { if (!next) dismissFilters('status', false); }}
             afterOpenChange={next => { if (next) focusFilters(); }} destroyOnHidden>{button}</Popover>} />, width: 118,
           render: (_, row) => <Tag color={row.overdue ? 'error' : undefined}>{statuses[row.status]}</Tag> },
-        { key: 'dueOn', title: '计划完成日期', width: 155, render: (_, row) => <Space wrap>{row.dueOn}{row.overdue && <Tag color="error">已逾期</Tag>}</Space> },
+        { key: 'dueOn', title: '计划完成日期', width: 155, render: (_, row) => <Space wrap>{row.dueOn ?? '—'}{row.overdue && <Tag color="error">已逾期</Tag>}</Space> },
         { key: 'completedAt', title: '实际完成日期', width: 135, render: (_, row) => row.completedAt ? incomingCalendarLabel(row.completedAt) : '—' },
         { key: 'updatedAt', title: '最近更新', width: 118, render: (_, row) => incomingCalendarLabel(row.updatedAt) },
       ]} selectionColumn={selectionColumn} /></div>
@@ -247,13 +248,13 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
     setDirty(true);
     setFileIds(current => ({ ...current, [key]: update(current[key]) }));
   };
-  const [path, param] = sourceLocations[record.sourceDomain];
+  const [path, param] = record.sourceDomain === 'CUSTOMER' && !record.materialId ? ['/app/customer-quality', 'complaintId'] : sourceLocations[record.sourceDomain];
   async function submit(action: Command['action']) {
     const fields = await form.validateFields().catch(() => undefined);
     if (!fields) return;
     const editing = action === 'UPDATE' || action === 'COMPLETE';
     const payload: Command = { organizationId: record.organizationId, action, expectedVersion: record.version, reason: fields.reason,
-      ...(editing ? { dueOn: fields.dueOn, plan: fields.plan, shippedOn: fields.shippedOn || null, trackingNumber: fields.trackingNumber,
+      ...(editing ? { dueOn: fields.dueOn || undefined, plan: fields.plan, shippedOn: fields.shippedOn || null, trackingNumber: fields.trackingNumber,
         receivedOn: fields.receivedOn || null, expectedResponseOn: fields.expectedResponseOn || null, interimSummary: fields.interimSummary, ...fileIds } : {}),
       ...(action === 'COMPLETE' ? { conclusion: fields.conclusion, conclusionSummary: fields.conclusionSummary, noReportReason: fields.noReportReason } : {}),
     };
@@ -264,9 +265,9 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
     <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
       { key: 'source', label: '原单', children: record.sourceId && record.sourceLabel ? <Link to={incomingUrl(path, record.organizationId, new URLSearchParams({ [param]: record.sourceId }))}>{record.sourceLabel}</Link> : '—' },
       { key: 'status', label: '当前进度', children: statuses[record.status] },
-      { key: 'due', label: '计划完成日期', children: <Space wrap>{record.dueOn}{record.overdue && <Tag color="error">已逾期</Tag>}</Space> },
+      { key: 'due', label: '计划完成日期', children: <Space wrap>{record.dueOn ?? '—'}{record.overdue && <Tag color="error">已逾期</Tag>}</Space> },
       { key: 'completed', label: '实际完成日期', children: record.completedAt ? incomingCalendarLabel(record.completedAt) : '—' },
-      { key: 'assignee', label: '责任 SQE', children: record.assigneeName ?? '—' },
+      { key: 'assignee', label: '责任 SQE', children: record.assigneeName ?? (record.assigneeUserId ? '—' : '未指派') },
       { key: 'material', label: '物料', children: [record.materialCode, record.materialName, record.materialBatch].filter(Boolean).join(' · ') },
       { key: 'facts', label: '失效描述', children: record.defectDescription, span: 2 },
       { key: 'condition', label: '工况与样品数量', children: [record.operatingCondition, record.sampleQuantity].filter(Boolean).join(' · ') || '—', span: 2 },
@@ -274,7 +275,7 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
     <IncomingError error={mutation.error} />
     <Form<EditFields> form={form} layout="vertical" initialValues={record} onValuesChange={() => setDirty(true)} disabled={busy}>
       {canUpdate ? <>
-        <Form.Item name="dueOn" label="计划完成日期" rules={[{ required: true }]}><Input type="date" /></Form.Item>
+        <Form.Item name="dueOn" label="计划完成日期"><Input type="date" /></Form.Item>
         <Form.Item name="plan" label="解析计划"><Input.TextArea rows={2} maxLength={10000} /></Form.Item>
         <Space wrap align="start">
           <Form.Item name="shippedOn" label="寄出日期"><Input type="date" /></Form.Item>
@@ -302,11 +303,10 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
       onReady={file => changeFiles(key, current => current.includes(file.id) ? current : [...current, file.id])}
       onRemoved={id => changeFiles(key, current => current.filter(fileId => fileId !== id))}
       onPendingChange={pendingCallbacks[key]} />)}
-    <Space wrap>{record.allowedActions.map(action => <Button type={action === 'UPDATE' || action === 'ACCEPT' ? 'primary' : 'default'} key={action}
+    <Space wrap>{record.allowedActions.map(action => <Button type={action === 'UPDATE' || action === 'CLAIM' || action === 'ACCEPT' ? 'primary' : 'default'} key={action}
       disabled={busy} loading={mutation.busy} onClick={() => void submit(action)}>{actions[action]}</Button>)}</Space>
     {record.events.length > 0 && <section aria-label="解析流程日志">
       <h3>流程日志</h3>{record.events.map(event => <p key={event.id}>{actions[event.action as Command['action']] ?? event.action} · {new Date(event.createdAt).toLocaleString()}{event.reason ? ' · ' + event.reason : ''}</p>)}
     </section>}
   </Space>;
 }
-

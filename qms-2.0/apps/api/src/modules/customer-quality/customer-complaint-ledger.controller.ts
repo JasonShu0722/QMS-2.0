@@ -6,13 +6,13 @@ import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guards/authenticated.guard.js';
 import { RequireAccess } from '../authorization/access.decorator.js';
 import { CustomerComplaintLedgerService } from './customer-complaint-ledger.service.js';
-import { CustomerLedgerBulkDeleteDto, CustomerLedgerDeleteDto, CustomerLedgerDeleteResultDto, CustomerLedgerCandidatesDto, CustomerLedgerCandidatesQueryDto, CustomerLedgerCreateDto, CustomerLedgerDetailDto, CustomerLedgerImportDto,
+import { CustomerFailureAnalysisListDto, CustomerLedgerBulkDeleteDto, CustomerLedgerDeleteDto, CustomerLedgerDeleteResultDto, CustomerLedgerCandidatesDto, CustomerLedgerCandidatesQueryDto, CustomerLedgerCreateDto, CustomerLedgerDetailDto, CustomerLedgerImportDto,
   CustomerLedgerImportResultDto, CustomerLedgerItemDto, CustomerLedgerListDto, CustomerLedgerNoteDto,
   CustomerLedgerMasterOptionsDto, CustomerLedgerMasterOptionsQueryDto, CustomerLedgerPageDto, CustomerLedgerReceivingDto, CustomerLedgerReassignDto, CustomerLedgerScopeDto, CustomerLedgerUpdateDto } from './customer-complaint-ledger.dto.js';
 import { LEDGER_PERMISSIONS } from './customer-complaint-ledger.types.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
 import { FileDto } from '../file-management/file.dto.js';
-import { CustomerLedgerBulkMaintenanceDto, CustomerLedgerBulkMaintenanceResultDto, CustomerLedgerCapabilitiesDto, CustomerLedgerMaintenanceOptionsQueryDto, CustomerLedgerMaintenanceUpdateDto, failureAnalysisResource } from './customer-ledger-maintenance.dto.js';
+import { CustomerFailureAnalysisLifecycleDto, CustomerLedgerBulkMaintenanceDto, CustomerLedgerBulkMaintenanceResultDto, CustomerLedgerCapabilitiesDto, CustomerLedgerMaintenanceOptionsQueryDto, CustomerLedgerMaintenanceUpdateDto, failureAnalysisResource } from './customer-ledger-maintenance.dto.js';
 import { SupplierReferenceOptionsDto } from '../supplier-quality/supplier-quality.dto.js';
 
 function actor(request: Request) {
@@ -32,6 +32,16 @@ export class CustomerComplaintLedgerController {
   @Get('') @ApiOkResponse({ type: CustomerLedgerPageDto })
   @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.read, organizationScope: queryScope })
   list(@Req() request: Request, @Query() dto: CustomerLedgerListDto) { return this.service.list(actor(request), dto); }
+
+  @Get('failure-analyses') @ApiOkResponse({ type: CustomerLedgerPageDto })
+  @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.read, organizationScope: queryScope })
+  failureAnalyses(@Req() request: Request, @Query() dto: CustomerFailureAnalysisListDto) { return this.service.list(actor(request), dto, true); }
+
+  @Post(':id/failure-analysis') @ApiCreatedResponse({ type: CustomerLedgerItemDto }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
+  @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.write, organizationScope: bodyScope })
+  failureAnalysisLifecycle(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CustomerFailureAnalysisLifecycleDto) {
+    return this.service.failureAnalysisLifecycle(actor(request), id, dto, requestTraceId(request), request.get('Idempotency-Key'));
+  }
 
   @Get('capabilities') @ApiOkResponse({ type: CustomerLedgerCapabilitiesDto })
   @RequireAccess({ featurePermission: LEDGER_PERMISSIONS.read, organizationScope: queryScope })

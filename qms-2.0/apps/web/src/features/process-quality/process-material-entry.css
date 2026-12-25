@@ -13,6 +13,23 @@
   margin-bottom: 8px;
 }
 
+.process-material-entry-grid :is(.ant-select, .ant-form-item-control) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.process-material-entry-grid textarea {
+  resize: vertical;
+}
+
+.process-material-rows {
+  min-inline-size: 0;
+}
+
+.process-material-rows > .ant-btn {
+  margin-block-start: 8px;
+}
+
 .process-material-conflicts fieldset {
   min-inline-size: 0;
   margin-block: 12px;

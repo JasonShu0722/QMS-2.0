@@ -3,6 +3,7 @@ import { Alert, Button, Descriptions, Drawer, Empty, Input, Pagination, Space, T
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../api/client';
+import { QmsLoading } from '../../components/QmsLoading';
 import { useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { LedgerRefreshAction, LedgerTable } from '../../ui/ledger';
 import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
@@ -189,9 +190,9 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
         locale={{ emptyText: read.loading ? null : <Empty description={keyword || serialized ? '未找到符合筛选条件的记录' : view === 'ledger' ? '暂无物料不良台账' : '暂无关联 8D'} /> }} />}
     </MaterialDefectFilters>
     {problemSelectionActions}
-    {selected && !denied && !('sources' in selected) && selected.source === 'INCOMING' ? <Suspense fallback={null}>
-      <IncomingReview row={selected} organizationId={organizationId} originalPath={sourcePath(selected, organizationId)} onClose={close} onSaved={saved} onDenied={deniedDetail} />
-    </Suspense> : selected && !denied ? <Drawer open title={'sources' in selected ? selected.reportNumber : '物料不良详情'} size="min(900px, 100vw)" onClose={close}
+    {selected && !denied && !('sources' in selected) && selected.source === 'INCOMING' ?
+      <IncomingDetail key={selected.id} row={selected} organizationId={organizationId} onClose={close} onSaved={saved} onDenied={deniedDetail} />
+      : selected && !denied ? <Drawer open title={'sources' in selected ? selected.reportNumber : '物料不良详情'} size="min(900px, 100vw)" onClose={close}
       extra={'sources' in selected ? <Link to={problemPath(selected, organizationId)}>打开原 8D</Link> : <Link to={sourcePath(selected, organizationId)}>打开原台账</Link>}>
       {'sources' in selected ? <Descriptions size="small" column={1} items={[
         { key: 'title', label: '问题标题', children: selected.title },
@@ -203,11 +204,22 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
         { key: 'description', label: '不良描述', children: selected.description || '—' },
         { key: 'eightD', label: '关联 8D', children: <Space wrap>{selected.eightDs.map(problem => <Link key={problem.id} to={problemPath(problem, organizationId)}>{problem.reportNumber}</Link>)}</Space> },
       ]} />}
-      {selected.materials.length > 0 ? <MaterialRows materials={selected.materials} /> : null}
+      {('sources' in selected || selected.source !== 'PROCESS') && selected.materials.length > 0 ? <MaterialRows materials={selected.materials} /> : null}
       <Suspense fallback={null}>
         {'sources' in selected ? <EightDReview row={selected} organizationId={organizationId} onSaved={saved} onDenied={deniedDetail} />
           : <LedgerReview row={selected} organizationId={organizationId} onSaved={saved} onDenied={deniedDetail} />}
       </Suspense>
     </Drawer> : null}
   </>;
+}
+
+function IncomingDetail({ row, organizationId, onClose, onSaved, onDenied }: Omit<React.ComponentProps<typeof IncomingReview>, 'onCloseLockedChange'>) {
+  const [closeLocked, setCloseLocked] = useState(false);
+  return <Drawer open title="来料不良详情" size="min(760px, 100vw)" classNames={{ header: 'process-quality-drawer-header' }}
+    closable={!closeLocked} keyboard={!closeLocked} mask={{ closable: !closeLocked }} onClose={() => { if (!closeLocked) onClose(); }}
+    extra={<Link to={sourcePath(row, organizationId)}>打开原台账</Link>}>
+    <Suspense fallback={<QmsLoading label="正在加载来料原单" />}>
+      <IncomingReview row={row} organizationId={organizationId} onClose={onClose} onCloseLockedChange={setCloseLocked} onSaved={onSaved} onDenied={onDenied} />
+    </Suspense>
+  </Drawer>;
 }

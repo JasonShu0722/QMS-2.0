@@ -34,6 +34,7 @@
     "shipment-reports": {"sources":["qms-2.0/apps/web/src/layouts/InternalLayout.tsx","qms-2.0/apps/api/src/modules/process-quality/process-shipment-report.service.ts"]},
     "process-defect-ledger": {"sources":["qms-2.0/apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx","qms-2.0/apps/api/src/modules/process-quality/process-defect-ledger.service.ts"]},
     "customer-ledger": {"sources":["qms-2.0/apps/web/src/features/customer-quality/CustomerQualityPage.tsx","qms-2.0/apps/api/src/modules/customer-quality/customer-complaint-ledger.service.ts"]},
+    "customer-failure-analysis": {"sources":["qms-2.0/apps/web/src/features/customer-quality/CustomerFailureAnalysisDetail.tsx","qms-2.0/apps/api/src/modules/customer-quality/customer-complaint-ledger.controller.ts","qms-2.0/apps/web/playwright/material-quality.spec.ts"]},
     "customer-followup": {"sources":["qms-2.0/apps/web/src/layouts/InternalLayout.tsx","qms-2.0/apps/api/src/modules/customer-quality/customer-eight-d.service.ts"]},
     "audit-management": {"sources":["qms-2.0/apps/web/src/features/audit-management/AuditManagementPage.tsx","qms-2.0/apps/api/src/modules/audit-management/audit-management.service.ts"]},
     "audit-standards": {"sources":["qms-2.0/apps/web/src/features/audit-standards/AuditStandardsPage.tsx","qms-2.0/apps/api/src/modules/audit-standards/audit-standards.controller.ts"]},

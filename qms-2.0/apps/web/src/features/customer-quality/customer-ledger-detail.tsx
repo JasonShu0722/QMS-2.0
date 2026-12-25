@@ -1,18 +1,26 @@
 import type { components } from '@qms/contracts';
-import { Alert, Button, Input, Modal, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Input, Modal, Space, Tag, Typography } from 'antd';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
-import { MaterialAnalysisSourceActions } from '../material-analysis/MaterialAnalysisSourceActions';
-import { ledgerFields, rawText } from './customer-ledger-import';
-import { CustomerLedgerEditor, isRegistrationFieldVisible } from './customer-ledger-editor';
+import { CustomerAnalysisLifecycle } from './CustomerAnalysisLifecycle';
+import { CustomerComplaintFacts } from './CustomerComplaintFacts';
+import { CustomerLedgerEditor } from './customer-ledger-editor';
 import { CustomerLedgerSourceAttachments } from './customer-ledger-source-attachments';
 import { CustomerLedgerHandoff } from './customer-ledger-handoff';
 import { CustomerLedgerMaintenance, maintenanceTitles, responsibilityLabel, type LedgerCapabilities, type MaintenanceStage } from './customer-ledger-maintenance';
-import { candidateLabel, LedgerConflicts, LedgerError, LedgerWarnings, ledgerBase, ledgerChanges, ledgerConflicts, ledgerMappedProject, stageLabel, typeLabel, type LedgerConflict, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
+import { candidateLabel, customerAnalysisPath, LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, scopedLedger, type LedgerConflict, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 import { useCustomerLedgerWrite } from './customer-ledger-write';
 import './customer-ledger-detail.css';
+
+const historyTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai' });
+
+function ledgerHistoryContent(entry: LedgerDetail['history'][number]) {
+  if (entry.content) return entry.content;
+  return entry.note && !['{', '['].includes(entry.note.trim()[0] ?? '') ? entry.note : '更新客诉记录';
+}
 
 function DetailSection({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
   return <section className="process-quality-detail-section process-quality-registration" aria-label={title}>
@@ -40,11 +48,9 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
   const [sourcePending, setSourcePending] = useState(false);
   const sourcePendingRef = useRef(false);
   const sourceChanged = useCallback((pending: boolean) => { sourcePendingRef.current = pending; setSourcePending(pending); }, []);
-  const [analysisPending, setAnalysisPending] = useState(false);
-  const analysisPendingRef = useRef(false);
-  const analysisChanged = useCallback((pending: boolean) => { analysisPendingRef.current = pending; setAnalysisPending(pending); }, []);
   const writer = useCustomerLedgerWrite(onDenied);
   const requestLeave = useNavigationGuard();
+  const navigate = useNavigate();
   useUnsavedChanges(dirty || writer.uncertain); useNavigationBusy(writer.busy || refreshing);
   const archived = record.archived === true || record.legacyStatus === 'ARCHIVED';
   const featureWrite = permissions.includes('customer-quality:complaints:write');
@@ -56,10 +62,7 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
   const canClose = !archived && featureWrite && (stages?.includes('CLOSURE') ?? true) && corresponding && permissions.includes('customer-quality:complaints:close');
   const allowed = (stage: MaintenanceStage) => !archived && !!stages?.includes(stage) && (record.status !== 'CLOSED' || permissions.includes('customer-quality:complaints:closed-edit'));
   const maintenance = record.maintenance;
-  const description = record.normalized.defectDescription;
-  const complaintType = record.normalized.complaintType;
-  const projectCode = ledgerMappedProject(record.mapping)?.code ?? record.normalized.projectCode;
-  const barcodes = record.normalized.barcodes ?? (record.normalized.barcode ? [record.normalized.barcode] : []);
+  const faPath = scopedLedger(customerAnalysisPath + '?complaintId=' + record.id, organizationId);
   const actionAllowed = action === 'receiving' ? canReceive : canClose;
   const maintenanceAllowed = !!maintenanceStage && allowed(maintenanceStage);
   const live = useRef({ canEdit, actionAllowed, maintenanceAllowed });
@@ -105,7 +108,7 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
     }
   }
   function editStage(stage: MaintenanceStage) {
-    return allowed(stage) ? <Button size="small" disabled={stage === 'ANALYSIS' && analysisPending} onClick={() => requestLeave(() => setMaintenanceStage(stage))}>编辑{maintenanceTitles[stage]}</Button> : null;
+    return allowed(stage) ? <Button size="small" onClick={() => requestLeave(() => setMaintenanceStage(stage))}>编辑{maintenanceTitles[stage]}</Button> : null;
   }
   return <section className="process-quality-detail-sections customer-ledger-detail" aria-label="客诉详情">
     {canEdit && headerActions ? createPortal(
@@ -114,40 +117,26 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
     ) : null}
     <DetailSection title="基本信息">
       <dl className="process-quality-registration-fields">
-        <div><dt>问题描述</dt><dd className="process-quality-description">{description || '待补正'} <LedgerWarnings warnings={record.warnings} raw={record.raw} label={description || '登记记录'} /></dd></div>
-        <div><dt>客诉类型</dt><dd><Tag>{typeLabel(complaintType)}</Tag></dd></div>
-        <div><dt>项目号</dt><dd>{projectCode ?? '—'}</dd></div>
-        <div><dt>项目状态</dt><dd><Tag>{stageLabel(record.stage)}</Tag></dd></div>
-        <div><dt>产品大类 / 细分</dt><dd>{record.mapping?.mapping?.productCategory ?? '—'} / {record.mapping?.mapping?.productSubcategory ?? '—'}</dd></div>
-        {ledgerFields.filter(([key]) => !['complaintType', 'projectCode', 'defectDescription'].includes(key) && (key === 'barcode' || isRegistrationFieldVisible(key, complaintType))).map(([key, label]) => <div key={key}>
-          <dt>{label}</dt><dd>{key === 'barcode' ? (barcodes.length ? <Space size={[8, 4]} wrap>{barcodes.map(code => <span key={code}>{code}</span>)}</Space> : '—') : rawText(record.normalized[key]) || '—'}</dd>
-        </div>)}
-        {complaintType === 'AFTER_SALES' ? <>
-          <div><dt>故障里程分档</dt><dd>{record.mileageBand ?? '未计算'}</dd></div>
-          <div><dt>服务月数</dt><dd>{record.serviceMonths ?? '未计算'}</dd></div>
-          <div><dt>MIS</dt><dd>{record.misTag === 'OTHER' ? '其他' : record.misTag ?? '未计算'}</dd></div>
-        </> : null}
+        <div><dt>客诉单号</dt><dd>{record.complaintNumber}</dd></div>
+        <CustomerComplaintFacts record={record} />
       </dl>
       <CustomerLedgerSourceAttachments recordId={record.id} organizationId={organizationId} readOnly={!canEdit} onDenied={onDenied} onPendingChange={sourceChanged} />
     </DetailSection>
-    <DetailSection title={maintenanceTitles.ANALYSIS} extra={editStage('ANALYSIS')}>
+    <DetailSection title={maintenanceTitles.ANALYSIS} extra={<Space wrap>
+      {record.faNumber && <Link to={faPath}>查看客诉解析</Link>}
+      {!record.faOpen && <CustomerAnalysisLifecycle record={record} action="OPEN" allowed={allowed('ANALYSIS') && !sourcePending} organizationId={organizationId}
+        onDone={() => navigate(faPath)} onDenied={onDenied} />}
+    </Space>}>
       <dl className="process-quality-registration-fields">
-        <div><dt>分析人员</dt><dd>{maintenance?.analysisUserName ?? '—'}</dd></div>
-        <div><dt>分析完成日期</dt><dd>{maintenance?.analysisCompletedOn ?? '—'}</dd></div>
-        <div><dt>失效物料</dt><dd><Space wrap>
-          {[maintenance?.materialCode, maintenance?.materialName].filter(Boolean).join(' · ') || '—'}
-          {!record.archived && record.responsibilityCategory === 'MATERIAL' && permissions.includes('material-analysis:requests:read') ?
-            <MaterialAnalysisSourceActions key={record.version} sourceDomain="CUSTOMER" sourceId={record.id} organizationId={organizationId} /> : null}
-        </Space></dd></div>
-        <div><dt>供应商</dt><dd>{maintenance?.supplierName ?? '—'}</dd></div>
-        <div className="customer-ledger-detail-wide"><dt>分析内容</dt><dd className="customer-ledger-raw">{maintenance?.analysisNotes ?? '—'}</dd></div>
-        {record.normalized.investigation ? <div className="customer-ledger-detail-wide"><dt>调查情况</dt><dd className="customer-ledger-raw">{record.normalized.investigation}</dd></div> : null}
+        <div><dt>FA 单号</dt><dd>{record.faNumber ?? '—'}</dd></div>
+        <div><dt>客诉解析状态</dt><dd>{!record.faNumber ? '未登记' : !record.faOpen ? '已关闭' : maintenance?.analysisCompletedOn ? '已完成' : '未完成'}</dd></div>
       </dl>
-      <CustomerLedgerSourceAttachments analysis recordId={record.id} organizationId={organizationId} readOnly={!allowed('ANALYSIS') || record.status === 'CLOSED'} onDenied={onDenied} onPendingChange={analysisChanged} />
     </DetailSection>
     <DetailSection title={maintenanceTitles.RESPONSIBILITY} extra={editStage('RESPONSIBILITY')}>
       <dl className="process-quality-registration-fields">
         <div><dt>责任类型</dt><dd>{responsibilityLabel(record.responsibilityCategory)}</dd></div>
+        <div><dt>责任部门</dt><dd>{maintenance?.responsibleDepartmentName ?? '—'}</dd></div>
+        {record.normalized.investigation ? <div className="customer-ledger-detail-wide"><dt>调查情况</dt><dd className="customer-ledger-raw">{record.normalized.investigation}</dd></div> : null}
         <div><dt>实际跟进质量工程师</dt><dd>{assigned ? candidateLabel(assigned) : record.qualityEngineerId ? `原跟进人 ${record.qualityEngineerId}（当前任职不可用）` : '待分配'}</dd></div>
         <div><dt>人员来源</dt><dd>{record.qualityEngineerSource === 'MANUAL' ? '人工指定' : record.qualityEngineerSource === 'MAPPING' ? '映射带出' : '未分配'}</dd></div>
       </dl>
@@ -158,7 +147,9 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
       <dl className="process-quality-registration-fields">
         <div><dt>快递单号</dt><dd>{record.courierNumber ?? '未填写'}</dd></div>
         <div><dt>收件日期</dt><dd>{record.receivedOn ?? '未填写'}</dd></div>
-        <div className="customer-ledger-detail-wide"><dt>处置记录</dt><dd className="customer-ledger-raw">{maintenance?.dispositionNote ?? '—'}</dd></div>
+        <div className="customer-ledger-detail-wide"><dt>旧件处置意见</dt><dd className="customer-ledger-raw">{maintenance?.dispositionNote ?? '—'}</dd></div>
+        <div className="customer-ledger-detail-wide"><dt>旧件处置方案</dt><dd className="customer-ledger-raw">{maintenance?.dispositionPlan ?? '—'}</dd></div>
+        <div><dt>故障件退库日期</dt><dd>{maintenance?.returnedOn ?? '—'}</dd></div>
       </dl>
     </DetailSection>
     <DetailSection title="关闭跟进" extra={canClose ? <Button size="small" aria-label={record.status === 'CLOSED' ? '恢复跟进' : '关闭台账'} onClick={() => start(record.status === 'CLOSED' ? 'reopen' : 'close')}>{record.status === 'CLOSED' ? '恢复跟进' : '关闭台账'}</Button> : null}>
@@ -169,12 +160,19 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
         <div className="customer-ledger-detail-wide"><dt>调查结论 / 关闭结果</dt><dd className="customer-ledger-raw">{record.closureNote ?? '未填写'}</dd></div>
       </dl>
     </DetailSection>
-    <details><summary>台账历史（{record.history.length}）</summary><Table<components['schemas']['CustomerLedgerEventDto']> rowKey="id" dataSource={record.history} size="small" pagination={{ placement: ['topStart'], pageSize: 10 }} scroll={{ x: 650 }} columns={[
-      { title: '时间', dataIndex: 'createdAt' }, { title: '事件', dataIndex: 'eventType' }, { title: '原状态', dataIndex: 'fromStatus' }, { title: '后状态', dataIndex: 'toStatus' }, { title: '操作人', dataIndex: 'actorUserId' }, { title: '说明', dataIndex: 'note' },
-    ]} /></details>
+    <section className="process-quality-detail-section" aria-label="客诉更新记录">
+      <Typography.Title level={5}>更新记录</Typography.Title>
+      <table className="process-quality-update-records" aria-label="更新记录">
+        <thead><tr><th scope="col">时间</th><th scope="col">更新内容</th><th scope="col">更新人</th></tr></thead>
+        <tbody>{record.history.some(entry => entry.content !== '') ? record.history.filter(entry => entry.content !== '').map(entry => <tr key={entry.id}>
+          <td><time dateTime={entry.createdAt}>{Number.isFinite(Date.parse(entry.createdAt)) ? historyTime.format(new Date(entry.createdAt)) : '—'}</time></td>
+          <td>{ledgerHistoryContent(entry)}</td><td>{entry.actorName ?? '—'}</td>
+        </tr>) : <tr><td colSpan={3}>暂无更新记录</td></tr>}</tbody>
+      </table>
+    </section>
     {editing && !archived ? <CustomerLedgerEditor record={record} organizationId={organizationId} customers={customers} canInvestigate={corresponding} sourcePending={sourcePending} canDispatch={() => live.current.canEdit && !sourcePendingRef.current} onDenied={onDenied} onSaved={value => { setEditing(false); onSaved(value); }} onClose={() => setEditing(false)} refreshDetail={refreshDetail} /> : null}
     {maintenanceStage ? <CustomerLedgerMaintenance key={maintenanceStage} record={record} stage={maintenanceStage} organizationId={organizationId} allowed={maintenanceAllowed}
-      pending={maintenanceStage === 'ANALYSIS' && analysisPending} canDispatch={() => live.current.maintenanceAllowed && (maintenanceStage !== 'ANALYSIS' || !analysisPendingRef.current)}
+      pending={false} canDispatch={() => live.current.maintenanceAllowed}
       onClose={() => setMaintenanceStage(undefined)} onDenied={onDenied} onSaved={value => { setMaintenanceStage(undefined); onSaved(value); }} refreshDetail={refreshDetail} /> : null}
     <Modal open={!!action} title={action === 'receiving' ? '维护收件' : action === 'close' ? '关闭台账' : '恢复跟进'} onCancel={closeAction} closable={!writer.busy} keyboard={!writer.busy} mask={{ closable: !writer.busy }} footer={<div className="qms-dialog-actions"><Button disabled={writer.busy || refreshing} onClick={closeAction}>取消</Button><Button aria-label="保存台账动作" type="primary" loading={writer.busy} disabled={!actionAllowed || refreshing || conflictPending || version === undefined || action !== 'receiving' && (!note.trim() || sourcePending)} onClick={() => void saveAction()}>{writer.uncertain ? '核对并重试原请求' : '保存'}</Button></div>}>
       <LedgerError cause={error} />{conflict ? <Alert type="warning" title="已刷新服务器版本，草稿保留；请核对后重新保存。" /> : null}

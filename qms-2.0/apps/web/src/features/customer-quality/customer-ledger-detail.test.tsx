@@ -6,6 +6,7 @@ import { ApiError, apiRequest } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 import { CustomerLedgerDetail } from './customer-ledger-detail';
+import { CustomerFailureAnalysisDetail } from './CustomerFailureAnalysisDetail';
 import type { LedgerDetail } from './customer-ledger-ui';
 
 vi.mock('../../api/client', async () => ({ ...(await vi.importActual<typeof import('../../api/client')>('../../api/client')), apiRequest: vi.fn() }));
@@ -41,7 +42,7 @@ function content(item = record, headerActions?: HTMLElement | null, permissions 
 it('uses the process field grid across the five sections and keeps the formal ledger history', () => {
   render(content());
   const detail = within(screen.getByRole('region', { name: '客诉详情' }));
-  const headings = detail.getAllByRole('heading', { level: 5 });
+  const headings = detail.getAllByRole('heading', { level: 5 }).filter(heading => heading.textContent !== '更新记录');
   expect(headings.map(heading => heading.textContent)).toEqual(['基本信息', '失效分析', '责任判断', '处置跟进', '关闭跟进']);
   for (const heading of headings) {
     expect(heading.closest('header')).toHaveClass('process-quality-registration-header');
@@ -50,9 +51,23 @@ it('uses the process field grid across the five sections and keeps the formal le
   expect(detail.getByText('项目号', { selector: 'dt' }).nextElementSibling).toHaveTextContent(/^P-258$/);
   expect(detail.getByText('追溯码', { selector: 'dt' }).nextElementSibling).toHaveTextContent(/^LEGACY-258$/);
   expect(detail.queryByText('登记事实与原填写（含待补正值）')).not.toBeInTheDocument();
-  fireEvent.click(detail.getByText('台账历史（1）'));
+  const updates = detail.getByRole('table', { name: '更新记录' });
+  expect(within(updates).getAllByRole('columnheader').map(column => column.textContent)).toEqual(['时间', '更新内容', '更新人']);
   expect(detail.getByRole('cell', { name: '首次登记' })).toBeInTheDocument();
+  expect(within(updates).queryByText('REGISTERED')).not.toBeInTheDocument();
+  expect(within(updates).queryByText('registrar')).not.toBeInTheDocument();
   expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.split('?')[0].endsWith('/8d'))).toBe(false);
+});
+
+it('shows a reconstructed change once and hides the raw history continuation rows', () => {
+  const original = record.history[0]!;
+  render(content({ ...record, history: [
+    { ...original, content: '更新客诉登记 · 发生日期：2026-12-01 → 2026-12-03' },
+    { ...original, id: 'second', sequence: 2, content: '', note: '{"part":2}' },
+  ] }));
+  const updates = within(screen.getByRole('table', { name: '更新记录' }));
+  expect(updates.getAllByRole('row')).toHaveLength(2);
+  expect(updates.getByRole('cell', { name: '更新客诉登记 · 发生日期：2026-12-01 → 2026-12-03' })).toBeVisible();
 });
 
 it('shows every canonical barcode once in the basic section', () => {
@@ -61,6 +76,29 @@ it('shows every canonical barcode once in the basic section', () => {
   const field = screen.getByText('追溯码', { selector: 'dt' }).nextElementSibling! as HTMLElement;
   expect(within(field).getByText('CODE-1')).toBeVisible();
   expect(within(field).getByText('CODE-2')).toBeVisible();
+});
+
+it.each(['AFTER_SALES', 'ZERO_KM'] as const)('shows FA source facts with the original %s field rules', complaintType => {
+  const source = { ...record, faNumber: 'ZX-FA-20260001', faOpen: true, mileageBand: '≤5000', misTag: '3MIS', serviceMonths: 2,
+    normalized: { ...record.normalized, complaintType, quantity: 5, vin: 'VIN-TEST', barcodes: ['TRACE-1', 'TRACE-2'], productionOn: '2026-12-07', mileage: 3000 },
+  };
+  render(<LanguageProvider><MemoryRouter><CustomerFailureAnalysisDetail record={source} permissions={[]} stages={[]}
+    onDenied={vi.fn()} onSaved={vi.fn()} onClosed={vi.fn()} refreshDetail={async () => source} /></MemoryRouter></LanguageProvider>);
+  const summary = within(screen.getByRole('region', { name: '原单信息' }));
+  expect(summary.getByText('件数', { selector: 'dt' }).nextElementSibling).toHaveTextContent('5');
+  expect(summary.getByText('2026-12-07')).toBeVisible();
+  expect(summary.getByText('TRACE-1')).toBeVisible();
+  expect(summary.getByText('TRACE-2')).toBeVisible();
+  if (complaintType === 'AFTER_SALES') {
+    expect(summary.getByText('VIN-TEST')).toBeVisible();
+    expect(summary.getByText('3000')).toBeVisible();
+    expect(summary.getByText('≤5000')).toBeVisible();
+    expect(summary.getByText('3MIS')).toBeVisible();
+  } else {
+    expect(summary.queryByText('VIN-TEST')).not.toBeInTheDocument();
+    expect(summary.queryByText('3000')).not.toBeInTheDocument();
+    expect(summary.queryByText('3MIS')).not.toBeInTheDocument();
+  }
 });
 
 it('portals the edit registration action and removes it when write permission is lost', async () => {
@@ -77,13 +115,12 @@ it('portals the edit registration action and removes it when write permission is
   expect(within(host).queryByRole('button', { name: '编辑登记' })).not.toBeInTheDocument();
 });
 
-it('keeps analysis maintenance and receiving in their respective section headers', async () => {
+it('shows the direct FA entry and keeps receiving in its section header', () => {
   render(content(record, null));
   const analysis = screen.getByRole('region', { name: '失效分析' });
   const disposition = screen.getByRole('region', { name: '处置跟进' });
-  const edit = within(analysis).getByRole('button', { name: '编辑失效分析' });
+  expect(within(analysis).getByRole('button', { name: '登记客诉解析' })).toBeVisible();
+  expect(within(analysis).queryByRole('button', { name: '编辑失效分析' })).not.toBeInTheDocument();
   expect(within(disposition).getByRole('button', { name: '编辑处置跟进' })).toBeVisible();
   expect(within(disposition).getByRole('button', { name: '维护收件' })).toBeVisible();
-  fireEvent.click(edit);
-  expect(await screen.findByRole('dialog', { name: '编辑失效分析' })).toBeInTheDocument();
 });

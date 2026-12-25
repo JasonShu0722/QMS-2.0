@@ -12,6 +12,7 @@ import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 import { CustomerLedgerDetail } from './customer-ledger-detail';
 import { CustomerLedgerEditor } from './customer-ledger-editor';
 import { CustomerQualityPage } from './CustomerQualityPage';
+import { CustomerFailureAnalysisDetail } from './CustomerFailureAnalysisDetail';
 import { CustomerLedgerSourceAttachments } from './customer-ledger-source-attachments';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -117,8 +118,13 @@ it('keeps failure analysis files in their own attachment section', async () => {
   });
   render(detail());
   const source = within(screen.getByRole('region', { name: '客诉来源附件' }));
-  const analysis = within(screen.getByRole('region', { name: '失效分析附件' }));
   expect(await source.findByText(file.originalName)).toBeVisible();
+  expect(screen.queryByRole('region', { name: '失效分析附件' })).not.toBeInTheDocument();
+  render(<LanguageProvider><MemoryRouter><UnsavedChangesProvider>
+    <CustomerFailureAnalysisDetail record={{ ...record, faNumber: 'ZX-FA-20260001', faOpen: true }} permissions={permissions}
+      stages={['ANALYSIS']} organizationId={org} onDenied={vi.fn()} onSaved={vi.fn()} onClosed={vi.fn()} refreshDetail={async () => record} />
+  </UnsavedChangesProvider></MemoryRouter></LanguageProvider>);
+  const analysis = within(screen.getByRole('region', { name: '失效分析附件' }));
   expect(await analysis.findByText(analysisFile.originalName)).toBeVisible();
   expect(source.queryByText(analysisFile.originalName)).not.toBeInTheDocument();
   expect(analysis.queryByText(file.originalName)).not.toBeInTheDocument();

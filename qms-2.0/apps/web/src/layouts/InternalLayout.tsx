@@ -79,6 +79,7 @@ const pages = {
   '/app/process-quality/problems': <ProblemCenterPage processQuality />,
   '/app/process-quality/shipment-reports': <ProcessShipmentReportPage />,
   '/app/customer-quality': <CustomerQualityPage />,
+  '/app/customer-quality/analyses': <CustomerQualityPage analysis />,
   '/app/customer-quality/problems': <ProblemCenterPage eightDDomain="customer-quality" />,
   '/app/audits': <AuditManagementPage />,
   '/app/audit-standards': <AuditStandardsPage />,

@@ -7,7 +7,7 @@ import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { ProcessDefectBoardDialog } from './ProcessDefectBoardDialog';
 import { planSharedMaterials, type Supplier } from './ProcessDefectBoardMaterials';
-import { ProcessDefectLedgerPage } from './ProcessDefectLedgerPage';
+import { ProcessDefectLedgerPage, ProcessFailureMaterials } from './ProcessDefectLedgerPage';
 import type { Defect } from './process-ledger';
 
 vi.mock('../../api/client', async () => ({ ...(await vi.importActual<typeof import('../../api/client')>('../../api/client')), apiRequest: vi.fn(), csrfToken: vi.fn(), getSession: vi.fn() }));
@@ -133,6 +133,22 @@ it('shows detail facts in board order and displays supplier name with its code o
   }
 });
 
+it('shows the per-material analysis action before responsibility classification', async () => {
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path.includes('/my-permissions')) {
+      return { organizationId, permissions: ['process-quality:defects:read', 'material-analysis:requests:read', 'material-analysis:requests:create'] };
+    }
+    if (path.startsWith('/api/v1/material-analysis/source?')) {
+      return { sourceVersion: 2, materialCode: 'MAT-1', analysisCompleted: false, canCreate: true };
+    }
+    return [];
+  });
+  render(<LanguageProvider><MemoryRouter><ProcessFailureMaterials record={{ ...record, responsibilityCategory: null } as unknown as Defect}
+    organizationId={organizationId} supplierName={() => '—'} canEdit={false} onEdit={vi.fn()} disabled={false} /></MemoryRouter></LanguageProvider>);
+  const action = await screen.findByRole('button', { name: '发起物料解析 MAT-1' });
+  await waitFor(() => expect(action).toBeEnabled());
+});
+
 it('keeps responsibility classification separate from failure material entry', async () => {
   detailRecord = { ...record, responsibilityCategory: null, materials: [] } as unknown as typeof record;
   mount();
@@ -153,9 +169,9 @@ it('allows saving failure materials before assigning responsibility', async () =
   const maintenance = await openBoard('失效物料维护', detail);
   expect(maintenance.queryByLabelText('责任类别')).not.toBeInTheDocument();
   fireEvent.click(maintenance.getByRole('button', { name: '新增物料明细' }));
-  await fillSharedMaterial(maintenance, 'B2');
+  fireEvent.change(maintenance.getByLabelText('物料编码 1'), { target: { value: 'MAT-1' } });
   await save(maintenance);
-  expect(payload().sources[0].fields).toEqual({ materials: [{ materialCode: 'MAT-1', materialBatch: 'B2', supplierProfileId: 'profile' }] });
+  expect(payload().sources[0].fields).toEqual({ materials: [{ materialCode: 'MAT-1' }] });
 });
 
 it('opens an assigned review by clicking a material row when the user only has the review capability', async () => {
@@ -302,7 +318,7 @@ async function fillSharedMaterial(dialog: ReturnType<typeof within>, batch: stri
   expect(apiRequest).toHaveBeenCalledWith(expect.stringContaining('/material-masters?'), expect.anything());
   const materialName = dialog.getByLabelText('物料名称 1');
   await waitFor(() => expect(materialName).toHaveAttribute('placeholder', '未匹配'));
-  expect(save).toBeDisabled();
+  expect(save).toBeEnabled();
   fireEvent.mouseDown(dialog.getByLabelText('供应商名称 1'));
   fireEvent.click(await screen.findByText('联创电子（2000428）', { selector: '.ant-select-item-option-content' }));
   fireEvent.change(dialog.getByLabelText('物料批次 1'), { target: { value: batch } });

@@ -23,6 +23,9 @@
 .customer-ledger-reference { display: grid; align-content: start; gap: var(--qms-section-gap); min-width: 0; }
 .customer-ledger-reference .supplier-reference-select { flex: 1; min-width: 0; }
 .customer-ledger-reference .ant-select { width: 100%; }
+.customer-ledger-reference .ant-space-compact, .customer-ledger-reference .ant-select-content { min-width: 0; }
+.customer-ledger-reference .ant-space-compact > .ant-btn { flex-shrink: 0; }
+.customer-failure-add { margin-block-start: 8px; }
 .customer-ledger-form-wide { grid-column: 1 / -1; }
 .customer-ledger-form select, .customer-quality-import select { width: 100%; min-height: 36px; padding: 5px 10px; color: var(--qms-text); background: var(--qms-surface); border: 1px solid var(--qms-border); border-radius: 6px; font: inherit; }
 .customer-ledger-form select:focus-visible, .customer-quality-import select:focus-visible, .customer-ledger-warning:focus-visible { outline: 2px solid var(--qms-accent); outline-offset: 2px; }

@@ -19,7 +19,7 @@ export class MaterialAnalysisSourceAccessService implements MaterialAnalysisSour
   ) {}
 
   async read(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef, lock: boolean): Promise<MaterialAnalysisSourceFacts | null> {
-    if (ref.domain === 'CUSTOMER') return this.customer.materialAnalysisFacts(tx, actor, ref.id);
+    if (ref.domain === 'CUSTOMER') return this.customer.materialAnalysisFacts(tx, actor, ref.id, ref.materialId, lock);
     const source = await this.confirmableFacts(tx, actor, ref, lock);
     if (!source) return null;
     const organizationId = actor.scopeOrganizationId ?? actor.organizationId;

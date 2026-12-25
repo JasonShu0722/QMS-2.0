@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ConfigProvider } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -34,6 +34,26 @@ function renderPage() {
     <MaterialDefectsPage />
   </ConfigProvider></LanguageProvider></MemoryRouter>);
 }
+
+it('keeps the same incoming drawer and original source link before and after detail loading', async () => {
+  let complete!: (value: unknown) => void;
+  const delayed = new Promise(resolve => { complete = resolve; });
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path.includes('/supplier-incoming/defects/' + incomingId)) return delayed;
+    if (path.includes('/supplier-incoming/defects/capabilities')) return { canRegister: false, canIssue: false };
+    if (path === '/api/v1/system/my-permissions') return { organizationId, permissions: [] };
+    return path.startsWith(ledgerPath) ? { items: [incoming], total: 1 } : { items: [], total: 0 };
+  });
+  renderPage();
+  fireEvent.click(await screen.findByText(incoming.description));
+  const panel = await screen.findByRole('dialog', { name: '来料不良详情' });
+  expect(within(panel).getByRole('link', { name: '打开原台账' })).toHaveAttribute('href', expect.stringContaining(incomingId));
+  await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('/supplier-incoming/defects/' + incomingId))).toBe(true), { timeout: 8000 });
+  await act(async () => complete({ id: incomingId, version: 1, status: 'SUBMITTED', disposition: 'OPEN', evidenceFileIds: [], materialCode: 'PART-01', defectDescription: incoming.description }));
+  expect(await within(panel).findByLabelText('OA 单号', {}, { timeout: 5000 })).toBeVisible();
+  expect(screen.getByRole('dialog', { name: '来料不良详情' })).toBe(panel);
+  expect(within(panel).getByRole('link', { name: '打开原台账' })).toBeVisible();
+});
 
 it('shows persisted incoming drafts in the ledger and the associated 8D in the independent tab', async () => {
   renderPage();

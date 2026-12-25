@@ -1,15 +1,35 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { PROBLEM_WORKFLOW_SCOPES, type ProblemWorkflowStage } from '../../common/problem-workflow/problem-workflow-access.js';
 import { PROCESS_RESPONSIBILITY_CATEGORIES } from '../process-quality/process-defect-ledger.service.js';
 
 export const customerMaintenanceStages = ['ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION'] as const;
 const bulkStages = [...customerMaintenanceStages, 'CLOSURE'] as const;
-export const customerResponsibilityCategories = [...PROCESS_RESPONSIBILITY_CATEGORIES.filter(category => category !== 'FALSE_POSITIVE'), 'NTF'] as const;
+export const customerResponsibilityCategories = [...PROCESS_RESPONSIBILITY_CATEGORIES.filter(category => category !== 'FALSE_POSITIVE'), 'NTF', 'CUSTOMER', 'OTHER'] as const;
 export type CustomerResponsibilityCategory = (typeof customerResponsibilityCategories)[number];
 export const customerLedgerBatchMax = 1000;
 export const failureAnalysisResource = 'CustomerComplaintFailureAnalysis';
+export const customerAnalysisPriorities = ['NORMAL', 'URGENT'] as const;
+
+export class CustomerFailureMaterialWriteDto {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() id?: string;
+  @ApiProperty({ maxLength: 100 }) @IsString() @MinLength(1) @MaxLength(100) materialCode!: string;
+  @ApiPropertyOptional({ type: String, nullable: true, format: 'uuid' }) @IsOptional() @IsUUID() supplierProfileId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 200 }) @IsOptional() @IsString() @MaxLength(200) failurePosition?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 2000 }) @IsOptional() @IsString() @MaxLength(2000) notes?: string | null;
+}
+
+export class CustomerFailureMaterialDto extends CustomerFailureMaterialWriteDto {
+  @ApiProperty({ format: 'uuid' }) declare id: string;
+  @ApiProperty({ type: String, nullable: true }) materialName!: string | null;
+  @ApiProperty({ type: String, nullable: true }) supplierName!: string | null;
+}
+
+export class CustomerFailureAnalysisLifecycleDto {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
+  @ApiProperty({ enum: ['OPEN', 'CLOSE'] }) @IsIn(['OPEN', 'CLOSE']) action!: 'OPEN' | 'CLOSE';
+}
 
 export class CustomerLedgerCapabilitiesDto {
   @ApiProperty({ enum: PROBLEM_WORKFLOW_SCOPES.CUSTOMER_LEDGER, isArray: true }) stages!: ProblemWorkflowStage[];
@@ -19,7 +39,7 @@ export class CustomerLedgerCapabilitiesDto {
 
 export class CustomerLedgerMaintenanceOptionsQueryDto {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
-  @ApiProperty({ enum: ['personnel', 'materials', 'suppliers'] }) @IsIn(['personnel', 'materials', 'suppliers']) kind!: 'personnel' | 'materials' | 'suppliers';
+  @ApiProperty({ enum: ['personnel', 'materials', 'suppliers', 'departments'] }) @IsIn(['personnel', 'materials', 'suppliers', 'departments']) kind!: 'personnel' | 'materials' | 'suppliers' | 'departments';
   @ApiPropertyOptional({ default: 1 }) @Type(() => Number) @IsInt() @Min(1) @Max(10001) page = 1;
   @ApiPropertyOptional({ default: 20 }) @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 20;
   @ApiPropertyOptional({ maxLength: 200 }) @IsOptional() @IsString() @MaxLength(200) search?: string;
@@ -37,9 +57,25 @@ export class CustomerLedgerMaintenanceDto {
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) supplierProfileId!: string | null;
   @ApiProperty({ type: String, nullable: true }) supplierName!: string | null;
   @ApiProperty({ type: String, nullable: true }) dispositionNote!: string | null;
+  @ApiPropertyOptional({ type: String, enum: customerAnalysisPriorities, nullable: true }) analysisPriority?: (typeof customerAnalysisPriorities)[number] | null;
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true }) analysisDueOn?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) pcbaNumber?: string | null;
+  @ApiPropertyOptional({ type: [CustomerFailureMaterialDto] }) materials?: CustomerFailureMaterialDto[];
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) responsibleDepartmentId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) responsibleDepartmentName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) dispositionPlan?: string | null;
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true }) returnedOn?: string | null;
 }
 
 class CustomerLedgerMaintenanceFieldsDto {
+  @ApiPropertyOptional({ type: String, enum: customerAnalysisPriorities, nullable: true }) @IsOptional() @IsIn(customerAnalysisPriorities) analysisPriority?: (typeof customerAnalysisPriorities)[number] | null;
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true }) @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) analysisDueOn?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(200) pcbaNumber?: string | null;
+  @ApiPropertyOptional({ type: [CustomerFailureMaterialWriteDto], maxItems: 100 }) @IsOptional() @IsArray() @ArrayMaxSize(100)
+  @ValidateNested({ each: true }) @Type(() => CustomerFailureMaterialWriteDto) materials?: CustomerFailureMaterialWriteDto[];
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() responsibleDepartmentId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(10000) dispositionPlan?: string | null;
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true }) @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) returnedOn?: string | null;
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() analysisUserId?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(10000) analysisNotes?: string | null;
   @ApiPropertyOptional({ type: String, format: 'date', nullable: true }) @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) analysisCompletedOn?: string | null;

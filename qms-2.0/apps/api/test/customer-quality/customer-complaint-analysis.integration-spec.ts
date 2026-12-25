@@ -14,6 +14,7 @@ import { adminPermissions, type AdminActor } from '../../src/common/security/adm
 import { AuditLogService } from '../../src/modules/audit-log/audit-log.service.js';
 import { CustomerComplaintAnalysisService } from '../../src/modules/customer-quality/customer-complaint-analysis.service.js';
 import { CustomerComplaintLedgerService } from '../../src/modules/customer-quality/customer-complaint-ledger.service.js';
+import { NumberingService } from '../../src/modules/problem-index/numbering.service.js';
 import { CustomerComplaintAnalysisFileAdapter } from '../../src/modules/customer-quality/customer-complaint-analysis-file.adapter.js';
 import { ANALYSIS_RESOURCE_TYPE } from '../../src/modules/customer-quality/customer-complaint-analysis.types.js';
 import { FileLifecycleService } from '../../src/modules/file-management/file-lifecycle.service.js';
@@ -36,7 +37,7 @@ describe('customer complaint FAE/SQE collaboration on real PostgreSQL and file s
 
   beforeAll(async () => {
     module = await Test.createTestingModule({ imports: [DatabaseModule, AdminMutationModule, AuditLogModule, OrganizationModule, PlatformConfigurationModule, FileManagementModule],
-      providers: [CustomerComplaintLedgerService, CustomerComplaintAnalysisService, CustomerComplaintAnalysisFileAdapter] }).compile();
+      providers: [NumberingService, CustomerComplaintLedgerService, CustomerComplaintAnalysisService, CustomerComplaintAnalysisFileAdapter] }).compile();
     await module.init();
     prisma = module.get(PrismaService); service = module.get(CustomerComplaintAnalysisService); files = module.get(FileLifecycleService); ledger = module.get(CustomerComplaintLedgerService);
     await prisma.organization.create({ data: { id: organizationId, code: `D-${organizationId}`, name: 'D analysis fixture', type: 'INTERNAL' } });

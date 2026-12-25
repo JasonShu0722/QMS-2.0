@@ -2647,6 +2647,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-quality/ledger/failure-analyses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerComplaintLedgerController_failureAnalyses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-quality/ledger/{id}/failure-analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerComplaintLedgerController_failureAnalysisLifecycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-quality/ledger/capabilities": {
         parameters: {
             query?: never;
@@ -13070,12 +13102,21 @@ export interface components {
         };
         CustomerLedgerItemDto: {
             /** @enum {string|null} */
-            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | null;
+            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER" | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             organizationId: string;
             complaintNumber: string;
+            faNumber?: string | null;
+            faOpen?: boolean;
+            analysisUserName?: string | null;
+            /** Format: date */
+            analysisCompletedOn?: string | null;
+            /** Format: date */
+            analysisDueOn?: string | null;
+            analysisPriority?: string | null;
+            failureMaterialCount?: number;
             version: number;
             /** @enum {string} */
             status: "FOLLOWING" | "CLOSED";
@@ -13116,6 +13157,12 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        CustomerFailureAnalysisLifecycleDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** @enum {string} */
+            action: "OPEN" | "CLOSE";
         };
         CustomerLedgerCapabilitiesDto: {
             stages: ("REGISTRATION" | "ANALYSIS" | "RESPONSIBILITY" | "DISPOSITION" | "CLOSURE")[];
@@ -13208,9 +13255,20 @@ export interface components {
             failed: number;
             pendingCorrection: number;
         };
+        CustomerFailureMaterialDto: {
+            /** Format: uuid */
+            id?: string;
+            materialCode: string;
+            /** Format: uuid */
+            supplierProfileId?: string | null;
+            failurePosition?: string | null;
+            notes?: string | null;
+            materialName: string | null;
+            supplierName: string | null;
+        };
         CustomerLedgerMaintenanceDto: {
             /** @enum {string|null} */
-            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | null;
+            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER" | null;
             /** Format: uuid */
             analysisUserId: string | null;
             analysisUserName: string | null;
@@ -13223,6 +13281,18 @@ export interface components {
             supplierProfileId: string | null;
             supplierName: string | null;
             dispositionNote: string | null;
+            /** @enum {string|null} */
+            analysisPriority?: "NORMAL" | "URGENT" | null;
+            /** Format: date */
+            analysisDueOn?: string | null;
+            pcbaNumber?: string | null;
+            materials?: components["schemas"]["CustomerFailureMaterialDto"][];
+            /** Format: uuid */
+            responsibleDepartmentId?: string | null;
+            responsibleDepartmentName?: string | null;
+            dispositionPlan?: string | null;
+            /** Format: date */
+            returnedOn?: string | null;
         };
         CustomerLedgerEventDto: {
             /** Format: uuid */
@@ -13236,15 +13306,26 @@ export interface components {
             actorUserId: string;
             /** Format: date-time */
             createdAt: string;
+            content?: string;
+            actorName?: string;
         };
         CustomerLedgerDetailDto: {
             /** @enum {string|null} */
-            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | null;
+            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER" | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             organizationId: string;
             complaintNumber: string;
+            faNumber?: string | null;
+            faOpen?: boolean;
+            analysisUserName?: string | null;
+            /** Format: date */
+            analysisCompletedOn?: string | null;
+            /** Format: date */
+            analysisDueOn?: string | null;
+            analysisPriority?: string | null;
+            failureMaterialCount?: number;
             version: number;
             /** @enum {string} */
             status: "FOLLOWING" | "CLOSED";
@@ -13282,7 +13363,27 @@ export interface components {
             maintenance?: components["schemas"]["CustomerLedgerMaintenanceDto"];
             history: components["schemas"]["CustomerLedgerEventDto"][];
         };
+        CustomerFailureMaterialWriteDto: {
+            /** Format: uuid */
+            id?: string;
+            materialCode: string;
+            /** Format: uuid */
+            supplierProfileId?: string | null;
+            failurePosition?: string | null;
+            notes?: string | null;
+        };
         CustomerLedgerMaintenanceUpdateDto: {
+            /** @enum {string|null} */
+            analysisPriority?: "NORMAL" | "URGENT" | null;
+            /** Format: date */
+            analysisDueOn?: string | null;
+            pcbaNumber?: string | null;
+            materials?: components["schemas"]["CustomerFailureMaterialWriteDto"][];
+            /** Format: uuid */
+            responsibleDepartmentId?: string | null;
+            dispositionPlan?: string | null;
+            /** Format: date */
+            returnedOn?: string | null;
             /** Format: uuid */
             analysisUserId?: string | null;
             analysisNotes?: string | null;
@@ -13292,7 +13393,7 @@ export interface components {
             /** Format: uuid */
             supplierProfileId?: string | null;
             /** @enum {string|null} */
-            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | null;
+            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER" | null;
             dispositionNote?: string | null;
             /** Format: uuid */
             organizationId?: string;
@@ -13306,6 +13407,17 @@ export interface components {
             expectedVersion: number;
         };
         CustomerLedgerBulkMaintenanceDto: {
+            /** @enum {string|null} */
+            analysisPriority?: "NORMAL" | "URGENT" | null;
+            /** Format: date */
+            analysisDueOn?: string | null;
+            pcbaNumber?: string | null;
+            materials?: components["schemas"]["CustomerFailureMaterialWriteDto"][];
+            /** Format: uuid */
+            responsibleDepartmentId?: string | null;
+            dispositionPlan?: string | null;
+            /** Format: date */
+            returnedOn?: string | null;
             /** Format: uuid */
             analysisUserId?: string | null;
             analysisNotes?: string | null;
@@ -13315,7 +13427,7 @@ export interface components {
             /** Format: uuid */
             supplierProfileId?: string | null;
             /** @enum {string|null} */
-            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | null;
+            responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER" | null;
             dispositionNote?: string | null;
             /** Format: uuid */
             organizationId?: string;
@@ -15517,12 +15629,12 @@ export interface components {
             supplierName: string | null;
             manufacturer: string | null;
             /** Format: uuid */
-            assigneeUserId: string;
+            assigneeUserId: string | null;
             assigneeName: string | null;
             /** @enum {string} */
             status: "PENDING" | "IN_ANALYSIS" | "COMPLETED" | "REJECTED" | "WITHDRAWN" | "TERMINATED";
             /** Format: date */
-            dueOn: string;
+            dueOn: string | null;
             /** Format: date-time */
             updatedAt: string;
             /** Format: date-time */
@@ -15588,7 +15700,7 @@ export interface components {
             materialId?: string;
             sourceVersion: number;
             /** Format: date */
-            dueOn: string;
+            dueOn?: string;
             /** Format: uuid */
             assigneeUserId?: string;
             /** Format: uuid */
@@ -15629,12 +15741,12 @@ export interface components {
             supplierName: string | null;
             manufacturer: string | null;
             /** Format: uuid */
-            assigneeUserId: string;
+            assigneeUserId: string | null;
             assigneeName: string | null;
             /** @enum {string} */
             status: "PENDING" | "IN_ANALYSIS" | "COMPLETED" | "REJECTED" | "WITHDRAWN" | "TERMINATED";
             /** Format: date */
-            dueOn: string;
+            dueOn: string | null;
             /** Format: date-time */
             updatedAt: string;
             /** Format: date-time */
@@ -15655,7 +15767,7 @@ export interface components {
             productCode: string | null;
             sampleQuantity: number | null;
             operatingCondition: string | null;
-            allowedActions: ("ACCEPT" | "REJECT" | "WITHDRAW" | "UPDATE" | "COMPLETE" | "TERMINATE")[];
+            allowedActions: ("CLAIM" | "ACCEPT" | "REJECT" | "WITHDRAW" | "UPDATE" | "COMPLETE" | "TERMINATE")[];
             plan: string | null;
             /** Format: date */
             shippedOn: string | null;
@@ -15679,7 +15791,7 @@ export interface components {
             organizationId?: string;
             expectedVersion: number;
             /** @enum {string} */
-            action: "ACCEPT" | "REJECT" | "WITHDRAW" | "UPDATE" | "COMPLETE" | "TERMINATE";
+            action: "CLAIM" | "ACCEPT" | "REJECT" | "WITHDRAW" | "UPDATE" | "COMPLETE" | "TERMINATE";
             reason?: string;
             /** Format: date */
             dueOn?: string;
@@ -28354,7 +28466,7 @@ export interface operations {
                 pageSize?: components["schemas"]["Object"];
                 complaintType?: "ZERO_KM" | "AFTER_SALES";
                 status?: "FOLLOWING" | "CLOSED";
-                responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF";
+                responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER";
                 stage?: "NEW_PRODUCT" | "MASS_PRODUCTION" | "DISCONTINUED";
                 search?: string;
                 customerId?: string;
@@ -28424,6 +28536,90 @@ export interface operations {
             };
         };
     };
+    CustomerComplaintLedgerController_failureAnalyses: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+                page?: components["schemas"]["Object"];
+                pageSize?: components["schemas"]["Object"];
+                complaintType?: "ZERO_KM" | "AFTER_SALES";
+                status?: "FOLLOWING" | "CLOSED";
+                responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER";
+                stage?: "NEW_PRODUCT" | "MASS_PRODUCTION" | "DISCONTINUED";
+                search?: string;
+                customerId?: string;
+                componentCode?: string;
+                projectCode?: string;
+                qualityEngineerId?: string;
+                mine?: "true" | "false";
+                linked?: "true" | "false";
+                occurredFrom?: string;
+                occurredTo?: string;
+                analysisUserId?: string;
+                analysisStatus?: "PENDING" | "COMPLETED";
+                analysisFrom?: string;
+                analysisTo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerLedgerPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    CustomerComplaintLedgerController_failureAnalysisLifecycle: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerFailureAnalysisLifecycleDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerLedgerItemDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     CustomerComplaintLedgerController_capabilities: {
         parameters: {
             query?: {
@@ -28457,7 +28653,7 @@ export interface operations {
         parameters: {
             query: {
                 organizationId?: string;
-                kind: "personnel" | "materials" | "suppliers";
+                kind: "personnel" | "materials" | "suppliers" | "departments";
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 search?: string;
@@ -28495,7 +28691,7 @@ export interface operations {
                 pageSize?: components["schemas"]["Object"];
                 complaintType?: "ZERO_KM" | "AFTER_SALES";
                 status?: "FOLLOWING" | "CLOSED";
-                responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF";
+                responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER";
                 stage?: "NEW_PRODUCT" | "MASS_PRODUCTION" | "DISCONTINUED";
                 search?: string;
                 customerId?: string;

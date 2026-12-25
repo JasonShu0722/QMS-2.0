@@ -392,7 +392,7 @@ const translations: Record<string, string> = {
   '记住登录': 'Remember sign-in',
   '管理员保持登录 7 天，普通账号 30 天。请勿在公共设备上勾选。': 'Stay signed in for 7 days as an administrator or 30 days as a regular account. Do not select on shared devices.',
   '制程质量': 'Process quality', '不良品台账': 'Defect ledger',
-  '客诉台账': 'Complaint ledger', '客诉问题跟进': 'Complaint follow-up', '来料检验台账': 'Incoming inspection ledger',
+  '客诉台账': 'Complaint ledger', '客诉解析清单': 'Complaint analysis ledger', '客诉问题跟进': 'Complaint follow-up', '来料检验台账': 'Incoming inspection ledger',
   '重点物料检查': 'Key material inspections', '来料不良台账': 'Incoming defect ledger', '来料问题跟进': 'Incoming problem follow-up',
   '物料不良一元表': 'Material defect ledger', '物料解析': 'Material analysis',
   '系统服务': 'System services', '平台管理': 'Platform administration', '问题管理面板': 'Problem management panel', '供应商问题详情': 'Supplier problem details', '公告': 'Announcements',

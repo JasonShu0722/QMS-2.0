@@ -997,12 +997,12 @@ model MaterialAnalysis {
   materialCode      String   @map("material_code") @db.VarChar(100)
   materialName      String?  @map("material_name") @db.VarChar(240)
   materialBatch     String?  @map("material_batch") @db.VarChar(200)
-  supplierId        String   @map("supplier_id") @db.Uuid
+  supplierId        String?  @map("supplier_id") @db.Uuid
   supplierName      String?  @map("supplier_name") @db.VarChar(240)
-  assigneeUserId    String   @map("assignee_user_id") @db.Uuid
+  assigneeUserId    String?  @map("assignee_user_id") @db.Uuid
   submittedById     String   @map("submitted_by_id") @db.Uuid
   status            String   @db.VarChar(16)
-  dueOn             DateTime @map("due_on") @db.Date
+  dueOn             DateTime? @map("due_on") @db.Date
   acceptedAt        DateTime? @map("accepted_at") @db.Timestamptz(3)
   completedAt       DateTime? @map("completed_at") @db.Timestamptz(3)
   previousId        String?   @map("previous_id") @db.Uuid
