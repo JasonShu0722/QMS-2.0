@@ -225,20 +225,20 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
     if (process.env.QMS_VERIFY_LEDGER_GZIP === 'true') await checkSummaryGateway(app.getHttpServer().address().port, url, defect.id, otherOrganizationId, people.leader.cookie);
   }, process.env.QMS_VERIFY_LEDGER_GZIP === 'true' ? 120_000 : 30_000);
 
-  it('requires a material code and registered supplier for new material lines without requiring a master-data match', async () => {
+  it('accepts a material code without a supplier or a master-data match and allows later supplier maintenance', async () => {
     const defect = await create();
     const source = (material: ProcessDefectMaterialInputDto) => [{ defectId: defect.id, expectedVersion: defect.version,
       fields: { responsibilityCategory: 'MATERIAL', materials: [material] } }];
     const code = `unmatched-${randomUUID()}`;
-    await maintain('leader', 'RESPONSIBILITY', source({ materialCode: code })).expect(400);
     await maintain('leader', 'RESPONSIBILITY', source({ supplierProfileId: profileId })).expect(400);
-    await maintain('leader', 'RESPONSIBILITY', source({ materialCode: code, supplierOrganizationId: supplierIds[0] })).expect(400);
-    const saved = (await maintain('leader', 'RESPONSIBILITY', source({ materialCode: code, supplierProfileId: profileId })).expect(200)).body.items[0] as ProcessDefectDto;
+    await maintain('leader', 'RESPONSIBILITY', source({ materialCode: code, supplierOrganizationId: randomUUID() })).expect(400);
+    const registered = (await maintain('leader', 'RESPONSIBILITY', source({ materialCode: code })).expect(200)).body.items[0] as ProcessDefectDto;
+    expect(registered.materials[0]).toMatchObject({ materialCode: code, materialName: null, supplierProfileId: null });
+    const saved = (await maintain('leader', 'RESPONSIBILITY', [{ defectId: defect.id, expectedVersion: registered.version,
+      fields: { materials: [{ id: registered.materials[0]!.id, supplierProfileId: profileId }] } }]).expect(200)).body.items[0] as ProcessDefectDto;
     expect(saved.materials[0]).toMatchObject({ materialCode: code, materialName: null, supplierProfileId: profileId });
-    for (const field of ['materialCode', 'supplierProfileId'] as const) {
-      await maintain('leader', 'RESPONSIBILITY', [{ defectId: defect.id, expectedVersion: saved.version,
-        fields: { materials: [{ id: saved.materials[0]!.id, [field]: null }] } }]).expect(400);
-    }
+    await maintain('leader', 'RESPONSIBILITY', [{ defectId: defect.id, expectedVersion: saved.version,
+      fields: { materials: [{ id: saved.materials[0]!.id, materialCode: null }] } }]).expect(400);
   });
 
   it('enforces new material requirements through both manual registration endpoints', async () => {
@@ -248,23 +248,23 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
     for (const input of [
       { materials: [{}] },
       { materials: [{ materialCode: '   ' }] },
-      { materials: [{ materialCode: code }] },
       { materials: [{ supplierProfileId: profileId }] },
-      { materialCode: code, supplierOrganizationId: supplierIds[0] },
+      { materialCode: code, supplierOrganizationId: randomUUID() },
     ]) {
       await send('leader', 'post', 'defects', { ...registration, ...input }).expect(400);
       await send('leader', 'put', `defects/${defect.id}`, { ...input, expectedVersion: defect.version }).expect(400);
     }
     const material = { materialCode: code, supplierProfileId: profileId };
+    expect((await create({ materials: [{ materialCode: code }] })).materials[0]).toMatchObject({ materialCode: code, supplierProfileId: null });
     expect((await create({ materials: [material] })).materials[0]).toMatchObject({ ...material, materialName: null });
     const saved = (await send('leader', 'put', `defects/${defect.id}`, { expectedVersion: defect.version, materials: [material] }).expect(200)).body;
     expect(saved.materials[0]).toMatchObject({ ...material, materialName: null });
-    await send('leader', 'put', `defects/${defect.id}`, {
+    const cleared = (await send('leader', 'put', `defects/${defect.id}`, {
       expectedVersion: saved.version, materials: [{ id: saved.materials[0].id, supplierProfileId: null }],
-    }).expect(400);
-    await send('leader', 'put', `defects/${defect.id}`, { expectedVersion: saved.version, materials: [{}] }).expect(400);
-    expect((await read(defect.id).expect(200)).body).toMatchObject({ version: saved.version, materials: [expect.objectContaining({ id: saved.materials[0].id })] });
-    expect((await send('leader', 'put', `defects/${defect.id}`, { expectedVersion: saved.version, materials: [] }).expect(200)).body.materials).toEqual([]);
+    }).expect(200)).body;
+    await send('leader', 'put', `defects/${defect.id}`, { expectedVersion: cleared.version, materials: [{}] }).expect(400);
+    expect((await read(defect.id).expect(200)).body).toMatchObject({ version: cleared.version, materials: [expect.objectContaining({ id: saved.materials[0].id, supplierProfileId: null })] });
+    expect((await send('leader', 'put', `defects/${defect.id}`, { expectedVersion: cleared.version, materials: [] }).expect(200)).body.materials).toEqual([]);
   });
 
   it('preserves a populated legacy line submitted unchanged with missing required facts', async () => {
