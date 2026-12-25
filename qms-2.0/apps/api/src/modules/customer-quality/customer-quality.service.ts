@@ -9,6 +9,7 @@ import { AuditLogService } from '../audit-log/audit-log.service.js';
 import type { DomainSourceRecord, DomainSourceReference } from '../problem-index/domain-source-issue.service.js';
 import type { MasterDataBulkDeleteDto } from '../../common/master-data/master-data-bulk-delete.dto.js';
 import { deleteSelectedMasterData, validateMasterDataDeletion } from '../../common/master-data/master-data-bulk-delete.js';
+import { NumberingService } from '../problem-index/numbering.service.js';
 
 export type CustomerComplaintType = 'ZERO_KM' | 'AFTER_SALES';
 export type CustomerExternalSourceSystem = 'ERP' | 'SAP' | 'IMS';
@@ -68,7 +69,8 @@ function mapUnique(error: unknown): never {
 
 @Injectable()
 export class CustomerQualityService {
-  constructor(private readonly prisma: PrismaService, private readonly mutations: AdminMutationService, private readonly audit: AuditLogService) {}
+  constructor(private readonly prisma: PrismaService, private readonly mutations: AdminMutationService, private readonly audit: AuditLogService,
+    private readonly numbering: NumberingService = new NumberingService(prisma)) {}
 
   private scope(actor: AdminActor): string {
     if (actor.accountType !== 'INTERNAL') fail('ORGANIZATION_SCOPE_DENIED', 403);
@@ -164,7 +166,8 @@ export class CustomerQualityService {
     return this.mutations.run({ actor, organizationId, key, traceId, action: 'CUSTOMER_COMPLAINT_CREATED', payload: { ...facts, purchaseDate: facts.purchaseDate?.toISOString(), sourceObservedAt: facts.sourceObservedAt?.toISOString() }, permission: 'customer-quality:complaints:write', duplicateCode: 'CONCURRENCY_CONFLICT', isolationLevel: 'ReadCommitted' }, async (tx) => {
       const customer = await tx.$queryRaw<Row[]>`SELECT id, active FROM customer_quality_customers WHERE id = ${facts.customerId}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`;
       if (!customer[0]) fail('CUSTOMER_MASTER_NOT_FOUND', 404); if (!customer[0].active) fail('CUSTOMER_MASTER_INACTIVE', 409);
-      const id = randomUUID(); const complaintNumber = `CQ-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${id.slice(0, 8).toUpperCase()}`;
+      const id = randomUUID();
+      const { number: complaintNumber } = await this.numbering.allocateAnnualBusinessNumber(tx, { organizationId, classification: 'RMA', createdById: actor.id });
       const rows = await tx.$queryRaw<Row[]>`INSERT INTO customer_quality_complaints (id, organization_id, complaint_number, customer_id, complaint_type, terminal_customer_name, product_code, product_model, defect_description, vin, mileage, purchase_date, return_required, physical_analysis_required, severity, severity_policy_version, severity_snapshot, external_source_system, external_record_key, source_observed_at, ingestion_status, version, created_by_id, updated_by_id, updated_at) VALUES (${id}::uuid, ${organizationId}::uuid, ${complaintNumber}, ${facts.customerId}::uuid, ${facts.complaintType}, ${facts.terminalCustomerName}, ${facts.productCode}, ${facts.productModel}, ${facts.defectDescription}, ${facts.vin}, ${facts.mileage}, ${facts.purchaseDate}, ${facts.returnRequired}, ${facts.physicalAnalysisRequired}, ${facts.severity}, ${facts.severityPolicyVersion}, ${JSON.stringify(facts.severitySnapshot)}::jsonb, ${facts.externalSourceSystem}, ${facts.externalRecordKey}, ${facts.sourceObservedAt}, ${facts.externalSourceSystem ? 'PENDING_VERIFICATION' : null}, 1, ${actor.id}::uuid, ${actor.id}::uuid, CURRENT_TIMESTAMP) RETURNING *`;
       const record = rows[0]!;
       if (facts.externalSourceSystem) await tx.$executeRaw`INSERT INTO customer_quality_ingestion_audits (id, organization_id, complaint_id, external_source_system, external_record_key, status, observed_at, recorded_by_id) VALUES (${randomUUID()}::uuid, ${organizationId}::uuid, ${id}::uuid, ${facts.externalSourceSystem}, ${facts.externalRecordKey}, 'PENDING_VERIFICATION', ${facts.sourceObservedAt}, ${actor.id}::uuid)`;

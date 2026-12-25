@@ -46,6 +46,9 @@ function customerSources(organizationId: string, readProfiles: boolean): Prisma.
     Prisma.sql`NULL::text`,
     readProfiles ? Prisma.sql`COALESCE(profile.display_name, complaint.ledger_maintenance ->> 'supplierName')` : Prisma.sql`NULL::text`,
     readProfiles ? Prisma.sql`profile.business_code` : Prisma.sql`NULL::text`, Prisma.sql`NULL::uuid`, Prisma.sql`NULL::text`, Prisma.sql`NULL::text`);
+  const detail = material(Prisma.sql`entry.value ->> 'id'`, Prisma.sql`entry.value ->> 'materialCode'`, Prisma.sql`entry.value ->> 'materialName'`,
+    Prisma.sql`NULL::text`, readProfiles ? Prisma.sql`COALESCE(entry_profile.display_name, entry.value ->> 'supplierName')` : Prisma.sql`NULL::text`,
+    readProfiles ? Prisma.sql`entry_profile.business_code` : Prisma.sql`NULL::text`, Prisma.sql`NULL::uuid`, Prisma.sql`NULL::text`, Prisma.sql`NULL::text`);
   return Prisma.sql`SELECT complaint.id, 'CUSTOMER'::text AS source, 'customer-quality'::text AS source_domain, 'customer-complaint'::text AS source_type,
     complaint.complaint_number AS source_number, complaint.version,
     NULLIF(complaint.ledger_normalized ->> 'occurredOn', '') AS problem_date,
@@ -55,7 +58,13 @@ function customerSources(organizationId: string, readProfiles: boolean): Prisma.
     complaint.severity, COALESCE(complaint.ledger_normalized ->> 'barcode', complaint.ledger_normalized #>> '{barcodes,0}') AS trace_code,
     COALESCE(mapped_project.code, entered_project.code) AS project_code,
     complaint.ledger_maintenance ->> 'analysisCompletedOn' AS analysis_completed_on, complaint.updated_at,
-    CASE WHEN COALESCE(complaint.ledger_maintenance ->> 'materialCode', complaint.ledger_maintenance ->> 'supplierProfileId') IS NOT NULL
+    CASE WHEN jsonb_typeof(complaint.ledger_maintenance -> 'materials') = 'array' THEN COALESCE((
+      SELECT jsonb_agg(${detail} ORDER BY entry.position)
+      FROM jsonb_array_elements(complaint.ledger_maintenance -> 'materials') WITH ORDINALITY AS entry(value, position)
+      ${readProfiles ? Prisma.sql`LEFT JOIN supplier_business_profiles entry_profile ON entry_profile.owner_organization_id = complaint.organization_id
+        AND entry_profile.id::text = entry.value ->> 'supplierProfileId'` : Prisma.empty}
+    ), '[]'::jsonb)
+    WHEN COALESCE(complaint.ledger_maintenance ->> 'materialCode', complaint.ledger_maintenance ->> 'supplierProfileId') IS NOT NULL
       THEN jsonb_build_array(${item}) ELSE '[]'::jsonb END AS materials,
     NULL::uuid AS incoming_problem_id, NULL::uuid AS incoming_legacy_problem_id
     FROM customer_quality_complaints complaint

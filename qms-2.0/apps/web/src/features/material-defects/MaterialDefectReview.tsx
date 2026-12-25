@@ -1,12 +1,12 @@
 import type { components } from '@qms/contracts';
-import { Alert, Button, Drawer, Space, Spin } from 'antd';
+import { Alert, Button, Descriptions, Space, Spin } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { apiRequest } from '../../api/client';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { CustomerLedgerDetail } from '../customer-quality/customer-ledger-detail';
 import { ledgerBase, scopedLedger, type LedgerDetail } from '../customer-quality/customer-ledger-ui';
-import { boardLabels, materialEntryLabel, ProcessDefectBoardDialog, type MaintenanceTarget } from '../process-quality/ProcessDefectBoardDialog';
+import { boardLabels, dispositionLabels, materialEntryLabel, ProcessDefectBoardDialog, type MaintenanceTarget } from '../process-quality/ProcessDefectBoardDialog';
+import { categoryLabels } from '../process-quality/process-ledger';
 import { ProcessFailureMaterials } from '../process-quality/ProcessDefectLedgerPage';
 import { DefectEditor } from '../supplier-incoming/IncomingDefectLedgerPage';
 import { incomingApi, incomingUrl } from '../supplier-incoming/incomingRoutes';
@@ -48,17 +48,32 @@ function ProcessReview({ row, organizationId, onSaved, onDenied }: ReviewProps) 
   if (detail.loading || capabilities.loading) return <Spin aria-label="正在加载制程原单" />;
   if (!record || !organization) return null;
   const boards = record.archivedAt ? [] : capabilities.data?.boards ?? [];
-  const allowed = boards.filter(board => board !== 'REGISTRATION' && board !== 'MATERIAL_REVIEW');
   const canReadSuppliers = grants.has('supplier-quality:profiles:read');
-  return <section className="material-defect-review" aria-label="制程复核与维护">
-    <Space wrap>{allowed.map(board => <Button key={board} onClick={() => setTarget({ board, records: [record] })}>{boardLabels[board]}</Button>)}</Space>
-    <section aria-label="分析">
-      {boards.includes('RESPONSIBILITY') ? <Button size="small" onClick={() => setTarget({ board: 'RESPONSIBILITY', records: [record], materialEntry: true })}>{materialEntryLabel}</Button> : null}
+  const action = (board: MaintenanceTarget['board'], label = boardLabels[board], materialEntry?: boolean) => boards.includes(board) ? <Button size="small"
+    disabled={!!target} onClick={() => setTarget({ board, records: [record], materialEntry })}>{label}</Button> : null;
+  return <section className="material-defect-review process-quality-detail-sections" aria-label="制程复核与维护">
+    <section className="process-quality-detail-section" aria-label="分析与失效物料">
+      <Descriptions title="分析与失效物料" bordered size="small" column={1}
+        extra={<Space wrap>{action('ANALYSIS')}{action('RESPONSIBILITY', materialEntryLabel, true)}</Space>}
+        items={[{ key: 'progress', label: '分析进展', children: record.analysisProgress ?? '—' }]} />
       <ProcessFailureMaterials record={record} organizationId={organizationId} canEdit={boards.includes('RESPONSIBILITY')}
         canReview={boards.includes('MATERIAL_REVIEW') ? material => material.sqeUserId === userId && !!userId : undefined}
         supplierName={material => record.supplierReferences?.find(reference => material.supplierProfileId === reference.id ||
           (!!material.supplierOrganizationId && material.supplierOrganizationId === reference.supplierOrganizationId))?.displayName ?? '—'}
         onEdit={(board, materialId) => setTarget({ board, records: [record], materialId, materialEntry: board === 'RESPONSIBILITY' })} disabled={!!target} />
+    </section>
+    <section className="process-quality-detail-section" aria-label="责任判定">
+      <Descriptions title="责任判定" bordered size="small" column={1} extra={action('RESPONSIBILITY')}
+        items={[{ key: 'category', label: '责任类别', children: record.responsibilityCategory ? categoryLabels[record.responsibilityCategory] : '待分析' }]} />
+    </section>
+    <section className="process-quality-detail-section" aria-label="处置与跟进">
+      <Descriptions title="处置与跟进" bordered size="small" column={{ xs: 1, sm: 2 }}
+        extra={<Space wrap>{action('DISPOSITION')}{action('CLOSURE', record.ledgerStatus === 'CLOSED' ? '恢复跟进' : '问题关闭')}</Space>}
+        items={[
+          { key: 'status', label: '台账状态', children: record.ledgerStatus === 'CLOSED' ? '已关闭' : '跟进中' },
+          { key: 'plan', label: '处置方案', children: record.dispositionPlan ? dispositionLabels[record.dispositionPlan] : '—' },
+          { key: 'progress', label: '处置进展', span: 'filled', children: record.dispositionProgress ?? '—' },
+        ]} />
     </section>
     <AttachmentPanel variant="standard" resource={{ resourceType: 'process-defect', resourceId: record.id }}
       fileIds={record.attachmentIds ?? (record.evidence ?? []).map(evidence => evidence.id)} readOnly={!boards.length || !grants.has('process-quality:defects:write')}
@@ -109,20 +124,18 @@ function CustomerReview({ row, organizationId, onSaved, onDenied }: ReviewProps)
   </section>;
 }
 
-export function IncomingReview({ row, organizationId, onSaved, onDenied, onClose, originalPath }: ReviewProps & { onClose: () => void; originalPath: string }) {
+export function IncomingReview({ row, organizationId, onSaved, onDenied, onClose, onCloseLockedChange }: ReviewProps & { onClose: () => void; onCloseLockedChange: (locked: boolean) => void }) {
   const detail = useIncomingRead<Schemas['IncomingDefectDto']>(incomingUrl(sourcePath + '/' + row.id, organizationId));
   const capabilities = useIncomingRead<Schemas['IncomingDefectCapabilitiesDto']>(incomingUrl(sourcePath + '/capabilities', organizationId));
   const grants = useIncomingGrants(organizationId);
   const failure = renderReviewError(detail.error || capabilities.error, () => { detail.reload(); capabilities.reload(); });
   if (failure || detail.loading || capabilities.loading || !detail.data) {
-    return <Drawer open title="来料不良详情" onClose={onClose} extra={<Link to={originalPath}>打开原台账</Link>}>
-      {failure ?? <Spin aria-label="正在加载来料原单" />}
-    </Drawer>;
+    return failure ?? <Spin aria-label="正在加载来料原单" />;
   }
   return <DefectEditor key={detail.data.id + ':' + detail.data.version} organizationId={organizationId} record={detail.data}
     canEdit={capabilities.data?.canRegister === true} canIssue={capabilities.data?.canIssue === true}
     canReadSource={detail.data.source?.type === 'IQC' ? grants.has('supplier-incoming:inspections:read') : grants.has('supplier-incoming:key-materials:read')}
-    close={onClose} saved={() => { detail.reload(); onSaved(); }}
+    close={onClose} saved={() => { detail.reload(); onSaved(); }} onEmbeddedCloseLockedChange={onCloseLockedChange}
     onDenied={() => { detail.reload(); grants.reload(); capabilities.reload(); onDenied(); }} />;
 }
 

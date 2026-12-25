@@ -43,7 +43,7 @@ export class ConfirmMaterialAnalysisSourceDto extends MaterialAnalysisSourceQuer
 
 export class CreateMaterialAnalysisDto extends MaterialAnalysisSourceQueryDto {
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) @Max(2147483647) sourceVersion!: number;
-  @ApiProperty({ format: 'date' }) @Matches(dateFormat) dueOn!: string;
+  @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(dateFormat) dueOn?: string;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() assigneeUserId?: string;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() previousId?: string;
   @ApiPropertyOptional({ maxLength: 2000 }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
@@ -118,10 +118,10 @@ export class MaterialAnalysisItemDto {
   @ApiProperty({ type: String, nullable: true }) materialBatch!: string | null;
   @ApiProperty({ type: String, nullable: true }) supplierName!: string | null;
   @ApiProperty({ type: String, nullable: true }) manufacturer!: string | null;
-  @ApiProperty({ format: 'uuid' }) assigneeUserId!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) assigneeUserId!: string | null;
   @ApiProperty({ type: String, nullable: true }) assigneeName!: string | null;
   @ApiProperty({ enum: MATERIAL_ANALYSIS_STATUSES }) status!: MaterialAnalysisStatus;
-  @ApiProperty({ format: 'date' }) dueOn!: string;
+  @ApiProperty({ type: String, format: 'date', nullable: true }) dueOn!: string | null;
   @ApiProperty({ format: 'date-time' }) updatedAt!: string;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) completedAt!: string | null;
   @ApiProperty() overdue!: boolean;

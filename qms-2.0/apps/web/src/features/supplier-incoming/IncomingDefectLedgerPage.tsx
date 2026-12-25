@@ -6,7 +6,6 @@ import { Link } from 'react-router-dom';
 import { apiRequest } from '../../api/client';
 import { useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
-import { MaterialAnalysisSourceActions } from '../material-analysis/MaterialAnalysisSourceActions';
 import { parseMaterialBatchLabel } from '../process-quality/materialBatchLabel';
 import { ProcessTraceScanner } from '../process-quality/ProcessTraceScanner';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
@@ -151,8 +150,9 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
   </main>;
 }
 
-export function DefectEditor({ organizationId, record, source, canEdit, canIssue, canReadSource, close, saved, onDenied, onDelete }: {
+export function DefectEditor({ organizationId, record, source, canEdit, canIssue, canReadSource, close, saved, onDenied, onDelete, onEmbeddedCloseLockedChange }: {
   onDelete?: () => void;
+  onEmbeddedCloseLockedChange?: (locked: boolean) => void;
   organizationId?: string; record?: Defect; source?: Source; canEdit: boolean; canIssue?: boolean; canReadSource?: boolean; close: () => void; saved: (value: Defect) => void; onDenied: () => void;
 }) {
   const [form] = Form.useForm<FormValues>();
@@ -245,10 +245,12 @@ export function DefectEditor({ organizationId, record, source, canEdit, canIssue
     }
   }
   const lock = mutation.busy || uploadPending;
+  useLayoutEffect(() => {
+    onEmbeddedCloseLockedChange?.(lock || scanning);
+    return () => onEmbeddedCloseLockedChange?.(false);
+  }, [lock, scanning, onEmbeddedCloseLockedChange]);
   const refreshable = canEdit && canReadSource && record && origin && record.disposition !== 'CLOSED' && !record.problemId && !record.legacyProblemId && !receipt;
-  return <Drawer open title={record ? '来料不良详情' : '登记来料不良'} size="min(760px, 100vw)" classNames={{ header: 'process-quality-drawer-header' }} mask={{ closable: !lock && !scanning }} closable={!lock} keyboard={!lock && !scanning} onClose={() => { if (!lock && !scanning) requestLeave(close, true); }}
-    extra={onDelete ? <Button danger disabled={lock || scanning} onClick={onDelete}>删除台账</Button> : undefined}>
-    <div className="supplier-incoming-detail">
+  const content = <div className="supplier-incoming-detail">
       <IncomingError error={mutation.error} />
       {source && !record ? <Space orientation="vertical">
         <Descriptions column={1} items={[{ key: 'source', label: '来源', children: sourceLabels[source.type] }, { key: 'version', label: '检验版本', children: source.version }]} />
@@ -271,10 +273,6 @@ export function DefectEditor({ organizationId, record, source, canEdit, canIssue
             }} />}
         </Space>}
         {record?.legacyProblemId ? <Link to={incomingUrl(`/app/supplier-quality/problems/${record.legacyProblemId}`, organizationId)}>查看原供应商问题</Link> : null}
-        {record?.status === 'SUBMITTED' ? <Descriptions size="small" column={1} items={[{ key: 'material', label: '登记物料', children: <Space wrap>
-          {[record.materialCode, record.materialName].filter(Boolean).join(' · ') || '—'}
-          <MaterialAnalysisSourceActions key={record.version} sourceDomain="INCOMING" sourceId={record.id} organizationId={organizationId} disabled={dirty || lock} />
-        </Space> }]} /> : null}
         <Form form={form} layout="vertical" disabled={!canEdit || mutation.busy} onValuesChange={changed => {
           setDirty(true);
           if ('reelCode' in changed) resetReelLookup();
@@ -334,8 +332,10 @@ export function DefectEditor({ organizationId, record, source, canEdit, canIssue
         {receipt ? <Alert type="success" showIcon title={`已发单 ${receipt.reportNumber}`} action={<Link to={incomingUrl(`/app/supplier-quality/eight-d/${receipt.id}`, organizationId)}>打开 8D</Link>} /> : null}
         {record?.status === 'SUBMITTED' ? <IssueStatus path={path} organizationId={organizationId} /> : null}
       </>}
-    </div>
-  </Drawer>;
+    </div>;
+  if (onEmbeddedCloseLockedChange) return content;
+  return <Drawer open title={record ? '来料不良详情' : '登记来料不良'} size="min(760px, 100vw)" classNames={{ header: 'process-quality-drawer-header' }} mask={{ closable: !lock && !scanning }} closable={!lock} keyboard={!lock && !scanning} onClose={() => { if (!lock && !scanning) requestLeave(close, true); }}
+    extra={onDelete ? <Button danger disabled={lock || scanning} onClick={onDelete}>删除台账</Button> : undefined}>{content}</Drawer>;
 }
 
 function IncomingSourceComparison({ origin, organizationId, submitted, disabled, close, confirm }: {

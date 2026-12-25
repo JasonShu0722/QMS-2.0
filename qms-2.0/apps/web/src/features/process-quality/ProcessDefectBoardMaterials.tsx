@@ -2,6 +2,7 @@ import type { components } from '@qms/contracts';
 import { Alert, Button, Checkbox, Form, Input, Radio, Select, Space } from 'antd';
 import { useEffect, useId, useRef, useState } from 'react';
 import { apiRequest } from '../../api/client';
+import { FailureMaterialRow } from '../../ui/FailureMaterialRow';
 import { personLabel } from '../../ui/personLabel';
 import { ProcessMaterialEntry } from './ProcessMaterialEntry';
 import { verificationLabels, type Defect } from './process-ledger';
@@ -26,7 +27,6 @@ export type MaterialConflict = {
 export type SharedMaterialDraft = { values: Material; sqes: SqePage['items'] };
 type Line = { key: string; defectId: string; original?: MaterialView; material?: Material; review?: Partial<Review> };
 const sharedKey = 'shared-material';
-const requiredMaterialFields = ['materialCode', 'supplierProfileId', 'supplierOrganizationId'] as const;
 const reviewOptions = Object.entries(verificationLabels).filter(([value]) => value !== 'UNREVIEWED').map(([value, label]) => ({ value, label }));
 
 function changedMaterial(material?: Material, original?: MaterialView): Material | undefined {
@@ -38,7 +38,7 @@ function changedMaterial(material?: Material, original?: MaterialView): Material
 }
 
 function incompleteMaterial(value?: Material) {
-  return !value?.materialCode?.trim() || !value?.supplierProfileId;
+  return !value?.materialCode?.trim();
 }
 
 function recordLabel(record: Defect) {
@@ -127,6 +127,7 @@ export function ProcessDefectBoardMaterials({ board, records, materialId, organi
   const direct = !!materialId;
   const canRemove = !reviewOnly && !shared && !direct;
   const [removedIds, setRemovedIds] = useState<string[]>([]);
+  const [activeMaterial, setActiveMaterial] = useState<string>();
   const [lines, setLines] = useState<Line[]>(() => {
     if (shared) return [{ key: sharedKey, defectId: sharedKey }];
     if (!materialId) return [];
@@ -184,7 +185,7 @@ export function ProcessDefectBoardMaterials({ board, records, materialId, organi
       } else {
         if (removedIds.includes(line.key)) continue;
         const patch = changedMaterial(line.material, line.original);
-        const requiresCompleteIdentity = !line.original || requiredMaterialFields.some(field => patch?.[field] !== undefined);
+        const requiresCompleteIdentity = !line.original || patch?.materialCode !== undefined;
         if (requiresCompleteIdentity && incompleteMaterial({ ...line.original, ...line.material })) incomplete = true;
         if (patch) (drafts[line.defectId] ??= { materials: [] }).materials!.push(patch);
       }
@@ -199,6 +200,7 @@ export function ProcessDefectBoardMaterials({ board, records, materialId, organi
   }
   function remove(key: string) {
     setLines(current => current.filter(line => line.key !== key));
+    setActiveMaterial(current => current === key ? undefined : current);
     pending.current.delete(key);
     onPendingChange(pending.current.size > 0);
   }
@@ -252,33 +254,36 @@ export function ProcessDefectBoardMaterials({ board, records, materialId, organi
       const added = lines.filter(line => line.defectId === record.id && !line.original);
       if (reviewOnly && !items.length) return null;
       return <Form.Item key={record.id}>
-        <fieldset>
+        <fieldset className="process-material-rows">
           <legend>{recordLabel(record)}</legend>
           {items.map((item, index) => {
             const line = lines.find(candidate => candidate.key === item.id);
             const id = item.id!;
             const removed = removedIds.includes(id);
             const label = materialLabel(item, index);
-            return <div key={item.id}>
-              <Space wrap>
-                <Checkbox name="material-edit" checked={!!line} disabled={disabled || removed} onChange={event => {
-                  if (event.target.checked) setLines(current => [...current, { key: id, defectId: record.id, original: item }]);
-                  else remove(id);
-                }}>{label}</Checkbox>
+            return <FailureMaterialRow key={id} summary={<Checkbox name="material-edit" checked={reviewOnly ? !!line : activeMaterial === id} disabled={disabled || removed} onChange={event => {
+                if (event.target.checked) {
+                  if (!line) setLines(current => [...current, { key: id, defectId: record.id, original: item }]);
+                  if (!reviewOnly) setActiveMaterial(id);
+                } else if (reviewOnly) remove(id);
+                else setActiveMaterial(undefined);
+              }}>{label}</Checkbox>} actions={<>
                 {canRemove ? <Checkbox checked={removed} disabled={disabled} aria-label={`移除物料 ${label}`} onChange={event => {
                   const checked = event.target.checked;
                   if (checked) remove(id);
                   setRemovedIds(current => checked ? [...current, id] : current.filter(value => value !== id));
                 }}>保存时移除</Checkbox> : null}
-              </Space>
-              {line ? reviewOnly ? renderReview(line, lines.indexOf(line)) : renderMaterial(line, index + 1) : null}
-            </div>;
+              </>}>{line && (reviewOnly || activeMaterial === id) ? reviewOnly ? renderReview(line, lines.indexOf(line)) : renderMaterial(line, index + 1) : null}</FailureMaterialRow>;
           })}
-          {added.map((line, index) => <div key={line.key}>
-            {renderMaterial(line, items.length + index + 1)}
-            <Button disabled={disabled} onClick={() => remove(line.key)}>移除新增明细</Button>
-          </div>)}
-          {!reviewOnly ? <Button disabled={disabled || (record.materials?.length ?? 0) + added.length >= 100} onClick={() => setLines(current => [...current, { key: crypto.randomUUID(), defectId: record.id }])}>新增物料明细</Button> : null}
+          {added.map((line, index) => <FailureMaterialRow key={line.key} summary={materialLabel({ ...line.original, ...line.material } as MaterialView, items.length + index)} actions={<>
+            <Button size="small" disabled={disabled || activeMaterial === line.key} onClick={() => setActiveMaterial(line.key)}>编辑</Button>
+            <Button size="small" disabled={disabled} onClick={() => remove(line.key)}>移除新增明细</Button>
+          </>}>{activeMaterial === line.key ? renderMaterial(line, items.length + index + 1) : null}</FailureMaterialRow>)}
+          {!reviewOnly ? <Button disabled={disabled || (record.materials?.length ?? 0) + added.length >= 100} onClick={() => {
+            const key = crypto.randomUUID();
+            setLines(current => [...current, { key, defectId: record.id }]);
+            setActiveMaterial(key);
+          }}>新增物料明细</Button> : null}
         </fieldset>
       </Form.Item>;
     })}

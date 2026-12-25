@@ -767,6 +767,7 @@ export function ProcessFailureMaterials({ record, organizationId, supplierName, 
     return undefined;
   }
   if (!record.materials?.length && record.responsibilityCategory !== 'MATERIAL') return null;
+  const hasAnalysisSource = !record.archivedAt && record.materials?.some(item => item.id && item.materialCode?.trim());
   const renderRows: NonNullable<React.ComponentProps<typeof ProcessMaterialAnalysisSourceActions>['renderRows']> = renderAction => <Table<Material> rowKey={item => item.id ?? String(item.position)} dataSource={record.materials ?? []} size="small" pagination={false} scroll={{ x: 540 }} locale={{ emptyText: '暂无物料明细' }}
     onRow={item => {
       const board = editBoard(item);
@@ -789,12 +790,12 @@ export function ProcessFailureMaterials({ record, organizationId, supplierName, 
       return id && canEdit && canReview?.(item) ? <button type="button" className="process-quality-material-link" aria-label={`复核异常物料 ${item.materialCode ?? '—'}`} disabled={disabled}
         onClick={event => { event.stopPropagation(); onEdit('MATERIAL_REVIEW', id); }}>{label}</button> : label;
     } },
-    ...(!record.archivedAt && record.responsibilityCategory === 'MATERIAL' ? [{ title: '物料解析', render: (_: unknown, item: Material) =>
+    ...(hasAnalysisSource ? [{ title: '物料解析', render: (_: unknown, item: Material) =>
       <div onClick={event => event.stopPropagation()}>{renderAction(item)}</div> }] : []),
   ]} />;
   return <>
     <Typography.Title level={5}>失效物料</Typography.Title>
-    {!record.archivedAt && record.responsibilityCategory === 'MATERIAL' ? <ProcessMaterialAnalysisSourceActions
+    {hasAnalysisSource ? <ProcessMaterialAnalysisSourceActions
       sourceId={record.id} organizationId={organizationId} sourceVersion={record.version} materials={record.materials} disabled={disabled} renderRows={renderRows} />
       : renderRows(() => null)}
   </>;

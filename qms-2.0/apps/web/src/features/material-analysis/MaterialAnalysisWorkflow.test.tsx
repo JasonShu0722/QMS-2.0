@@ -21,29 +21,25 @@ beforeEach(() => {
   vi.mocked(apiRequest).mockReset().mockImplementation(async path => {
     if (path.startsWith(endpoint + '/source?')) return { sourceVersion: 3, eligible: true, analysisCompleted: true, canCreate: true, responsibleSqeId: 'sqe',
       sourceComplete: true, materialCode: 'M-01', supplierId: 'supplier', defectDescription: '不良描述', latestRequestId: previousId, latestRequestNumber: 'MA-241', latestRequestStatus: 'TERMINATED' };
-    if (path === endpoint) return { id: 'next-analysis' };
-    return { organizationId, permissions: ['material-analysis:requests:read'] };
+    if (path === endpoint) return { id: 'next-analysis', number: 'ZX-MFA-20260002', status: 'PENDING' };
+    return { organizationId, permissions: ['material-analysis:requests:read', 'material-analysis:requests:create'] };
   });
 });
 
-it('carries the last closed request and a required reason into the new application', async () => {
+it('allows requesting another analysis without entering additional facts', async () => {
   render(<MemoryRouter initialEntries={['/app/material-analysis?organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
-    <MaterialAnalysisSourceActions sourceDomain="INCOMING" sourceId={sourceId} organizationId={organizationId} />
+    <MaterialAnalysisSourceActions sourceDomain="CUSTOMER" sourceId={sourceId} materialId={previousId} organizationId={organizationId} />
   </ConfigProvider></LanguageProvider></MemoryRouter>);
   const previous = await screen.findByText('MA-241');
   expect(previous.closest('a')?.getAttribute('href')).toContain('id=' + previousId);
   expect(screen.getByText('已终止')).toBeVisible();
-  fireEvent.click(screen.getByText('再次发起物料解析'));
-  fireEvent.change(await screen.findByLabelText('计划完成日期'), { target: { value: '2027-01-06' } });
-  fireEvent.click(screen.getByText('提交申请'));
-  expect(await screen.findByText('请填写再次发起原因')).toBeVisible();
-  expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path === endpoint)).toBe(false);
-  fireEvent.change(screen.getByLabelText('再次发起原因'), { target: { value: '追加批次样品' } });
-  fireEvent.click(screen.getByText('提交申请'));
+  const create = screen.getByRole('button', { name: '再次发起物料解析' });
+  await waitFor(() => expect(create).toBeEnabled());
+  fireEvent.click(create);
   await waitFor(() => {
     const request = vi.mocked(apiRequest).mock.calls.find(([path]) => path === endpoint)?.[1];
     expect(request?.method).toBe('POST');
-    expect(JSON.parse(String(request?.body))).toMatchObject({ previousId, reason: '追加批次样品' });
+    expect(JSON.parse(String(request?.body))).toEqual({ organizationId, sourceDomain: 'CUSTOMER', sourceId, materialId: previousId, sourceVersion: 3 });
   });
 });
 
@@ -51,50 +47,91 @@ it('enables evidence photo conversion for analysis photos', () => {
   expect(supportsEvidencePhotoCompression('material-analysis-photo')).toBe(true);
 });
 
-it('allows submission when a complete source has a redacted supplier', async () => {
+it('creates a pending analysis from a saved customer material without supplier or a completed analysis', async () => {
   vi.mocked(apiRequest).mockImplementation(async path => {
-    if (path.startsWith(endpoint + '/source?')) return { sourceVersion: 3, eligible: true, analysisCompleted: true, canCreate: true,
-      sourceComplete: true, materialCode: 'M-RED', defectDescription: '已校验的不良描述', supplierId: null, supplierName: null, responsibleSqeId: 'sqe' };
-    if (path === endpoint) return { id: 'next-analysis' };
-    return { organizationId, permissions: ['material-analysis:requests:read'] };
+    if (path.startsWith(endpoint + '/source?')) return { sourceVersion: 3, eligible: true, analysisCompleted: false, canCreate: true,
+      sourceComplete: true, materialCode: 'M-RED', supplierId: null, supplierName: null, responsibleSqeId: null };
+    if (path === endpoint) return { id: 'next-analysis', number: 'ZX-MFA-20260001', status: 'PENDING' };
+    return { organizationId, permissions: ['material-analysis:requests:read', 'material-analysis:requests:create'] };
   });
   render(<MemoryRouter><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
-    <MaterialAnalysisSourceActions sourceDomain="INCOMING" sourceId={sourceId} organizationId={organizationId} />
+    <MaterialAnalysisSourceActions sourceDomain="CUSTOMER" sourceId={sourceId} materialId={previousId} organizationId={organizationId} />
   </ConfigProvider></LanguageProvider></MemoryRouter>);
-  fireEvent.click(await screen.findByRole('button', { name: '发起物料解析' }));
-  const application = within(await screen.findByRole('dialog', { name: '基础信息补充' }));
-  expect(application.queryByText('供应商', { exact: true })).not.toBeInTheDocument();
-  fireEvent.change(application.getByLabelText('计划完成日期'), { target: { value: '2027-01-06' } });
-  fireEvent.click(application.getByRole('button', { name: '提交申请' }));
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'POST' })));
+  const create = await screen.findByRole('button', { name: '发起物料解析' });
+  await waitFor(() => expect(create).toBeEnabled());
+  fireEvent.click(create);
+  await waitFor(() => {
+    const request = vi.mocked(apiRequest).mock.calls.find(([path, options]) => path === endpoint && options?.method === 'POST');
+    expect(JSON.parse(String(request?.[1]?.body))).toEqual({ sourceDomain: 'CUSTOMER', sourceId, materialId: previousId, organizationId, sourceVersion: 3 });
+  });
+  expect(await screen.findByRole('link', { name: '查看解析 ZX-MFA-20260001' })).toHaveAttribute('href', expect.stringContaining('id=next-analysis'));
+  expect(screen.getByText('待受理')).toBeVisible();
+  expect(screen.getByRole('button', { name: '发起物料解析' })).toBeDisabled();
 });
 
-it('opens the saved facts and submits the selected process material directly from its row', async () => {
+it('submits only the selected process material directly from its row', async () => {
   vi.mocked(apiRequest).mockImplementation(async path => {
     if (path.startsWith(endpoint + '/source?')) {
       const materialId = new URL(path, 'http://localhost').searchParams.get('materialId');
-      return { sourceVersion: 3, eligible: true, analysisCompleted: true, canCreate: !!materialId, sourceComplete: true,
+      return { sourceVersion: 3, eligible: true, analysisCompleted: false, canCreate: !!materialId, sourceComplete: true,
         sourceLabel: 'PROCESS-01', defectDescription: '电容异常', materialCode: materialId === 'second' ? 'CAP-02' : 'CAP-01',
         materialName: '电容', materialBatch: 'LOT-01', supplierId: 'supplier', supplierName: '联创电子', traceCode: 'TRACE-01',
         responsibleSqeId: 'sqe', responsibleSqeName: '测试 SQE', latestRequestId: null };
     }
     if (path === endpoint) return { id: 'next-analysis' };
-    return { organizationId, permissions: ['material-analysis:requests:read'] };
+    return { organizationId, permissions: ['material-analysis:requests:read', 'material-analysis:requests:create'] };
   });
   render(<MemoryRouter><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
     <ProcessMaterialAnalysisSourceActions sourceId={sourceId} organizationId={organizationId}
       materials={[{ id: 'first', materialCode: 'CAP-01' }, { id: 'second', materialCode: 'CAP-02' }]} />
   </ConfigProvider></LanguageProvider></MemoryRouter>);
-  fireEvent.click(await screen.findByRole('button', { name: '发起物料解析 CAP-02' }));
-  const application = within(await screen.findByRole('dialog', { name: '基础信息补充' }));
-  await waitFor(() => {
-    for (const fact of ['PROCESS-01', '电容异常', 'CAP-02', '电容', 'LOT-01', 'TRACE-01', '联创电子', '测试 SQE']) expect(application.getByText(fact)).toBeVisible();
-  });
-  expect(application.queryByText('CAP-01')).not.toBeInTheDocument();
-  fireEvent.change(application.getByLabelText('计划完成日期'), { target: { value: '2027-01-06' } });
-  fireEvent.click(application.getByRole('button', { name: '提交申请' }));
+  const create = await screen.findByRole('button', { name: '发起物料解析 CAP-02' });
+  await waitFor(() => expect(create).toBeEnabled());
+  fireEvent.click(create);
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path, options]) => path === endpoint &&
     JSON.parse(String(options?.body)).materialId === 'second')).toBe(true));
+});
+
+it('never queries or starts an analysis from incoming defects', () => {
+  render(<MemoryRouter><LanguageProvider><MaterialAnalysisSourceActions sourceDomain="INCOMING" sourceId={sourceId} organizationId={organizationId} /></LanguageProvider></MemoryRouter>);
+  expect(screen.queryByRole('button', { name: /物料解析|确认分析完成/ })).not.toBeInTheDocument();
+  expect(apiRequest).not.toHaveBeenCalled();
+});
+
+it('keeps a disabled creation action in the saved row while loading its status', async () => {
+  let complete!: (value: unknown) => void;
+  const delayed = new Promise(resolve => { complete = resolve; });
+  vi.mocked(apiRequest).mockImplementation(async path => path.startsWith(endpoint + '/source?') ? delayed
+    : { organizationId, permissions: ['material-analysis:requests:read', 'material-analysis:requests:create'] });
+  render(<MemoryRouter><LanguageProvider><MaterialAnalysisSourceActions sourceDomain="CUSTOMER" sourceId={sourceId} materialId={previousId} materialLabel="M-01" organizationId={organizationId} /></LanguageProvider></MemoryRouter>);
+  expect(await screen.findByRole('button', { name: /发起物料解析 M-01/ })).toBeDisabled();
+  await act(async () => complete({ sourceVersion: 3, materialCode: 'M-01', canCreate: true }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /发起物料解析 M-01/ })).toBeEnabled());
+});
+
+it('shows a started analysis but withholds creation from read-only roles', async () => {
+  vi.mocked(apiRequest).mockImplementation(async path => path.startsWith(endpoint + '/source?')
+    ? { sourceVersion: 3, materialCode: 'M-01', canCreate: true, latestRequestId: previousId, latestRequestNumber: 'MA-241', latestRequestStatus: 'TERMINATED' }
+    : { organizationId, permissions: ['material-analysis:requests:read'] });
+  render(<MemoryRouter><LanguageProvider><MaterialAnalysisSourceActions sourceDomain="CUSTOMER" sourceId={sourceId} materialId={previousId} materialLabel="M-01" organizationId={organizationId} /></LanguageProvider></MemoryRouter>);
+  expect(await screen.findByText('MA-241')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /发起物料解析/ })).not.toBeInTheDocument();
+});
+
+it('claims an unassigned pending analysis without a due date', async () => {
+  const detail = { id: previousId, organizationId, number: 'ZX-MFA-20260001', version: 4, sourceDomain: 'PROCESS', status: 'PENDING', materialCode: 'PART-01', dueOn: null, assigneeUserId: null,
+    allowedActions: ['CLAIM'], updatedAt: '2026-12-23T21:40:00.000Z', photoFileIds: [], recordFileIds: [], reportFileIds: [], events: [] };
+  vi.mocked(apiRequest).mockImplementation(async (path, options) => {
+    if (path.startsWith(endpoint + '/' + previousId)) return options?.method === 'PATCH' ? { ...detail, assigneeUserId: 'sqe' } : detail;
+    if (path.startsWith(endpoint + '?')) return { items: [detail], total: 1 };
+    return { organizationId, permissions: ['material-analysis:requests:read', 'material-analysis:requests:handle'] };
+  });
+  render(<MemoryRouter initialEntries={['/app/material-analysis?id=' + previousId + '&organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
+    <MaterialAnalysisPage />
+  </ConfigProvider></LanguageProvider></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: /^认\s*领$/ }));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(endpoint + '/' + previousId, expect.objectContaining({ method: 'PATCH',
+    body: JSON.stringify({ organizationId, action: 'CLAIM', expectedVersion: 4 }) })));
 });
 
 it('reopens the applied progress filter from the toolbar and restores column focus', async () => {
@@ -194,4 +231,3 @@ it('blocks unload while a material analysis batch is in flight', async () => {
   window.dispatchEvent(cleanUnload);
   expect(cleanUnload.defaultPrevented).toBe(false);
 });
-

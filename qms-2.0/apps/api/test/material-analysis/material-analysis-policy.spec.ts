@@ -9,6 +9,12 @@ describe('material analysis lifecycle', () => {
     expect(() => materialAnalysisTransition('PENDING', 'COMPLETE')).toThrow();
   });
 
+  it('claims a pending request without changing its lifecycle state', async () => {
+    const { materialAnalysisTransition } = await loadPolicy();
+    expect(materialAnalysisTransition('PENDING', 'CLAIM')).toBe('PENDING');
+    expect(() => materialAnalysisTransition('IN_ANALYSIS', 'CLAIM')).toThrow();
+  });
+
   it('keeps in-progress updates active and retains terminal outcomes', async () => {
     const { materialAnalysisTransition } = await loadPolicy();
     expect(materialAnalysisTransition('IN_ANALYSIS', 'UPDATE')).toBe('IN_ANALYSIS');

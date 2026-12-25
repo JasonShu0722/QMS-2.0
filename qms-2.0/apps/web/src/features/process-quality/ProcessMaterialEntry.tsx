@@ -1,7 +1,7 @@
 import type { components } from '@qms/contracts';
-import { Alert, Button, Form, Input, Select, Spin } from 'antd';
+import { Alert, AutoComplete, Button, Form, Input, Select, Spin } from 'antd';
 import { ScanBarcode } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { apiRequest, ApiError } from '../../api/client';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
 import { ProcessTraceScanner } from './ProcessTraceScanner';
@@ -74,6 +74,8 @@ export function ProcessMaterialEntry({ number, value, suppliers, canReadSupplier
   const [scanning, setScanning] = useState(false);
   const [pending, setPending] = useState<'manual' | 'scan'>();
   const [materialWarning, setMaterialWarning] = useState('');
+  const [materialSearch, setMaterialSearch] = useState<string>();
+  const [materialMatches, setMaterialMatches] = useState<MaterialMasterPage['items']>([]);
   const [supplierWarning, setSupplierWarning] = useState('');
   const [scanWarning, setScanWarning] = useState('');
   const [picker, setPicker] = useState<SupplierPicker>();
@@ -97,6 +99,8 @@ export function ProcessMaterialEntry({ number, value, suppliers, canReadSupplier
     setPending(undefined);
     setScanning(false);
     setPicker(undefined);
+    setMaterialSearch(undefined);
+    setMaterialMatches([]);
     return () => {
       pickerRequest.current?.abort();
       pickerRequest.current = undefined;
@@ -106,6 +110,22 @@ export function ProcessMaterialEntry({ number, value, suppliers, canReadSupplier
       callbacks.current.onLookupPendingChange?.(false);
     };
   }, [disabled, organizationId, authorization, canReadSuppliers]);
+
+  useEffect(() => {
+    const search = materialSearch?.trim();
+    if (!search || disabled) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ search, page: '1', pageSize: '20' });
+    if (organizationId) query.set('organizationId', organizationId);
+    const timer = window.setTimeout(() => {
+      void apiRequest<MaterialMasterPage>(`/api/v1/material-masters?${query}`, { signal: controller.signal }).then(result => {
+        if (!controller.signal.aborted && authorization === useWorkTabsStore.getState().authorizationGeneration) setMaterialMatches(result.items);
+      }).catch(() => {
+        if (!controller.signal.aborted && authorization === useWorkTabsStore.getState().authorizationGeneration) setMaterialWarning('物料查询失败，可继续输入或按 Enter 重试。');
+      });
+    }, 180);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [materialSearch, organizationId, authorization, disabled]);
 
   function cancelLookup() {
     if (!lookup.current) return;
@@ -230,7 +250,6 @@ export function ProcessMaterialEntry({ number, value, suppliers, canReadSupplier
   const supplierOptions = (picker?.items ?? []).map(supplier => ({ value: supplier.id, label: supplierLabel(supplier) }));
   const scanPending = pending === 'scan';
   const missingMaterial = !value?.materialCode?.trim();
-  const missingSupplier = !value?.supplierProfileId;
   return <>
     <div className="process-material-entry-tools">
       <Button type="primary" icon={<ScanBarcode size={16} />} disabled={disabled || !!pending || !canReadSuppliers} onClick={() => setScanning(true)}>扫描批次标签</Button>
@@ -239,22 +258,37 @@ export function ProcessMaterialEntry({ number, value, suppliers, canReadSupplier
     <div className="process-material-entry-grid">
     <Form.Item label={`物料编码 ${number}`} htmlFor={`${fieldId}-material`} required
       validateStatus={missingMaterial ? 'error' : materialWarning ? 'warning' : undefined} help={missingMaterial ? '请输入物料编码。' : materialWarning || undefined}>
-      <Input id={`${fieldId}-material`} value={value?.materialCode ?? ''} maxLength={100} disabled={disabled || scanPending} onChange={event => {
-        const code = event.target.value;
+      <AutoComplete id={`${fieldId}-material`} value={value?.materialCode ?? ''} disabled={disabled || scanPending}
+        options={materialMatches.map(item => ({ value: item.materialCode, label: `${item.materialCode} · ${item.materialName}` }))}
+        onSelect={code => {
+          const material = materialMatches.find(item => item.materialCode === code);
+          if (material && currentAuthorization()) {
+            cancelLookup();
+            setMaterialSearch(undefined);
+            setMaterialMatches([]);
+            setMaterialWarning('');
+            onChange({ materialCode: code, materialName: material.materialName });
+          }
+        }}
+        onChange={raw => {
+        const code = raw.slice(0, 100);
         cancelLookup();
+        setMaterialSearch(code);
+        setMaterialMatches([]);
         setMaterialWarning('');
         setScanWarning('');
         onChange(code.trim() === value?.materialCode?.trim() ? { materialCode: code } : { materialCode: code, materialName: null });
-      }} onBlur={event => { if (!value?.materialName) void resolveMaterial(event.currentTarget.value.trim()); }} onPressEnter={event => {
+      }} onBlur={() => { setMaterialSearch(undefined); setMaterialMatches([]); if (!value?.materialName) void resolveMaterial(value?.materialCode?.trim() ?? ''); }}>
+        <Input maxLength={100} onPressEnter={event => {
         event.preventDefault();
-        void resolveMaterial(event.currentTarget.value.trim());
-      }} />
+        if (!materialMatches.length) void resolveMaterial(event.currentTarget.value.trim());
+      }} /></AutoComplete>
     </Form.Item>
     <Form.Item label={`物料名称 ${number}`} htmlFor={`${fieldId}-name`}>
       <Input id={`${fieldId}-name`} value={value?.materialName ?? ''} placeholder={missingMaterial || pending ? undefined : '未匹配'} readOnly disabled={disabled} suffix={pending ? <Spin size="small" aria-label="查询物料" /> : <span />} />
     </Form.Item>
-    <Form.Item label={`供应商名称 ${number}`} htmlFor={`${fieldId}-supplier`} required
-      validateStatus={missingSupplier ? 'error' : supplierWarning ? 'warning' : undefined} help={supplierWarning || (missingSupplier ? '请选择供应商。' : undefined)}>
+    <Form.Item label={`供应商名称 ${number}`} htmlFor={`${fieldId}-supplier`}
+      validateStatus={supplierWarning ? 'warning' : undefined} help={supplierWarning || undefined}>
       <Select id={`${fieldId}-supplier`} value={selectedId ?? undefined} allowClear={!supplierDenied} disabled={disabled || scanPending || !canReadSuppliers}
         open={!!picker && canReadSuppliers && !disabled && !scanPending} loading={picker?.loading}
         showSearch={{ filterOption: false, searchValue: picker?.search ?? '', onSearch: search => loadSuppliers(search) }} options={supplierOptions}

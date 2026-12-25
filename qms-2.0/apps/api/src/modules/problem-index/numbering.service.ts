@@ -161,10 +161,20 @@ export class NumberingService {
     if (original !== candidate) throw new Error('NUMBER_IMMUTABLE');
   }
 
+  async allocateAnnualBusinessNumber(tx: Pick<NumberingClient, '$queryRaw'>, { organizationId, classification, at = new Date(), createdById }: {
+    organizationId: string; classification: 'RMA' | 'MFA'; at?: Date; createdById?: string;
+  }) {
+    const year = new Date(at.getTime() + BEIJING_OFFSET_MS).getUTCFullYear();
+    const ruleCode = classification === 'RMA' ? 'CUSTOMER_RMA' : 'MATERIAL_MFA';
+    const sequence = await this.allocateSequence(tx, { organizationId, ruleCode, createdById }, String(year), 9999n);
+    return { number: `ZX-${classification}-${year}${String(sequence).padStart(4, '0')}`, year, sequence };
+  }
+
   private async allocateSequence(
     tx: Pick<NumberingClient, '$queryRaw'>,
     input: Pick<AllocateReportNumberInput, 'organizationId' | 'ruleCode' | 'createdById'>,
     scopeKey: string,
+    maximum = MAX_SEQUENCE,
   ): Promise<number> {
     const rows = await tx.$queryRaw<Array<{ allocated: bigint }>>`
       INSERT INTO number_sequences
@@ -177,12 +187,12 @@ export class NumberingService {
                     version = number_sequences.version + 1,
                     updated_by_id = EXCLUDED.updated_by_id,
                     updated_at = CURRENT_TIMESTAMP
-      WHERE number_sequences.next_value <= ${MAX_SEQUENCE}
+      WHERE number_sequences.next_value <= ${maximum}
       RETURNING next_value - 1 AS allocated
     `;
     if (rows.length !== 1) throw new Error('NUMBER_SEQUENCE_EXHAUSTED');
     const sequence = Number(rows[0].allocated);
-    if (!Number.isSafeInteger(sequence) || sequence < 1 || sequence > Number(MAX_SEQUENCE)) {
+    if (!Number.isSafeInteger(sequence) || sequence < 1 || sequence > Number(maximum)) {
       throw new Error('NUMBER_SEQUENCE_EXHAUSTED');
     }
     return sequence;

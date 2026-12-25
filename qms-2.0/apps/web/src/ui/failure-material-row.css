@@ -1,0 +1,25 @@
+.qms-failure-material-row {
+  min-inline-size: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--qms-border);
+  border-radius: 6px;
+}
+
+.qms-failure-material-row + .qms-failure-material-row,
+.qms-failure-material-row__body {
+  margin-block-start: 8px;
+}
+
+.qms-failure-material-row__header,
+.qms-failure-material-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.qms-failure-material-row__summary {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

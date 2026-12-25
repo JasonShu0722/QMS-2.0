@@ -1020,7 +1020,7 @@ export class ProcessDefectLedgerService {
     const references = material ? await this.suppliers?.ledgerProfileReferences(tx, organizationId, [material]) ?? [] : [];
     const supplier = references.length === 1 ? references[0] : undefined;
     return {
-      version: record.version, eligible: record.responsibilityCategory === 'MATERIAL' && (materialId === undefined || !!material),
+      version: record.version, eligible: materialId === undefined ? record.responsibilityCategory === 'MATERIAL' : !!material,
       sourceLabel: record.externalRecordKey ?? record.id,
       analysisProgress: record.analysisProgress,
       analysisRevision: record.analysisRevision,
@@ -1222,7 +1222,6 @@ export class ProcessDefectLedgerService {
         if (!supplier) reject('PROCESS_DEFECT_SUPPLIER_INVALID', 400);
       }
       if ((!old || old.materialCode) && !item.materialCode) reject('PROCESS_DEFECT_MATERIALS_INVALID', 400);
-      if ((!old || old.supplierProfileId) && !item.supplierProfileId) reject('PROCESS_DEFECT_MATERIALS_INVALID', 400);
     }
     // Soft removal keeps each SQE conclusion attached to its historical material identity.
     const updateFields = new Set<ProcessDefectUpdateField>();

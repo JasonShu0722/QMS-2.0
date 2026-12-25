@@ -13,7 +13,8 @@ type Body = components['schemas']['CustomerLedgerCreateDto'] | components['schem
   components['schemas']['SupplierEightDDeadlineRequestDto'] | components['schemas']['SupplierEightDDeadlineDecisionDto'] | components['schemas']['SupplierEightDDeadlineCancelDto'] |
   components['schemas']['SupplierCopyPreviewInputDto'] | components['schemas']['SupplierCopyDraftInputDto'] |
   components['schemas']['CustomerLedgerDeleteDto'] | components['schemas']['CustomerLedgerBulkDeleteDto'] |
-  components['schemas']['CustomerLedgerBulkMaintenanceDto'] | components['schemas']['CustomerEightDSourcesDto'];
+  components['schemas']['CustomerLedgerBulkMaintenanceDto'] | components['schemas']['CustomerEightDSourcesDto'] |
+  components['schemas']['CustomerFailureAnalysisLifecycleDto'] | components['schemas']['CustomerLedgerMaintenanceUpdateDto'];
 type WriteMethod = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export const ledgerDenied = (cause: unknown) => cause instanceof ApiError && [401, 403].includes(cause.status ?? 0);
 

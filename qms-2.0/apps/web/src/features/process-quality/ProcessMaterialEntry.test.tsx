@@ -229,10 +229,21 @@ it.each([true, false])('allows notes and batch edits on legacy material without 
   expect(onIncompleteChange).toHaveBeenLastCalledWith(false);
 });
 
-it('requires the supplier profile for a new material even when a code and note are present', () => {
-  const { onIncompleteChange } = legacyBoard(false);
+it('allows saving a new material with only its code', () => {
+  const { onChange, onIncompleteChange } = legacyBoard(false);
   fireEvent.click(screen.getByRole('button', { name: '新增物料明细' }));
   fireEvent.change(screen.getByLabelText('物料编码 2'), { target: { value: 'NEW' } });
-  fireEvent.change(screen.getByLabelText('物料说明 2'), { target: { value: '新物料' } });
-  expect(onIncompleteChange).toHaveBeenLastCalledWith(true);
+  expect(onIncompleteChange).toHaveBeenLastCalledWith(false);
+  expect(onChange).toHaveBeenLastCalledWith({ defect: { materials: [{ materialCode: 'NEW', id: undefined }] } });
+});
+
+it('offers material master matches as the user types a name', async () => {
+  const { row } = editor();
+  const input = row.getByLabelText('物料编码 1');
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: '相似' } });
+  const match = await screen.findByText('相似-OTHER · 相似物料', { selector: '.ant-select-item-option-content' });
+  fireEvent.click(match);
+  expect(input).toHaveValue('相似-OTHER');
+  expect(row.getByLabelText('物料名称 1')).toHaveValue('相似物料');
 });

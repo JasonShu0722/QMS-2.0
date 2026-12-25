@@ -58,6 +58,40 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
   });
   afterAll(async () => prisma.$disconnect());
 
+  it('numbers RMA, creates one FA under concurrent requests, hides it on close, and restores it on reopen', async () => {
+    const record = await make({ defectDescription: 'FA lifecycle fixture' });
+    expect(record.complaintNumber).toMatch(/^ZX-RMA-\d{8}$/);
+    const open = () => ledger.failureAnalysisLifecycle(engineer, record.id, { action: 'OPEN' }, randomUUID(), randomUUID());
+    const [first, second] = await Promise.all([open(), open()]);
+    const faNumber = record.complaintNumber.replace('ZX-RMA-', 'ZX-FA-');
+    expect(first).toMatchObject({ faNumber, faOpen: true });
+    expect(second).toMatchObject({ faNumber, faOpen: true, version: first.version });
+    const results = () => ledger.list(engineer, { ...new CustomerLedgerListDto(), search: faNumber }, true);
+    await expect(results()).resolves.toMatchObject({ total: 1 });
+    await expect(ledger.failureAnalysisLifecycle(engineer, record.id, { action: 'CLOSE' }, randomUUID(), randomUUID())).resolves.toMatchObject({ faOpen: false, faNumber });
+    await expect(results()).resolves.toMatchObject({ total: 0 });
+    await expect(open()).resolves.toMatchObject({ faOpen: true, faNumber });
+    await expect(results()).resolves.toMatchObject({ total: 1 });
+    const { history } = await ledger.detail(engineer, record.id);
+    expect(history.slice(-3).map(event => event.content)).toEqual([
+      '登记客诉解析 · ' + faNumber, '关闭客诉解析 · ' + faNumber, '重新开启客诉解析 · ' + faNumber,
+    ]);
+  });
+
+  it('keeps an authorized case link for both removed and legacy-empty material IDs', async () => {
+    const record = await make({ defectDescription: 'Historical MFA source fixture' });
+    await ledger.failureAnalysisLifecycle(engineer, record.id, { action: 'OPEN' }, randomUUID(), randomUUID());
+    const refreshed = await ledger.detail(engineer, record.id);
+    await ledger.maintain(engineer, record.id, { stage: 'ANALYSIS', expectedVersion: refreshed.version, materials: [] }, randomUUID(), randomUUID());
+    for (const identity of [randomUUID(), record.id]) {
+      for (const lock of [true, false]) {
+        await expect(prisma.$transaction(tx => ledger.materialAnalysisFacts(tx, engineer, record.id, identity, lock)))
+          .resolves.toMatchObject({ eligible: false, sourceLabel: refreshed.faNumber, materialCode: null, materialName: null, supplierId: null, supplierName: null,
+            defectDescription: 'Historical MFA source fixture' });
+      }
+    }
+  });
+
   it('checks effective workflow positions independently for analysis and responsibility', async () => {
     const record = await make({ defectDescription: '分析岗位覆盖' });
     const [assignment] = await prisma.$queryRaw<{ position_id: string }[]>`SELECT position_id FROM user_positions WHERE id = ${assignmentId}::uuid`;

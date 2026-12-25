@@ -32,6 +32,7 @@ const rules = {
   '/app/process-quality/problems': 'problem-index:read',
   '/app/process-quality/shipment-reports': 'process-quality:defects:read',
   '/app/customer-quality': 'customer-quality:complaints:read',
+  '/app/customer-quality/analyses': 'customer-quality:complaints:read',
   '/app/customer-quality/problems': 'problem-index:read',
   '/app/new-product-quality': 'new-product-quality:projects:read',
   '/app/new-product-quality/problems': 'problem-index:read',

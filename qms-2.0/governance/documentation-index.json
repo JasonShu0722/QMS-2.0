@@ -550,7 +550,7 @@
           },
           {
             "path": "apps/web/src/i18n/Language.tsx",
-            "sha256": "f7d8f2302b1a9ab6be5a660e5c0b411f301afbf74ccc7ae221086779bb3e5937"
+            "sha256": "9a82602fe72ae2bdbb7edadf3522a5741c090394f44effb3f281a79cfed1908e"
           },
           {
             "path": "apps/web/component-project-preview.html",
@@ -646,7 +646,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "59fe8d08533bc74ccccfdc2242fe0549922c5039238d5f19374e473eef71605c"
+            "sha256": "78e208341772016ec57e58f364d18c84a21284aa9276902cd65fea2f30120f6a"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
@@ -658,11 +658,11 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-detail.tsx",
-            "sha256": "4f5ba01774dc78e4591c5026dc449ebd832113e5bc69b436cdbdb37036b70e49"
+            "sha256": "7fdc6363db528ca00b4520bffd99d0d3f60416f99f6407ec800b24c50ab264c4"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-write.ts",
-            "sha256": "f9bbacb91226906e13ec039932b00882469a348f5ddf5c42af8651f2a4bffded"
+            "sha256": "5ab7620a4b7d0f4f0e281bec6ba379b5ab69586af8ab2328aa468d8044a486fb"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-editor.tsx",
@@ -738,7 +738,7 @@
           },
           {
             "path": "apps/web/src/layouts/InternalLayout.tsx",
-            "sha256": "4c27c83b5cfdc49cbc9c7137b02fb600b37486b135b472a288ad39e06fabd101"
+            "sha256": "f1471e8cadae79171938e2ea434f4bc0663211a6a010515a4173c62b4cc4f84a"
           },
           {
             "path": "apps/web/src/layouts/sidebarState.ts",
@@ -830,11 +830,11 @@
           },
           {
             "path": "apps/web/src/features/supplier-incoming/IncomingDefectLedgerPage.tsx",
-            "sha256": "7819c4538a1d908171f0ab2d4a5e1c43f3117712add8c484d16af37b444ed938"
+            "sha256": "f30eb3cd92873bbb54b4e394ceb0fb3f6139ff30eba6512b47e85c6ec84c799b"
           },
           {
             "path": "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx",
-            "sha256": "00ca166930ec3bf2e2e8ef3135e3191aa4d67302a903bbc9329b914a258b59d2"
+            "sha256": "3ecc37284424871ca12ac680d3a2d5739875c5730f82d8229746d3e59b222d62"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-import-panel.tsx",
