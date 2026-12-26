@@ -15,7 +15,7 @@ import { ProcessProblemDeadlines, ProcessProblemTitle, processSummaryValue } fro
 import { useEightDSeverityText } from '../process-eight-d/eight-d';
 import { EightDRiskBadge } from '../internal-eight-d/EightDRiskBadge';
 import { useFollowupDeletion } from './FollowupDeletion';
-import { normalizeBoardFilters, ProblemBoardFilters, problemDomains, problemLabel, problemStatusLabels, problemTypes, type ProblemBoardField } from './ProblemBoardFilters';
+import { auditSeverityLabels, normalizeBoardFilters, ProblemBoardFilters, problemDomains, problemLabel, problemStatusLabels, problemTypes, type ProblemBoardField } from './ProblemBoardFilters';
 import { emptyFollowupGroup, followupFields, followupFilterError, followupMaxItems, followupOperators, followupSeverities, followupStageGroups, followupStageLabel, normalizeFollowupFilters, toServerFollowupFilters, withoutValue, type FollowupCondition, type FollowupField, type FollowupGroup } from './process-followup-filters';
 import {
   createProblemView,
@@ -563,7 +563,11 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
       domainCode: { title: t('领域'), dataIndex: 'domainCode', render: (value: string) => t(problemLabel(problemDomains, value, '未识别领域')) },
       problemType: { title: t('问题类型'), dataIndex: 'problemType', render: (value: string) => t(problemLabel(problemTypes, value, '未识别类型')) },
       status: { title: t('状态'), dataIndex: 'status', render: (value: ProblemStatus) => <Tag>{t(problemLabel(statusLabels, value, '未识别状态'))}</Tag> },
-      severity: { title: t('风险'), dataIndex: 'severity', render: (value: string) => board ? <EightDRiskBadge severity={value} /> : followupSeverities.find(severity => severity === value) ? severityText(value as typeof followupSeverities[number]) : value },
+      severity: { title: t('风险'), dataIndex: 'severity', render: (value: string, item) => {
+        if (!board) return followupSeverities.find(severity => severity === value) ? severityText(value as typeof followupSeverities[number]) : value;
+        const auditLabel = item.domainCode === 'audit-management' ? problemLabel(auditSeverityLabels, value, '') : '';
+        return auditLabel ? <Tag color={value === 'CRITICAL' ? 'error' : value === 'MAJOR' ? 'warning' : 'gold'}>{t(auditLabel)}</Tag> : <EightDRiskBadge severity={value} />;
+      } },
       responsibleParty: { title: t(processQuality ? '责任科室' : '责任方'), dataIndex: 'responsibleParty', render: (_, item) => processSummaryValue(item.summary, 'responsibleSectionName') || processSummaryValue(item.summary, 'supplierName') || (board ? t('未记录') : '—') },
       ownerId: { title: t('负责人'), dataIndex: 'ownerId', render: (_, item) => processSummaryValue(item.summary, 'ownerName') || (board ? t(item.ownerId ? '未记录' : '未分配') : '—') },
       dueAt: { title: t(processQuality ? '问题截止时间' : '截止时间'), dataIndex: 'dueAt', render: (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString(locale) : '—' },

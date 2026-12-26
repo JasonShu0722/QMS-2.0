@@ -46,6 +46,7 @@ export const problemCenterTranslations: Record<string, string> = {
   '未识别领域': 'Unknown domain', '未识别类型': 'Unknown problem type', '未识别状态': 'Unknown status',
   '客诉': 'Customer complaint', '制程不良': 'Process defect', '来料不良': 'Incoming defect', '新品不良': 'New product defect',
   '新品问题': 'New product issue', '审核不符合项': 'Audit nonconformity', '8D 问题': '8D issue',
+  '轻微不符合': 'Minor nonconformity', '严重不符合': 'Major nonconformity', '危急不符合': 'Critical nonconformity',
   '已应用旧视图的筛选条件': 'Filters from this saved view are active', '清除旧筛选': 'Clear those filters',
   '选择视图': 'Select a view',
 };

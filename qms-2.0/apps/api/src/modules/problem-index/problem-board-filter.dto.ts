@@ -10,7 +10,7 @@ const dates = ['GTE', 'LTE', 'AFTER', 'BEFORE', ...equality] as const;
 const operators = { domainCode: equality, problemType: equality, status: equality, severity: equality, responsibleSectionName: names, ownerName: names, dueAt: dates };
 const fields = Object.keys(operators);
 const logic = ['ALL', 'ANY'] as const;
-const severities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+const severities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL', 'MINOR', 'MAJOR'] as const;
 
 @ValidatorConstraint({ name: 'problemBoardFilterValue' })
 class ProblemBoardFilterValue implements ValidatorConstraintInterface {

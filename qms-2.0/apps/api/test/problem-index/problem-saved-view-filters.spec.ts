@@ -44,6 +44,12 @@ it('rejects board deadline filters without a time zone', () => {
   expect(errors({ boardFilters })).toHaveLength(1);
 });
 
+it.each(['MINOR', 'MAJOR', 'CRITICAL'])('accepts audit severity %s in the board and its saved views', value => {
+  const boardFilters = { logic: 'ALL', items: [{ field: 'severity', operator: 'EQ', value }] };
+  expect(parseProblemBoardFilters(JSON.stringify(boardFilters))).toEqual(boardFilters);
+  expect(errors({ boardFilters })).toEqual([]);
+});
+
 it.each([
   { field: 'search', operator: 'CONTAINS', value: '划伤' },
   { field: 'stage', operator: 'CONTAINS', value: 'ANALYSIS' },

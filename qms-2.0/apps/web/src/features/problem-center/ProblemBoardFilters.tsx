@@ -12,6 +12,7 @@ export type ProblemBoardField = Condition['field'];
 export const problemDomains = { 'customer-quality': '客户质量', 'process-quality': '制程质量', 'supplier-quality': '供应商质量', 'new-product-quality': '新品质量', 'audit-management': '审核管理' } as const;
 export const problemTypes = { CUSTOMER_COMPLAINT: '客诉', PROCESS_DEFECT: '制程不良', INCOMING_DEFECT: '来料不良', NEW_PRODUCT_DEFECT: '新品不良', NEW_PRODUCT_ISSUE: '新品问题', AUDIT_NC: '审核不符合项', EIGHT_D: '8D 问题', BRIEF: '简报' } as const;
 export const problemStatusLabels = { OPEN: '待处理', IN_PROGRESS: '处理中', PENDING: '等待中', RESOLVED: '已解决', CLOSED: '已关闭', ARCHIVED: '已归档' } as const;
+export const auditSeverityLabels = { MINOR: '轻微不符合', MAJOR: '严重不符合', CRITICAL: '危急不符合' } as const;
 const fields = { domainCode: '领域', problemType: '问题类型', status: '状态', severity: '风险', responsibleSectionName: '责任方', ownerName: '负责人', dueAt: '截止时间' } satisfies Record<ProblemBoardField, string>;
 const empty: ProblemBoardGroup = { logic: 'ALL', items: [] };
 const maxItems = 10;
@@ -47,6 +48,10 @@ export function ProblemBoardFilters({ group, overdue, hasLegacyFilters, disabled
 }) {
   const { t, locale } = useLanguage();
   const severity = useEightDSeverityText();
+  const severityOptions = [
+    ...followupSeverities.map(value => [value, value === 'CRITICAL' ? severity(value) + ' / ' + t(auditSeverityLabels.CRITICAL) : severity(value)]),
+    ['MINOR', t(auditSeverityLabels.MINOR)], ['MAJOR', t(auditSeverityLabels.MAJOR)],
+  ];
   const [active, setActive] = useState<ProblemBoardField | 'toolbar'>();
   const [draft, setDraft] = useState<ProblemBoardGroup>(empty);
   const [overdueDraft, setOverdueDraft] = useState(false);
@@ -85,7 +90,7 @@ export function ProblemBoardFilters({ group, overdue, hasLegacyFilters, disabled
           const { field, operator } = item;
           const fieldOptions = (Object.entries(fields) as [ProblemBoardField, string][]).filter(([key]) => active === 'toolbar' || key === active);
           const choices = field === 'domainCode' ? Object.entries(problemDomains) : field === 'problemType' ? Object.entries(problemTypes) : field === 'status' ? Object.entries(problemStatusLabels) : undefined;
-          const options = field === 'severity' ? followupSeverities.map(value => [value, severity(value)]) : choices?.map(([value, label]) => [value, t(label)]);
+          const options = field === 'severity' ? severityOptions : choices?.map(([value, label]) => [value, t(label)]);
           const valueLabel = t('筛选值') + ' ' + (index + 1);
           return <LedgerFilterCondition key={index} index={index} field={field} fields={fieldOptions.map(([key, label]) => [key, t(label)])} operator={operator}
             operators={followupOperators(field === 'domainCode' || field === 'problemType' ? 'status' : field).map(([value, label]) => [value, t(label)])} label={t}

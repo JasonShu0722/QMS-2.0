@@ -48,7 +48,7 @@
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
-      "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "936120cab88c99f787d8b5ca807325ba5ec5c2f1ced64782e3961d849d133da8",
+      "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "b9babfb834bd0525bb6b9f769e26d1c14347313776cc88ecbc07251e94cf4177",
       "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "23d908c96248bff2b028a2b3cab968d7638b56ad2ebab7b69bcec47c5fd860b4",
       "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "3ecc37284424871ca12ac680d3a2d5739875c5730f82d8229746d3e59b222d62",
       "apps/web/src/features/process-quality/ProcessEightDIssueDrawer.tsx": "b062f9258dd29248d3b3fe91361b94caad60bb86038a5488b87b845997bd2d86",
@@ -79,7 +79,7 @@
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
-      "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "936120cab88c99f787d8b5ca807325ba5ec5c2f1ced64782e3961d849d133da8",
+      "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "b9babfb834bd0525bb6b9f769e26d1c14347313776cc88ecbc07251e94cf4177",
       "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "23d908c96248bff2b028a2b3cab968d7638b56ad2ebab7b69bcec47c5fd860b4",
       "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "7b34c2d5ae3de5058a61c651ece02b23fec94defb1205e5ef0812be2a7b8a7fe",
       "apps/api/src/modules/customer-quality/customer-eight-d.service.ts": "0621016f3d8c9c94855a16e87b8f5ef0d2151ea01ffbb74fa994e143458d72da"

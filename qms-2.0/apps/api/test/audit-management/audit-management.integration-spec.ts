@@ -4,6 +4,12 @@ import { PrismaService } from '../../src/database/prisma.service.js';
 import { AdminMutationService } from '../../src/common/security/admin-mutation.service.js';
 import { AuditLogService } from '../../src/modules/audit-log/audit-log.service.js';
 import { AuditManagementService } from '../../src/modules/audit-management/audit-management.service.js';
+import { DomainProblemReadAdapter } from '../../src/modules/problem-index/domain-problem-read.adapter.js';
+import { NumberingService } from '../../src/modules/problem-index/numbering.service.js';
+import { ProblemDomainRegistry } from '../../src/modules/problem-index/problem-domain-registry.js';
+import { ProblemIndexService } from '../../src/modules/problem-index/problem-index.service.js';
+import { ProblemQueryService } from '../../src/modules/problem-index/problem-query.service.js';
+import { OutboxService } from '../../src/modules/task-notification/outbox.service.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || new URL(databaseUrl).port === '55440') {
@@ -44,6 +50,33 @@ describe('audit management PostgreSQL invariants', () => {
   });
 
   afterAll(async () => prisma.$disconnect());
+
+  it('filters actual audit nonconformities by severity through the problem board', async () => {
+    const readPermission = await prisma.permission.findUniqueOrThrow({ where: { code: 'problem-index:read' } });
+    await prisma.rolePermission.create({ data: { roleId, permissionId: readPermission.id } });
+    const numbering = new NumberingService(prisma);
+    await numbering.publishRuleVersion({ organizationId, ruleCode: 'PROBLEM', pattern: '{CODE}-{YYMM}-{SEQ3}' });
+    const index = new ProblemIndexService(prisma, numbering, audit, new OutboxService(prisma));
+    const auditWithProblemIndex = new AuditManagementService(prisma, mutations, audit, index);
+    const board = new ProblemQueryService(prisma, new ProblemDomainRegistry([new DomainProblemReadAdapter({
+      domainCode: 'audit-management', sourceType: 'audit-nc', permission: 'audit-management:read', label: '审核不符合项',
+    })]));
+    const severities = ['MINOR', 'MAJOR', 'CRITICAL'] as const;
+    const template = await auditWithProblemIndex.createTemplate(actor, { name: '审核严重度', auditType: 'PRODUCT', definition: { items: severities.map(key => ({ key, text: key })) } }, randomUUID(), randomUUID());
+    const published = await auditWithProblemIndex.publishTemplate(actor, template.id, 1, randomUUID(), randomUUID());
+    const plan = await auditWithProblemIndex.createPlan(actor, { year: 2026, title: '严重度筛选', auditType: 'PRODUCT', plannedStart: '2026-10-01T00:00:00.000Z', plannedEnd: '2026-10-31T00:00:00.000Z' }, randomUUID(), randomUUID());
+    const execution = await auditWithProblemIndex.createExecution(actor, plan.id, published.versionId, randomUUID(), randomUUID());
+    const findings = new Map<string, string>();
+    for (const severity of severities) {
+      const result = await auditWithProblemIndex.recordChecklistResult(actor, execution.id, { itemKey: severity, result: 'NG' }, randomUUID(), randomUUID());
+      const finding = await auditWithProblemIndex.createNcFromNg(actor, execution.id, result.id, { severity, duePolicyVersion: 'AUDIT-SLA-2026.1', calendarVersion: 'CN-WORKDAY-2026.1', dueBusinessDays: severity === 'CRITICAL' ? 7 : 30 }, randomUUID(), randomUUID());
+      findings.set(severity, finding.id);
+    }
+    for (const severity of severities) {
+      const page = await board.list(actor, { filters: JSON.stringify({ logic: 'ALL', items: [{ field: 'severity', operator: 'EQ', value: severity }] }) });
+      expect(page).toMatchObject({ total: 1, items: [{ sourceId: findings.get(severity), severity }] });
+    }
+  });
 
   it('refuses an NC deadline without a registered immutable calendar policy', async () => {
     const template = await service.createTemplate(actor, { name: '期限政策', auditType: 'PRODUCT', definition: { items: [{ key: 'P1', text: '符合' }] } }, randomUUID(), randomUUID());

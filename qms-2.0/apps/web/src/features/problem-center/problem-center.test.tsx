@@ -130,6 +130,28 @@ it('filters from a column by displayed business values while sending the selecte
   await waitFor(() => expect(api.getProblemIndex).toHaveBeenLastCalledWith(expect.objectContaining({ filters: JSON.stringify({ logic: 'ALL', items: [{ field: 'domainCode', operator: 'EQ', value: 'customer-quality' }] }) }), expect.any(AbortSignal)));
 });
 
+it('shows audit severities in their own terminology and filters by the stored value', async () => {
+  vi.mocked(api.getProblemIndex).mockResolvedValue({ ...emptyPage, total: 4, items: [
+    ...['MINOR', 'MAJOR', 'CRITICAL'].map(severity => ({ ...problem(severity, 'AUDIT-' + severity),
+      domainCode: 'audit-management', problemType: 'AUDIT_NC', severity })),
+    { ...problem('eight-d', '8D-CRITICAL'), domainCode: 'customer-quality', problemType: 'CUSTOMER_COMPLAINT', severity: 'CRITICAL' },
+  ] });
+  renderPage();
+  for (const [number, label] of [['AUDIT-MINOR', '轻微不符合'], ['AUDIT-MAJOR', '严重不符合'], ['AUDIT-CRITICAL', '危急不符合'], ['8D-CRITICAL', '重大风险']]) {
+    const row = (await screen.findByRole('link', { name: number })).closest('tr')!;
+    expect(within(row).getByText(label)).toBeVisible();
+  }
+
+  fireEvent.click(screen.getByRole('button', { name: '按风险筛选' }));
+  const panel = await screen.findByRole('dialog', { name: '筛选面板' });
+  const value = within(panel).getByLabelText('筛选值 1');
+  expect(within(value).getByRole('option', { name: '严重不符合' })).toHaveValue('MAJOR');
+  expect(within(value).getByRole('option', { name: '重大风险 / 危急不符合' })).toHaveValue('CRITICAL');
+  fireEvent.change(value, { target: { value: 'MAJOR' } });
+  fireEvent.click(within(panel).getByRole('button', { name: '应用筛选' }));
+  await waitFor(() => expect(api.getProblemIndex).toHaveBeenLastCalledWith(expect.objectContaining({ filters: JSON.stringify({ logic: 'ALL', items: [{ field: 'severity', operator: 'EQ', value: 'MAJOR' }] }) }), expect.any(AbortSignal)));
+});
+
 it.each([
   { processQuality: true }, { eightDDomain: 'customer-quality' }, { eightDDomain: 'new-product-quality' },
 ] as const)('only exposes follow-up selection for an allowed target organization (%j)', async props => {
