@@ -26,6 +26,8 @@ export class ProblemIndexQueryDto extends ProblemScopeQueryDto {
   @ApiPropertyOptional({ maxLength: 32 }) @IsOptional() @IsString() @MaxLength(32) severity?: string;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() ownerId?: string;
   @ApiPropertyOptional({ maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) search?: string;
+  @ApiPropertyOptional({ type: String, maxLength: PROCESS_FOLLOWUP_FILTER_MAX_LENGTH, description: 'ProblemBoardFiltersDto 的 JSON 字符串。' })
+  @ValidateIf((_object, value) => value !== undefined) @IsString() @MaxLength(PROCESS_FOLLOWUP_FILTER_MAX_LENGTH) filters?: string;
   @ApiPropertyOptional({ format: 'date-time' }) @IsOptional() @IsDateString({ strict: true }) @Matches(/T.*(?:Z|[+-]\d{2}:\d{2})$/) dueFrom?: string;
   @ApiPropertyOptional({ format: 'date-time' }) @IsOptional() @IsDateString({ strict: true }) @Matches(/T.*(?:Z|[+-]\d{2}:\d{2})$/) dueTo?: string;
   @ApiPropertyOptional({ format: 'date-time' }) @IsOptional() @IsDateString({ strict: true }) @Matches(/T.*(?:Z|[+-]\d{2}:\d{2})$/) overdueAt?: string;

@@ -14,6 +14,8 @@ export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 export const scopedLedger = (path: string, organizationId?: string) => organizationId ? `${path}${path.includes('?') ? '&' : '?'}organizationId=${encodeURIComponent(organizationId)}` : path;
 export const candidateLabel = (candidate: LedgerCandidate) => personLabel(candidate, true);
 export const typeLabel = (value: string | null) => value === 'ZERO_KM' ? '零公里' : value === 'AFTER_SALES' ? '售后' : '待补正';
+export const analysisStatusChoices = [['PENDING', '待解析'], ['IN_PROGRESS', '解析中'], ['COMPLETED', '解析完成']] as const;
+export const analysisStatusLabel = (value: string | null | undefined) => analysisStatusChoices.find(([status]) => status === value)?.[1] ?? '待解析';
 export const stageLabel = (value: LedgerItem['stage']) => value === 'NEW_PRODUCT' ? '新品' : value === 'MASS_PRODUCTION' ? '量产' : value === 'DISCONTINUED' ? '停产' : '阶段待匹配';
 export const ledgerMappedProject = (mapping: LedgerItem['mapping']) => mapping?.outcome !== 'inactive' && mapping?.project?.status === 'ACTIVE' ? mapping.project : null;
 export function ledgerProjectLabel(record: LedgerItem) {
@@ -33,8 +35,9 @@ export function ledgerConflicts<T extends object>(before: T, draft: T, latest: T
 }
 export function LedgerConflicts({ conflicts, confirmed, onConfirm, disabled }: { conflicts: LedgerConflict[]; confirmed: boolean; onConfirm: (value: boolean) => void; disabled: boolean }) {
   if (!conflicts.length) return null;
-  const labels: Record<string, string> = { investigation: '调查情况', courierNumber: '快递单号', receivedOn: '收件日期', customerId: '关联客户', qualityEngineerAssignmentId: '实际跟进质量工程师' };
-  return <section aria-label="字段冲突核对"><Alert type="warning" title="同一字段已被修改，请核对原值、服务器新值及本地草稿后明确确认。" /><dl className="customer-ledger-facts">{conflicts.map(conflict => <div key={conflict.field}><dt>{ledgerFields.find(([key]) => key === conflict.field)?.[1] ?? labels[conflict.field] ?? conflict.field}</dt><dd className="customer-ledger-raw"><div>原：{rawText(conflict.before) || '（空）'}</div><div>服务器：{rawText(conflict.latest) || '（空）'}</div><div>本地：{rawText(conflict.local) || '（空）'}</div></dd></div>)}</dl><label><input type="checkbox" aria-label="确认保留本地冲突值" checked={confirmed} disabled={disabled} onChange={event => onConfirm(event.target.checked)} />确认保留本地冲突值</label></section>;
+  const labels: Record<string, string> = { investigation: '调查情况', courierNumber: '快递单号', receivedOn: '收件日期', customerId: '关联客户', qualityEngineerAssignmentId: '实际跟进质量工程师', faOpen: '是否启动客诉解析', analysisStatus: '解析状态' };
+  const display = (field: string, value: unknown) => field === 'faOpen' ? value ? '是' : '否' : field === 'analysisStatus' ? analysisStatusLabel(rawText(value)) : rawText(value) || '（空）';
+  return <section aria-label="字段冲突核对"><Alert type="warning" title="同一字段已被修改，请核对原值、服务器新值及本地草稿后明确确认。" /><dl className="customer-ledger-facts">{conflicts.map(conflict => <div key={conflict.field}><dt>{ledgerFields.find(([key]) => key === conflict.field)?.[1] ?? labels[conflict.field] ?? conflict.field}</dt><dd className="customer-ledger-raw"><div>原：{display(conflict.field, conflict.before)}</div><div>服务器：{display(conflict.field, conflict.latest)}</div><div>本地：{display(conflict.field, conflict.local)}</div></dd></div>)}</dl><label><input type="checkbox" aria-label="确认保留本地冲突值" checked={confirmed} disabled={disabled} onChange={event => onConfirm(event.target.checked)} />确认保留本地冲突值</label></section>;
 }
 const warningLabels: Record<string, string> = {
   INVALID_VALUE: '格式无效，规范值为空（不参与计算）', BEFORE_PRODUCTION: '发生日期早于生产日期，不计算服务月数 / MIS',

@@ -15,6 +15,7 @@ import { ProcessProblemDeadlines, ProcessProblemTitle, processSummaryValue } fro
 import { useEightDSeverityText } from '../process-eight-d/eight-d';
 import { EightDRiskBadge } from '../internal-eight-d/EightDRiskBadge';
 import { useFollowupDeletion } from './FollowupDeletion';
+import { auditSeverityLabels, normalizeBoardFilters, ProblemBoardFilters, problemDomains, problemLabel, problemStatusLabels, problemTypes, type ProblemBoardField } from './ProblemBoardFilters';
 import { emptyFollowupGroup, followupFields, followupFilterError, followupMaxItems, followupOperators, followupSeverities, followupStageGroups, followupStageLabel, normalizeFollowupFilters, toServerFollowupFilters, withoutValue, type FollowupCondition, type FollowupField, type FollowupGroup } from './process-followup-filters';
 import {
   createProblemView,
@@ -46,6 +47,10 @@ type ErrorState = { message: string; traceId?: string; code?: string };
 const statuses: ProblemStatus[] = ['OPEN', 'IN_PROGRESS', 'PENDING', 'RESOLVED', 'CLOSED', 'ARCHIVED'];
 const sortFields: ProblemSort['sortBy'][] = ['createdAt', 'updatedAt', 'dueAt', 'reportNumber', 'status', 'severity'];
 const allColumns: ColumnKey[] = ['reportNumber', 'title', 'domainCode', 'problemType', 'status', 'severity', 'responsibleParty', 'ownerId', 'dueAt', 'updatedAt'];
+const boardColumns = [...allColumns, 'processStage'] satisfies LayoutKey[];
+const boardHeaderFilters: Partial<Record<LayoutKey, ProblemBoardField>> = {
+  domainCode: 'domainCode', problemType: 'problemType', status: 'status', severity: 'severity', responsibleParty: 'responsibleSectionName', ownerId: 'ownerName', dueAt: 'dueAt',
+};
 const processColumns = ['reportNumber', 'title', 'processStage', 'severity', 'responsibleParty', 'ownerId', 'dueAt', 'updatedAt'] satisfies LayoutKey[];
 const processHeaderFilters: Partial<Record<LayoutKey, FollowupField>> = {
   processStage: 'stage', severity: 'severity', responsibleParty: 'responsibleSectionName', ownerId: 'ownerName', dueAt: 'dueAt',
@@ -69,14 +74,12 @@ const defaultConfiguration: ProblemViewConfiguration = {
   visibleColumns: [...allColumns],
   columnOrder: [...allColumns],
 };
-function normalizeColumnLayout(input: unknown, processOnly: boolean): ColumnLayout {
-  const columns = processOnly ? processColumns : allColumns;
+function normalizeColumnLayout(input: unknown, processOnly: boolean, board: boolean): ColumnLayout {
+  const columns = processOnly ? processColumns : board ? boardColumns : allColumns;
   const normalized = normalizePreferences(input ?? (processOnly ? { order: processColumns, visible: processColumns.slice(0, -1) } : undefined), columns);
   return { order: normalized.order as LayoutKey[], visible: normalized.visible as LayoutKey[] };
 }
-const statusLabels: Record<ProblemStatus, string> = {
-  OPEN: '待处理', IN_PROGRESS: '处理中', PENDING: '等待中', RESOLVED: '已解决', CLOSED: '已关闭', ARCHIVED: '已归档',
-};
+const statusLabels = problemStatusLabels;
 const sortLabels: Record<ProblemSort['sortBy'], string> = {
   createdAt: '创建时间', updatedAt: '更新时间', dueAt: '截止时间', reportNumber: '报告编号', status: '状态', severity: '严重度',
 };
@@ -102,14 +105,15 @@ function normalizeFilters(filters: ProblemFilters): ProblemFilters {
   return normalized;
 }
 
-function normalizeConfiguration(configuration: ProblemViewConfiguration): ProblemViewConfiguration {
-  const visibleColumns = allColumns.filter((column) => configuration.visibleColumns.includes(column));
-  const ordered = configuration.columnOrder.filter((column, index, source) => allColumns.includes(column as ColumnKey) && source.indexOf(column) === index);
-  const columnOrder = [...ordered, ...allColumns.filter((column) => !ordered.includes(column))];
+function normalizeConfiguration(configuration: ProblemViewConfiguration, board: boolean): ProblemViewConfiguration {
+  const available = board ? boardColumns : allColumns;
+  const visibleColumns = available.filter((column) => configuration.visibleColumns.includes(column));
+  const ordered = configuration.columnOrder.filter((column, index, source) => available.some(key => key === column) && source.indexOf(column) === index);
+  const columnOrder = [...ordered, ...available.filter((column) => !ordered.includes(column))];
   const sortBy = sortFields.includes(configuration.sort.sortBy) ? configuration.sort.sortBy : defaultConfiguration.sort.sortBy;
   return {
     schemaVersion: 1,
-    filters: normalizeFilters(configuration.filters),
+    filters: { ...normalizeFilters(configuration.filters), ...(board ? { boardFilters: normalizeBoardFilters(configuration.filters.boardFilters) } : {}) },
     sort: { sortBy, sortDirection: configuration.sort.sortDirection === 'asc' ? 'asc' : 'desc' },
     visibleColumns: visibleColumns.length ? visibleColumns : ['reportNumber'],
     columnOrder,
@@ -139,7 +143,7 @@ type EightDDomain = 'customer-quality' | 'new-product-quality';
 export function ProblemCenterPage({ processQuality = false, eightDDomain }: { processQuality?: boolean; eightDDomain?: EightDDomain }) {
   const [searchParams] = useSearchParams();
   const session = useWorkTabsStore(state => state.sessionScope);
-  const explicitOrganization = searchParams.get('organizationId')?.trim() ?? '';
+  const explicitOrganization = processQuality || eightDDomain ? searchParams.get('organizationId')?.trim() ?? '' : '';
   const scope = `${session}:${explicitOrganization || 'session-primary-organization'}`;
   const path = eightDDomain === 'customer-quality' ? customerFollowupPath : processQuality && !eightDDomain ? processFollowupPath : undefined;
   const receiptSearch = path === customerFollowupPath ? searchParams.get('search')?.trim().slice(0, 100) || '' : '';
@@ -150,6 +154,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   const customerFollowup = eightDDomain === 'customer-quality';
   const compactFollowup = processOnly || customerFollowup;
   const processQuality = compactFollowup || !!eightDDomain;
+  const board = !processQuality;
   const followupTitle = customerFollowup ? '客诉问题跟进' : eightDDomain === 'new-product-quality' ? '新品问题跟进' : '制程问题跟进';
   const sectionLabel = customerFollowup ? '责任科室' : '责任板块';
   const { locale, t } = useLanguage();
@@ -167,7 +172,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   const [searchInput, setSearchInput] = useState(restored?.filters.search ?? '');
   const [sort, setSort] = useState<ProblemSort>(restored?.sort ?? defaultConfiguration.sort);
   const [draftSort, setDraftSort] = useState(sort);
-  const [viewLayout, setViewLayout] = useState<ColumnLayout>(() => normalizeColumnLayout(undefined, compactFollowup));
+  const [viewLayout, setViewLayout] = useState<ColumnLayout>(() => normalizeColumnLayout(undefined, compactFollowup, board));
   const [page, setPage] = useState(restored?.page ?? 1);
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
@@ -185,6 +190,9 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   const [resultError, setResultError] = useState<ErrorState>();
   const [resultLoading, setResultLoading] = useState(false);
   const [views, setViews] = useState<ProblemView[]>([]);
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const viewsTrigger = useRef<HTMLButtonElement>(null);
+  const viewsSelect = useRef<HTMLSelectElement>(null);
   const [viewTotal, setViewTotal] = useState(0);
   const [viewOffset, setViewOffset] = useState(0);
   const [viewsError, setViewsError] = useState<ErrorState>();
@@ -193,7 +201,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   const ledgerScope = useLedgerScope(organizationId);
   const layoutKey = organizationId ? preferenceKey(ledgerScope, ledgerId, 'columns', 'default-layout') : undefined;
   const layoutStateKey = layoutKey ?? JSON.stringify([ledgerScope, ledgerId, 'default-layout']);
-  const [defaultLayout, setDefaultLayout] = usePreference(layoutKey, ledgerScope.sessionScope, input => normalizeColumnLayout(input, compactFollowup), layoutStateKey);
+  const [defaultLayout, setDefaultLayout] = usePreference(layoutKey, ledgerScope.sessionScope, input => normalizeColumnLayout(input, compactFollowup, board), layoutStateKey);
   const activeLayout = useRef({ key: layoutStateKey, viewId: selectedViewId, value: defaultLayout });
   activeLayout.current = { key: layoutStateKey, viewId: selectedViewId, value: defaultLayout };
   const { order: columnOrder, visible: visibleColumns } = selectedViewId ? viewLayout : defaultLayout;
@@ -306,6 +314,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
         ...(serverFilters ? { filters: JSON.stringify(serverFilters) } : {}), ...sort };
     }
     const value: ProblemQuery = { organizationId, page, pageSize, ...normalizeFilters(appliedFilters), ...sort };
+    if (board && appliedFilters.boardFilters) value.filters = JSON.stringify(appliedFilters.boardFilters);
     if (processQuality) {
       value.domainCode = eightDDomain ?? 'process-quality';
       if (eightDDomain) {
@@ -316,7 +325,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
       value.responseForm = 'EIGHT_D';
     }
     return value;
-  }, [appliedFilters, organizationId, page, pageSize, sort, compactFollowup, processQuality, eightDDomain, accessLost]);
+  }, [appliedFilters, organizationId, page, pageSize, sort, compactFollowup, processQuality, eightDDomain, accessLost, board]);
 
   useEffect(() => {
     if (!query || processQuality && !scopeActive.current) return;
@@ -374,7 +383,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   }), [columnOrder, filters, sort, visibleColumns, eightDDomain]);
 
   const applyConfiguration = (next: ProblemViewConfiguration, name?: string) => {
-    const normalized = normalizeConfiguration(next);
+    const normalized = normalizeConfiguration(next, board);
     const nextFilters = normalized.filters;
     const nextSort = normalized.sort;
     setFilters(nextFilters);
@@ -551,13 +560,17 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
     const definitions: Record<ColumnKey, TableColumnsType<ProblemItem>[number]> = {
       reportNumber: { title: t('报告编号'), dataIndex: 'reportNumber', render: (value: string, item) => reportLink(item, value) },
       title: { title: t('标题'), dataIndex: ['summary', 'title'], render: (value: string, item) => processQuality ? <ProcessProblemTitle summary={item.summary} /> : value },
-      domainCode: { title: t('领域'), dataIndex: 'domainCode' },
-      problemType: { title: t('问题类型'), dataIndex: 'problemType' },
-      status: { title: t('状态'), dataIndex: 'status', render: (value: ProblemStatus) => <Tag>{t(statusLabels[value] ?? value)}</Tag> },
-      severity: { title: t(processQuality ? '风险' : '严重度'), dataIndex: 'severity', render: (value: string) => processQuality && (value === 'LOW' || value === 'MEDIUM' || value === 'HIGH' || value === 'CRITICAL') ? severityText(value) : value },
-      responsibleParty: { title: t(processQuality ? '责任科室' : '责任方'), dataIndex: 'responsibleParty', render: (value: string | null, item) => (processQuality ? processSummaryValue(item.summary, 'responsibleSectionName') : value) || '—' },
-      ownerId: { title: t(processQuality ? '负责人' : '负责人 ID'), dataIndex: 'ownerId', render: (value: string | null, item) => (processQuality ? processSummaryValue(item.summary, 'ownerName') : value) || '—' },
-      dueAt: { title: t(processQuality ? '问题截止时间' : '截止时间'), dataIndex: 'dueAt', render: (value: string | null) => value ? new Date(value).toLocaleString(locale) : '—' },
+      domainCode: { title: t('领域'), dataIndex: 'domainCode', render: (value: string) => t(problemLabel(problemDomains, value, '未识别领域')) },
+      problemType: { title: t('问题类型'), dataIndex: 'problemType', render: (value: string) => t(problemLabel(problemTypes, value, '未识别类型')) },
+      status: { title: t('状态'), dataIndex: 'status', render: (value: ProblemStatus) => <Tag>{t(problemLabel(statusLabels, value, '未识别状态'))}</Tag> },
+      severity: { title: t('风险'), dataIndex: 'severity', render: (value: string, item) => {
+        if (!board) return followupSeverities.find(severity => severity === value) ? severityText(value as typeof followupSeverities[number]) : value;
+        const auditLabel = item.domainCode === 'audit-management' ? problemLabel(auditSeverityLabels, value, '') : '';
+        return auditLabel ? <Tag color={value === 'CRITICAL' ? 'error' : value === 'MAJOR' ? 'warning' : 'gold'}>{t(auditLabel)}</Tag> : <EightDRiskBadge severity={value} />;
+      } },
+      responsibleParty: { title: t(processQuality ? '责任科室' : '责任方'), dataIndex: 'responsibleParty', render: (_, item) => processSummaryValue(item.summary, 'responsibleSectionName') || processSummaryValue(item.summary, 'supplierName') || (board ? t('未记录') : '—') },
+      ownerId: { title: t('负责人'), dataIndex: 'ownerId', render: (_, item) => processSummaryValue(item.summary, 'ownerName') || (board ? t(item.ownerId ? '未记录' : '未分配') : '—') },
+      dueAt: { title: t(processQuality ? '问题截止时间' : '截止时间'), dataIndex: 'dueAt', render: (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString(locale) : '—' },
       updatedAt: { title: t('更新时间'), dataIndex: 'updatedAt', render: (value: string) => new Date(value).toLocaleString(locale) },
     };
     if (compactFollowup) {
@@ -589,6 +602,15 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
           title: field ? <LedgerFilterHeader aria-label={label} triggerLabel={triggerLabel} active={!!appliedFilters.processFollowupFilters?.items.some(item => item.field === field) || key === 'dueAt' && !!appliedFilters.overdueAt} expanded={filterOpen && filterAnchor.current?.getAttribute('aria-label') === triggerLabel} disabled={!organizationId} onOpen={anchor => openFilters(anchor, field)} /> : label };
       });
     }
+    if (board) return boardColumns.map((column): TableColumnsType<ProblemItem>[number] => {
+      const definition = column === 'processStage' ? { title: t('当前环节'), render: (_: unknown, item: ProblemItem) => {
+        const stage = processSummaryValue(item.summary, 'stage');
+        return t(stage && ['分析阶段', '完整提交阶段', '关闭阶段', '关闭审批中', '已归档', '已关闭', '已取消', '已暂停', '流程失败', '流程已结束'].includes(stage) ? stage : '未记录');
+      } } : definitions[column];
+      const label = String(definition.title);
+      return { ...definition, key: column, width: column === 'title' ? 260 : 158, align: column === 'title' ? 'left' : 'center',
+        onHeaderCell: () => ({ 'aria-label': label, style: { textAlign: 'center' } }) };
+    });
     const selected: TableColumnsType<ProblemItem> = allColumns.map((column) => ({ ...definitions[column], key: column, width: column === 'title' ? 260 : 170 }));
     if (processQuality) selected.push(
       { title: t('当前阶段'), key: 'processStage', width: 170, render: (_, item) => t(processSummaryValue(item.summary, 'stage') || '—') },
@@ -602,7 +624,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
   const organizationControl = <Space.Compact><Input aria-label={t('组织上下文')} value={organizationInput} onChange={(event) => setOrganizationInput(event.target.value)} /><Button onClick={switchOrganization}>{t('切换组织')}</Button></Space.Compact>;
   const viewControls = <>
       <div className="problem-center__view-row">
-        <label>{t('保存视图')}<select aria-label={t('保存视图')} value={selectedViewId} onChange={(event) => {
+        <label>{t(board ? '选择视图' : '保存视图')}<select ref={viewsSelect} aria-label={t(board ? '选择视图' : '保存视图')} value={selectedViewId} onChange={(event) => {
           const id = event.target.value;
           if (id) setViewLayout({ visible: visibleColumns, order: columnOrder });
           setSelectedViewId(id);
@@ -632,15 +654,15 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
       {mutationMessage ? <Alert type="success" showIcon role="status" title={t(mutationMessage)} /> : null}
       {viewTotal > 100 ? <Space className="problem-center__view-pages"><Button disabled={viewOffset === 0} onClick={() => setViewOffset(Math.max(0, viewOffset - 100))}>{t('上一页')}</Button><span>{viewOffset + 1}–{Math.min(viewOffset + 100, viewTotal)} / {viewTotal}</span><Button disabled={viewOffset + 100 >= viewTotal} onClick={() => setViewOffset(viewOffset + 100)}>{t('下一页')}</Button></Space> : null}
     </>;
-  const statusCounts = result?.statusCounts.length ? <Space wrap className="problem-center__counts">{result.statusCounts.map((entry) => <Tag key={entry.status}>{t(statusLabels[entry.status])}: {entry.count}</Tag>)}</Space> : null;
-  const isLayoutColumn = (key: string): key is LayoutKey => (compactFollowup ? processColumns : allColumns).some(column => column === key);
+  const statusCounts = result?.statusCounts.length ? <Space wrap className="problem-center__counts">{result.statusCounts.map((entry) => <Tag key={entry.status}>{t(problemLabel(statusLabels, entry.status, '未识别状态'))}: {entry.count}</Tag>)}</Space> : null;
+  const isLayoutColumn = (key: string): key is LayoutKey => (compactFollowup ? processColumns : board ? boardColumns : allColumns).some(column => column === key);
   const updateColumnOrder = (keys: string[]) => changeColumnLayout({ order: keys.filter(isLayoutColumn) });
   const updateVisibleColumns = (keys: string[]) => changeColumnLayout({ visible: keys.filter(isLayoutColumn) });
   const emptyText = <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={page > 1 && (result?.total ?? 0) > 0 ? t('本页暂无问题') : t(compactFollowup && Object.keys(appliedFilters).length ? '没有匹配的问题' : '暂无问题')} />;
   const refresh = () => {
     if (deletion.locked) return;
     deletion.prepareRefresh();
-    if (compactFollowup && appliedFilters.overdueAt) {
+    if ((compactFollowup || board) && appliedFilters.overdueAt) {
       const overdueAt = new Date().toISOString();
       const advanceOverdueCutoff = (current: ProblemFilters) => current.overdueAt && current.overdueAt !== overdueAt ? { ...current, overdueAt } : current;
       setAppliedFilters(advanceOverdueCutoff);
@@ -648,6 +670,72 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
     }
     setRevision(value => value + 1);
   };
+  const sortControl = (hideStatus: boolean) => <Popover open={sortOpen} onOpenChange={open => {
+    if (open) {
+      if (filterOpen && draftFilterError) return;
+      if (filterOpen) applyFilters(false);
+      sortAnchor.current = sortTrigger.current ?? undefined;
+      setDraftSort(sort);
+      setSortOpen(true);
+    } else closeSort(false);
+  }} afterOpenChange={open => { if (open) sortField.current?.focus({ preventScroll: true }); }} trigger="click" placement="bottomLeft" align={{ overflow: { shiftX: true } }} destroyOnHidden
+    content={<LedgerFilterPanel anchor={sortAnchor} trigger={sortTrigger} label={t('排序')} title={t('排序')} closeLabel={t('关闭排序')} onDismiss={closeSort}>
+      <div className="problem-center problem-center__sort-fields">
+        <label>{t('排序字段')}<select ref={sortField} aria-label={t('排序字段')} value={draftSort.sortBy} onChange={event => setDraftSort(current => ({ ...current, sortBy: event.target.value as ProblemSort['sortBy'] }))}>{sortFields.filter(value => !hideStatus || value !== 'status').map(value => <option key={value} value={value}>{t(value === 'severity' ? '风险' : value === 'dueAt' && hideStatus ? '办理期限' : sortLabels[value])}</option>)}</select></label>
+        <label>{t('排序方向')}<select aria-label={t('排序方向')} value={draftSort.sortDirection} onChange={event => setDraftSort(current => ({ ...current, sortDirection: event.target.value === 'asc' ? 'asc' : 'desc' }))}><option value="desc">{t('降序')}</option><option value="asc">{t('升序')}</option></select></label>
+      </div>
+      <Button type="primary" onClick={applySort}>{t('应用排序')}</Button>
+    </LedgerFilterPanel>}>
+    <Button ref={sortTrigger} aria-label={t('排序')} aria-haspopup="dialog" aria-expanded={sortOpen} disabled={!organizationId} icon={<ArrowDownUp size={14} />}>{t('排序')}</Button>
+  </Popover>;
+
+  if (board) return <main className="problem-center process-quality-page">
+    <h1 className="sr-only">{t('问题管理面板')}</h1>
+    <Feedback error={organizationError} t={t} />
+    <section aria-label={t('问题列表')} className="process-quality-card process-quality-compact-ledger">
+      <span className="sr-only" role="status">{resultLoading ? t('加载中') : ''}</span>
+      <ProblemBoardFilters group={appliedFilters.boardFilters} overdue={!!appliedFilters.overdueAt}
+        hasLegacyFilters={Object.keys(normalizeFilters({ ...appliedFilters, search: undefined, overdueAt: undefined })).length > 0} disabled={!organizationId}
+        onApply={(boardFilters, overdue, clearLegacy) => {
+          const next = { ...(clearLegacy ? { search: appliedFilters.search } : appliedFilters), boardFilters,
+            overdueAt: overdue ? appliedFilters.overdueAt ?? new Date().toISOString() : undefined };
+          if (JSON.stringify(next) !== JSON.stringify(appliedFilters)) { setAppliedFilters(next); setFilters(next); setPage(1); }
+        }}>
+        {(filter, header) => <LedgerTable<ProblemItem> compactHeaders compactLayout fillWidth pinnedHorizontalScroll
+          actionBar={<div className="process-quality-toolbar-main" role="group" aria-label={t('台账工具栏')}>
+            <Input.Search aria-label={t('搜索报告编号或问题标题')} placeholder={t('搜索报告编号或问题标题')} allowClear maxLength={100} disabled={!organizationId} value={searchInput}
+              onChange={event => setSearchInput(event.target.value)} onSearch={raw => {
+                const search = raw.trim();
+                setSearchInput(search);
+                if (search !== (appliedFilters.search ?? '')) {
+                  const next = { ...appliedFilters, search: search || undefined };
+                  setAppliedFilters(next); setFilters(next); setPage(1);
+                }
+              }} />
+            {filter}{sortControl(false)}
+            <Popover open={viewsOpen} onOpenChange={setViewsOpen} trigger="click" placement="bottomLeft" align={{ overflow: { shiftX: true } }}
+              afterOpenChange={open => { if (open) viewsSelect.current?.focus({ preventScroll: true }); }}
+              content={<div role="dialog" aria-label={t('保存视图')} className="problem-center problem-center__views-popup" onKeyDown={event => {
+                if (event.key === 'Escape') { event.stopPropagation(); setViewsOpen(false); viewsTrigger.current?.focus({ preventScroll: true }); }
+              }}>{viewControls}</div>}>
+              <Button ref={viewsTrigger} aria-label={t('保存视图')} aria-haspopup="dialog" aria-expanded={viewsOpen} disabled={!organizationId}>{t('保存视图')}</Button>
+            </Popover>
+            <Button aria-label={t('刷新')} loading={resultLoading} disabled={!organizationId} onClick={refresh}>{t('刷新')}</Button>
+            {statusCounts}
+          </div>}
+          ledgerId={ledgerId} organizationId={organizationId} viewId={selectedViewId || 'default'} requiredColumnKeys={['reportNumber']}
+          columnOrder={columnOrder} visibleColumnKeys={visibleColumns} onColumnOrderChange={updateColumnOrder} onVisibleColumnKeysChange={updateVisibleColumns}
+          rowKey="id" loading={resultLoading} columns={columns.map(column => {
+            const field = boardHeaderFilters[column.key as LayoutKey];
+            return field ? { ...column, title: header(field) } : column;
+          })} dataSource={result?.items ?? []} locale={{ emptyText: resultLoading ? null : emptyText }}
+          bodyFallback={resultError ? <Space wrap><Feedback error={resultError} t={t} /><Button onClick={refresh}>{t('重试')}</Button></Space> : undefined}
+          pagination={{ current: page, pageSize, total: result?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100],
+            onChange: (next, size) => { setPageSize(size); setPage(size === pageSize ? Math.min(10001, next) : 1); } }} />}
+      </ProblemBoardFilters>
+    </section>
+  </main>;
+
   if (compactFollowup) return <main className="problem-center process-quality-page">
     <h1 className="sr-only">{t(followupTitle)}</h1>
     <Feedback error={organizationError} t={t} />
@@ -697,24 +785,7 @@ function ProblemCenterScope({ explicitOrganization, processQuality: processOnly,
               </Space>
             </LedgerFilterPanel>
           </LedgerFilterPopover>
-          <Popover open={sortOpen} onOpenChange={open => {
-            if (open) {
-              if (filterOpen && draftFilterError) return;
-              if (filterOpen) applyFilters(false);
-              sortAnchor.current = sortTrigger.current ?? undefined;
-              setDraftSort(sort);
-              setSortOpen(true);
-            } else closeSort(false);
-          }} afterOpenChange={open => { if (open) sortField.current?.focus({ preventScroll: true }); }} trigger="click" placement="bottomLeft" align={{ overflow: { shiftX: true } }} destroyOnHidden
-            content={<LedgerFilterPanel anchor={sortAnchor} trigger={sortTrigger} label={t('排序')} title={t('排序')} closeLabel={t('关闭排序')} onDismiss={closeSort}>
-              <div className="problem-center problem-center__sort-fields">
-                <label>{t('排序字段')}<select ref={sortField} aria-label={t('排序字段')} value={draftSort.sortBy} onChange={event => setDraftSort(current => ({ ...current, sortBy: event.target.value as ProblemSort['sortBy'] }))}>{sortFields.filter(value => value !== 'status').map(value => <option key={value} value={value}>{t(value === 'severity' ? '风险' : value === 'dueAt' ? '办理期限' : sortLabels[value])}</option>)}</select></label>
-                <label>{t('排序方向')}<select aria-label={t('排序方向')} value={draftSort.sortDirection} onChange={event => setDraftSort(current => ({ ...current, sortDirection: event.target.value === 'asc' ? 'asc' : 'desc' }))}><option value="desc">{t('降序')}</option><option value="asc">{t('升序')}</option></select></label>
-              </div>
-              <Button type="primary" onClick={applySort}>{t('应用排序')}</Button>
-            </LedgerFilterPanel>}>
-            <Button ref={sortTrigger} aria-label={t('排序')} aria-haspopup="dialog" aria-expanded={sortOpen} disabled={!organizationId} icon={<ArrowDownUp size={14} />}>{t('排序')}</Button>
-          </Popover>
+          {sortControl(true)}
           <Button aria-label={t('刷新')} loading={resultLoading} disabled={!organizationId || deletion.locked} onClick={refresh}>{t('刷新')}</Button>
           {deletion.actions}
         </div>}

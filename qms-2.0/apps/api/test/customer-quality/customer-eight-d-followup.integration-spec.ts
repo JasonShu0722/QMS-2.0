@@ -6,6 +6,7 @@ import request from 'supertest';
 import { AppModule } from '../../src/app.module.js';
 import { SessionService } from '../../src/modules/identity/session.service.js';
 import { CustomerEightDService } from '../../src/modules/customer-quality/customer-eight-d.service.js';
+import { ProblemIndexService } from '../../src/modules/problem-index/problem-index.service.js';
 import { domainFixture } from '../common/internal-eight-d-domains.fixture.js';
 import { isDisposableLoopbackPostgres } from '../disposable-postgres.js';
 
@@ -53,6 +54,41 @@ it('filters and orders authorized customer 8D by effective stage deadlines befor
     const overdue = await request(app.getHttpServer()).get(followup).set('Cookie', cookie).query({ ...query, overdueAt: '2026-11-05T00:00:00.000Z' }).expect(200);
     expect(overdue.body).toMatchObject({ total: 1, items: [{ id: firstId }] });
     await request(app.getHttpServer()).get(followup).set('Cookie', await session(fixture.ungranted.user.id)).expect(403);
+
+    const board = '/api/v1/problem-index';
+    const ownerName = '客诉简报负责人';
+    await prisma.user.update({ where: { id: fixture.owner.user.id }, data: { fullName: ownerName } });
+    const problems = app.get(ProblemIndexService);
+    const assignedBrief = await prisma.$transaction(tx => problems.createForDomainSourceIssue(tx, { organizationId: fixture.org.id,
+      domainCode: 'customer-quality', problemType: 'CUSTOMER_COMPLAINT', sourceType: 'customer-complaint', sourceId: fixture.chainSource.sourceId,
+      severity: 'LOW', ownerId: fixture.owner.user.id, createdById: fixture.professional.user.id }));
+    const emptyBrief = await prisma.$transaction(tx => problems.createForDomainSourceIssue(tx, { organizationId: fixture.org.id,
+      domainCode: 'customer-quality', problemType: 'CUSTOMER_COMPLAINT', sourceType: 'customer-complaint', sourceId: fixture.extra.sourceId,
+      severity: 'LOW', createdById: fixture.professional.user.id }));
+    const briefs = { responseForm: 'BRIEF', domainCode: 'customer-quality' };
+    const ownerField = { key: 'ownerName', label: '负责人', value: ownerName };
+    const briefList = await request(app.getHttpServer()).get(board).query(briefs).set('Cookie', cookie).expect(200);
+    expect(briefList.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: assignedBrief.id,
+      summary: expect.objectContaining({ fields: expect.arrayContaining([ownerField]) }) })]));
+    for (const [filter, id] of [[{ operator: 'CONTAINS', value: '简报负责人' }, assignedBrief.id], [{ operator: 'EMPTY' }, emptyBrief.id]] as const) {
+      const result = await request(app.getHttpServer()).get(board).query({ ...briefs, filters: JSON.stringify({ logic: 'ALL', items: [{ field: 'ownerName', ...filter }] }) })
+        .set('Cookie', cookie).expect(200);
+      expect(result.body).toMatchObject({ total: 1, items: [{ id }] });
+    }
+    const boardFilters = { logic: 'ALL', items: [
+      { field: 'domainCode', operator: 'EQ', value: 'customer-quality' },
+      { field: 'responsibleSectionName', operator: 'CONTAINS', value: fixture.section.name },
+    ] };
+    const boardResult = await request(app.getHttpServer()).get(board).query({ search: title, filters: JSON.stringify(boardFilters), pageSize: 1 }).set('Cookie', cookie).expect(200);
+    expect(boardResult.body).toMatchObject({ total: 1, items: [{ id: firstId, summary: { title, fields: expect.arrayContaining([
+      expect.objectContaining({ key: 'responsibleSectionName', value: fixture.section.name }),
+      expect.objectContaining({ key: 'stage', value: '分析阶段' }),
+    ]) } }] });
+    await prisma.rolePermission.deleteMany({ where: { roleId: fixture.role.id, permission: { code: 'customer-quality:issues:read' } } });
+    const forbiddenBoard = await request(app.getHttpServer()).get(board).query({ search: title, filters: JSON.stringify(boardFilters) }).set('Cookie', cookie).expect(200);
+    expect(forbiddenBoard.body).toMatchObject({ total: 0, items: [] });
+    const reportRead = await prisma.permission.findUniqueOrThrow({ where: { code: 'customer-quality:issues:read' } });
+    await prisma.rolePermission.create({ data: { roleId: fixture.role.id, permissionId: reportRead.id } });
 
     const reportPath = `/api/v1/customer-quality/eight-d/${secondId}/report`;
     const saved = (await request(app.getHttpServer()).get(reportPath).set('Cookie', cookie).expect(200)).body.snapshot;

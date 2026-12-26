@@ -122,7 +122,7 @@ it('keeps failure analysis files in their own attachment section', async () => {
   expect(screen.queryByRole('region', { name: '失效分析附件' })).not.toBeInTheDocument();
   render(<LanguageProvider><MemoryRouter><UnsavedChangesProvider>
     <CustomerFailureAnalysisDetail record={{ ...record, faNumber: 'ZX-FA-20260001', faOpen: true }} permissions={permissions}
-      stages={['ANALYSIS']} organizationId={org} onDenied={vi.fn()} onSaved={vi.fn()} onClosed={vi.fn()} refreshDetail={async () => record} />
+      stages={['ANALYSIS']} organizationId={org} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => record} />
   </UnsavedChangesProvider></MemoryRouter></LanguageProvider>);
   const analysis = within(screen.getByRole('region', { name: '失效分析附件' }));
   expect(await analysis.findByText(analysisFile.originalName)).toBeVisible();
@@ -281,7 +281,7 @@ it.each(['ZERO_KM', 'AFTER_SALES'] as const)('registers %s once and preserves th
   await userEvent.click(dialog.getByText('客诉来源附件'));
   fireEvent.click(dialog.getByRole('button', { name: '登记' }));
   fireEvent.click(await dialog.findByText('核对并重试原请求', { selector: 'button span' }));
-  const retry = await dialog.findByRole('button', { name: '重试附件上传' });
+  expect(await dialog.findByText('Lost attachment response')).toBeVisible();
   expect(createRequests).toHaveLength(2);
   expect(new Headers(createRequests[0]!.headers).get('Idempotency-Key')).toBeTruthy();
   expect(new Headers(createRequests[0]!.headers).get('Idempotency-Key')).toBe(new Headers(createRequests[1]!.headers).get('Idempotency-Key'));
@@ -289,6 +289,11 @@ it.each(['ZERO_KM', 'AFTER_SALES'] as const)('registers %s once and preserves th
   expect(JSON.parse(String(createRequests[1]!.body)).fields).toMatchObject({ complaintType, quantity: '4' });
 
   expect(beforeUnloadPrevented()).toBe(true);
+  const retry = dialog.getByRole('button', { name: '重试附件上传' });
+  await waitFor(() => {
+    expect(retry).toBeEnabled();
+    expect(retry).not.toHaveClass('ant-btn-loading');
+  });
   fireEvent.click(retry);
   await waitFor(() => expect(network.ready()).toBe(true));
   const uploads = fetchMock.mock.calls.filter(([url]) => url === '/api/v1/files/uploads');

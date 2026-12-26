@@ -260,7 +260,7 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
   }
   const can = (name: string) => report?.allowedActions.includes(name) === true && (!scopedReadOnly || ['report', 'deadline-extensions'].includes(name)) && (!assigned || (assignedRequest
     ? name === 'deadline-extensions'
-    : ['save', 'analysis-complete', 'submit', 'report', 'collaborators'].includes(name)));
+    : ['save', 'team-options', 'analysis-complete', 'submit', 'report', 'collaborators'].includes(name)));
   const locked = busy || pending || conflict || refreshing;
   const inReview = report?.status === 'IN_REVIEW' || report?.closure?.status === 'PENDING';
   const editable = report && !inReview && (!report.closedAt && can('save') || !portal && !!report.closedAt && can('supplement'));
@@ -398,7 +398,7 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
               {!portal && directTabPath && <MaterialAnalysisRelated organizationId={report.organizationId} sources={[...(report.incomingSources ?? []), ...(report.analysisSources ?? [])]} />}
             </>}
             problemFacts={report.title.trim() ? [[text('初始现象', 'Initial observation'), report.title]] : []}
-            teamOptionsPath={`${base}/team-options`} submissionChecks={activeChecks ? activeChecks.issues : dirty ? undefined : report.submissionIssues}
+            teamOptionsPath={can('team-options') ? `${base}/team-options` : undefined} submissionChecks={activeChecks ? activeChecks.issues : dirty ? undefined : report.submissionIssues}
             checking={!!activeChecks && !activeChecks.issues && !activeChecks.failed} checkFailed={activeChecks?.failed}
             onRefreshChecks={editable && can('submit') && !report.closedAt ? () => void refreshChecks() : undefined}
             onLocateStageCheck={() => {

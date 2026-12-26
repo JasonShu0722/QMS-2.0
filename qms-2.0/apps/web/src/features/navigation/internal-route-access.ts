@@ -47,13 +47,13 @@ export type PermissionSnapshot = { status: 'loading'; previousSidebar?: Confirme
 export type EntryAccess = 'allowed' | 'denied' | 'loading' | 'unavailable' | 'unknown';
 
 export type ScopedProblemDestination = {
-  endpoint: '/api/v1/problem-index' | '/api/v1/problem-index/process-followup';
+  endpoint: '/api/v1/problem-index/process-followup';
   organizationId: string;
 };
 
 export function scopedProblemDestination(pathname: string, search: string, sessionScope?: string): ScopedProblemDestination | 'invalid' | undefined {
   const route = internalRoute(pathname);
-  if (route !== '/app/problem-center' && route !== '/app/process-quality/problems') return undefined;
+  if (route !== '/app/process-quality/problems') return undefined;
   const parameters = new URLSearchParams(search);
   const organizations = parameters.getAll('organizationId');
   const organizationId = organizations[0]?.trim();
@@ -63,7 +63,7 @@ export function scopedProblemDestination(pathname: string, search: string, sessi
   if (!home || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(organizationId)) return 'invalid';
   if (organizationId.toLowerCase() === home.toLowerCase()) return undefined;
   if (parameters.size !== 1) return 'invalid';
-  return { endpoint: route === '/app/problem-center' ? '/api/v1/problem-index' : '/api/v1/problem-index/process-followup', organizationId };
+  return { endpoint: '/api/v1/problem-index/process-followup', organizationId };
 }
 
 export function scopedProcessLedgerOrganization(pathname: string, search: string, sessionScope?: string) {

@@ -1,14 +1,13 @@
-import { Button, Space, Tag, Typography } from 'antd';
+import { Button, Tag, Typography } from 'antd';
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useNavigationGuard } from '../../layouts/UnsavedChanges';
-import { CustomerAnalysisLifecycle } from './CustomerAnalysisLifecycle';
 import { CustomerComplaintFacts } from './CustomerComplaintFacts';
 import { CustomerFailureMaterials } from './CustomerFailureMaterials';
 import { CustomerLedgerMaintenance, type LedgerCapabilities } from './customer-ledger-maintenance';
 import { CustomerLedgerSourceAttachments } from './customer-ledger-source-attachments';
-import { scopedLedger, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
+import { analysisStatusLabel, scopedLedger, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 
 function Section({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
   return <section className="process-quality-detail-section process-quality-registration" aria-label={title}>
@@ -17,9 +16,9 @@ function Section({ title, extra, children }: { title: string; extra?: ReactNode;
   </section>;
 }
 
-export function CustomerFailureAnalysisDetail({ record, permissions, stages, organizationId, onDenied, onSaved, onClosed, refreshDetail, headerActions }: {
+export function CustomerFailureAnalysisDetail({ record, permissions, stages, organizationId, onDenied, onSaved, refreshDetail, headerActions }: {
   record: LedgerDetail; permissions: string[]; stages: LedgerCapabilities['stages']; organizationId?: string;
-  onDenied: (cause: unknown) => void; onSaved: (record: LedgerItem) => void; onClosed: () => void;
+  onDenied: (cause: unknown) => void; onSaved: (record: LedgerItem) => void;
   refreshDetail: () => Promise<LedgerDetail | undefined>; headerActions?: HTMLElement | null;
 }) {
   const requestLeave = useNavigationGuard();
@@ -32,9 +31,7 @@ export function CustomerFailureAnalysisDetail({ record, permissions, stages, org
   const original = scopedLedger('/app/customer-quality?complaintId=' + record.id, organizationId);
   if (!record.faNumber) return <Typography.Paragraph>尚未登记客诉解析。<Link to={original}>打开客诉台账</Link></Typography.Paragraph>;
   return <section className="process-quality-detail-sections customer-ledger-detail" aria-label="客诉解析详情">
-    {headerActions && createPortal(<Space wrap><Link to={original}>打开客诉台账</Link>
-      {record.faOpen ? <CustomerAnalysisLifecycle record={record} action="CLOSE" allowed={canMaintain && !pending} organizationId={organizationId} onDone={onClosed} onDenied={onDenied} /> : null}
-    </Space>, headerActions)}
+    {headerActions && createPortal(<Link to={original}>打开客诉台账</Link>, headerActions)}
     <Section title="原单信息">
       <dl className="process-quality-registration-fields">
         <div><dt>客诉单号</dt><dd><Link to={original}>{record.complaintNumber}</Link></dd></div>
@@ -44,8 +41,9 @@ export function CustomerFailureAnalysisDetail({ record, permissions, stages, org
         <div><dt>收件日期</dt><dd>{record.receivedOn ?? '—'}</dd></div>
       </dl>
     </Section>
-    <Section title="解析信息" extra={canEdit ? <Button size="small" disabled={pending} onClick={() => requestLeave(() => setEditing(true))}>编辑客诉解析</Button> : !record.faOpen ? <Tag>已关闭</Tag> : undefined}>
+    <Section title="解析信息" extra={canEdit ? <Button size="small" disabled={pending} onClick={() => requestLeave(() => setEditing(true))}>编辑客诉解析</Button> : !record.faOpen ? <Tag>未启动</Tag> : undefined}>
       <dl className="process-quality-registration-fields">
+        <div><dt>解析状态</dt><dd><Tag>{analysisStatusLabel(record.analysisStatus)}</Tag></dd></div>
         <div><dt>FAE 解析人员</dt><dd>{maintenance?.analysisUserName ?? '—'}</dd></div>
         <div><dt>解析优先级</dt><dd>{maintenance?.analysisPriority === 'URGENT' ? '紧急' : maintenance?.analysisPriority === 'NORMAL' ? '普通' : '—'}</dd></div>
         <div><dt>要求完成日期</dt><dd>{maintenance?.analysisDueOn ?? '—'}</dd></div>

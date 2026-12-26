@@ -52,8 +52,8 @@ function editorFields(record: LedgerDetail | undefined): LedgerFields {
   return barcodes === undefined ? fields : { ...fields, barcode: barcodes };
 }
 
-export function CustomerLedgerEditor({ record, organizationId, customers = [], customerPickerFeedback, canInvestigate = false, sourcePending = false, canDispatch, onDenied, onSaved, onClose, refreshDetail }: {
-  record?: LedgerDetail; organizationId?: string; canInvestigate?: boolean;
+export function CustomerLedgerEditor({ record, organizationId, customers = [], customerPickerFeedback, canInvestigate = false, canToggleAnalysis = false, sourcePending = false, canDispatch, onDenied, onSaved, onClose, refreshDetail }: {
+  record?: LedgerDetail; organizationId?: string; canInvestigate?: boolean; canToggleAnalysis?: boolean;
   sourcePending?: boolean; canDispatch?: () => boolean;
   customers?: components['schemas']['CustomerMasterDto'][];
   customerPickerFeedback?: ReactNode;
@@ -62,6 +62,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
 }) {
   const [fields, setFields] = useState<LedgerFields>(() => editorFields(record));
   const [baseline, setBaseline] = useState(record);
+  const [faOpen, setFaOpen] = useState(record?.faOpen === true);
   const [component, setComponent] = useState<components['schemas']['CustomerLedgerMasterOptionDto'] | null>();
   const [registerPendingComponent, setRegisterPendingComponent] = useState(false);
   const [customerId, setCustomerId] = useState<string | null | undefined>();
@@ -144,12 +145,12 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     ? (engineerMapping.project?.stage === 'NEW_PRODUCT' ? engineerMapping.projectEngineer : engineerMapping.customerEngineer).assignmentId
     : undefined;
   const defaultEngineer = engineerChoices.find(candidate => candidate.assignmentId === mappedAssignment)?.assignmentId;
-  function values(detail?: LedgerDetail) { return { ...(detail ? editorFields(detail) : {}), customerId: detail?.customerId ?? null }; }
-  function draftValues() { return { ...fields, customerId: customerId === undefined ? baseline?.customerId ?? null : customerId }; }
+  function values(detail?: LedgerDetail) { return { ...(detail ? editorFields(detail) : {}), customerId: detail?.customerId ?? null, faOpen: detail?.faOpen === true }; }
+  function draftValues() { return { ...fields, customerId: customerId === undefined ? baseline?.customerId ?? null : customerId, faOpen }; }
   const changed = record ? ledgerChanges(values(baseline), draftValues()) : draftValues();
   const hiddenDrafts = record ? ledgerFields.filter(([key]) => key in changed && !visible(key)) : [];
   const incompatibleProject = !!mappedCode && changed.projectCode !== undefined && rawText(changed.projectCode).trim() !== mappedCode;
-  const saveDisabled = attachments.preparing || !created && (refreshing || conflictPending || sourcePending || incompatibleProject || !!hiddenDrafts.length || !!record && version === undefined);
+  const saveDisabled = attachments.preparing || !created && (refreshing || conflictPending || sourcePending || incompatibleProject || !!hiddenDrafts.length || !!record && version === undefined || !canToggleAnalysis && faOpen !== (baseline?.faOpen === true));
   function markDirty() { setConfirmed(false); setDirty(true); }
   const barcodes = Array.isArray(fields.barcode) ? fields.barcode.filter((code): code is string => typeof code === 'string')
     : rawText(fields.barcode) ? [rawText(fields.barcode)] : [];
@@ -179,7 +180,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
           changes.complaintType = local.complaintType;
           fieldConflicts.push({ field: 'complaintType', before: before.complaintType, latest: fresh.complaintType, local: local.complaintType });
         }
-        const { customerId: nextCustomer, ...nextFields } = { ...fresh, ...changes };
+        const { customerId: nextCustomer, faOpen: nextFaOpen, ...nextFields } = { ...fresh, ...changes };
         const localComponentCode = rawText(changes.componentCode).trim();
         const keepLocalComponent = 'componentCode' in changes && localComponentCode !== rawText(fresh.componentCode).trim();
         let nextComponent = keepLocalComponent ? component : undefined;
@@ -191,6 +192,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
         }
         setConflicts(fieldConflicts); setConfirmed(false);
         setFields(nextFields); setCustomerId('customerId' in changes ? nextCustomer : undefined);
+        setFaOpen(nextFaOpen);
         setComponent(nextComponent);
         if (!keepLocalComponent || nextComponent) setRegisterPendingComponent(false);
         setBaseline(latest); setVersion(latest.version); setConflict(true);
@@ -244,6 +246,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     const nextCustomer = record ? ('customerId' in changed ? changed.customerId : undefined) : customerId;
     const body: components['schemas']['CustomerLedgerCreateDto'] = { organizationId, fields: editable,
       ...(registerPendingComponent ? { registerPendingComponent: true } : {}), ...(nextCustomer !== undefined ? { customerId: nextCustomer } : {}),
+      ...(canToggleAnalysis && (record ? 'faOpen' in changed : faOpen) ? { faOpen } : {}),
       ...(engineerOverride ? { qualityEngineerAssignmentId: engineerOverride } : {}) };
     try {
       const value = record
@@ -264,7 +267,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
       }
     }
   }
-  function field(key: keyof LedgerFields | 'engineer', label: string, control: ReactNode, options?: { wide?: boolean; hint?: ReactNode }) {
+  function field(key: keyof LedgerFields | 'engineer' | 'faOpen', label: string, control: ReactNode, options?: { wide?: boolean; hint?: ReactNode }) {
     const required = !record && Object.hasOwn(registrationRequirements, key);
     const message = submitted && requirementErrors.has(key as RequiredField) ? registrationRequirements[key as RequiredField] : undefined;
     return <div key={key} className={`customer-ledger-editor-field${options?.wide ? ' customer-ledger-form-wide' : ''}`}>
@@ -320,6 +323,10 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     {writer.uncertain ? <Alert type="warning" showIcon title="上次保存结果未知，原请求已锁定；重试会使用同一幂等键及原文，不会另建一条。" /> : null}
     <fieldset disabled={locked} className="customer-ledger-form customer-ledger-editor-grid">
       {renderField(['complaintType', '客诉类型'])}
+      {field('faOpen', '是否启动客诉解析', <select aria-label="是否启动客诉解析" value={String(faOpen)} disabled={!canToggleAnalysis}
+        onChange={event => { setFaOpen(event.target.value === 'true'); markDirty(); }}>
+        <option value="false">否</option><option value="true">是</option>
+      </select>)}
       {field('customerName', '客户', <Select aria-label="客户" aria-required={!record || undefined} aria-invalid={submitted && requirementErrors.has('customerName') || undefined}
         allowClear disabled={locked} placeholder="搜索客户名称或编码" value={selectedCustomer}
         options={customerOptions} showSearch={{ optionFilterProp: 'search' }} virtual={false}

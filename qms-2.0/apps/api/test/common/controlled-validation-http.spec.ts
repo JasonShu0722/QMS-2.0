@@ -28,7 +28,7 @@ const service = Object.assign(Object.create(ProcessEightDService.prototype), {
 const readinessService = Object.assign(Object.create(ProcessEightDService.prototype), {
   transaction: (work: (tx: unknown) => Promise<unknown>) => work({}),
   lockRecord: async () => record,
-  authorizeEdit: async (_tx: unknown, actor: { id: string }) => {
+  authorizeDocumentEdit: async (_tx: unknown, actor: { id: string }) => {
     if (actor.id !== 'owner') throw new ForbiddenException();
   },
 });

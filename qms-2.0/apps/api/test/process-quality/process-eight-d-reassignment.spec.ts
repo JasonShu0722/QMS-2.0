@@ -12,6 +12,7 @@ function fixture(kind: 'INDEPENDENT' | 'OWNER' | 'MANAGEMENT' = 'INDEPENDENT') {
   const grants = new Set(['process-quality:issues:read', `process-quality:issues:${kind === 'INDEPENDENT' ? 'reassign' : 'work'}`]);
   const departmentCalls: unknown[][] = [], writes: string[] = [], checks: string[] = [];
   let valid = true;
+  let targetCanAct = true;
   const tx = { $queryRaw: async () => [{ users: [], userTotal: 0 }], $executeRaw: async () => { writes.push('collaborators'); } };
   const service = Object.assign(Object.create(ProcessEightDService.prototype), {
     transaction: async (work: (tx: unknown) => Promise<unknown>) => work(tx),
@@ -21,7 +22,8 @@ function fixture(kind: 'INDEPENDENT' | 'OWNER' | 'MANAGEMENT' = 'INDEPENDENT') {
     authorize: async (_tx: unknown, _actor: unknown, permission: string) => {
       checks.push(permission); if (!grants.has(permission)) throw new HttpException({}, 403);
     },
-    feature: async (_tx: unknown, _org: string, _user: string, permission: string) => grants.has(permission),
+    feature: async (_tx: unknown, _org: string, user: string, permission: string) =>
+      user === target && permission === 'workflow:act' ? targetCanAct : grants.has(permission),
     assertOwnerAssignment: async () => { checks.push('assignment'); if (!valid) throw new HttpException({}, 403); },
     eligibleWorker: async () => true,
     responsibilities: {
@@ -35,7 +37,7 @@ function fixture(kind: 'INDEPENDENT' | 'OWNER' | 'MANAGEMENT' = 'INDEPENDENT') {
     updateReport: async () => { writes.push('report'); },
   });
   return { actor, section, other, problemId, target, record, grants, departmentCalls, checks, writes, tx, service,
-    invalidate: () => { valid = false; } };
+    invalidate: () => { valid = false; }, revokeTargetWorkflow: () => { targetCanAct = false; } };
 }
 
 describe('process 8D independent and internal reassignment seams (no database)', () => {
@@ -63,6 +65,14 @@ describe('process 8D independent and internal reassignment seams (no database)',
       .resolves.toEqual({ kind: 'CROSS_DEPARTMENT', sectionDepartmentId: f.section });
     expect(f.writes).toEqual(['problem', 'collaborators', 'report']);
     expect(f.checks).not.toContain('process-quality:issues:work');
+  });
+
+  it('rejects reassignment to a target without workflow permission before writing', async () => {
+    const f = fixture();
+    f.revokeTargetWorkflow();
+    await expect(f.service.reassign(f.actor, f.problemId, { ownerUserId: f.target,
+      responsibleSectionDepartmentId: f.section, expectedVersion: 1 }, 'trace', 'test-key')).rejects.toMatchObject({ status: 403 });
+    expect(f.writes).toEqual([]);
   });
 
   it.each(['OWNER', 'MANAGEMENT'] as const)('restricts %s candidate departments to the current section', async kind => {

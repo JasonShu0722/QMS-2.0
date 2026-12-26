@@ -133,7 +133,8 @@ it('places default My Tasks after Workbench and shows the Quality Data Statistic
   expect(useWorkTabsStore.getState().tabs).toContainEqual(expect.objectContaining({ title: '质量数据统计', path: '/app/quality-data' }));
 });
 
-it.each([[ledger, indexApi, '问题管理面板'], [followup, followupApi, '制程问题跟进']])('loads %s through target authorization without a home grant', async (path, endpoint, title) => {
+it('loads a process follow-up through target authorization without a home grant', async () => {
+  const [path, endpoint, title] = [followup, followupApi, '制程问题跟进'];
   const url = `${path}?organizationId=${target}`;
   useWorkTabsStore.getState().openTab({ id: path, path: url, title: 'Old target tab' });
   vi.mocked(apiRequest).mockImplementation(async request => {
@@ -152,7 +153,8 @@ it.each([[ledger, indexApi, '问题管理面板'], [followup, followupApi, '制�
   expect(useWorkTabsStore.getState().tabs).toEqual([]);
 });
 
-it.each([[ledger, indexApi, '问题管理面板'], [followup, followupApi, '制程问题跟进']])('does not use a home grant to authorize %s in another organization', async (path, endpoint, title) => {
+it('does not use a home grant to authorize a process follow-up in another organization', async () => {
+  const [path, endpoint, title] = [followup, followupApi, '制程问题跟进'];
   let deny!: (error: ApiError) => void;
   vi.mocked(apiRequest).mockImplementation(async request => {
     if (request.startsWith(`${endpoint}?`)) return new Promise((_, reject) => { deny = reject; });
@@ -173,10 +175,10 @@ it('settles a target denial from the real API client without probing it again', 
   const targetResponse = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ code: 'ORGANIZATION_SCOPE_DENIED' }), {
     status: 403, headers: { 'content-type': 'application/json' },
   })).mockImplementation(() => new Promise(() => {}));
-  vi.stubGlobal('fetch', (request: string) => request.startsWith(`${indexApi}?`) ? targetResponse() : Promise.resolve(new Response(null, { status: 204 })));
-  vi.mocked(apiRequest).mockImplementation((request, init, options) => request.startsWith(`${indexApi}?`)
+  vi.stubGlobal('fetch', (request: string) => request.startsWith(`${followupApi}?`) ? targetResponse() : Promise.resolve(new Response(null, { status: 204 })));
+  vi.mocked(apiRequest).mockImplementation((request, init, options) => request.startsWith(`${followupApi}?`)
     ? realRequest(request, init, options) : Promise.resolve(ownPermissions('problem-index:read')));
-  mount(`${ledger}?organizationId=${target}`);
+  mount(`${followup}?organizationId=${target}`);
   expect(await screen.findByText('无权访问此页面')).toBeVisible();
   expect(targetResponse).toHaveBeenCalledTimes(1);
 });
@@ -185,20 +187,20 @@ it('ignores a late authorization response after changing target on the same path
   let resolveOld!: (value: ReturnType<typeof result>) => void;
   let oldSignal: AbortSignal | null | undefined;
   vi.mocked(apiRequest).mockImplementation(async (request, options) => {
-    if (!request.startsWith(`${indexApi}?`)) return ownPermissions('problem-index:read');
+    if (!request.startsWith(`${followupApi}?`)) return ownPermissions('problem-index:read');
     const query = new URL(request, 'http://localhost').searchParams;
     if (query.get('organizationId') !== target) throw refusal();
     oldSignal = options?.signal;
     return new Promise(done => { resolveOld = done; });
   });
-  mount(`${ledger}?organizationId=${target}`, `${ledger}?organizationId=${otherTarget}`);
+  mount(`${followup}?organizationId=${target}`, `${followup}?organizationId=${otherTarget}`);
   await waitFor(() => expect(resolveOld).toBeDefined());
   fireEvent.click(screen.getByRole('link', { name: 'Switch test scope' }));
   expect(await screen.findByText('无权访问此页面')).toBeVisible();
   expect(oldSignal?.aborted).toBe(true);
   await act(async () => resolveOld(result()));
   expect(screen.queryByRole('link', { name: problem.reportNumber })).not.toBeInTheDocument();
-  expect(screen.queryByRole('heading', { name: '问题管理面板' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: '制程问题跟进' })).not.toBeInTheDocument();
   expect(useWorkTabsStore.getState().tabs).toEqual([]);
 });
 
@@ -259,10 +261,26 @@ it('does not mount a home deep link or show it in either menu before or after de
 
 it.each([`organizationId=${target}&tab=old`, `organizationId=${target}&organizationId=${otherTarget}`, 'organizationId=not-a-uuid'])('rejects malformed scope without falling back to home: %s', async search => {
   vi.mocked(apiRequest).mockResolvedValue(ownPermissions('problem-index:read'));
-  mount(`${ledger}?${search}`);
+  mount(`${followup}?${search}`);
   expect(await screen.findByText('无权访问此页面')).toBeVisible();
-  expect(screen.queryByRole('heading', { name: '问题管理面板' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: '制程问题跟进' })).not.toBeInTheDocument();
   expect(useWorkTabsStore.getState().tabs).toEqual([]);
+});
+
+it('uses only the current organization for a problem board URL containing a legacy organization', async () => {
+  vi.mocked(apiRequest).mockImplementation(async request => {
+    if (request.startsWith(`${indexApi}?`)) {
+      const query = new URL(request, 'http://localhost').searchParams;
+      expect(query.get('organizationId')).toBe(home);
+      return result([]);
+    }
+    if (request.startsWith('/api/v1/problem-views?')) return { items: [], total: 0 };
+    return ownPermissions('problem-index:read');
+  });
+  mount(`${ledger}?organizationId=${target}`);
+  expect(await screen.findByRole('heading', { name: '问题管理面板' })).toBeVisible();
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(expect.stringContaining(`${indexApi}?organizationId=${home}`), expect.anything()));
+  expect(vi.mocked(apiRequest).mock.calls.some(([request]) => request.includes(`organizationId=${target}`))).toBe(false);
 });
 
 it('opens a permitted route, then retires its access and navigation on revalidation', async () => {

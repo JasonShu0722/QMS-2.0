@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { PrismaService } from '../../src/database/prisma.service.js';
 import { AdminMutationService, type AdminActor } from '../../src/common/security/admin-mutation.service.js';
 import { AuditLogService } from '../../src/modules/audit-log/audit-log.service.js';
@@ -92,6 +93,65 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     }
   });
 
+  it('saves the FA switch with the complaint and tracks FA progress independently of dates and visibility', async () => {
+    const input = { ...registration({ defectDescription: 'FA registration switch fixture' }), faOpen: true };
+    const key = randomUUID();
+    const record = await ledger.create(engineer, input, randomUUID(), key);
+    const faNumber = record.complaintNumber.replace('ZX-RMA-', 'ZX-FA-');
+    expect(record).toMatchObject({ faNumber, faOpen: true, analysisStatus: 'PENDING', status: 'FOLLOWING' });
+    await expect(ledger.create(engineer, input, randomUUID(), key)).resolves.toMatchObject({ id: record.id, faNumber });
+    const maintain = (expectedVersion: number, fields: object) => ledger.maintain(engineer, record.id, { expectedVersion, stage: 'ANALYSIS', ...fields }, randomUUID(), randomUUID());
+    const update = (expectedVersion: number, faOpen: boolean) => {
+      const changes = { expectedVersion, fields: {}, faOpen };
+      return ledger.update(engineer, record.id, changes, randomUUID(), randomUUID());
+    };
+    const list = (analysisStatus: 'PENDING' | 'COMPLETED' | 'IN_PROGRESS') => {
+      const query = { ...new CustomerLedgerListDto(), search: faNumber, analysisStatus };
+      return ledger.list(engineer, query, true);
+    };
+    await expect(list('PENDING')).resolves.toMatchObject({ total: 1 });
+    const dated = await maintain(record.version, { analysisCompletedOn: '2026-12-01', analysisNotes: '   ' });
+    expect(dated).toMatchObject({ analysisStatus: 'PENDING', status: 'FOLLOWING' });
+    const started = await maintain(dated.version, { analysisNotes: '测试解析内容' });
+    expect(started).toMatchObject({ analysisStatus: 'IN_PROGRESS' });
+    await expect(list('PENDING')).resolves.toMatchObject({ total: 0 });
+    await expect(list('IN_PROGRESS')).resolves.toMatchObject({ total: 1 });
+    const completed = await maintain(started.version, { analysisStatus: 'COMPLETED', analysisCompletedOn: null });
+    expect(completed).toMatchObject({ analysisStatus: 'COMPLETED', analysisCompletedOn: null, status: 'FOLLOWING' });
+    const edited = await maintain(completed.version, { analysisUserId: engineer.id, analysisNotes: '继续补充解析' });
+    expect(edited).toMatchObject({ analysisStatus: 'COMPLETED', status: 'FOLLOWING' });
+    const disabled = await update(edited.version, false);
+    expect(disabled).toMatchObject({ faNumber, faOpen: false, analysisStatus: 'COMPLETED' });
+    await expect(list('COMPLETED')).resolves.toMatchObject({ total: 0 });
+    await expect(update(disabled.version, true)).resolves.toMatchObject({ faNumber, faOpen: true, analysisStatus: 'COMPLETED' });
+    await expect(list('COMPLETED')).resolves.toMatchObject({ total: 1 });
+    await expect(ledger.detail(engineer, record.id)).resolves.toMatchObject({ maintenance: { analysisNotes: '继续补充解析' } });
+  });
+
+  it('uses the FA migration to backfill registered cases without changing their visibility or existing facts', async () => {
+    const fixtures = [
+      { faOpen: true, analysisCompletedOn: '2026-12-01', analysisNotes: '已有内容', expectedStatus: 'COMPLETED' },
+      { faOpen: false, analysisNotes: '原单解析记录', expectedStatus: 'IN_PROGRESS' },
+      { faOpen: true, analysisUserId: engineer.id, expectedStatus: 'IN_PROGRESS' },
+      { faOpen: true, analysisNotes: '\t \n', expectedStatus: 'PENDING' },
+      { analysisNotes: '未登记 FA 的历史内容', expectedStatus: null },
+    ];
+    const records = [];
+    for (const { expectedStatus, ...facts } of fixtures) {
+      const record = await make({ defectDescription: 'FA migration fixture' });
+      await prisma.$executeRaw`UPDATE customer_quality_complaints SET ledger_maintenance = ${JSON.stringify(facts)}::jsonb WHERE id = ${record.id}::uuid`;
+      records.push({ record, expectedStatus, facts });
+    }
+    const sql = readFileSync(new URL('../../prisma/migrations/20261225210000_customer_failure_analysis_status/migration.sql', import.meta.url), 'utf8');
+    await prisma.$executeRawUnsafe(sql);
+    for (const { record, expectedStatus, facts } of records) {
+      await expect(ledger.detail(engineer, record.id)).resolves.toMatchObject({ analysisStatus: expectedStatus,
+        faOpen: 'faOpen' in facts && facts.faOpen, complaintNumber: record.complaintNumber, version: record.version });
+      const stored = await prisma.$queryRaw<{ ledger_maintenance: Record<string, unknown> }[]>`SELECT ledger_maintenance FROM customer_quality_complaints WHERE id = ${record.id}::uuid`;
+      expect(stored[0]?.ledger_maintenance).toEqual(expectedStatus ? { ...facts, analysisStatus: expectedStatus } : facts);
+    }
+  });
+
   it('checks effective workflow positions independently for analysis and responsibility', async () => {
     const record = await make({ defectDescription: '分析岗位覆盖' });
     const [assignment] = await prisma.$queryRaw<{ position_id: string }[]>`SELECT position_id FROM user_positions WHERE id = ${assignmentId}::uuid`;
@@ -99,6 +159,10 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     await prisma.$executeRaw`INSERT INTO problem_workflow_configuration_revisions (organization_id, scope, version, stages, updated_by_id)
       VALUES (${organizationId}::uuid, 'CUSTOMER_LEDGER', 1, ${JSON.stringify(positions)}::jsonb, ${engineer.id}::uuid)`;
     try {
+      const deniedRegistration = { ...registration(), faOpen: true };
+      const deniedUpdate = { expectedVersion: record.version, fields: {}, faOpen: true };
+      await expect(ledger.create(registrar, deniedRegistration, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+      await expect(ledger.update(registrar, record.id, deniedUpdate, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
       const input = { stage: 'ANALYSIS' as const, expectedVersion: record.version, analysisUserId: engineer.id, analysisNotes: '定位焊点', analysisCompletedOn: '2026-12-01' };
       await expect(ledger.maintain(registrar, record.id, input, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
       const saved = await ledger.maintain(engineer, record.id, input, randomUUID(), randomUUID());

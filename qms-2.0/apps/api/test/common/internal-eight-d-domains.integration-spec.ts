@@ -75,10 +75,23 @@ describe('customer and new-product real internal 8D domain chains', () => {
       const current = await f.read(id);
       expect(current).toMatchObject({ status: 'PROCESSING', professionalUserId: f.professional.user.id, ownerUserId: f.owner.user.id });
       expect(current.sources).toMatchObject([{ sourceId: f.chainSource.sourceId, snapshot: reference.sourceSnapshot }]);
-      await expect(f.service.save(f.professional.actor, id, { expectedVersion: current.version, document: completeDocument(domain) }, randomUUID(), randomUUID()))
+      const document = { ...completeDocument(domain), closureSummary: 'Original issuer recorded the analysis result' };
+      const saved = await f.service.save(f.professional.actor, id, { expectedVersion: current.version, document }, randomUUID(), randomUUID());
+      expect(saved).toMatchObject({ document: { closureSummary: document.closureSummary }, status: current.status, instanceVersion: current.instanceVersion, analysisCompletedAt: null,
+        version: current.version + 1, contentVersion: current.contentVersion + 1 });
+      expect(saved.allowedActions).toContain('save');
+      expect(saved.allowedActions).not.toContain('analysis-complete');
+      expect(saved.allowedActions).not.toContain('submit');
+      await expect(f.service.save(f.manager.actor, id, { expectedVersion: saved.version, document }, randomUUID(), randomUUID()))
         .rejects.toMatchObject({ status: 403 });
-      await expect(f.service.submit(f.owner.actor, id, { expectedVersion: current.version }, randomUUID(), randomUUID()))
+      await expect(f.service.analysisComplete(f.professional.actor, id, { expectedVersion: saved.version, submissionDueAt: new Date('2026-11-10T00:00:00Z') }, randomUUID(), randomUUID()))
+        .rejects.toMatchObject({ status: 403 });
+      await expect(f.service.submit(f.professional.actor, id, { expectedVersion: saved.version }, randomUUID(), randomUUID()))
+        .rejects.toMatchObject({ status: 403 });
+      await expect(f.service.submit(f.owner.actor, id, { expectedVersion: saved.version }, randomUUID(), randomUUID()))
         .rejects.toMatchObject({ status: 400 });
+      expect(await f.read(id)).toMatchObject({ document: { closureSummary: document.closureSummary }, version: saved.version,
+        contentVersion: saved.contentVersion, analysisCompletedAt: null });
     });
 
     it('saves the actual complete D2 through D8 document', async () => {

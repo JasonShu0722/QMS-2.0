@@ -254,7 +254,7 @@ export class SupplierEightDService {
   async closureCheck(actor: SupplierEightDActor, id: string, draft: unknown) {
     return this.transaction(async tx => {
       const record = await this.lockRecord(tx, actor, id, true);
-      await this.authorizeReply(tx, actor, record);
+      await this.authorizeSave(tx, actor, record);
       this.editable(record);
       const document = this.normalizeDraft(draft);
       const ids = documentFileIds(document);
@@ -304,7 +304,7 @@ export class SupplierEightDService {
   async teamOptions(actor: SupplierEightDActor, id: string, query: EightDTeamOptionsQueryDto) {
     return this.transaction(async tx => {
       const record = await this.lockRecord(tx, actor, id, true);
-      await this.authorizeSave(tx, actor, record);
+      await this.authorizeSave(tx, actor, record, false);
       if (!record.control.closedAt) this.editable(record);
       return readOrganizationMemberOptions(tx, actor.organizationId, actor.accountType, query, actor.id);
     });
@@ -840,8 +840,8 @@ export class SupplierEightDService {
     }
     if (kind !== 'response') fail('FILE_RESOURCE_DENIED', 403);
     if (action !== 'read') {
-      if (record.control.incomingSourceId && !record.control.closedAt) await this.authorizeSave(tx, actor, record);
-      else await this.authorizeReply(tx, actor, record);
+      if (record.control.closedAt) await this.authorizeReply(tx, actor, record);
+      else await this.authorizeSave(tx, actor, record);
       this.editable(record);
     }
     return { organizationId: record.supplier.supplierOrganizationId ?? record.control.organizationId, version: record.supplier.version,
@@ -857,11 +857,17 @@ export class SupplierEightDService {
     await this.authorize(tx, actor, record.control.organizationId, permission);
   }
 
-  private async authorizeSave(tx: Prisma.TransactionClient, actor: SupplierEightDActor, record: SupplierEightDRecord) {
+  private async authorizeSave(tx: Prisma.TransactionClient, actor: SupplierEightDActor, record: SupplierEightDRecord, allowReportMaintenance = true) {
     if (!record.control.closedAt) {
       const c = record.control;
-      if (c.incomingSourceId && actor.accountType === 'INTERNAL' && c.collaboratorUserIds.includes(actor.id)
-        && await this.incomingCollaboratorEligible(tx, c.organizationId, actor.id)) return this.authorizeRead(tx, actor, record);
+      if (actor.accountType === 'INTERNAL' && actor.organizationId === c.organizationId) {
+        this.local(actor);
+        if (allowReportMaintenance && actor.id === record.problem.createdById || c.incomingSourceId && (
+          allowReportMaintenance && await this.feature(tx, c.organizationId, actor.id, 'supplier-incoming:issues:maintain') ||
+          c.collaboratorUserIds.includes(actor.id) && await this.incomingCollaboratorEligible(tx, c.organizationId, actor.id))) {
+          return this.authorizeRead(tx, actor, record);
+        }
+      }
       return this.authorizeReply(tx, actor, record);
     }
     this.local(actor); await this.authorizeRead(tx, actor, record);
@@ -1199,7 +1205,9 @@ export class SupplierEightDService {
       if (replay) {
         if (action === 'DEADLINES') await this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:deadlines');
         else if (action === 'COLLABORATORS') await this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:work');
-        else if (action === 'SAVE' && (record.control.incomingSourceId || jsonObject(replay).closedAt !== null)) await this.authorizeSave(tx, actor, record);
+        else if (action === 'SAVE' && (record.control.incomingSourceId || jsonObject(replay).closedAt !== null
+          || !record.control.closedAt && record.instance.status === 'RUNNING' && !record.problem.archivedAt && record.problem.status !== 'ARCHIVED'
+          && !isClosureReviewNode(record.node))) await this.authorizeSave(tx, actor, record);
         else await this.authorizeReply(tx, actor, record);
         return replay as unknown as SupplierEightDReportDto;
       }
@@ -1314,10 +1322,13 @@ export class SupplierEightDService {
     const actions = ['read', 'deadline-extensions'];
     if (actor.accountType === 'SUPPLIER' || await this.can(async () => this.authorize(tx, actor, c.organizationId, 'supplier-quality:issues:report'))) actions.push('report');
     if ((actor.accountType === 'SUPPLIER' || actor.organizationId === c.organizationId) && !record.problem.archivedAt && record.problem.status !== 'ARCHIVED') {
-      if (c.closedAt) { if (await this.can(async () => this.authorizeSave(tx, actor, record))) actions.push('supplement'); }
+      if (c.closedAt) { if (await this.can(async () => this.authorizeSave(tx, actor, record, false))) actions.push('supplement', 'team-options'); }
       else if (record.instance.status === 'RUNNING' && !isClosureReviewNode(record.node)) {
         const canReply = await this.can(async () => this.authorizeReply(tx, actor, record));
-        if (canReply || await this.can(async () => this.authorizeSave(tx, actor, record))) actions.push('save');
+        if (canReply || await this.can(async () => this.authorizeSave(tx, actor, record))) {
+          actions.push('save');
+          if (canReply || await this.can(async () => this.authorizeSave(tx, actor, record, false))) actions.push('team-options');
+        }
         if (canReply) actions.push('analysis-complete', 'submit');
         if (await this.can(async () => this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:deadlines'))) actions.push('deadlines');
         const handling = record.node.type === 'ACTION' && jsonObject(jsonObject(record.node.config).supplierEightD).schemaVersion === 1 && !c.submittedRevisionId;

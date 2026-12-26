@@ -92,6 +92,21 @@ describe('supplier full 8D production problem-index read routing', () => {
     expect(old.domain.summary.domainUiKey).toBe('supplier-quality');
   }, 30_000);
 
+  it('displays and filters the assigned SQE for supplier replies without an internal responder', async () => {
+    const f = await fixture();
+    const ownerName = '供应商质量负责人';
+    await f.db.user.update({ where: { id: f.sqe.actor.id }, data: { fullName: ownerName } });
+    const draft = await f.db.supplierQualityProblem.findUniqueOrThrow({ where: { id: f.draft.id } });
+    expect(draft).toMatchObject({ replyMode: 'SUPPLIER', internalResponderId: null });
+    const route = 'problem-index?domainCode=supplier-quality';
+    const page = (await f.http(f.sqe.cookie, 'get', route).expect(200)).body;
+    expect(page.items).toEqual([expect.objectContaining({ id: f.issued.problemId, ownerId: f.sqe.actor.id,
+      summary: expect.objectContaining({ fields: expect.arrayContaining([{ key: 'ownerName', label: '负责人', value: ownerName }]) }),
+    })]);
+    const filters = encodeURIComponent(JSON.stringify({ logic: 'ALL', items: [{ field: 'ownerName', operator: 'EQ', value: ownerName }] }));
+    expect((await f.http(f.sqe.cookie, 'get', route + '&filters=' + filters).expect(200)).body.items).toEqual(page.items);
+  }, 30_000);
+
   it('uses bounded metadata for the actual page without per-row report, draft or evidence loading', async () => {
     const f = await fixture();
     const secondDraft = await f.seedDraft(f.sqe, { profileId: f.profile.id, title: 'Second real controlled case',

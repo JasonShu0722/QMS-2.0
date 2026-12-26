@@ -39,11 +39,11 @@ function content(item = record, headerActions?: HTMLElement | null, permissions 
   </UnsavedChangesProvider></MemoryRouter></LanguageProvider></ConfigProvider>;
 }
 
-it('uses the process field grid across the five sections and keeps the formal ledger history', () => {
+it('uses the process field grid across the detail sections and keeps the formal ledger history', () => {
   render(content());
   const detail = within(screen.getByRole('region', { name: '客诉详情' }));
   const headings = detail.getAllByRole('heading', { level: 5 }).filter(heading => heading.textContent !== '更新记录');
-  expect(headings.map(heading => heading.textContent)).toEqual(['基本信息', '失效分析', '责任判断', '处置跟进', '关闭跟进']);
+  expect(headings.map(heading => heading.textContent)).toEqual(['基本信息', '旧件物料跟进', '失效分析', '责任判断', '处置跟进', '关闭跟进']);
   for (const heading of headings) {
     expect(heading.closest('header')).toHaveClass('process-quality-registration-header');
     expect(heading.closest('section')?.querySelector('dl')).toHaveClass('process-quality-registration-fields');
@@ -83,7 +83,7 @@ it.each(['AFTER_SALES', 'ZERO_KM'] as const)('shows FA source facts with the ori
     normalized: { ...record.normalized, complaintType, quantity: 5, vin: 'VIN-TEST', barcodes: ['TRACE-1', 'TRACE-2'], productionOn: '2026-12-07', mileage: 3000 },
   };
   render(<LanguageProvider><MemoryRouter><CustomerFailureAnalysisDetail record={source} permissions={[]} stages={[]}
-    onDenied={vi.fn()} onSaved={vi.fn()} onClosed={vi.fn()} refreshDetail={async () => source} /></MemoryRouter></LanguageProvider>);
+    onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => source} /></MemoryRouter></LanguageProvider>);
   const summary = within(screen.getByRole('region', { name: '原单信息' }));
   expect(summary.getByText('件数', { selector: 'dt' }).nextElementSibling).toHaveTextContent('5');
   expect(summary.getByText('2026-12-07')).toBeVisible();
@@ -115,12 +115,18 @@ it('portals the edit registration action and removes it when write permission is
   expect(within(host).queryByRole('button', { name: '编辑登记' })).not.toBeInTheDocument();
 });
 
-it('shows the direct FA entry and keeps receiving in its section header', () => {
+it('shows FA startup in basic information and moves receipt controls into their own section', () => {
   render(content(record, null));
   const analysis = screen.getByRole('region', { name: '失效分析' });
   const disposition = screen.getByRole('region', { name: '处置跟进' });
-  expect(within(analysis).getByRole('button', { name: '登记客诉解析' })).toBeVisible();
+  const basics = screen.getByRole('region', { name: '基本信息' });
+  const receipt = screen.getByRole('region', { name: '旧件物料跟进' });
+  expect(within(basics).getByText('是否启动客诉解析').nextElementSibling).toHaveTextContent('否');
+  expect(within(analysis).queryByRole('button', { name: '登记客诉解析' })).not.toBeInTheDocument();
   expect(within(analysis).queryByRole('button', { name: '编辑失效分析' })).not.toBeInTheDocument();
   expect(within(disposition).getByRole('button', { name: '编辑处置跟进' })).toBeVisible();
-  expect(within(disposition).getByRole('button', { name: '维护收件' })).toBeVisible();
+  expect(within(disposition).queryByRole('button', { name: '维护收件' })).not.toBeInTheDocument();
+  expect(within(receipt).getByRole('button', { name: '维护收件' })).toBeVisible();
+  expect(basics.nextElementSibling).toBe(receipt);
+  expect(receipt.nextElementSibling).toBe(analysis);
 });

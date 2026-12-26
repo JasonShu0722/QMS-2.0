@@ -13110,6 +13110,8 @@ export interface components {
             complaintNumber: string;
             faNumber?: string | null;
             faOpen?: boolean;
+            /** @enum {string|null} */
+            analysisStatus?: "PENDING" | "IN_PROGRESS" | "COMPLETED" | null;
             analysisUserName?: string | null;
             /** Format: date */
             analysisCompletedOn?: string | null;
@@ -13319,6 +13321,8 @@ export interface components {
             complaintNumber: string;
             faNumber?: string | null;
             faOpen?: boolean;
+            /** @enum {string|null} */
+            analysisStatus?: "PENDING" | "IN_PROGRESS" | "COMPLETED" | null;
             analysisUserName?: string | null;
             /** Format: date */
             analysisCompletedOn?: string | null;
@@ -13400,6 +13404,8 @@ export interface components {
             expectedVersion: number;
             /** @enum {string} */
             stage: "ANALYSIS" | "RESPONSIBILITY" | "DISPOSITION";
+            /** @enum {string} */
+            analysisStatus?: "COMPLETED";
         };
         CustomerLedgerVersionedItemDto: {
             /** Format: uuid */
@@ -13460,6 +13466,7 @@ export interface components {
             /** Format: uuid */
             customerId?: string | null;
             registerPendingComponent?: boolean;
+            faOpen?: boolean;
             /**
              * Format: uuid
              * @description Eligible manual assignment. Omit for automatic assignment.
@@ -13474,6 +13481,7 @@ export interface components {
             /** Format: uuid */
             customerId?: string | null;
             registerPendingComponent?: boolean;
+            faOpen?: boolean;
             expectedVersion: number;
             /**
              * Format: uuid
@@ -19522,6 +19530,18 @@ export interface components {
             logic: "ALL" | "ANY";
             items: components["schemas"]["ProcessFollowupFilterDto"][];
         };
+        ProblemBoardFilterDto: {
+            /** @enum {string} */
+            field: "domainCode" | "problemType" | "status" | "severity" | "responsibleSectionName" | "ownerName" | "dueAt";
+            /** @enum {string} */
+            operator: "CONTAINS" | "NOT_CONTAINS" | "EQ" | "NE" | "EMPTY" | "NOT_EMPTY" | "GTE" | "LTE" | "AFTER" | "BEFORE";
+            value?: string;
+        };
+        ProblemBoardFiltersDto: {
+            /** @enum {string} */
+            logic: "ALL" | "ANY";
+            items: components["schemas"]["ProblemBoardFilterDto"][];
+        };
         ProblemSavedViewFiltersDto: {
             domainCode?: string;
             problemType?: string;
@@ -19544,6 +19564,7 @@ export interface components {
             responsibleSectionName?: string;
             ownerName?: string;
             processFollowupFilters?: components["schemas"]["ProcessFollowupFiltersDto"];
+            boardFilters?: components["schemas"]["ProblemBoardFiltersDto"];
         };
         ProblemSavedViewSortDto: {
             /** @enum {string} */
@@ -28556,7 +28577,7 @@ export interface operations {
                 occurredFrom?: string;
                 occurredTo?: string;
                 analysisUserId?: string;
-                analysisStatus?: "PENDING" | "COMPLETED";
+                analysisStatus?: "PENDING" | "IN_PROGRESS" | "COMPLETED";
                 analysisFrom?: string;
                 analysisTo?: string;
             };
@@ -30317,6 +30338,8 @@ export interface operations {
                 severity?: string;
                 ownerId?: string;
                 search?: string;
+                /** @description ProblemBoardFiltersDto 的 JSON 字符串。 */
+                filters?: string;
                 dueFrom?: string;
                 dueTo?: string;
                 overdueAt?: string;
@@ -41940,6 +41963,8 @@ export interface operations {
                 severity?: string;
                 ownerId?: string;
                 search?: string;
+                /** @description ProblemBoardFiltersDto 的 JSON 字符串。 */
+                filters?: string;
                 dueFrom?: string;
                 dueTo?: string;
                 overdueAt?: string;

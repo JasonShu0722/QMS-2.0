@@ -40,7 +40,7 @@ function setup(domain: InternalEightDDomainDescriptor = domains.CUSTOMER) {
   const service = {
     domain, closureContext: jest.fn(async () => context), complete: jest.fn(async () => {}), returnForChanges: jest.fn(async () => {}),
     canNotifyClosureRecipient: jest.fn(async () => false), lockRecord: jest.fn(async () => record),
-    authorizeRead: jest.fn(async () => {}), authorizeEdit: jest.fn(async () => {}), authorizeDeadlineRequest: jest.fn(async () => {}),
+    authorizeRead: jest.fn(async () => {}), authorizeDocumentEdit: jest.fn(async () => {}), authorizeDeadlineRequest: jest.fn(async () => {}),
     deadlineContext: jest.fn(async () => context), notificationContext: jest.fn(async (): Promise<typeof context | null> => context),
     applyApprovedDeadlineExtension: jest.fn(async () => {}), readResourceOrganizationId: jest.fn(async () => organizationId),
     visibilityPredicate: jest.fn((_actor: unknown, _org: unknown, legacy: Prisma.Sql) => legacy), hasReport: jest.fn(async () => true),
@@ -214,8 +214,8 @@ describe.each(Object.values(domains))('$domainCode bounded adapters', domain => 
     await f.file.authorizeAndLock(f.tx as never, f.actor, ref, action);
     expect(f.service.readResourceOrganizationId).not.toHaveBeenCalled();
     expect(f.service.lockRecord).toHaveBeenCalledWith(f.tx, f.actor, f.problemId, 'EDIT');
-    expect(f.service.authorizeEdit).toHaveBeenCalledWith(f.tx, f.actor, f.record);
-    f.service.authorizeEdit.mockRejectedValueOnce(new HttpException('closed', 409));
+    expect(f.service.authorizeDocumentEdit).toHaveBeenCalledWith(f.tx, f.actor, f.record);
+    f.service.authorizeDocumentEdit.mockRejectedValueOnce(new HttpException('closed', 409));
     await expect(f.file.authorizeAndLock(f.tx as never, f.actor, ref, action)).rejects.toMatchObject({ status: 409 });
   });
 

@@ -21,6 +21,66 @@ describe('process current-action tasks with real App and PostgreSQL', () => {
   afterAll(async () => { await app?.close(); });
   const fixture = () => createProcessEightDTaskFixture(app, organizations);
 
+  it('shows the assigned analysis action without generic workflow permission', async () => {
+    const f = await fixture();
+    await f.prisma.rolePermission.deleteMany({ where: { roleId: f.role.id, permission: { code: 'workflow:act' } } });
+    expect(await tasks.listAssignedToMe(f.owner.actor, f.problem.id)).toMatchObject([{
+      kind: 'HANDLING', stage: 'ANALYSIS', userId: f.owner.user.id, actions: ['OPEN_REPORT', 'ANALYSIS_COMPLETE'],
+    }]);
+    expect(await tasks.listAssignedToMe(f.professional.actor, f.problem.id)).toEqual([]);
+    expect((await f.reports.assignmentOptions(f.owner.actor, { action: 'REASSIGN', problemId: f.problem.id, page: 1, pageSize: 20 })).users).toEqual([]);
+    await f.prisma.$executeRaw`UPDATE process_eight_d_reports SET analysis_completed_at = CURRENT_TIMESTAMP WHERE problem_id = ${f.problem.id}::uuid`;
+    expect(await tasks.listAssignedToMe(f.owner.actor, f.problem.id)).toMatchObject([{
+      kind: 'HANDLING', stage: 'SUBMISSION', userId: f.owner.user.id, actions: ['OPEN_REPORT'],
+    }]);
+  }, 120000);
+
+  it('lets the original sender save while retaining owner-only actions', async () => {
+    const f = await fixture();
+    const sender = await f.person(f.section.id);
+    await f.prisma.$executeRaw`UPDATE process_eight_d_reports SET created_by = ${sender.user.id}::uuid WHERE problem_id = ${f.problem.id}::uuid`;
+    const report = await f.reports.read(sender.actor, f.problem.id);
+    expect(report.allowedActions).toContain('save');
+    expect(report.allowedActions).not.toContain('analysis-complete');
+    expect(report.allowedActions).not.toContain('submit');
+    const input = { expectedVersion: report.version, document: { ...report.document, closureSummary: 'Sender edit' } };
+    const key = randomUUID();
+    const saved = await f.reports.save(sender.actor, f.problem.id, input, randomUUID(), key);
+    expect(saved.document.closureSummary).toBe('Sender edit');
+    await expect(f.reports.save(sender.actor, f.problem.id, input, randomUUID(), key)).resolves.toEqual(saved);
+    await expect(f.reports.save(f.professional.actor, f.problem.id, { ...input, expectedVersion: saved.version }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    await expect(f.reports.analysisComplete(sender.actor, f.problem.id, {
+      expectedVersion: saved.version, submissionDueAt: new Date(Date.now() + 3600000),
+    }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    expect(await tasks.listAssignedToMe(sender.actor, f.problem.id)).toEqual([]);
+  }, 120000);
+
+  it('honors a scoped report-maintenance grant and rechecks it on replay', async () => {
+    const f = await fixture();
+    const maintainer = await f.person(f.section.id);
+    const [read, maintain] = await Promise.all(['read', 'maintain'].map(action => f.prisma.permission.findUniqueOrThrow({ where: { code: `process-quality:issues:${action}` } })));
+    const role = await f.prisma.role.create({ data: { organizationId: f.org.id, code: randomUUID(), name: 'Issue updater',
+      permissions: { create: [{ permissionId: read!.id }, { permissionId: maintain!.id }] } } });
+    await f.prisma.userRole.deleteMany({ where: { userId: maintainer.user.id } });
+    await f.prisma.userRole.create({ data: { organizationId: f.org.id, userId: maintainer.user.id, roleId: role.id } });
+    const report = await f.reports.read(maintainer.actor, f.problem.id);
+    expect(report.allowedActions).toEqual(['read', 'save']);
+    const input = { expectedVersion: report.version, document: { ...report.document, closureSummary: 'Role edit' } };
+    const key = randomUUID();
+    await expect(f.reports.save(maintainer.actor, f.problem.id, input, randomUUID(), key)).resolves.toMatchObject({ document: { closureSummary: 'Role edit' } });
+    await f.prisma.rolePermission.deleteMany({ where: { roleId: role.id, permissionId: maintain!.id } });
+    expect((await f.reports.read(maintainer.actor, f.problem.id)).allowedActions).toEqual(['read']);
+    await expect(f.reports.save(maintainer.actor, f.problem.id, input, randomUUID(), key)).rejects.toMatchObject({ status: 403 });
+    const platformAdmin = await f.prisma.permission.findUniqueOrThrow({ where: { code: 'platform:admin' } });
+    await f.prisma.rolePermission.create({ data: { roleId: role.id, permissionId: platformAdmin.id } });
+    const throughPlatform = await f.reports.read(maintainer.actor, f.problem.id);
+    expect(throughPlatform.allowedActions).toContain('save');
+    expect(throughPlatform.allowedActions).not.toContain('submit');
+    await expect(f.reports.save(maintainer.actor, f.problem.id, { ...input, expectedVersion: throughPlatform.version,
+      document: { ...input.document, closureSummary: 'Platform admin edit' } }, randomUUID(), randomUUID()))
+      .resolves.toMatchObject({ document: { closureSummary: 'Platform admin edit' } });
+  }, 120000);
+
   it('projects the current owner, not collaborators or a duplicate generic problem row', async () => {
     const f = await fixture(); const colleague = await f.person(f.section.id);
     await f.reports.collaborators(f.owner.actor, f.problem.id, { expectedVersion: 1, userIds: [colleague.user.id] }, randomUUID(), randomUUID());

@@ -60,7 +60,7 @@ export class SupplierEightDController {
 
   @Post(':id/closure-check') @HttpCode(200) @ApiOkResponse({ type: [ProcessEightDSubmissionIssueDto] })
   @ApiHeader({ name: 'x-csrf-token', required: true })
-  @RequireAccess({ featurePermission: 'supplier-quality:responses:write', organizationScope: { source: 'session', optional: true } })
+  @RequireAccess({ featurePermission: 'supplier-quality:issues:read', organizationScope: { source: 'session', optional: true } })
   closureCheck(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: ProcessEightDClosureCheckDto) {
     return this.service.closureCheck(actor(request), id, body.document);
   }

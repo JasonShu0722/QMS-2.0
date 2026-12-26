@@ -151,10 +151,29 @@ export class ProcessEightDService {
     await this.authorize(tx, actor, `${this.domain.permissionPrefix}:read`, organizationId, 'READ');
   }
 
+  async authorizeAssignedTaskList(tx: Prisma.TransactionClient, actor: ProcessEightDActor): Promise<void> {
+    await this.authorize(tx, actor, `${this.domain.permissionPrefix}:read`);
+  }
+
   async authorizeEdit(tx: Prisma.TransactionClient, actor: ProcessEightDActor, record: ProcessEightDRecord): Promise<void> {
     await this.authorizeRead(tx, actor, record);
     await this.authorize(tx, actor, `${this.domain.permissionPrefix}:work`, record.problem.organizationId);
     this.editable(record);
+    await this.authorizeWorker(tx, actor, record);
+  }
+
+  async authorizeDocumentEdit(tx: Prisma.TransactionClient, actor: ProcessEightDActor, record: ProcessEightDRecord): Promise<void> {
+    await this.authorizeRead(tx, actor, record);
+    this.scope(actor);
+    if (actor.organizationId !== record.problem.organizationId) workflowError('ORGANIZATION_SCOPE_DENIED', 403);
+    this.editable(record);
+    if (actor.id === record.report.createdBy) return;
+    if (this.domain !== INTERNAL_EIGHT_D_DOMAINS.NEW_PRODUCT && await this.feature(tx, actor.organizationId, actor.id, `${this.domain.permissionPrefix}:maintain`)) return;
+    await this.authorize(tx, actor, `${this.domain.permissionPrefix}:work`, record.problem.organizationId);
+    await this.authorizeWorker(tx, actor, record);
+  }
+
+  private async authorizeWorker(tx: Prisma.TransactionClient, actor: ProcessEightDActor, record: ProcessEightDRecord): Promise<void> {
     if (actor.id === record.problem.ownerId) await this.assertOwnerAssignment(tx, record.problem.organizationId, actor.id, record.report.responsibleSectionDepartmentId);
     else if (!record.collaboratorUserIds.includes(actor.id) || !await this.eligibleWorker(tx, record.problem.organizationId, actor.id)) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
   }
@@ -302,7 +321,7 @@ export class ProcessEightDService {
     this.scope(actor);
     return this.transaction(async tx => {
       const record = await this.lockRecord(tx, actor, problemId, 'READ');
-      await this.authorizeEdit(tx, actor, record);
+      await this.authorizeDocumentEdit(tx, actor, record);
       const document = this.normalizeDraft(draft);
       const available = (await this.evidenceRows(tx, record, documentFileIds(document), true)).filter(this.verifiedEvidence);
       const { report } = record;
@@ -315,7 +334,7 @@ export class ProcessEightDService {
     this.scope(actor);
     return this.transaction(async tx => {
       const record = await this.lockRecord(tx, actor, problemId, 'READ');
-      await this.authorizeEdit(tx, actor, record);
+      await this.authorizeDocumentEdit(tx, actor, record);
       return readOrganizationMemberOptions(tx, record.problem.organizationId, 'INTERNAL', query, actor.id);
     });
   }
@@ -518,6 +537,8 @@ export class ProcessEightDService {
         query.action === 'REASSIGN' && !crossDepartmentReassign ? record!.report.responsibleSectionDepartmentId : undefined);
       const work = featurePredicate(Prisma.sql`u.id`, Prisma.sql`${actor.organizationId}::uuid`, this.tables.workPermission);
       const read = featurePredicate(Prisma.sql`u.id`, Prisma.sql`${actor.organizationId}::uuid`, this.tables.readPermission);
+      const workflow = query.action === 'COLLABORATORS' ? Prisma.sql`TRUE`
+        : featurePredicate(Prisma.sql`u.id`, Prisma.sql`${actor.organizationId}::uuid`, Prisma.sql`'workflow:act'`);
       const pattern = `%${search?.replace(/[\\%_]/g, '\\$&') ?? ''}%`;
       const [page] = await tx.$queryRaw<{ users: ProcessEightDAssignmentOptionsDto['users']; userTotal: number }[]>(Prisma.sql`
         WITH eligible AS MATERIALIZED (SELECT u.id, ${revealEmployeeNumber ? Prisma.sql`u.username` : Prisma.sql`${employeeNumberMask}::text`} AS username, u.full_name AS "fullName", identity."departmentName" FROM users u
@@ -531,7 +552,7 @@ export class ProcessEightDService {
               HAVING count(*) FILTER (WHERE ${sectionAssignment}) > 0) identity ON TRUE
           WHERE u.organization_id = ${actor.organizationId}::uuid AND u.account_type = 'INTERNAL' AND u.status = 'ACTIVE'
             AND u.deleted_at IS NULL AND NOT u.configuration_required
-            AND ${work} AND ${read} ${search ? Prisma.sql`AND (u.full_name ILIKE ${pattern} ${revealEmployeeNumber ? Prisma.sql`OR u.username ILIKE ${pattern}` : Prisma.empty})` : Prisma.empty}
+            AND ${work} AND ${read} AND ${workflow} ${search ? Prisma.sql`AND (u.full_name ILIKE ${pattern} ${revealEmployeeNumber ? Prisma.sql`OR u.username ILIKE ${pattern}` : Prisma.empty})` : Prisma.empty}
             ${query.action === 'COLLABORATORS' ? Prisma.sql`AND u.id <> ${record!.problem.ownerId}::uuid` : Prisma.empty})
         SELECT (SELECT count(*)::int FROM eligible) AS "userTotal",
           COALESCE((SELECT jsonb_agg(selected ORDER BY username, id) FROM (SELECT * FROM eligible ORDER BY username, id LIMIT ${query.pageSize} OFFSET ${skip}) selected), '[]'::jsonb) AS users`);
@@ -635,7 +656,7 @@ export class ProcessEightDService {
         if (current.workflowDefinitionId !== workflowDefinitionId || current.workflowVersionId !== workflowVersionId) workflowError(processIssue ? 'PROCESS_EIGHT_D_WORKFLOW_NOT_READY' : 'PROCESS_EIGHT_D_CONFIGURATION_REQUIRED', 409);
         await this.validateFlow(tx, actor.organizationId, workflowDefinitionId, workflowVersionId);
         await this.assertOwnerAssignment(tx, actor.organizationId, input.ownerUserId, input.responsibleSectionDepartmentId);
-        if (!await this.eligibleWorker(tx, actor.organizationId, input.ownerUserId)) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
+        await this.assertEligibleOwner(tx, actor.organizationId, input.ownerUserId);
         if (this.ledger.prepareSourceLinks) {
           // DomainIssue already holds actor/session locks; bindWorkflow must not wait on owner after project locks.
           await this.lockUsers(tx, actor.organizationId, [input.ownerUserId]);
@@ -660,7 +681,7 @@ export class ProcessEightDService {
         // Source waits can outlive an appointment; the user lock also fences authorization writers.
         await this.lockUsers(tx, actor.organizationId, [input.ownerUserId]);
         await this.assertOwnerAssignment(tx, actor.organizationId, input.ownerUserId, input.responsibleSectionDepartmentId);
-        if (!await this.eligibleWorker(tx, actor.organizationId, input.ownerUserId)) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
+        await this.assertEligibleOwner(tx, actor.organizationId, input.ownerUserId);
         const issueTitle = supportsTitle ? resolveProcessIssueTitle(references.map(({ sourceSnapshot }) => ({
           description: customerIssue ? jsonObject(sourceSnapshot?.normalized).defectDescription : sourceSnapshot?.description,
         })), input.issueTitle) : null;
@@ -689,7 +710,7 @@ export class ProcessEightDService {
   async save(actor: ProcessEightDActor, problemId: string, input: SaveProcessEightDInput, traceId: string, key: string) {
     const document = this.normalizeDraft(input.document);
     return this.command(actor, problemId, input, 'SAVE', key, traceId, async (tx, record) => {
-      await this.authorizeEdit(tx, actor, record);
+      await this.authorizeDocumentEdit(tx, actor, record);
       const teamIssues = await resolveOrganizationMemberSnapshots(tx, record.problem.organizationId, 'INTERNAL', document.team, record.report.document.team);
       if (teamIssues.length) throw new ControlledValidationException('PROCESS_EIGHT_D_DOCUMENT_INVALID', teamIssues);
       const changedEvidence = completedD7EvidenceRows(document, record.report.document).flatMap(row => row.fileIds);
@@ -736,7 +757,7 @@ export class ProcessEightDService {
     return this.command(actor, problemId, input, 'REASSIGN', key, traceId, async (tx, record) => {
       const access = await this.authorizeReassignment(tx, actor, record, input.responsibleSectionDepartmentId);
       await this.assertOwnerAssignment(tx, actor.organizationId, input.ownerUserId, input.responsibleSectionDepartmentId);
-      if (!await this.eligibleWorker(tx, actor.organizationId, input.ownerUserId)) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
+      await this.assertEligibleOwner(tx, actor.organizationId, input.ownerUserId);
       await this.problems.updateDomainSummary(tx as never, { organizationId: actor.organizationId, id: problemId, expectedVersion: record.problem.version,
         ownerId: input.ownerUserId, updatedById: actor.id, traceId });
       await tx.$executeRaw`DELETE FROM ${this.tables.collaborators} WHERE organization_id = ${actor.organizationId}::uuid AND problem_id = ${problemId}::uuid AND user_id = ${input.ownerUserId}::uuid`;
@@ -1069,12 +1090,17 @@ export class ProcessEightDService {
     if (!record.report.closedRevisionId && record.instance.status === 'RUNNING') {
       if (!isClosureReviewNode(record.node)) {
         try {
-          await this.authorizeEdit(tx, actor, record);
+          await this.authorizeDocumentEdit(tx, actor, record);
           actions.push('save');
+        }
+        catch (error) { if (!(error instanceof HttpException) || ![403, 409].includes(error.getStatus())) throw error; }
+        if (actor.id === record.problem.ownerId) try {
+          await this.authorizeEdit(tx, actor, record);
           if (actor.id === record.problem.ownerId) {
             actions.push('collaborators');
             if (this.domain !== INTERNAL_EIGHT_D_DOMAINS.PROCESS) {
-              actions.push('analysis-complete', 'submit');
+              actions.push('analysis-complete');
+              if (await this.feature(tx, actor.organizationId, actor.id, 'workflow:act')) actions.push('submit');
               if (this.domain !== INTERNAL_EIGHT_D_DOMAINS.PROCESS) actions.push('reassign');
             }
             else if (record.report.analysisCompletedAt) {
@@ -1236,6 +1262,10 @@ export class ProcessEightDService {
     const permission: Record<string, string> = { RISK: 'risk', SOURCES: 'sources', DEADLINES: 'deadlines' };
     if (permission[action]) await this.authorize(tx, actor, `${this.domain.permissionPrefix}:${permission[action]}`);
     else {
+      if (action === 'SAVE' && record.instance.status === 'RUNNING' && !isClosureReviewNode(record.node) && !record.problem.closedAt) {
+        await this.authorizeDocumentEdit(tx, actor, record);
+        return;
+      }
       await this.authorize(tx, actor, `${this.domain.permissionPrefix}:work`);
       if (action === 'SAVE' && actor.id !== record.problem.ownerId) {
         if (!record.collaboratorUserIds.includes(actor.id) || !await this.eligibleWorker(tx, actor.organizationId, actor.id)) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
@@ -1455,6 +1485,12 @@ export class ProcessEightDService {
     const user = await tx.user.findFirst({ where: { id: userId, organizationId, accountType: 'INTERNAL', status: 'ACTIVE', organization: { status: 'ACTIVE', type: 'INTERNAL' } } });
     const assignment = await tx.userPosition.findFirst({ where: { organizationId, userId, ...effectivePositionAssignmentWhere() } });
     return !!user && !!assignment && await this.feature(tx, organizationId, userId, `${this.domain.permissionPrefix}:work`) && await this.feature(tx, organizationId, userId, `${this.domain.permissionPrefix}:read`);
+  }
+
+  private async assertEligibleOwner(tx: Prisma.TransactionClient, organizationId: string, userId: string) {
+    if (!await this.eligibleWorker(tx, organizationId, userId) || !await this.feature(tx, organizationId, userId, 'workflow:act')) {
+      workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
+    }
   }
 
   private async authorizeReassignment(tx: Prisma.TransactionClient, actor: ProcessEightDActor, record: ProcessEightDRecord, sectionId: string,

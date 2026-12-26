@@ -9,7 +9,7 @@ import { documentFileIds, normalizeProcessEightDDocument } from '../process-qual
 import { SupplierProblemReadAdapter } from './supplier-problem-read.adapter.js';
 import { SupplierEightDService } from './supplier-eight-d.service.js';
 
-type SummaryRow = { id: string; title: string; description: string; materialCode: string; supplierName: string; stage: string;
+type SummaryRow = { id: string; title: string; description: string; materialCode: string; supplierName: string; stage: string; ownerName: string | null;
   controlled: boolean; analysisDueAt: Date | null; submissionDueAt: Date | null; closureDueAt: Date | null };
 
 @Injectable()
@@ -21,6 +21,8 @@ export class SupplierEightDReadAdapter implements ProblemDomainReadAdapter, OnMo
 
   constructor(private readonly registry: ProblemDomainRegistry, private readonly core: SupplierEightDService) {}
   onModuleInit(): void { this.registry.registerOverride(this); }
+
+  boardFactsSql(): Prisma.Sql { return this.legacy.boardFactsSql(); }
 
   visibilityPredicate(actor: WorkflowActor, organizationId: string): Prisma.Sql {
     if (actor.accountType !== 'INTERNAL') return Prisma.sql`FALSE`;
@@ -58,7 +60,7 @@ export class SupplierEightDReadAdapter implements ProblemDomainReadAdapter, OnMo
     const rows: SummaryRow[] = [];
     for (const organizationId of new Set(problems.map(problem => problem.organizationId))) {
       rows.push(...await tx.$queryRaw<SummaryRow[]>(Prisma.sql`SELECT p.id, supplier.title, supplier.defect_description AS description,
-        supplier.material_code AS "materialCode", profile.display_name AS "supplierName",
+        supplier.material_code AS "materialCode", profile.display_name AS "supplierName", NULLIF(BTRIM(owner_user.full_name), '') AS "ownerName",
         CASE WHEN p.archived_at IS NOT NULL OR p.status = 'ARCHIVED' THEN '已归档'
           WHEN control.closed_at IS NOT NULL OR p.status = 'CLOSED' THEN '已关闭'
           WHEN p.status = 'PENDING' THEN '关闭审批中'
@@ -67,18 +69,20 @@ export class SupplierEightDReadAdapter implements ProblemDomainReadAdapter, OnMo
         control.submission_due_at AS "submissionDueAt", control.closure_due_at AS "closureDueAt"
         FROM problem_indexes p JOIN supplier_quality_problems supplier ON supplier.id = p.source_id
         JOIN supplier_business_profiles profile ON profile.id = supplier.profile_id
+        LEFT JOIN users owner_user ON owner_user.id = p.owner_id AND owner_user.organization_id = p.organization_id
         LEFT JOIN supplier_eight_d_controls control ON control.supplier_problem_id = supplier.id
           AND control.organization_id = p.organization_id AND control.problem_index_id = p.id
         WHERE p.id IN (${Prisma.join(problems.filter(problem => problem.organizationId === organizationId).map(problem => Prisma.sql`${problem.id}::uuid`))})
           AND p.organization_id = ${organizationId}::uuid AND p.domain_code = ${this.domainCode} AND p.source_type = ${this.sourceType}
           AND ${this.visibilityPredicate(actor, organizationId)}`));
     }
-    return new Map(rows.map(row => [row.id, row.controlled ? { ...this.summary(row.title, row.description), fields: [
-      { key: 'supplierName', label: '责任供应商', value: row.supplierName }, { key: 'materialCode', label: '物料编码', value: row.materialCode },
-      { key: 'stage', label: '当前阶段', value: row.stage },
-      ...(['analysisDueAt', 'submissionDueAt', 'closureDueAt'] as const).map((key, index) => ({ key,
-        label: ['分析计划', '提交计划', '关闭计划'][index]!, value: row[key]?.toISOString() ?? null })),
-    ] } : { title: this.title(row.title), description: row.description, domainUiKey: this.domainCode }]));
+    return new Map(rows.map(row => [row.id, { ...this.summary(row.title, row.description), domainUiKey: row.controlled ? 'supplier-eight-d' : this.domainCode, fields: [
+      { key: 'supplierName', label: '责任供应商', value: row.supplierName }, { key: 'ownerName', label: '负责人', value: row.ownerName },
+      { key: 'materialCode', label: '物料编码', value: row.materialCode },
+      ...(row.controlled ? [{ key: 'stage', label: '当前阶段', value: row.stage },
+        ...(['analysisDueAt', 'submissionDueAt', 'closureDueAt'] as const).map((key, index) => ({ key,
+          label: ['分析计划', '提交计划', '关闭计划'][index]!, value: row[key]?.toISOString() ?? null }))] : []),
+    ] }]));
   }
 
   async readWorkspace(tx: Prisma.TransactionClient, context: ProblemDomainReadContext, instance: WorkflowInstance | null) {

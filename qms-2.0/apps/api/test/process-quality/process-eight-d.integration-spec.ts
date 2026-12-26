@@ -604,7 +604,18 @@ describe('process 8D real domain transactions with managed workflow configuratio
     const instance = await prisma.workflowInstance.findUniqueOrThrow({ where: { id: model.instanceId } });
     expect(instance.workflowVersionId).not.toBe(legacy.workflowVersionId);
     expect(await service.binding(f.issuer.actor)).toEqual(legacy);
-    await expect(service.save(f.issuer.actor, id, { expectedVersion: 1, document: f.draft() }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    const document = { ...f.draft(), closureSummary: '发单人维护报告正文' };
+    const saved = await service.save(f.issuer.actor, id, { expectedVersion: model.version, document }, randomUUID(), randomUUID());
+    expect(saved).toMatchObject({ document: { closureSummary: document.closureSummary }, status: model.status,
+      instanceVersion: model.instanceVersion, analysisCompletedAt: null, version: 2, contentVersion: 2 });
+    expect(saved.allowedActions).toContain('save');
+    expect(saved.allowedActions).not.toContain('analysis-complete');
+    expect(saved.allowedActions).not.toContain('submit');
+    await expect(service.save(f.collaborator.actor, id, { expectedVersion: saved.version, document }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    await expect(service.analysisComplete(f.issuer.actor, id, { expectedVersion: saved.version, submissionDueAt: new Date('2026-11-10T00:00:00Z') }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    await expect(service.submit(f.issuer.actor, id, { expectedVersion: saved.version }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    expect(await f.read(id)).toMatchObject({ document: { closureSummary: document.closureSummary }, version: saved.version,
+      contentVersion: saved.contentVersion, analysisCompletedAt: null });
   }, 120_000);
 
   it('shows real 8D link and unlink actions in the capped defect update timeline', async () => {
@@ -1011,6 +1022,10 @@ describe('process 8D real domain transactions with managed workflow configuratio
     expect((await query.list(f.owner.actor, form('EIGHT_D', 3))).items).toEqual([]);
     const briefs = await query.list(f.owner.actor, form('BRIEF'));
     expect(briefs).toMatchObject({ total: 1, items: [{ id: brief.id }], statusCounts: [{ status: 'OPEN', count: 1 }] });
+    const ownerName = '制程简报负责人';
+    await prisma.user.update({ where: { id: f.owner.user.id }, data: { fullName: ownerName } });
+    const withOwner = await query.list(f.owner.actor, { ...form('BRIEF'), filters: JSON.stringify({ logic: 'ALL', items: [{ field: 'ownerName', operator: 'EQ', value: ownerName }] }) });
+    expect(withOwner).toMatchObject({ total: 1, items: [{ id: brief.id, summary: { fields: expect.arrayContaining([{ key: 'ownerName', label: '负责人', value: ownerName }]) } }] });
     expect((await query.list(f.owner.actor, base)).total).toBe(3);
     const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'process-quality:issues:read' } });
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: f.role.id, permissionId: permission.id } } });

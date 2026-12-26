@@ -32,6 +32,27 @@ describe('incoming supplier 8D follow-up', () => {
       professionalUserId: fixture.outsider.actor.id, analysisDueAt: new Date(analysisDueAt), traceId: randomUUID() } as const;
   }
 
+  it('allows manual issuers and the incoming maintenance role to edit only their permitted reports', async () => {
+    const fixture = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
+    const core = app.get(SupplierEightDService);
+    const input = await incomingInput(fixture);
+    const issued = await fixture.db.$transaction(tx => core.issueFromIncoming(tx, { ...input, issuerId: fixture.manager.actor.id }));
+    const prefix = `supplier-quality/eight-d/${issued.id}`;
+    const report = (await fixture.http(fixture.manager.cookie, 'get', prefix).expect(200)).body;
+    expect(report.allowedActions).toContain('save');
+    expect(report.allowedActions).not.toContain('submit');
+    const document = { ...report.document, closureSummary: 'Incoming issuer update' };
+    const saved = (await fixture.http(fixture.manager.cookie, 'put', prefix, { ...fixture.version(report), document }).expect(200)).body;
+    await fixture.http(fixture.outsider.cookie, 'put', prefix, { ...fixture.version(saved), document }).expect(403);
+    const maintain = await fixture.db.permission.findUniqueOrThrow({ where: { code: 'supplier-incoming:issues:maintain' } });
+    await fixture.db.rolePermission.create({ data: { roleId: fixture.f.role.id, permissionId: maintain.id } });
+    const key = randomUUID(), update = { ...fixture.version(saved), document: { ...document, closureSummary: 'Incoming maintainer update' } };
+    await fixture.http(fixture.outsider.cookie, 'put', prefix, update, key).expect(200);
+    await fixture.http(fixture.manager.cookie, 'put', fixture.prefix, { ...fixture.version(fixture.issued), document }).expect(403);
+    await fixture.db.rolePermission.deleteMany({ where: { roleId: fixture.f.role.id, permissionId: maintain.id } });
+    await fixture.http(fixture.outsider.cookie, 'put', prefix, update, key).expect(403);
+  }, 30_000);
+
   it('requires extension review permission when selecting a reviewer and issuing a new report', async () => {
     const fixture = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
     const core = app.get(SupplierEightDService);

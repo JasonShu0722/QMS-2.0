@@ -20,7 +20,7 @@ const report: Report = {
   title: '供应商正式整改', reportNumber: 'SQ-001', severity: 'HIGH', status: 'PROCESSING', rowVersion: 4, contentVersion: 6, instanceVersion: 2,
   sqeUserId: 'sqe-1', sqeAssignmentId: 'assignment-1', responsibleSectionDepartmentId: 'section-1',
   submittedRevisionId: null, approvedRevisionId: null, analysisDueAt: null, analysisCompletedAt: null, submissionDueAt: null, submittedAt: null,
-  closureDueAt: null, closedAt: null, releasedToSupplierAt: null, closure: null, allowedActions: ['read', 'save', 'analysis-complete', 'submit'],
+  closureDueAt: null, closedAt: null, releasedToSupplierAt: null, closure: null, allowedActions: ['read', 'save', 'team-options', 'analysis-complete', 'submit'],
   document: { description: '供应商实际问题', okFileIds: [], ngFileIds: [], temporaryMeasures: [], containment: [], optionalAffectedContainment: [], analysisProcess: '', analysisFileIds: [], occurrenceCause: '', escapeCause: '', systemCause: '', correctiveActions: [], horizontalDeployment: [], standardization: [], closureSummary: '' },
 };
 let current: Report;
@@ -149,6 +149,22 @@ it('manages incoming report collaborators with the shared personnel picker', asy
   fireEvent.click(form.getByRole('button', { name: '保存协作者' }));
   await waitFor(() => expect(writes).toContainEqual(expect.objectContaining({ path: '/api/v1/supplier-quality/eight-d/supplier-1/collaborators',
     body: { expectedRowVersion: 4, expectedInstanceVersion: 2, userIds: ['helper-1'] } })));
+});
+
+it('keeps the draft editable for a report maintainer without directory access', async () => {
+  current.allowedActions = ['read', 'save'];
+  const onDenied = vi.fn();
+  mount(false, 'supplier-1', onDenied);
+  await screen.findByDisplayValue('供应商实际问题');
+  fireEvent.change(openChapter('D2').getByLabelText('D2 问题描述'), { target: { value: '发单人草稿' } });
+  expect(openChapter('D1').queryByRole('button', { name: '增加团队成员' })).not.toBeInTheDocument();
+  expect(openChapter('D2').getByLabelText('D2 问题描述')).toHaveValue('发单人草稿');
+  expect(fetcher.mock.calls.some(([path]) => String(path).includes('/team-options'))).toBe(false);
+  expect(onDenied).not.toHaveBeenCalled();
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '保存草稿' }));
+  await waitFor(() => expect(writes).toContainEqual(expect.objectContaining({
+    path: '/api/v1/supplier-quality/eight-d/supplier-1', body: expect.objectContaining({ document: expect.objectContaining({ description: '发单人草稿' }) }),
+  })));
 });
 
 it.each([false, true])('shows authorized approval history and preserves the current review lock (portal=%s)', async portal => {

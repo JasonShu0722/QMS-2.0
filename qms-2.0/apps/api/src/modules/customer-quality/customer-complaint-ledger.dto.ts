@@ -3,7 +3,7 @@ import { Type } from 'class-transformer';
 import { Allow, ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateBy, ValidateIf, ValidateNested } from 'class-validator';
 import { boundedComplaintRaw, type ComplaintFields, type ComplaintNormalized, type ComplaintWarning, type LedgerStage, type LedgerStatus } from './customer-complaint-ledger.types.js';
 import { COMPONENT_PROJECT_STAGES, ComponentProjectResolutionDto } from '../platform-configuration/component-project.dto.js';
-import { customerLedgerBatchMax, CustomerLedgerMaintenanceDto, customerResponsibilityCategories, CustomerLedgerVersionedItemDto, type CustomerResponsibilityCategory } from './customer-ledger-maintenance.dto.js';
+import { customerAnalysisStatuses, customerLedgerBatchMax, CustomerLedgerMaintenanceDto, customerResponsibilityCategories, CustomerLedgerVersionedItemDto, type CustomerAnalysisStatus, type CustomerResponsibilityCategory } from './customer-ledger-maintenance.dto.js';
 
 const rawCell = {
   nullable: true,
@@ -63,9 +63,11 @@ class CustomerLedgerWriteDto extends CustomerLedgerScopeDto {
   @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() registerPendingComponent?: boolean;
 }
 export class CustomerLedgerCreateDto extends CustomerLedgerWriteDto {
+  @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() faOpen?: boolean;
   @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true, description: 'Eligible manual assignment. Omit for automatic assignment.' }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() qualityEngineerAssignmentId?: string | null;
 }
 export class CustomerLedgerUpdateDto extends CustomerLedgerWriteDto {
+  @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() faOpen?: boolean;
   @ApiProperty({ minimum: 1, maximum: 2147483647 }) @IsInt() @Min(1) @Max(2147483647) expectedVersion!: number;
   @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true, description: 'Explicit owner handoff only, with empty fields and no other edits.' }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() qualityEngineerAssignmentId?: string | null;
 }
@@ -116,7 +118,7 @@ export class CustomerLedgerListDto extends CustomerLedgerScopeDto {
 }
 export class CustomerFailureAnalysisListDto extends CustomerLedgerListDto {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() analysisUserId?: string;
-  @ApiPropertyOptional({ enum: ['PENDING', 'COMPLETED'] }) @IsOptional() @IsIn(['PENDING', 'COMPLETED']) analysisStatus?: 'PENDING' | 'COMPLETED';
+  @ApiPropertyOptional({ enum: customerAnalysisStatuses }) @IsOptional() @IsIn(customerAnalysisStatuses) analysisStatus?: CustomerAnalysisStatus;
   @ApiPropertyOptional({ format: 'date' }) @IsOptional() @IsString() @MaxLength(10) analysisFrom?: string;
   @ApiPropertyOptional({ format: 'date' }) @IsOptional() @IsString() @MaxLength(10) analysisTo?: string;
 }
@@ -157,6 +159,7 @@ export class CustomerLedgerItemDto {
   @ApiProperty() complaintNumber!: string;
   @ApiPropertyOptional({ type: String, nullable: true }) faNumber?: string | null;
   @ApiPropertyOptional({ type: Boolean }) faOpen?: boolean;
+  @ApiPropertyOptional({ type: String, enum: customerAnalysisStatuses, nullable: true }) analysisStatus?: CustomerAnalysisStatus | null;
   @ApiPropertyOptional({ type: String, nullable: true }) analysisUserName?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, format: 'date' }) analysisCompletedOn?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, format: 'date' }) analysisDueOn?: string | null;
