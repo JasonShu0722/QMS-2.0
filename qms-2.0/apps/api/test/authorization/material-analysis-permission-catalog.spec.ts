@@ -1,0 +1,10 @@
+import { ACTIVE_PERMISSION_CODES, ADMIN_PERMISSIONS, INTERNAL_PLATFORM_PERMISSION_CODES, PERMISSION_CATALOG } from '../../src/modules/authorization/permission-catalog.js';
+
+it('registers material analysis assignment as a guarded operation with the platform administrator projection', () => {
+  const assignment = 'material-analysis:requests:assign';
+  const module = PERMISSION_CATALOG.flatMap(group => group.modules).find(entry => entry.key === 'material-analysis');
+  expect(module?.operations).toContainEqual({ code: assignment, name: '配置物料解析跟进工程师', enforcement: 'guarded' });
+  expect(ACTIVE_PERMISSION_CODES.filter(code => code === assignment)).toHaveLength(1);
+  expect(INTERNAL_PLATFORM_PERMISSION_CODES).toContain(assignment);
+  expect(ADMIN_PERMISSIONS).not.toContain(assignment);
+});

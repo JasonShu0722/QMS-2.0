@@ -33,7 +33,7 @@ const kinds = {
 const statuses = { PENDING: '待处理', IN_PROGRESS: '处理中', OVERDUE: '已逾期', FAILED: '失败' } satisfies Record<Task['status'], string>;
 const stages: Partial<Record<string, [string, string]>> = {
   KEY_MATERIAL_REVIEW: ['待核对', 'Awaiting review'],
-  MATERIAL_ANALYSIS_ACCEPT: ['待受理', 'Awaiting acceptance'],
+  MATERIAL_ANALYSIS_PENDING: ['待解析', 'Awaiting analysis'],
   MATERIAL_ANALYSIS_HANDLE: ['解析中', 'In analysis'],
   ANALYSIS: ['分析计划', 'Analysis plan'], SUBMISSION: ['完整提交计划', 'Submission plan'], CLOSURE: ['关闭计划', 'Closure plan'],
   LEADER_PENDING: ['上级待审', 'Awaiting line manager'], QUALITY_PENDING: ['专业待审', 'Awaiting quality review'], MANAGER_PENDING: ['经理待审', 'Awaiting manager'],

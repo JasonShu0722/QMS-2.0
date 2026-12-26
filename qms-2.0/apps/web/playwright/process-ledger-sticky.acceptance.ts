@@ -220,14 +220,16 @@ test('process defect detail keeps registration fields readable and refresh actio
       range.selectNodeContents(value);
       return {
         label: label.textContent, left: cell.left, right: cell.right, top: cell.top, bottom: cell.bottom,
-        labelLeft: labelBox.left, labelRight: labelBox.right, labelTop: labelBox.top, valueLeft: valueBox.left, valueTop: valueBox.top,
+        labelLeft: labelBox.left, labelRight: labelBox.right, labelCenter: labelBox.top + labelBox.height / 2,
+        valueLeft: valueBox.left, valueCenter: valueBox.top + valueBox.height / 2, height: cell.height,
         overflow: Math.max(0, ...Array.from(range.getClientRects(), rect => rect.right - cell.right)),
       };
     }));
     const [descriptionPair, ...shortPairs] = pairs;
     expect(pairs).toHaveLength(17);
     for (const pair of pairs) {
-      expect(Math.abs(pair.labelTop - pair.valueTop), `${width}px ${pair.label} label and value share a row`).toBeLessThanOrEqual(1);
+      expect(Math.abs(pair.labelCenter - pair.valueCenter), `${width}px ${pair.label} label and value share a vertical center`).toBeLessThanOrEqual(1);
+      expect(pair.height, `${width}px ${pair.label} uses the detail row minimum`).toBeGreaterThanOrEqual(32);
       expect(pair.valueLeft, `${width}px ${pair.label} value starts after its label`).toBeGreaterThan(pair.labelRight);
       expect(pair.overflow, `${width}px ${pair.label} text stays inside its cell`).toBeLessThanOrEqual(1);
     }

@@ -968,7 +968,6 @@ export class CustomerComplaintLedgerService {
 
   private async reassignmentCase(tx: AdminTransaction, actor: AdminActor, id: string, assignmentId: string) {
     const organizationId = await this.authorize(tx, actor, [LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write, LEDGER_PERMISSIONS.reassign]);
-    // Do not reconcile an empty engineer here: this capability only repairs a saved stale responsibility.
     const row = await this.row(tx, organizationId, id);
     if (row.archived_at) ledgerFail('CUSTOMER_LEDGER_ARCHIVED', 409);
     const status = ledgerDisplayStatus(row.ledger_status, row.status);
@@ -992,14 +991,14 @@ export class CustomerComplaintLedgerService {
       const { row, status, stage, target, resolution } = await this.reassignmentCase(tx, actor, id, dto.qualityEngineerAssignmentId);
       if (row.version !== dto.expectedVersion) ledgerFail('CONCURRENCY_CONFLICT', 409);
       const previous = await this.eligible(tx, organizationId, row.quality_engineer_assignment_id, row.registered_stage ?? stage);
-      if (!row.quality_engineer_id || previous?.userId === row.quality_engineer_id) ledgerFail('CUSTOMER_LEDGER_STALE_ENGINEER_REQUIRED', 409);
+      const operation = !row.quality_engineer_id ? 'ENGINEER_ASSIGNMENT' : previous?.userId === row.quality_engineer_id ? 'ENGINEER_REASSIGNMENT' : 'STALE_ENGINEER_HANDOFF';
       const [updated] = await tx.$queryRaw<Row[]>`UPDATE customer_quality_complaints SET
         quality_engineer_id = ${target.userId}::uuid,quality_engineer_assignment_id = ${target.assignmentId}::uuid,quality_engineer_source = 'MANUAL',registered_stage = ${stage},
         version = version + 1,updated_by_id = ${actor.id}::uuid,updated_at = CURRENT_TIMESTAMP
         WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid AND version = ${dto.expectedVersion} RETURNING *`;
       if (!updated) ledgerFail('CONCURRENCY_CONFLICT', 409);
       await authorize(tx);
-      await this.recordChange(tx, actor, row, 'REASSIGNED', status, { operation: 'STALE_ENGINEER_HANDOFF', reason: dto.reason,
+      await this.recordChange(tx, actor, row, 'REASSIGNED', status, { operation, reason: dto.reason,
         previousAssignmentBasis: { userId: row.quality_engineer_id, assignmentId: row.quality_engineer_assignment_id, source: row.quality_engineer_source, stage: row.registered_stage ?? stage },
         assignmentBasis: { userId: target.userId, assignmentId: target.assignmentId, source: 'MANUAL', stage } });
       await this.recordAudit(tx, actor, updated, 'CUSTOMER_LEDGER_REASSIGNED', traceId);

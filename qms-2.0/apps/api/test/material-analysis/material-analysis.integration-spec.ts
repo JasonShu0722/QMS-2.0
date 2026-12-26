@@ -13,18 +13,22 @@ if (process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || !isDisposableLoopbackPostgr
   throw new Error('Material analysis requires disposable loopback PostgreSQL.');
 }
 
-it('retires incoming creation and claims a code-only process request with concurrency protection', async () => {
+it('assigns a code-only process request and isolates the initiator, engineer and director privileges', async () => {
   const app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication();
   try {
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
     app.useGlobalFilters(new GlobalExceptionFilter());
     await app.init();
-    const { db, f, http, profile, sqe, outsider, vendor } = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
+    const { db, f, http, profile, sqe, outsider, manager, vendor } = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
     const codes = ['supplier-incoming:defects:read', 'supplier-incoming:defects:write', 'process-quality:defects:read', 'process-quality:defects:write', 'material-analysis:requests:read',
       'material-analysis:requests:create', 'material-analysis:requests:handle'];
     const permissions = await db.permission.findMany({ where: { code: { in: codes } }, select: { id: true } });
     expect(permissions).toHaveLength(codes.length);
     await db.rolePermission.createMany({ data: permissions.map(permission => ({ roleId: f.role.id, permissionId: permission.id })), skipDuplicates: true });
+    const assign = await db.permission.findUniqueOrThrow({ where: { code: 'material-analysis:requests:assign' } });
+    const assignmentRole = await db.role.create({ data: { organizationId: f.org.id, code: randomUUID(), name: 'Material analysis assignment',
+      permissions: { create: { permissionId: assign.id } } } });
+    await db.userRole.create({ data: { organizationId: f.org.id, userId: manager.actor.id, roleId: assignmentRole.id } });
     const materialCode = 'MATERIAL-ANALYSIS';
     await db.materialMaster.create({ data: { organizationId: f.org.id, materialCode, materialName: 'Fixture material',
       createdById: sqe.actor.id, updatedById: sqe.actor.id } });
@@ -44,6 +48,7 @@ it('retires incoming creation and claims a code-only process request with concur
     const defect = await process.create(sqe.actor, { factoryCode: 'FACTORY_1', occurredAt: new Date('2026-12-19T08:00:00.000Z'),
       productCode: 'P-303', traceCode: randomUUID(), description: 'Crack in production', materials: [{ materialCode }] }, randomUUID(), randomUUID());
     const create = { sourceDomain: 'PROCESS' as const, sourceId: defect.id, materialId: defect.materials[0]!.id!, sourceVersion: defect.version };
+    await expect(service.create(sqe.actor, { ...create, assigneeUserId: sqe.actor.id }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
     const key = randomUUID();
     const concurrent = await Promise.allSettled([service.create(sqe.actor, create, randomUUID(), key), service.create(sqe.actor, create, randomUUID(), randomUUID())]);
     expect(concurrent.filter(result => result.status === 'fulfilled')).toHaveLength(1);
@@ -57,28 +62,57 @@ it('retires incoming creation and claims a code-only process request with concur
     expect(await service.listAssignedToMe(sqe.actor)).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: pending.id })]));
     expect(await service.listAssignedToMe(outsider.actor)).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: pending.id })]));
     await http(vendor.cookie, 'get', path).expect(403);
-    await expect(service.mutate(outsider.actor, pending.id, { expectedVersion: pending.version, action: 'ACCEPT' }, randomUUID(), randomUUID()))
+    await http(sqe.cookie, 'patch', path, { expectedVersion: pending.version, action: 'CLAIM' }).expect(400);
+    await http(sqe.cookie, 'patch', path, { expectedVersion: pending.version, action: 'ACCEPT' }).expect(400);
+    await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: pending.version, action: 'ASSIGN', assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID()))
       .rejects.toMatchObject({ response: { code: 'FEATURE_PERMISSION_DENIED' } });
-    const claimed = await service.mutate(sqe.actor, pending.id, { expectedVersion: pending.version, action: 'CLAIM' }, randomUUID(), randomUUID());
-    expect(claimed).toMatchObject({ status: 'PENDING', assigneeUserId: sqe.actor.id });
-    expect(await service.listAssignedToMe(sqe.actor)).toEqual(expect.arrayContaining([expect.objectContaining({ id: pending.id, dueAt: null })]));
-    const handling = await service.mutate(sqe.actor, pending.id, { expectedVersion: claimed.version, action: 'ACCEPT' }, randomUUID(), randomUUID());
-    await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: pending.version, action: 'UPDATE', plan: 'Stale' }, randomUUID(), randomUUID()))
+    await expect(service.mutate(manager.actor, pending.id, { expectedVersion: pending.version, action: 'ASSIGN', assigneeUserId: vendor.actor.id }, randomUUID(), randomUUID()))
+      .rejects.toMatchObject({ response: { code: 'MATERIAL_ANALYSIS_ASSIGNEE_INVALID' } });
+    await expect(service.assignees(sqe.actor, {})).rejects.toMatchObject({ status: 403 });
+    expect(await service.assignees(manager.actor, { selectedId: outsider.actor.id })).toMatchObject([{ id: outsider.actor.id }]);
+    const assigned = await service.mutate(manager.actor, pending.id, { expectedVersion: pending.version, action: 'ASSIGN', assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID());
+    expect(assigned).toMatchObject({ status: 'PENDING', assigneeUserId: outsider.actor.id, allowedActions: ['ASSIGN'] });
+    expect(await service.listAssignedToMe(outsider.actor)).toEqual(expect.arrayContaining([expect.objectContaining({ id: pending.id, dueAt: null, status: 'PENDING' })]));
+    const inbox = 'my-inbox/tasks?kind=MATERIAL_ANALYSIS';
+    expect((await http(outsider.cookie, 'get', inbox).expect(200)).body).toMatchObject({ items: [{ title: pending.number,
+      stage: 'MATERIAL_ANALYSIS_PENDING', href: '/app/material-analysis?id=' + pending.id }], total: 1 });
+    expect((await http(sqe.cookie, 'get', inbox).expect(200)).body).toMatchObject({ items: [], total: 0 });
+    await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: assigned.version, action: 'START' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: assigned.version, action: 'SUPPLEMENT', plan: 'Unauthorized plan' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    await expect(service.mutate(outsider.actor, pending.id, { expectedVersion: assigned.version, action: 'UPDATE', assigneeUserId: sqe.actor.id }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    const supplemented = await service.mutate(sqe.actor, pending.id, { expectedVersion: assigned.version, action: 'SUPPLEMENT', sampleQuantity: 4, operatingCondition: 'Only after reflow' }, randomUUID(), randomUUID());
+    expect(supplemented).toMatchObject({ status: 'PENDING', sampleQuantity: 4, operatingCondition: 'Only after reflow', allowedActions: ['WITHDRAW', 'SUPPLEMENT'] });
+    const handling = await service.mutate(outsider.actor, pending.id, { expectedVersion: supplemented.version, action: 'START', plan: 'Confirm crack origin' }, randomUUID(), randomUUID());
+    expect(handling).toMatchObject({ status: 'IN_ANALYSIS', plan: 'Confirm crack origin' });
+    expect((await http(outsider.cookie, 'get', inbox).expect(200)).body).toMatchObject({ items: [{ stage: 'MATERIAL_ANALYSIS_HANDLE', status: 'IN_PROGRESS' }] });
+    await expect(service.mutate(outsider.actor, pending.id, { expectedVersion: pending.version, action: 'UPDATE', plan: 'Stale' }, randomUUID(), randomUUID()))
       .rejects.toMatchObject({ response: { code: 'CONCURRENCY_CONFLICT' } });
-    await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: handling.version, action: 'COMPLETE' }, randomUUID(), randomUUID()))
+    await expect(service.mutate(outsider.actor, pending.id, { expectedVersion: handling.version, action: 'COMPLETE' }, randomUUID(), randomUUID()))
       .rejects.toMatchObject({ response: { code: 'MATERIAL_ANALYSIS_CONCLUSION_REQUIRED' } });
-    await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: handling.version, action: 'COMPLETE', conclusion: 'NOT_REPRODUCED',
+    await expect(service.mutate(outsider.actor, pending.id, { expectedVersion: handling.version, action: 'COMPLETE', conclusion: 'NOT_REPRODUCED',
       conclusionSummary: 'Failed to reproduce the crack', noReportReason: 'No external lab was involved' }, randomUUID(), randomUUID()))
       .rejects.toMatchObject({ response: { code: 'MATERIAL_ANALYSIS_CONCLUSION_REQUIRED' } });
-    const ended = await service.mutate(sqe.actor, pending.id, { expectedVersion: handling.version, action: 'TERMINATE', reason: 'New sample needed' }, randomUUID(), randomUUID());
-    expect(ended).toMatchObject({ status: 'TERMINATED', events: [{ action: 'CREATE' }, { action: 'CLAIM' }, { action: 'ACCEPT' }, { action: 'TERMINATE' }] });
+    const ended = await service.mutate(outsider.actor, pending.id, { expectedVersion: handling.version, action: 'TERMINATE', reason: 'New sample needed' }, randomUUID(), randomUUID());
+    expect(ended).toMatchObject({ status: 'TERMINATED', events: [{ action: 'CREATE' }, { action: 'ASSIGN' }, { action: 'SUPPLEMENT' }, { action: 'START' }, { action: 'TERMINATE' }] });
+    await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: ended.version, action: 'SUPPLEMENT', manufacturer: 'Late supplement' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
     const replay = await service.create(sqe.actor, create, randomUUID(), randomUUID());
     expect(replay).toMatchObject({ previousNumber: pending.number, number: expect.stringMatching(/^ZX-MFA-\d{4}0002$/), status: 'PENDING' });
     expect(await service.list(sqe.actor, { view: 'ENDED' })).toMatchObject({ items: [{ id: pending.id }], total: 1 });
-    expect(await service.list(sqe.actor, { sourceLabel: defect.id })).toMatchObject({ total: 2 });
+    await db.materialAnalysis.update({ where: { id: replay.id }, data: { sourceSnapshot: { sourceLabel: defect.id, defectDescription: 'Crack in production' } } });
+    await process.update(sqe.actor, defect.id, { expectedVersion: defect.version, description: 'Updated original defect description' }, randomUUID(), randomUUID());
+    expect(await service.list(sqe.actor, { sourceLabel: defect.id })).toMatchObject({ total: 0 });
+    expect(await service.list(sqe.actor, { sourceLabel: 'Crack in production', pageSize: 1 })).toMatchObject({ total: 2, items: [{ sourceLabel: 'Crack in production' }] });
+    expect(await service.list(sqe.actor, { search: 'Crack in production', page: 2, pageSize: 1 })).toMatchObject({ total: 2, items: [{ sourceLabel: 'Crack in production' }] });
+    expect(await service.list(sqe.actor, { sourceLabel: 'Updated original defect description' })).toMatchObject({ total: 0 });
     await http(sqe.cookie, 'post', 'supplier-incoming/defects/bulk-delete', { items: [{ id: draft.id, expectedVersion: submitted.version }] }).expect(201);
     expect(await service.list(sqe.actor, { sourceLabel: 'fixture-source-search-label' })).toMatchObject({ items: [], total: 0 });
-    expect(await service.detail(sqe.actor, replay.id)).toMatchObject({ sourceId: defect.id, sourceChanged: false, materialCode });
+    expect(await service.detail(sqe.actor, replay.id)).toMatchObject({ sourceId: defect.id, sourceLabel: 'Crack in production', sourceChanged: true, materialCode });
+    await db.materialAnalysis.update({ where: { id: pending.id }, data: { sourceSnapshot: { sourceLabel: defect.id } } });
+    expect(await service.detail(sqe.actor, pending.id)).toMatchObject({ sourceId: defect.id, sourceLabel: null });
+    const sourceRead = await db.permission.findUniqueOrThrow({ where: { code: 'process-quality:defects:read' } });
+    await db.rolePermission.delete({ where: { roleId_permissionId: { roleId: f.role.id, permissionId: sourceRead.id } } });
+    expect(await service.detail(sqe.actor, replay.id)).toMatchObject({ sourceId: null, sourceLabel: null });
+    expect(await service.list(sqe.actor, { search: 'Crack in production' })).toMatchObject({ total: 0 });
   } finally {
     await app.close();
   }

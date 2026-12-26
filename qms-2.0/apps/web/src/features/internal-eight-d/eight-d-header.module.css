@@ -28,6 +28,3 @@
 
 .details dt { color: var(--qms-muted); }
 .details dd { margin: 0; font-weight: 600; }
-.dates { inline-size: 100%; border-collapse: collapse; overflow-wrap: anywhere; }
-.dates th, .dates td { padding: 5px; text-align: start; border-block-end: 1px solid var(--qms-border); }
-.dates thead th { background: var(--qms-surface-tint); }

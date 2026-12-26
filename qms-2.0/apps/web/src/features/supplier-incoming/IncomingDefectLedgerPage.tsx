@@ -256,10 +256,10 @@ export function DefectEditor({ organizationId, record, source, canEdit, canIssue
         <Descriptions column={1} items={[{ key: 'source', label: '来源', children: sourceLabels[source.type] }, { key: 'version', label: '检验版本', children: source.version }]} />
         <Button type="primary" loading={mutation.busy} onClick={() => void mutation.run<Defect>(base, 'POST', { organizationId, source } satisfies CreateDefect, complete)}>从检验来源登记</Button>
       </Space> : <>
-        {origin ? <Descriptions column={{ xs: 1, sm: 2 }} items={[
+        {origin ? <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
           { key: 'type', label: '来源', children: sourceLabels[origin.type] },
           { key: 'version', label: '检验版本', children: origin.version },
-          { key: 'reference', label: '来源编号', children: String(sourceSnapshot?.mesInspectionCode ?? sourceSnapshot?.external_record_key ?? origin.id) },
+          { key: 'reference', label: '来源编号', children: String(sourceSnapshot?.mesInspectionCode ?? sourceSnapshot?.external_record_key ?? '未记录') },
           { key: 'number', label: '来源照片 / 附件', children: origin.evidenceFileIds.length },
         ]} /> : null}
         {origin?.evidenceFileIds.length ? <AttachmentPanel resource={{ resourceType: origin.type === 'IQC' ? 'supplier-incoming' : 'supplier-key-material-check', resourceId: origin.id }} heading="来源证据" fileIds={origin.evidenceFileIds} readOnly /> : null}
@@ -354,7 +354,7 @@ function IncomingSourceComparison({ origin, organizationId, submitted, disabled,
     <IncomingError error={latest.error} retry={latest.reload} />
     {latest.data && !candidate ? <Alert type="warning" title="无法核对来源记录" /> : null}
     {candidate ? <>
-      <Descriptions column={1} items={[
+      <Descriptions bordered size="small" column={1} items={[
         { key: 'saved', label: '已确认来源版本', children: origin.version },
         { key: 'latest', label: '最新来源版本', children: candidate.version },
         { key: 'conclusion', label: '最新检验结论', children: label },

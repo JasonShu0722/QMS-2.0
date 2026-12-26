@@ -1,0 +1,73 @@
+:root { --qms-detail-row-min-height: 32px; }
+
+:is(.process-quality-registration-fields, .qms-detail-fields) {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  border: 1px solid var(--qms-border);
+  border-radius: 6px;
+  overflow: clip;
+}
+
+:is(.process-quality-registration-fields, .qms-detail-fields) > div {
+  position: relative;
+  display: grid;
+  flex: 1 0 100%;
+  min-inline-size: 0;
+  min-block-size: var(--qms-detail-row-min-height);
+  box-sizing: border-box;
+  grid-template-columns: var(--qms-detail-label-width, 5.5em) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+}
+
+:is(.process-quality-registration-fields, .qms-detail-fields) > div::before {
+  position: absolute;
+  content: '';
+  inset: -1px 0 0 -1px;
+  inset-inline: -1px 0;
+  border-block-start: 1px solid var(--qms-border);
+  border-inline-start: 1px solid var(--qms-border);
+  pointer-events: none;
+}
+
+:is(.process-quality-registration-fields, .qms-detail-fields) dt { color: var(--qms-muted); overflow-wrap: anywhere; }
+:is(.process-quality-registration-fields, .qms-detail-fields) dd { margin: 0; overflow-wrap: anywhere; }
+:is(.process-quality-registration-fields, .qms-detail-fields) .ant-space-item { min-inline-size: 0; }
+:is(.process-quality-registration-fields, .qms-detail-fields) .ant-tag { white-space: normal; }
+
+@container process-quality-registration (min-width: 640px) {
+  :is(.process-quality-registration-fields, .qms-detail-fields) > div { flex-basis: var(--qms-detail-column-width, 50%); }
+  :is(.process-quality-registration-fields, .qms-detail-fields) > :is(:first-child, .customer-ledger-detail-wide, .qms-detail-field-wide) { flex-basis: 100%; }
+}
+
+.ant-descriptions .ant-descriptions-row > :is(th, td) {
+  height: var(--qms-detail-row-min-height);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.ant-descriptions .ant-descriptions-item > .ant-descriptions-item-container { align-items: center; }
+
+:is(.qms-detail-table, .process-quality-update-records) {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+:is(.qms-detail-table, .process-quality-update-records) :is(th, td) {
+  height: var(--qms-detail-row-min-height);
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 1px solid var(--qms-border);
+  vertical-align: middle;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+:is(.qms-detail-table, .process-quality-update-records) thead th { background: var(--qms-surface-tint); }
+
+.qms-detail-subtable :is(.ant-table-thead, .ant-table-tbody) > tr > :is(th, td) {
+  height: var(--qms-detail-row-min-height);
+  vertical-align: middle;
+}

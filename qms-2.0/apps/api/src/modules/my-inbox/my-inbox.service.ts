@@ -90,7 +90,7 @@ export class MyInboxService {
         return (await this.keyMaterials.listAssignedToMe(actor)).map(task => item(task.id, task.materialCode, 'KEY_MATERIAL_REVIEW', 'PENDING', null,
           `/app/supplier-incoming/key-materials?${new URLSearchParams({ recordId: task.id })}`));
       case 'MATERIAL_ANALYSIS':
-        return (await this.materialAnalysis.listAssignedToMe(actor)).map(task => item(task.id, task.number, task.status === 'PENDING' ? 'MATERIAL_ANALYSIS_ACCEPT' : 'MATERIAL_ANALYSIS_HANDLE',
+        return (await this.materialAnalysis.listAssignedToMe(actor)).map(task => item(task.id, task.number, task.status === 'PENDING' ? 'MATERIAL_ANALYSIS_PENDING' : 'MATERIAL_ANALYSIS_HANDLE',
           task.status === 'PENDING' ? 'PENDING' : 'IN_PROGRESS', task.dueAt, `/app/material-analysis?${new URLSearchParams({ id: task.id })}`));
       case 'CLOSURE':
         return (await this.closure.listAssignedToMe(actor)).map(task => item(task.id, task.reportNumber, task.duty, 'PENDING', task.dueAt, task.href));

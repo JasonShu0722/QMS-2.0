@@ -12,6 +12,7 @@ it('shows the named trial issue owner while their employee number is masked', ()
   const value = { items: [{ id: 'issue-1', status: 'IN_PROGRESS', severity: 'MEDIUM', version: 1, owner_user_id: 'handler', owner_username: '******', owner_full_name: '试产责任人甲' }], stats: { total: 1, open: 0, in_progress: 1 } };
   render(<MemoryRouter><UnsavedChangesProvider><NewProductIssueClosurePanel projectId="project-1" value={value} active currentUserId="reader" onRefresh={vi.fn()} /></UnsavedChangesProvider></MemoryRouter>);
   expect(screen.getByText('责任人：试产责任人甲')).toBeVisible();
+  expect(screen.getByText('中风险')).toBeVisible();
 });
 
 it('searches trial issue assignees by partial name and preserves selected labels on a later page', async () => {
@@ -41,6 +42,7 @@ it('links each formal internal 8D to its controlled workspace without exposing l
   const value = { items: [], internalEightDIssues: [{ problemId: 'formal-problem', reportNumber: 'NP-8D-001', status: 'PENDING', severity: 'HIGH', problemVersion: 3, selectionIds: ['selection-1'], createdAt: '2026-10-27T00:00:00Z' }], stats: { total: 1, open: 0, escalated: 0, in_progress: 0, verified: 0, closed: 0, pending: 1, resolved: 0, archived: 0 } };
   render(<MemoryRouter><UnsavedChangesProvider><NewProductIssueClosurePanel projectId="project-1" value={value} active currentUserId="handler" onRefresh={vi.fn()} /></UnsavedChangesProvider></MemoryRouter>);
   expect(screen.getByRole('link', { name: 'NP-8D-001' })).toHaveAttribute('href', '/app/problem-workspace/formal-problem');
+  expect(screen.getByText('高风险')).toBeVisible();
   expect(screen.queryByRole('button', { name: '分派' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '关闭' })).not.toBeInTheDocument();
 });

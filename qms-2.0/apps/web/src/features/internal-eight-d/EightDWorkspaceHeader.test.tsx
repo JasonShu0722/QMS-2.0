@@ -62,7 +62,7 @@ it.each([
   ['ARCHIVED', '已归档', 'Archived'],
   ['PROCESSING', '办理中', 'Processing'],
   ['IN_REVIEW', '审批中', 'In review'],
-  ['FUTURE_STATUS', 'FUTURE_STATUS', 'FUTURE_STATUS'],
+  ['FUTURE_STATUS', '状态未识别', 'Unknown status'],
 ])('localizes the shared header status %s', (status, chinese, english) => {
   const heading = <EightDWorkspaceHeader title="8D" actions={null} report={{ ...internal, status }} plansOpen={false} onPlansOpenChange={vi.fn()} />;
   const chineseView = render(<LanguageProvider>{heading}</LanguageProvider>);

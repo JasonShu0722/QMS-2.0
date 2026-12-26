@@ -15775,7 +15775,7 @@ export interface components {
             productCode: string | null;
             sampleQuantity: number | null;
             operatingCondition: string | null;
-            allowedActions: ("CLAIM" | "ACCEPT" | "REJECT" | "WITHDRAW" | "UPDATE" | "COMPLETE" | "TERMINATE")[];
+            allowedActions: ("ASSIGN" | "START" | "REJECT" | "WITHDRAW" | "SUPPLEMENT" | "UPDATE" | "COMPLETE" | "TERMINATE")[];
             plan: string | null;
             /** Format: date */
             shippedOn: string | null;
@@ -15799,12 +15799,15 @@ export interface components {
             organizationId?: string;
             expectedVersion: number;
             /** @enum {string} */
-            action: "CLAIM" | "ACCEPT" | "REJECT" | "WITHDRAW" | "UPDATE" | "COMPLETE" | "TERMINATE";
+            action: "ASSIGN" | "START" | "REJECT" | "WITHDRAW" | "SUPPLEMENT" | "UPDATE" | "COMPLETE" | "TERMINATE";
             reason?: string;
             /** Format: date */
             dueOn?: string;
             /** Format: uuid */
             assigneeUserId?: string;
+            sampleQuantity?: number | null;
+            operatingCondition?: string | null;
+            manufacturer?: string | null;
             plan?: Record<string, never> | null;
             /** Format: date */
             shippedOn?: string | null;

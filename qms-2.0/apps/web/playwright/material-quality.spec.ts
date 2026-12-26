@@ -98,7 +98,7 @@ test('process failure material actions follow the selected material and submit t
     traceCode, description: '电容复测异常 ' + suffix,
     materials: materialCodes.map(materialCode => ({ materialCode })),
   });
-  expect(source.status()).toBe(201);
+  expect(source.status(), await source.text()).toBe(201);
   const { id: sourceId, materials } = await source.json();
   await page.goto('/app/process-quality?defectId=' + sourceId);
   const drawer = page.getByRole('dialog', { name: '不良品详情' });
@@ -112,8 +112,16 @@ test('process failure material actions follow the selected material and submit t
   await button.click();
   const result = await created;
   expect(result.status()).toBe(201);
-  expect(await result.json()).toMatchObject({ sourceId, materialId: materials[1].id, materialCode: materialCodes[1], status: 'PENDING',
+  const analysis = await result.json();
+  expect(analysis).toMatchObject({ sourceId, materialId: materials[1].id, materialCode: materialCodes[1], status: 'PENDING',
     assigneeUserId: null, dueOn: null, number: expect.stringMatching(/^ZX-MFA-\d{8}$/) });
+  await expect(page).toHaveURL(url => url.pathname === '/app/material-analysis' && url.searchParams.get('id') === analysis.id);
+  const analysisDetail = page.getByRole('dialog', { name: analysis.number });
+  await expect(analysisDetail.getByText('跟进工程师', { exact: true })).toBeVisible();
+  await expect(analysisDetail.getByText('待解析', { exact: true })).toBeVisible();
+  await expect(analysisDetail.getByRole('button', { name: '配置跟进工程师' })).toBeVisible();
+  await expect(analysisDetail.getByRole('button', { name: /^(认领|受理)$/ })).toHaveCount(0);
+  await expect(analysisDetail).not.toContainText(sourceId);
 });
 
 test('the complaint switch controls visibility while preserving the original FA record', async ({ page, context }) => {
@@ -133,19 +141,24 @@ test('the complaint switch controls visibility while preserving the original FA 
   const { id, complaintNumber } = (await response.json()).items[0].record;
   const faNumber = complaintNumber.replace('ZX-RMA-', 'ZX-FA-');
   expect(complaintNumber).toMatch(/^ZX-RMA-\d{8}$/);
+  await page.goto('/app/customer-quality');
+  await page.getByRole('button', { name: '人工登记客诉' }).click();
+  const registration = page.getByRole('dialog', { name: '人工登记客诉' });
+  await expect(registration.getByRole('switch', { name: '是否启动客诉解析' })).toHaveAttribute('aria-checked', 'false');
+  await registration.getByRole('button', { name: /取\s*消/ }).click();
   await page.goto('/app/customer-quality?complaintId=' + id);
   const rma = page.getByRole('dialog', { name: '客诉详情' });
   const fa = page.getByRole('dialog', { name: '客诉解析详情' });
   const saveSwitch = async (enabled: boolean) => {
-    await rma.getByRole('button', { name: '编辑登记' }).click();
-    await page.getByRole('combobox', { name: '是否启动客诉解析' }).selectOption(String(enabled));
+    const control = rma.getByRole('region', { name: '基本信息' }).getByRole('switch', { name: '是否启动客诉解析' });
+    await expect(control).toHaveAttribute('aria-checked', String(!enabled));
     const saved = page.waitForResponse(result => new URL(result.url()).pathname === '/api/v1/customer-quality/ledger/' + id && result.request().method() === 'PUT');
-    await page.getByRole('button', { name: '保存台账' }).click();
+    await control.click();
     expect((await saved).ok()).toBe(true);
-    await expect(page.getByRole('button', { name: '保存台账' })).toBeHidden();
+    await expect(control).toHaveAttribute('aria-checked', String(enabled));
   };
   await expect(rma.getByRole('region', { name: '基本信息' })).toContainText('是否启动客诉解析');
-  await expect(rma.getByRole('region', { name: '旧件物料跟进' })).toContainText('收件日期');
+  await expect(rma.getByRole('region', { name: '旧件物流跟进' })).toContainText('收件日期');
   await saveSwitch(true);
   const headers = page.locator('thead tr').first().getByRole('columnheader');
   await expect(headers.nth(1)).toHaveText('客诉单号');

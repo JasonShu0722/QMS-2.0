@@ -213,7 +213,7 @@ it('shows CRITICAL as 重大风险 in the header and full risk options without c
 it.each([
   ['IN_REVIEW', 'HIGH', '审批中', '高风险'],
   ['CLOSED', 'MEDIUM', '已关闭', '中风险'],
-  ['FUTURE_STATUS', 'LOW', 'FUTURE_STATUS', '低风险'],
+  ['FUTURE_STATUS', 'LOW', '状态未识别', '低风险'],
 ] as const)('shows header status %s and risk %s without guessing unknown status mappings', async (status, severity, statusLabel, riskLabel) => {
   current.status = status; current.severity = severity;
   mount(); await screen.findByDisplayValue('真实过程问题');

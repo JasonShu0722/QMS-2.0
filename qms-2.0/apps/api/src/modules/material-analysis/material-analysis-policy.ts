@@ -1,9 +1,9 @@
 import { HttpException } from '@nestjs/common';
 
-export const MATERIAL_ANALYSIS_PERMISSIONS = { read: 'material-analysis:requests:read', create: 'material-analysis:requests:create', handle: 'material-analysis:requests:handle' } as const;
+export const MATERIAL_ANALYSIS_PERMISSIONS = { read: 'material-analysis:requests:read', create: 'material-analysis:requests:create', handle: 'material-analysis:requests:handle', assign: 'material-analysis:requests:assign' } as const;
 export const MATERIAL_ANALYSIS_ACTIVE = ['PENDING', 'IN_ANALYSIS'] as const;
 export const MATERIAL_ANALYSIS_STATUSES = [...MATERIAL_ANALYSIS_ACTIVE, 'COMPLETED', 'REJECTED', 'WITHDRAWN', 'TERMINATED'] as const;
-export const MATERIAL_ANALYSIS_ACTIONS = ['CLAIM', 'ACCEPT', 'REJECT', 'WITHDRAW', 'UPDATE', 'COMPLETE', 'TERMINATE'] as const;
+export const MATERIAL_ANALYSIS_ACTIONS = ['ASSIGN', 'START', 'REJECT', 'WITHDRAW', 'SUPPLEMENT', 'UPDATE', 'COMPLETE', 'TERMINATE'] as const;
 export const MATERIAL_ANALYSIS_CONCLUSIONS = ['CONFIRMED_DEFECT', 'NOT_REPRODUCED', 'NOT_MATERIAL', 'INSUFFICIENT_EVIDENCE'] as const;
 export const MATERIAL_ANALYSIS_FILE_TYPES = ['material-analysis-photo', 'material-analysis-record', 'material-analysis-report'] as const;
 
@@ -13,9 +13,21 @@ export type MaterialAnalysisConclusion = (typeof MATERIAL_ANALYSIS_CONCLUSIONS)[
 export type MaterialAnalysisFileType = (typeof MATERIAL_ANALYSIS_FILE_TYPES)[number];
 
 const transitions: Partial<Record<MaterialAnalysisStatus, Partial<Record<MaterialAnalysisAction, MaterialAnalysisStatus>>>> = {
-  PENDING: { CLAIM: 'PENDING', ACCEPT: 'IN_ANALYSIS', REJECT: 'REJECTED', WITHDRAW: 'WITHDRAWN' },
-  IN_ANALYSIS: { UPDATE: 'IN_ANALYSIS', COMPLETE: 'COMPLETED', TERMINATE: 'TERMINATED' },
+  PENDING: { ASSIGN: 'PENDING', START: 'IN_ANALYSIS', REJECT: 'REJECTED', WITHDRAW: 'WITHDRAWN', UPDATE: 'PENDING', SUPPLEMENT: 'PENDING' },
+  IN_ANALYSIS: { ASSIGN: 'IN_ANALYSIS', SUPPLEMENT: 'IN_ANALYSIS', UPDATE: 'IN_ANALYSIS', COMPLETE: 'COMPLETED', TERMINATE: 'TERMINATED' },
 };
+
+type AnalysisAssignment = { status: string; submittedById: string; assigneeUserId: string | null };
+
+export function materialAnalysisActive(status: string) { return status === 'PENDING' || status === 'IN_ANALYSIS'; }
+
+export function canSupplementMaterialAnalysis(row: AnalysisAssignment, userId: string, granted: readonly string[]) {
+  return materialAnalysisActive(row.status) && row.submittedById === userId && granted.includes(MATERIAL_ANALYSIS_PERMISSIONS.create);
+}
+
+export function canHandleMaterialAnalysis(row: AnalysisAssignment, userId: string, granted: readonly string[]) {
+  return materialAnalysisActive(row.status) && row.assigneeUserId === userId && granted.includes(MATERIAL_ANALYSIS_PERMISSIONS.handle);
+}
 
 export function analysisError(code: string, status: number): never {
   throw new HttpException({ code, message: code }, status);

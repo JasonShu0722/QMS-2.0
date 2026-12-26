@@ -32,6 +32,15 @@ function values(record: LedgerDetail, stage: MaintenanceStage, analysisRecord = 
     analysisCompletedOn: details?.analysisCompletedOn ?? null, materialCode: details?.materialCode ?? null, supplierProfileId: details?.supplierProfileId ?? null };
 }
 
+function maintenanceReferenceName(record: LedgerDetail, field: string, value: unknown) {
+  const details = record.maintenance;
+  if (!value || !details) return undefined;
+  if (field === 'analysisUserId' && details.analysisUserId === value) return details.analysisUserName ?? undefined;
+  if (field === 'responsibleDepartmentId' && details.responsibleDepartmentId === value) return details.responsibleDepartmentName ?? undefined;
+  if (field === 'supplierProfileId' && details.supplierProfileId === value) return details.supplierName ?? undefined;
+  return undefined;
+}
+
 export function CustomerLedgerMaintenance({ record, stage, organizationId, allowed, pending, canDispatch, onClose, onDenied, onSaved, refreshDetail, analysisRecord = false }: {
   record: LedgerDetail; stage: MaintenanceStage; organizationId?: string; allowed: boolean; pending: boolean;
   canDispatch: () => boolean; onClose: () => void; onDenied: (cause: unknown) => void; onSaved: (value: LedgerItem) => void;
@@ -40,6 +49,8 @@ export function CustomerLedgerMaintenance({ record, stage, organizationId, allow
   const writer = useCustomerLedgerWrite(onDenied);
   const requestLeave = useNavigationGuard();
   const [baseline, setBaseline] = useState(() => values(record, stage, analysisRecord));
+  const baselineRecord = useRef(record);
+  const selectedReferenceNames = useRef(new Map<string, Map<string, string>>());
   const [draft, setDraft] = useState(baseline);
   const [version, setVersion] = useState<number | undefined>(record.version);
   const [error, setError] = useState<unknown>();
@@ -59,14 +70,27 @@ export function CustomerLedgerMaintenance({ record, stage, organizationId, allow
     setDraft(previous => ({ ...previous, [key]: value }));
     setConfirmed(false);
   }
+  function rememberReference(field: string, id: string, label: string) {
+    const names = selectedReferenceNames.current.get(field) ?? new Map<string, string>();
+    names.set(id, label);
+    selectedReferenceNames.current.set(field, names);
+  }
+  function selectedReferenceName(field: string, value: unknown) {
+    return typeof value === 'string' ? selectedReferenceNames.current.get(field)?.get(value) : undefined;
+  }
   async function refreshVersion() {
     setRefreshing(true);
     try {
       const latest = await refreshDetail();
       if (!latest || writer.signal().aborted) return;
       const server = values(latest, stage, analysisRecord);
-      setConflicts(ledgerConflicts(baseline, draft, server));
+      const old = baselineRecord.current;
+      setConflicts(ledgerConflicts(baseline, draft, server).map(conflict => ({ ...conflict, labels: {
+        before: maintenanceReferenceName(old, conflict.field, conflict.before) ?? selectedReferenceName(conflict.field, conflict.before),
+        latest: maintenanceReferenceName(latest, conflict.field, conflict.latest) ?? selectedReferenceName(conflict.field, conflict.latest),
+      } })));
       setDraft({ ...server, ...changes });
+      baselineRecord.current = latest;
       setBaseline(server); setVersion(latest.version); setConfirmed(false); setReview(true);
     } catch (cause) {
       if (!writer.signal().aborted) setError(cause);
@@ -96,21 +120,26 @@ export function CustomerLedgerMaintenance({ record, stage, organizationId, allow
   </div>}>
     <LedgerError cause={error} />
     {review ? <Alert type="warning" title="已刷新服务器版本，草稿保留。请核对后重新保存。" /> : null}
-    <LedgerConflicts conflicts={conflicts} confirmed={confirmed} onConfirm={setConfirmed} disabled={locked} />
+    <LedgerConflicts conflicts={conflicts.map(conflict => {
+      const local = draft[conflict.field as keyof Draft];
+      return { ...conflict, local, labels: { ...conflict.labels, local: selectedReferenceName(conflict.field, local) ?? maintenanceReferenceName(record, conflict.field, local) } };
+    })} confirmed={confirmed} onConfirm={setConfirmed} disabled={locked} />
     {version === undefined ? <Button loading={refreshing} onClick={() => void refreshVersion()}>重试读取最新版本</Button> : null}
     {writer.uncertain ? <Alert type="warning" title="保存结果未知，输入已锁定。重试会核对原请求。" /> : null}
-    <CustomerMaintenanceFields stage={stage} draft={draft} locked={locked} organizationId={organizationId} onDenied={onDenied} change={change} analysisRecord={analysisRecord} analysisStatus={record.analysisStatus} />
+    <CustomerMaintenanceFields stage={stage} draft={draft} locked={locked} organizationId={organizationId} onDenied={onDenied} change={change} onReferenceSelected={rememberReference} analysisRecord={analysisRecord} analysisStatus={record.analysisStatus} />
   </Modal>;
 }
 
-export function CustomerMaintenanceFields({ stage, draft, locked, organizationId, onDenied, change, analysisRecord = false, analysisStatus }: {
+export function CustomerMaintenanceFields({ stage, draft, locked, organizationId, onDenied, change, onReferenceSelected, analysisRecord = false, analysisStatus }: {
   stage: MaintenanceStage; draft: Draft; locked: boolean; organizationId?: string; onDenied: (cause: unknown) => void;
   change: <Key extends keyof Draft>(key: Key, value: Draft[Key]) => void; analysisRecord?: boolean; analysisStatus?: LedgerItem['analysisStatus'];
+  onReferenceSelected?: (field: string, id: string, label: string) => void;
 }) {
   function reference(key: 'analysisUserId' | 'materialCode' | 'supplierProfileId' | 'responsibleDepartmentId', kind: string, label: string) {
     const id = `customer-maintenance-${key}`;
     return <div className="customer-ledger-reference"><label htmlFor={id}>{label}</label><Space.Compact block>
-      <SupplierReferenceSelect id={id} path={scopedLedger(`${ledgerBase}/maintenance-options?kind=${kind}`, organizationId)} value={draft[key] ?? undefined} disabled={locked} placeholder={`选择${label}`} onDenied={onDenied} onChange={value => change(key, value)} />
+      <SupplierReferenceSelect id={id} path={scopedLedger(`${ledgerBase}/maintenance-options?kind=${kind}`, organizationId)} value={draft[key] ?? undefined} disabled={locked} placeholder={`选择${label}`} onDenied={onDenied} onChange={value => change(key, value)}
+        onSelectOption={onReferenceSelected && (option => onReferenceSelected(key, option.id, option.label))} />
       {draft[key] ? <Button disabled={locked} aria-label={`清除${label}`} onClick={() => change(key, null)}>清除</Button> : null}
     </Space.Compact></div>;
   }

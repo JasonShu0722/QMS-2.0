@@ -63,7 +63,7 @@ function MaterialRows({ materials }: { materials: Material[] }) {
     { key: 'sqe', title: '责任 SQE', dataIndex: 'sqeName', width: 130, render: value => value ?? '未指派' },
     { key: 'verification', title: '复核状态', width: 140, render: (_, row) => verificationTitle(row) },
   ];
-  return <Table rowKey={(row, index) => row.id ?? [row.materialCode, row.materialBatch, row.supplierCode, index].join(':')} columns={columns} dataSource={materials}
+  return <Table className="qms-detail-subtable" bordered rowKey={(row, index) => row.id ?? [row.materialCode, row.materialBatch, row.supplierCode, index].join(':')} columns={columns} dataSource={materials}
     size="small" pagination={false} scroll={{ x: 'max-content' }} />;
 }
 
@@ -194,21 +194,25 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
       <IncomingDetail key={selected.id} row={selected} organizationId={organizationId} onClose={close} onSaved={saved} onDenied={deniedDetail} />
       : selected && !denied ? <Drawer open title={'sources' in selected ? selected.reportNumber : '物料不良详情'} size="min(900px, 100vw)" onClose={close}
       extra={'sources' in selected ? <Link to={problemPath(selected, organizationId)}>打开原 8D</Link> : <Link to={sourcePath(selected, organizationId)}>打开原台账</Link>}>
-      {'sources' in selected ? <Descriptions size="small" column={1} items={[
+      <div className="process-quality-detail-sections">
+      <section className="process-quality-detail-section" aria-label={'sources' in selected ? '问题概况' : '原单概况'}>
+      {'sources' in selected ? <Descriptions size="small" bordered column={1} items={[
         { key: 'title', label: '问题标题', children: selected.title },
         { key: 'sources', label: '关联台账', children: <Space wrap>{selected.sources.map(source => <Link key={source.source + ':' + source.id} to={sourcePath(source, organizationId)}>{sourceLabels[source.source]} {source.sourceNumber ?? '原单'}</Link>)}</Space> },
-      ]} /> : <Descriptions size="small" column={1} items={[
+      ]} /> : <Descriptions size="small" bordered column={1} items={[
         { key: 'source', label: '类型', children: typeLabels[selected.source] },
         { key: 'sourceNumber', label: '原单编号', children: selected.sourceNumber ?? '—' },
         { key: 'date', label: '问题日期', children: formatDate(selected.problemDate) },
         { key: 'description', label: '不良描述', children: selected.description || '—' },
         { key: 'eightD', label: '关联 8D', children: <Space wrap>{selected.eightDs.map(problem => <Link key={problem.id} to={problemPath(problem, organizationId)}>{problem.reportNumber}</Link>)}</Space> },
       ]} />}
+      </section>
       {('sources' in selected || selected.source !== 'PROCESS') && selected.materials.length > 0 ? <MaterialRows materials={selected.materials} /> : null}
       <Suspense fallback={null}>
         {'sources' in selected ? <EightDReview row={selected} organizationId={organizationId} onSaved={saved} onDenied={deniedDetail} />
           : <LedgerReview row={selected} organizationId={organizationId} onSaved={saved} onDenied={deniedDetail} />}
       </Suspense>
+      </div>
     </Drawer> : null}
   </>;
 }

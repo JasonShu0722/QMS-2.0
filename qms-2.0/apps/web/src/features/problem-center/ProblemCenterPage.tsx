@@ -15,7 +15,8 @@ import { ProcessProblemDeadlines, ProcessProblemTitle, processSummaryValue } fro
 import { useEightDSeverityText } from '../process-eight-d/eight-d';
 import { EightDRiskBadge } from '../internal-eight-d/EightDRiskBadge';
 import { useFollowupDeletion } from './FollowupDeletion';
-import { auditSeverityLabels, normalizeBoardFilters, ProblemBoardFilters, problemDomains, problemLabel, problemStatusLabels, problemTypes, type ProblemBoardField } from './ProblemBoardFilters';
+import { normalizeBoardFilters, ProblemBoardFilters, problemDomains, problemLabel, problemStatusLabels, problemTypes, type ProblemBoardField } from './ProblemBoardFilters';
+import { auditSeverityLabels } from '../audit-management/audit-severity';
 import { emptyFollowupGroup, followupFields, followupFilterError, followupMaxItems, followupOperators, followupSeverities, followupStageGroups, followupStageLabel, normalizeFollowupFilters, toServerFollowupFilters, withoutValue, type FollowupCondition, type FollowupField, type FollowupGroup } from './process-followup-filters';
 import {
   createProblemView,

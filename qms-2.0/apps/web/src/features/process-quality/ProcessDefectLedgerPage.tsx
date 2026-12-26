@@ -665,7 +665,7 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
               <Typography.Title level={5}>表单登记</Typography.Title>
               {refreshAction}
             </header>
-            <dl className="process-quality-registration-fields">
+            <dl className="process-quality-registration-fields process-quality-registration-primary">
               {[
                 { key: 'description', label: '不良描述', value: <span className="process-quality-description">{detail.description || '待完善'}</span> },
                 { key: 'quantity', label: '数量', value: detail.defectQuantity },
@@ -684,7 +684,9 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
                 { key: 'workOrder', label: '工单号', value: detail.workOrderCode ?? '—' },
                 { key: 'source', label: '来源', value: <Space wrap><Tag>{detail.sourceKind === 'IMS' ? '自动' : '人工录入'}</Tag>{detail.externalSourceSystem ? <Tag>{detail.externalSourceSystem}</Tag> : null}</Space> },
                 { key: 'product', label: '成品编码', value: detail.productCode ?? '—' },
-              ].map(({ key, label, value }) => <div key={key}><dt>{label}</dt><dd>{value}</dd></div>)}
+              ].map(({ key, label, value }, index) => <div key={key} className={index > 0 && index % 2 === 0 ? 'process-quality-registration-wide-value' : undefined}>
+                <dt>{label}</dt><dd>{value}</dd>
+              </div>)}
             </dl>
           </>} />
         </section>
@@ -768,7 +770,7 @@ export function ProcessFailureMaterials({ record, organizationId, supplierName, 
   }
   if (!record.materials?.length && record.responsibilityCategory !== 'MATERIAL') return null;
   const hasAnalysisSource = !record.archivedAt && record.materials?.some(item => item.id && item.materialCode?.trim());
-  const renderRows: NonNullable<React.ComponentProps<typeof ProcessMaterialAnalysisSourceActions>['renderRows']> = renderAction => <Table<Material> rowKey={item => item.id ?? String(item.position)} dataSource={record.materials ?? []} size="small" pagination={false} scroll={{ x: 540 }} locale={{ emptyText: '暂无物料明细' }}
+  const renderRows: NonNullable<React.ComponentProps<typeof ProcessMaterialAnalysisSourceActions>['renderRows']> = renderAction => <Table<Material> className="qms-detail-subtable" bordered rowKey={item => item.id ?? String(item.position)} dataSource={record.materials ?? []} size="small" pagination={false} scroll={{ x: 540 }} locale={{ emptyText: '暂无物料明细' }}
     onRow={item => {
       const board = editBoard(item);
       const id = item.id;

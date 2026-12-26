@@ -16,7 +16,7 @@ if (process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || !isDisposableLoopbackPostgr
   throw new Error('Material analysis source coverage requires disposable loopback PostgreSQL.');
 }
 
-const analysisPermissions = ['material-analysis:requests:read', 'material-analysis:requests:create', 'material-analysis:requests:handle'];
+const analysisPermissions = ['material-analysis:requests:read', 'material-analysis:requests:create', 'material-analysis:requests:handle', 'material-analysis:requests:assign'];
 const dueOn = '2027-01-30';
 
 describe('material analysis eligibility for process and customer ledgers', () => {
@@ -61,7 +61,7 @@ describe('material analysis eligibility for process and customer ledgers', () =>
     expect(await analysis.state(outsider.actor, first)).toMatchObject({ eligible: true, analysisCompleted: false, canCreate: true });
     const profilePermission = await db.permission.findUniqueOrThrow({ where: { code: 'supplier-quality:profiles:read' } });
     expect(await analysis.state(sqe.actor, first)).toMatchObject({ eligible: true, analysisCompleted: false, canCreate: true,
-      sourceLabel: source.id, materialCode: 'PART-A', supplierId: profile.id, supplierName: profile.displayName,
+      sourceLabel: source.description, materialCode: 'PART-A', supplierId: profile.id, supplierName: profile.displayName,
       defectDescription: source.description, traceCode: source.traceCode, responsibleSqeId: sqe.actor.id, responsibleSqeName: expect.any(String) });
     await db.rolePermission.delete({ where: { roleId_permissionId: { roleId: f.role.id, permissionId: profilePermission.id } } });
     expect(await analysis.state(sqe.actor, first)).toMatchObject({ sourceComplete: true, supplierId: null, supplierName: null });

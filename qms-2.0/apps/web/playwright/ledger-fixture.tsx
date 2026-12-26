@@ -1,4 +1,4 @@
-import { Button, Input, Pagination, Space } from 'antd';
+import { Button, Descriptions, Input, Pagination, Space, Switch, Tag } from 'antd';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LanguageProvider, LanguageSwitcher, useLanguage } from '../src/i18n/Language';
@@ -11,6 +11,7 @@ import { Filter } from 'lucide-react';
 import '../src/layouts/shell.css';
 import '../src/features/process-quality/process-quality.css';
 import '../src/features/customer-quality/customer-quality.css';
+import '../src/features/customer-quality/customer-ledger-detail.css';
 import { useWorkTabsStore } from '../src/work-tabs/workTabsStore';
 import '../src/styles/global.css';
 import { ListToolbar } from '../src/ui/list/ListToolbar';
@@ -125,10 +126,42 @@ function PhoneLedgerFixture() {
     </section>
   </div></main><FeedbackButton /></div>;
 }
+function DetailFixture() {
+  const [showField, setShowField] = useState(true);
+  return <main className="qms-content" style={{ padding: 12 }}>
+    <Button onClick={() => setShowField(current => !current)}>切换可选字段</Button>
+    <section className="customer-ledger-detail process-quality-detail-section process-quality-registration" aria-label="复合详情">
+      <dl className="process-quality-registration-fields">
+        <div><dt>客诉编码</dt><dd>ZX-RMA-20260005</dd></div>
+        <div><dt>是否启动客诉解析</dt><dd><Switch aria-label="是否启动客诉解析" /></dd></div>
+        {showField ? <div><dt>项目状态</dt><dd><Tag>量产</Tag></dd></div> : null}
+        <div className="customer-ledger-detail-wide"><dt>调查说明</dt><dd>{'长字段需要自然换行，内容和行线无需裁剪。'.repeat(14)}</dd></div>
+        <div className="customer-ledger-detail-wide"><dt>故障说明</dt><dd>已确认输入和样品</dd></div>
+        <div><dt>跟进工程师</dt><dd><Space wrap><span>质量工程师</span><Button size="small">编辑</Button></Space></dd></div>
+      </dl>
+    </section>
+    <section className="process-quality-detail-section" aria-label="边框描述">
+      <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
+        { key: 'status', label: '解析状态', children: <Tag>解析中</Tag> },
+        { key: 'description', label: '情况说明', children: '待补充' },
+        { key: 'notes', label: '进行事项', span: 'filled', children: '查看附件' },
+      ]} />
+    </section>
+    <section className="process-quality-detail-section" aria-label="更新记录">
+      <table className="process-quality-update-records">
+        <thead><tr><th scope="col">操作</th><th scope="col">说明</th><th scope="col">人员</th></tr></thead>
+        <tbody>{showField ? <tr><td>修改</td><td>{'长文本换行并应当保留内线。'.repeat(8)}</td><td><Tag>工程师</Tag></td></tr>
+          : <tr><td colSpan={3}>暂无更新</td></tr>}</tbody>
+      </table>
+    </section>
+  </main>;
+}
+
 function Fixture() {
   const [organization, setOrganization] = useState('fixture-target-a');
   const params = new URLSearchParams(window.location.search);
   const [consoleHost, setConsoleHost] = useState(params.has('console'));
+  if (params.has('detail')) return <LanguageProvider><ThemeProvider><DetailFixture /></ThemeProvider></LanguageProvider>;
   if (params.has('phone')) return <LanguageProvider><ThemeProvider><PhoneLedgerFixture /></ThemeProvider></LanguageProvider>;
   const content = <main className={consoleHost ? 'qms-console-content' : 'qms-content'} style={{ padding: 8, color: 'var(--qms-text)', background: 'var(--qms-background)' }}>
     <Space wrap style={{ marginBottom: 8 }}><strong>正式组件验证 · 仅模拟数据</strong><span>{organization}</span>

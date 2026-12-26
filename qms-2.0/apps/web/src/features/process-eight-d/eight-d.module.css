@@ -107,7 +107,7 @@
 .standardizationTable td:nth-child(2) { text-align: start; }
 .standardizationTable th:first-child, .standardizationTable td:first-child { width: 3rem; min-width: 0; }
 .flowRecords { min-width: 0; }
-.flowRecords th, .flowRecords td { min-width: 0; }
+.flowRecords th, .flowRecords td { min-width: 0; height: var(--qms-detail-row-min-height); vertical-align: middle; }
 .flowRecords td:first-child, .flowRecords td:nth-child(2) { white-space: nowrap; }
 .table input[type='checkbox'] { width: auto; accent-color: var(--ed-primary); }
 .section:focus-visible, .row:focus-visible, .table tr:focus-visible { outline: 2px solid var(--ed-primary); outline-offset: 2px; }

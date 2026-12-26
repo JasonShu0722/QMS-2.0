@@ -1,12 +1,12 @@
 import type { components } from '@qms/contracts';
 import { Button, Space, Tag } from 'antd';
-import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { incomingUrl } from '../supplier-incoming/incomingRoutes';
 import { IncomingError, useIncomingGrants, useIncomingMutation, useIncomingRead } from '../supplier-incoming/incomingUi';
-import { materialAnalysisStatuses } from './material-analysis-labels';
+import { materialAnalysisStatusLabel } from './material-analysis-labels';
 
 type Schemas = components['schemas'];
 type SourceState = Schemas['MaterialAnalysisSourceStateDto'];
@@ -47,11 +47,13 @@ function MaterialAnalysisSourceControls({ sourceDomain, sourceId, materialId, or
   if (materialId) parameters.set('materialId', materialId);
   const read = useIncomingRead<SourceState>(incomingUrl(endpoint + '/source', organizationId, parameters), true);
   const requestLeave = useNavigationGuard();
+  const navigate = useNavigate();
   const mutation = useIncomingMutation();
   const [created, setCreated] = useState<Pick<Detail, 'id' | 'number' | 'status'>>();
   const [failure, setFailure] = useState<unknown>();
   const state = read.data;
-  const latest = state?.latestRequestId && state.latestRequestNumber && state.latestRequestStatus
+  useEffect(() => { if (created && state?.latestRequestId === created.id) setCreated(undefined); }, [created, state?.latestRequestId]);
+  const latest = state?.latestRequestId && state.latestRequestNumber && state.latestRequestStatus && (!created || state.latestRequestId === created.id)
     ? { id: state.latestRequestId, number: state.latestRequestNumber, status: state.latestRequestStatus } : created;
   const active = latest?.status === 'PENDING' || latest?.status === 'IN_ANALYSIS';
   const createLabel = latest && !active ? '再次发起物料解析' : '发起物料解析';
@@ -63,6 +65,7 @@ function MaterialAnalysisSourceControls({ sourceDomain, sourceId, materialId, or
     void mutation.run<Detail>(endpoint, 'POST', body, result => {
       setCreated(result);
       read.reload();
+      navigate(incomingUrl('/app/material-analysis', organizationId, new URLSearchParams({ id: result.id })));
     }, cause => {
       setFailure(cause);
       if (cause instanceof ApiError && cause.status === 409) read.reload();
@@ -71,7 +74,7 @@ function MaterialAnalysisSourceControls({ sourceDomain, sourceId, materialId, or
   return <div onClick={event => event.stopPropagation()}>
     <Space wrap>
       {latest && <Link to={incomingUrl('/app/material-analysis', organizationId, new URLSearchParams({ id: latest.id }))} aria-label={'查看解析 ' + latest.number}>{latest.number}</Link>}
-      {latest && <Tag>{materialAnalysisStatuses[latest.status]}</Tag>}
+      {latest && <Tag>{materialAnalysisStatusLabel(latest.status)}</Tag>}
       {canRequest && materialId && <Button size="small" disabled={disabled || !ready} loading={mutation.busy || read.loading}
         title={active ? '已有在办解析' : read.error ? '解析状态读取失败' : undefined}
         aria-label={materialLabel ? createLabel + ' ' + materialLabel : createLabel}
