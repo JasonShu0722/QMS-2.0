@@ -50,8 +50,12 @@ describe('supplier 8D actual domain lifecycle / HTTP / PostgreSQL', () => {
     await f.http(f.vendor.cookie, 'get', path).expect(404);
     await release(f);
     await f.http(f.otherVendor.cookie, 'get', path).expect(404);
-    await f.http(f.sqe.cookie, 'get', f.prefix).expect(200);
+    const maintainer = await f.http(f.sqe.cookie, 'get', f.prefix).expect(200);
+    expect(maintainer.body.allowedActions).toContain('save');
+    expect(maintainer.body.allowedActions).not.toContain('team-options');
     await f.http(f.sqe.cookie, 'get', internalPath).expect(403);
+    const portal = await f.http(f.vendor.cookie, 'get', f.portal).expect(200);
+    expect(portal.body.allowedActions).toContain('team-options');
     const { body } = await f.http(f.vendor.cookie, 'get', path).expect(200);
     expect(body).toMatchObject({ total: 1, items: [{ userId: f.vendor.user.id, assignmentId: null, department: null, jobTitle: null }] });
   }, 30_000);

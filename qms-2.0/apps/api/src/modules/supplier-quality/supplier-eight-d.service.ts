@@ -1322,10 +1322,13 @@ export class SupplierEightDService {
     const actions = ['read', 'deadline-extensions'];
     if (actor.accountType === 'SUPPLIER' || await this.can(async () => this.authorize(tx, actor, c.organizationId, 'supplier-quality:issues:report'))) actions.push('report');
     if ((actor.accountType === 'SUPPLIER' || actor.organizationId === c.organizationId) && !record.problem.archivedAt && record.problem.status !== 'ARCHIVED') {
-      if (c.closedAt) { if (await this.can(async () => this.authorizeSave(tx, actor, record))) actions.push('supplement'); }
+      if (c.closedAt) { if (await this.can(async () => this.authorizeSave(tx, actor, record, false))) actions.push('supplement', 'team-options'); }
       else if (record.instance.status === 'RUNNING' && !isClosureReviewNode(record.node)) {
         const canReply = await this.can(async () => this.authorizeReply(tx, actor, record));
-        if (canReply || await this.can(async () => this.authorizeSave(tx, actor, record))) actions.push('save');
+        if (canReply || await this.can(async () => this.authorizeSave(tx, actor, record))) {
+          actions.push('save');
+          if (canReply || await this.can(async () => this.authorizeSave(tx, actor, record, false))) actions.push('team-options');
+        }
         if (canReply) actions.push('analysis-complete', 'submit');
         if (await this.can(async () => this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:deadlines'))) actions.push('deadlines');
         const handling = record.node.type === 'ACTION' && jsonObject(jsonObject(record.node.config).supplierEightD).schemaVersion === 1 && !c.submittedRevisionId;

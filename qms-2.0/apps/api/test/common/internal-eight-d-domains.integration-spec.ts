@@ -54,7 +54,7 @@ describe('customer and new-product real internal 8D domain chains', () => {
       return round!;
     };
     const chainDocument = () => {
-      const document = { ...completeDocument(domain), closureSummary: 'Original issuer recorded the analysis result' };
+      const document = completeDocument(domain);
       if (domain === 'customer-quality' && customerEvidence) document.okFileIds = [customerEvidence.fileId];
       return document;
     };
@@ -75,7 +75,7 @@ describe('customer and new-product real internal 8D domain chains', () => {
       const current = await f.read(id);
       expect(current).toMatchObject({ status: 'PROCESSING', professionalUserId: f.professional.user.id, ownerUserId: f.owner.user.id });
       expect(current.sources).toMatchObject([{ sourceId: f.chainSource.sourceId, snapshot: reference.sourceSnapshot }]);
-      const document = completeDocument(domain);
+      const document = { ...completeDocument(domain), closureSummary: 'Original issuer recorded the analysis result' };
       const saved = await f.service.save(f.professional.actor, id, { expectedVersion: current.version, document }, randomUUID(), randomUUID());
       expect(saved).toMatchObject({ document: { closureSummary: document.closureSummary }, status: current.status, instanceVersion: current.instanceVersion, analysisCompletedAt: null,
         version: current.version + 1, contentVersion: current.contentVersion + 1 });
