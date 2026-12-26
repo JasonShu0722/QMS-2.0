@@ -29,4 +29,12 @@ describe('material analysis lifecycle', () => {
     expect(materialAnalysisTransition('IN_ANALYSIS', 'SUPPLEMENT')).toBe('IN_ANALYSIS');
     expect(() => materialAnalysisTransition('COMPLETED', 'SUPPLEMENT')).toThrow();
   });
+
+  it('reopens only terminated requests', async () => {
+    const { materialAnalysisTransition } = await loadPolicy();
+    expect(materialAnalysisTransition('TERMINATED', 'REOPEN' as never)).toBe('IN_ANALYSIS');
+    for (const status of ['PENDING', 'IN_ANALYSIS', 'COMPLETED', 'REJECTED', 'WITHDRAWN'] as const) {
+      expect(() => materialAnalysisTransition(status, 'REOPEN' as never)).toThrow();
+    }
+  });
 });

@@ -61,6 +61,8 @@ export class MaterialDefectLedgerItemDto extends MaterialDefectSourceReferenceDt
 }
 
 export class MaterialDefectEightDItemDto extends MaterialDefectEightDReferenceDto {
+  @ApiProperty() version!: number;
+  @ApiProperty() deletionEligible!: boolean;
   @ApiProperty() title!: string;
   @ApiProperty() severity!: string;
   @ApiProperty({ type: String, nullable: true }) stage!: string | null;

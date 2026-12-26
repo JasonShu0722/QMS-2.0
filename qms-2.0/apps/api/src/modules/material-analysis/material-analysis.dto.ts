@@ -128,6 +128,7 @@ export class MaterialAnalysisItemDto {
   @ApiProperty({ format: 'date-time' }) updatedAt!: string;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) completedAt!: string | null;
   @ApiProperty() overdue!: boolean;
+  @ApiProperty({ type: [String], enum: MATERIAL_ANALYSIS_ACTIONS }) allowedActions!: MaterialAnalysisAction[];
 }
 
 export class MaterialAnalysisPageDto {
@@ -140,10 +141,13 @@ export class MaterialAnalysisPageDto {
 export class MaterialAnalysisEventDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) actorUserId!: string;
+  @ApiProperty({ type: String, nullable: true }) actorName!: string | null;
   @ApiProperty() action!: string;
   @ApiProperty() version!: number;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiPropertyOptional() reason?: string;
+  @ApiPropertyOptional({ enum: MATERIAL_ANALYSIS_STATUSES }) previousStatus?: MaterialAnalysisStatus;
+  @ApiPropertyOptional({ enum: MATERIAL_ANALYSIS_STATUSES }) status?: MaterialAnalysisStatus;
 }
 
 export class MaterialAnalysisDetailDto extends MaterialAnalysisItemDto {
@@ -158,7 +162,6 @@ export class MaterialAnalysisDetailDto extends MaterialAnalysisItemDto {
   @ApiProperty({ type: String, nullable: true }) productCode!: string | null;
   @ApiProperty({ type: Number, nullable: true }) sampleQuantity!: number | null;
   @ApiProperty({ type: String, nullable: true }) operatingCondition!: string | null;
-  @ApiProperty({ type: [String], enum: MATERIAL_ANALYSIS_ACTIONS }) allowedActions!: MaterialAnalysisAction[];
   @ApiProperty({ type: String, nullable: true }) plan!: string | null;
   @ApiProperty({ type: String, format: 'date', nullable: true }) shippedOn!: string | null;
   @ApiProperty({ type: String, nullable: true }) trackingNumber!: string | null;

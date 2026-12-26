@@ -16,7 +16,7 @@ const ledgerPath = '/api/v1/material-defects/ledger';
 const problemPath = '/api/v1/material-defects/eight-d';
 const materials = [{ materialCode: 'PART-01', materialName: '外壳' }, { materialCode: 'PART-02', materialName: '压接端子' }];
 const incoming = { id: incomingId, source: 'INCOMING', sourceNumber: 'OA-101', problemDate: '2026-12-20', description: '来料表面划伤', defectQuantity: 2, status: 'DRAFT', materials, eightDs: [] };
-const problem = { id: problemId, reportNumber: 'IQ-001', title: '来料划伤调查', sources: [incoming, { ...incoming, id: 'other-incoming' }, { ...incoming, id: 'process', source: 'PROCESS' }], domainCode: 'supplier-quality', sourceType: 'supplier-quality', sourceId: problemId, status: 'OPEN', severity: 'LOW', materials };
+const problem = { id: problemId, version: 3, deletionEligible: true, reportNumber: 'IQ-001', title: '来料划伤调查', sources: [incoming, { ...incoming, id: 'other-incoming' }, { ...incoming, id: 'process', source: 'PROCESS' }], domainCode: 'supplier-quality', sourceType: 'supplier-quality', sourceId: problemId, status: 'OPEN', severity: 'LOW', materials };
 
 beforeEach(() => {
   localStorage.clear();
@@ -92,14 +92,49 @@ it('retains result count and column settings in the empty 8D toolbar', async () 
   expect(within(controls as HTMLElement).getByText('共 0 条')).toBeVisible();
 });
 
-it('adds selection controls to the 8D problem list', async () => {
+it('only offers selection when the current organization has a defined 8D batch action', async () => {
   renderPage();
   fireEvent.click(screen.getByText('问题清单（8D）'));
   await screen.findByText(problem.reportNumber);
-  fireEvent.click(screen.getAllByLabelText('选择当前页 8D 问题')[0]);
-  expect(screen.getByRole('status')).toHaveTextContent('已选 1 条');
-  fireEvent.click(screen.getByRole('button', { name: '取消选择' }));
-  expect(screen.queryByText('已选 1 条')).not.toBeInTheDocument();
+  expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+});
+
+it('offers deletion with an authorized selection and drops the selection when sorting', async () => {
+  vi.mocked(apiRequest).mockImplementation(async path => path.includes('/followup-deletion-capability')
+    ? { organizationId, allowed: true } : { items: [problem], total: 1 });
+  renderPage();
+  fireEvent.click(screen.getByText('问题清单（8D）'));
+  await screen.findByText(problem.reportNumber);
+  const selection = await screen.findByLabelText(`选择 ${problem.reportNumber}`, { selector: 'input' });
+  await waitFor(() => expect(selection).toBeEnabled());
+  fireEvent.click(selection);
+  expect(screen.getByText('删除所选').closest('button')).toBeEnabled();
+  fireEvent.click(screen.getByRole('columnheader', { name: '最近更新' }));
+  await waitFor(() => expect(screen.queryByText('删除所选')).not.toBeInTheDocument());
+});
+
+it('does not select a supplier response that is ineligible for internal 8D deletion', async () => {
+  vi.mocked(apiRequest).mockImplementation(async path => path.includes('/followup-deletion-capability')
+    ? { organizationId, allowed: true } : { items: [{ ...problem, deletionEligible: false }], total: 1 });
+  renderPage();
+  fireEvent.click(screen.getByText('问题清单（8D）'));
+  const selection = await screen.findByLabelText(`选择 ${problem.reportNumber}`, { selector: 'input' });
+  expect(selection).toBeDisabled();
+  expect(screen.queryByText('删除所选')).not.toBeInTheDocument();
+});
+
+it.each([['台账', /问题日期/, ledgerPath], ['问题清单（8D）', /最近更新/, problemPath]])('cycles the %s header sort and clears the server parameter', async (view, headerName, endpoint) => {
+  renderPage();
+  if (view !== '台账') fireEvent.click(screen.getByText(view));
+  const header = await screen.findByRole('columnheader', { name: headerName });
+  const latestQuery = () => new URL(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.startsWith(endpoint)).at(-1)![0], 'http://localhost').searchParams;
+  await waitFor(() => expect(latestQuery().get('sortDirection')).toBeNull());
+  expect(header).not.toHaveAttribute('aria-sort');
+  for (const [direction, attr] of [['asc', 'ascending'], ['desc', 'descending'], [null, null]]) {
+    fireEvent.click(header);
+    await waitFor(() => expect(latestQuery().get('sortDirection')).toBe(direction));
+    expect(header.getAttribute('aria-sort')).toBe(attr);
+  }
 });
 
 it('applies a column filter to the server query and opens the same condition from the toolbar', async () => {

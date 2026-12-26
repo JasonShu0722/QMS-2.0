@@ -10,7 +10,7 @@ import { FileLifecycleService } from '../file-management/file-lifecycle.service.
 import { NumberingService } from '../problem-index/numbering.service.js';
 import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import type { ConfirmMaterialAnalysisSourceDto, CreateMaterialAnalysisDto, MaterialAnalysisAssigneeQueryDto, MaterialAnalysisDetailDto, MaterialAnalysisItemDto, MaterialAnalysisMutationDto, MaterialAnalysisQueryDto, MaterialAnalysisSourceQueryDto } from './material-analysis.dto.js';
-import { analysisError, canHandleMaterialAnalysis, canSupplementMaterialAnalysis, MATERIAL_ANALYSIS_ACTIVE, MATERIAL_ANALYSIS_PERMISSIONS, materialAnalysisActive as active, materialAnalysisTransition, type MaterialAnalysisAction, type MaterialAnalysisConclusion, type MaterialAnalysisStatus } from './material-analysis-policy.js';
+import { analysisError, canHandleMaterialAnalysis, canSupplementMaterialAnalysis, hasMaterialAnalysisReopenAccess, MATERIAL_ANALYSIS_ACTIVE, MATERIAL_ANALYSIS_PERMISSIONS, MATERIAL_ANALYSIS_STATUSES, materialAnalysisActive as active, materialAnalysisTransition, type MaterialAnalysisAction, type MaterialAnalysisConclusion, type MaterialAnalysisStatus } from './material-analysis-policy.js';
 import { MATERIAL_ANALYSIS_SOURCE_ACCESS, type MaterialAnalysisSourceAccess, type MaterialAnalysisSourceDomain, type MaterialAnalysisSourceFacts, type MaterialAnalysisSourceRef } from './material-analysis-source.js';
 
 const permissions = MATERIAL_ANALYSIS_PERMISSIONS;
@@ -60,12 +60,43 @@ function escapeContains(value: string | undefined) {
   return value?.trim().replace(/[\\%_]/g, '\\$&') || undefined;
 }
 
-export async function lockMaterialAnalysis(tx: AdminTransaction, organizationId: string, id: string, share = false) {
+export async function lockMaterialAnalysis(tx: AdminTransaction, organizationId: string, id: string, share = false, allowDeleted = false) {
   await tx.$queryRaw(Prisma.sql`SELECT id FROM material_analyses WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid
+    ${allowDeleted ? Prisma.empty : Prisma.sql`AND deleted_at IS NULL`}
     ${share ? Prisma.sql`FOR SHARE` : Prisma.sql`FOR UPDATE`}`);
-  const row = await tx.materialAnalysis.findFirst({ where: { id, organizationId } });
+  const row = await tx.materialAnalysis.findFirst({ where: { id, organizationId, deletedAt: allowDeleted ? undefined : null } });
   if (!row) analysisError('MATERIAL_ANALYSIS_NOT_FOUND', 404);
   return row;
+}
+
+function activeSiblings(organizationId: string, sourceDomain: string, sourceId: string, materialObjectId: string): Prisma.MaterialAnalysisWhereInput {
+  return { organizationId, sourceDomain, sourceId, materialObjectId, deletedAt: null, status: { in: [...MATERIAL_ANALYSIS_ACTIVE] } };
+}
+
+async function lockAnalysisSourceObject(tx: AdminTransaction, organizationId: string, sourceDomain: string, sourceId: string, materialObjectId: string) {
+  const key = ['material-analysis', organizationId, sourceDomain, sourceId, materialObjectId].join(':');
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`;
+}
+
+function actionList(row: MaterialAnalysis, userId: string, granted: readonly string[]) {
+  const actions: MaterialAnalysisAction[] = [];
+  if (row.deletedAt) return actions;
+  if (active(row.status) && granted.includes(permissions.assign)) actions.push('ASSIGN');
+  const canSupplement = canSupplementMaterialAnalysis(row, userId, granted);
+  if (row.status === 'PENDING' && canSupplement) actions.push('WITHDRAW');
+  if (canHandleMaterialAnalysis(row, userId, granted)) {
+    actions.push('UPDATE');
+    if (row.status === 'PENDING') actions.push('START', 'REJECT');
+    if (row.status === 'IN_ANALYSIS') actions.push('COMPLETE', 'TERMINATE');
+  } else if (canSupplement) actions.push('SUPPLEMENT');
+  if (row.status === 'TERMINATED' && hasMaterialAnalysisReopenAccess(row, userId, granted)) actions.push('REOPEN');
+  if (granted.includes(permissions.delete)) actions.push('DELETE');
+  return actions;
+}
+
+function eventStatus(changes: Prisma.JsonObject, field: string) {
+  const value = textField(changes, field) as MaterialAnalysisStatus | null;
+  return value && MATERIAL_ANALYSIS_STATUSES.includes(value) ? value : undefined;
 }
 
 @Injectable()
@@ -91,10 +122,13 @@ export class MaterialAnalysisService {
       const granted = await this.authorize(tx, actor, organizationId);
       const source = await this.sources.read(tx, { ...actor, scopeOrganizationId: organizationId }, ref, false);
       if (!source) analysisError('MATERIAL_ANALYSIS_SOURCE_NOT_FOUND', 404);
-      const latest = ref.domain !== 'PROCESS' || ref.materialId ? await tx.materialAnalysis.findFirst({
-        where: { organizationId, sourceDomain: ref.domain, sourceId: ref.id, materialObjectId: ref.materialId ?? ref.id },
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: { id: true, number: true, status: true },
-      }) : null;
+      const hasObject = ref.domain !== 'PROCESS' || ref.materialId;
+      const select = { id: true, number: true, status: true } as const;
+      const current = hasObject ? await tx.materialAnalysis.findFirst({ where: activeSiblings(organizationId, ref.domain, ref.id, ref.materialId ?? ref.id), select }) : null;
+      const latest = current ?? (hasObject ? await tx.materialAnalysis.findFirst({
+        where: { organizationId, sourceDomain: ref.domain, sourceId: ref.id, materialObjectId: ref.materialId ?? ref.id, deletedAt: null },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select,
+      }) : null);
       const sqe = source.responsibleSqeId ? await tx.user.findFirst({ where: { id: source.responsibleSqeId, organizationId, deletedAt: null },
         select: { fullName: true, username: true } }) : null;
       const canReadSupplier = granted.includes('supplier-quality:profiles:read');
@@ -160,14 +194,14 @@ export class MaterialAnalysisService {
       if (query.logistics === 'RECEIVED') filters.push({ details: { path: ['receivedOn'], not: Prisma.AnyNull } });
       if (query.logistics === 'SHIPPED') filters.push({ AND: [{ details: { path: ['receivedOn'], equals: Prisma.AnyNull } }, { details: { path: ['shippedOn'], not: Prisma.AnyNull } }] });
       if (query.logistics === 'NOT_SHIPPED') filters.push({ details: { path: ['shippedOn'], equals: Prisma.AnyNull } });
-      const where: Prisma.MaterialAnalysisWhereInput = { organizationId, sourceDomain: query.sourceDomain, sourceId: query.sourceId,
+      const where: Prisma.MaterialAnalysisWhereInput = { organizationId, deletedAt: null, sourceDomain: query.sourceDomain, sourceId: query.sourceId,
         assigneeUserId: query.assigneeUserId, supplierId: query.supplierId, status: query.status, number: contains(escapeContains(query.number)),
         materialCode: contains(escapeContains(query.materialCode)), dueOn: dueFrom || dueTo ? { gte: dueFrom, lte: dueTo } : undefined, AND: filters };
       const rows = await tx.materialAnalysis.findMany({ where, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize });
       const assignees = await tx.user.findMany({ where: { organizationId, id: { in: [...new Set(rows.flatMap(row => row.assigneeUserId ? [row.assigneeUserId] : []))] }, deletedAt: null }, select: { id: true, fullName: true, username: true } });
       const names = new Map(assignees.map(user => [user.id, user.fullName || projectEmployeeNumber(user.username, canReadEmployeeNumber(granted))]));
       const items: MaterialAnalysisItemDto[] = [];
-      for (const row of rows) items.push(this.item(row, row.assigneeUserId ? names.get(row.assigneeUserId) ?? null : null, await this.readCurrentSource(tx, scoped, row), today));
+      for (const row of rows) items.push(this.item(row, row.assigneeUserId ? names.get(row.assigneeUserId) ?? null : null, await this.readCurrentSource(tx, scoped, row), actionList(row, actor.id, granted), today));
       return { page, pageSize, total: await tx.materialAnalysis.count({ where }), items };
     }, { isolationLevel: 'RepeatableRead' });
   }
@@ -181,7 +215,7 @@ export class MaterialAnalysisService {
     let after: string | undefined;
     for (;;) {
       const candidates: MaterialAnalysis[] = await tx.materialAnalysis.findMany({
-        where: { organizationId, sourceDomain: { in: domains }, id: { gt: after },
+        where: { organizationId, deletedAt: null, sourceDomain: { in: domains }, id: { gt: after },
           OR: [{ sourceSnapshot: { path: ['sourceLabel'], string_contains: value, mode: 'insensitive' } },
             { sourceSnapshot: { path: ['defectDescription'], string_contains: value, mode: 'insensitive' } }] },
         orderBy: { id: 'asc' }, take: batchSize,
@@ -269,8 +303,9 @@ export class MaterialAnalysisService {
         await this.assertAssignee(tx, organizationId, assignee);
       }
       const siblings = { organizationId, sourceDomain: ref.domain, sourceId: ref.id, materialObjectId };
-      if (await tx.materialAnalysis.findFirst({ where: { ...siblings, status: { in: [...MATERIAL_ANALYSIS_ACTIVE] } }, select: { id: true } })) analysisError('MATERIAL_ANALYSIS_ALREADY_ACTIVE', 409);
-      const previous = await tx.materialAnalysis.findFirst({ where: { ...siblings, ...(body.previousId ? { id: body.previousId } : {}) },
+      await lockAnalysisSourceObject(tx, organizationId, ref.domain, ref.id, materialObjectId);
+      if (await tx.materialAnalysis.findFirst({ where: activeSiblings(organizationId, ref.domain, ref.id, materialObjectId), select: { id: true } })) analysisError('MATERIAL_ANALYSIS_ALREADY_ACTIVE', 409);
+      const previous = await tx.materialAnalysis.findFirst({ where: { ...siblings, deletedAt: null, ...(body.previousId ? { id: body.previousId } : {}) },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: { id: true } });
       const reason = normalize(body.reason);
       if (body.previousId && !previous) analysisError('MATERIAL_ANALYSIS_SOURCE_INVALID', 400);
@@ -293,31 +328,46 @@ export class MaterialAnalysisService {
   private async reauthorizeMutation(tx: AdminTransaction, actor: AdminActor, organizationId: string, permission: string) {
     await assertActiveAuthentication(tx, actor);
     await assertProblemWorkflowScope(tx, actor, organizationId);
-    await assertAdminAccess(tx, actor, organizationId, [permissions.read, permission]);
+    return assertAdminAccess(tx, actor, organizationId, [permissions.read, permission]);
   }
 
   async mutate(actor: AdminActor, id: string, body: MaterialAnalysisMutationDto, traceId: string, key?: string) {
     const organizationId = this.scope(actor, body.organizationId);
     const scoped = { ...actor, scopeOrganizationId: organizationId };
     const action = body.action;
-    const permission = action === 'ASSIGN' ? permissions.assign : action === 'WITHDRAW' || action === 'SUPPLEMENT' ? permissions.create : permissions.handle;
-    const assertActor = (row: MaterialAnalysis) => {
-      if (action !== 'ASSIGN' && actor.id !== (permission === permissions.create ? row.submittedById : row.assigneeUserId)) analysisError('FEATURE_PERMISSION_DENIED', 403);
+    const permission = action === 'ASSIGN' ? permissions.assign : action === 'DELETE' ? permissions.delete : action === 'REOPEN' ? permissions.read
+      : action === 'WITHDRAW' || action === 'SUPPLEMENT' ? permissions.create : permissions.handle;
+    const assertActor = (row: MaterialAnalysis, granted: readonly string[]) => {
+      if (action === 'REOPEN') {
+        if (!hasMaterialAnalysisReopenAccess(row, actor.id, granted)) analysisError('FEATURE_PERMISSION_DENIED', 403);
+      } else if (action !== 'ASSIGN' && action !== 'DELETE' && actor.id !== (permission === permissions.create ? row.submittedById : row.assigneeUserId)) {
+        analysisError('FEATURE_PERMISSION_DENIED', 403);
+      }
     };
     await this.mutations.run({ actor: scoped, organizationId, key, traceId, action: 'MATERIAL_ANALYSIS_UPDATED', payload: { id, ...body, organizationId },
       permission: [permissions.read, permission], isolationLevel: 'ReadCommitted' }, async tx => {
       await assertProblemWorkflowScope(tx, scoped, organizationId);
       const row = await lockMaterialAnalysis(tx, organizationId, id);
-      await this.reauthorizeMutation(tx, scoped, organizationId, permission);
+      const granted = await this.reauthorizeMutation(tx, scoped, organizationId, permission);
+      assertActor(row, granted);
       if (row.version !== body.expectedVersion) analysisError('CONCURRENCY_CONFLICT', 409);
-      assertActor(row);
-      const status = materialAnalysisTransition(row.status as MaterialAnalysisStatus, action);
       const reason = normalize(body.reason);
       if (['REJECT', 'WITHDRAW', 'TERMINATE'].includes(action) && !reason) analysisError('MATERIAL_ANALYSIS_REASON_REQUIRED', 400);
       if (action !== 'ASSIGN' && body.assigneeUserId !== undefined) analysisError('FEATURE_PERMISSION_DENIED', 403);
       if (action === 'SUPPLEMENT' && [body.dueOn, body.plan, body.shippedOn, body.trackingNumber, body.receivedOn, body.expectedResponseOn,
         body.interimSummary, body.conclusion, body.conclusionSummary, body.noReportReason].some(value => value !== undefined)) analysisError('FEATURE_PERMISSION_DENIED', 403);
       const now = new Date();
+      if (action === 'DELETE') {
+        const deleted = await tx.materialAnalysis.update({ where: { id }, data: { deletedAt: now, version: { increment: 1 } } });
+        await this.event(tx, scoped, deleted, action, { reason, previousStatus: row.status }, traceId);
+        return { id };
+      }
+      const status = materialAnalysisTransition(row.status as MaterialAnalysisStatus, action);
+      if (action === 'REOPEN') {
+        await lockAnalysisSourceObject(tx, organizationId, row.sourceDomain, row.sourceId, row.materialObjectId);
+        const current = await tx.materialAnalysis.findFirst({ where: activeSiblings(organizationId, row.sourceDomain, row.sourceId, row.materialObjectId), select: { number: true } });
+        if (current) analysisError('MATERIAL_ANALYSIS_ALREADY_ACTIVE', 409, current.number);
+      }
       const details = json(row.details);
       const handlesProgress = action === 'START' || action === 'UPDATE' || action === 'COMPLETE';
       const patch = handlesProgress || action === 'SUPPLEMENT' ? await this.detailsPatch(tx, scoped, id, details, body) : {};
@@ -330,12 +380,16 @@ export class MaterialAnalysisService {
       const updated = await tx.materialAnalysis.update({ where: { id }, data: { status, version: { increment: 1 },
         assigneeUserId: assignee, dueOn, details: { ...details, ...patch },
         acceptedAt: action === 'START' ? now : undefined, completedAt: action === 'COMPLETE' ? now : undefined } });
-      await this.event(tx, scoped, updated, action, { ...patch, reason, ...(assignee ? { assigneeUserId: assignee } : {}),
+      await this.event(tx, scoped, updated, action, { ...patch, reason, ...(status !== row.status ? { previousStatus: row.status, status } : {}), ...(assignee ? { assigneeUserId: assignee } : {}),
         ...(dueOn ? { dueOn: day(dueOn) } : {}) }, traceId);
       return { id };
     }, undefined, async tx => {
-      await this.reauthorizeMutation(tx, scoped, organizationId, permission);
-      assertActor(await lockMaterialAnalysis(tx, organizationId, id, true));
+      const granted = await this.reauthorizeMutation(tx, scoped, organizationId, permission);
+      assertActor(await lockMaterialAnalysis(tx, organizationId, id, true, action === 'DELETE'), granted);
+    });
+    if (action === 'DELETE') return this.prisma.$transaction(async tx => {
+      const granted = await this.reauthorizeMutation(tx, scoped, organizationId, permissions.delete);
+      return this.view(tx, scoped, await lockMaterialAnalysis(tx, organizationId, id, true, true), granted);
     });
     return this.detail(scoped, id, organizationId);
   }
@@ -382,13 +436,13 @@ export class MaterialAnalysisService {
     return sourceLabelText(textField(snapshot, 'sourceLabel')) ?? sourceLabelText(textField(snapshot, 'defectDescription'));
   }
 
-  private item(row: MaterialAnalysis, assigneeName: string | null, source: MaterialAnalysisSourceFacts | null, today = localToday()): MaterialAnalysisItemDto {
+  private item(row: MaterialAnalysis, assigneeName: string | null, source: MaterialAnalysisSourceFacts | null, allowedActions: MaterialAnalysisAction[], today = localToday()): MaterialAnalysisItemDto {
     return { id: row.id, organizationId: row.organizationId, number: row.number, version: row.version, sourceDomain: row.sourceDomain as MaterialAnalysisSourceDomain,
       sourceId: source ? row.sourceId : null, sourceLabel: source ? this.snapshotSourceLabel(row) : null,
       materialId: source ? sourceOf(row).materialId ?? null : null, materialCode: row.materialCode, materialName: row.materialName,
       materialBatch: row.materialBatch, supplierName: row.supplierName, manufacturer: textField(json(row.details), 'manufacturer'),
       assigneeUserId: row.assigneeUserId, assigneeName, status: row.status as MaterialAnalysisStatus, dueOn: row.dueOn ? day(row.dueOn) : null, updatedAt: row.updatedAt.toISOString(),
-      completedAt: row.completedAt?.toISOString() ?? null, overdue: active(row.status) && !!row.dueOn && day(row.dueOn) < today };
+      completedAt: row.completedAt?.toISOString() ?? null, overdue: active(row.status) && !!row.dueOn && day(row.dueOn) < today, allowedActions };
   }
 
   private async view(tx: AdminTransaction, actor: AdminActor, row: MaterialAnalysis, granted: readonly string[]): Promise<MaterialAnalysisDetailDto> {
@@ -396,22 +450,14 @@ export class MaterialAnalysisService {
     const snapshot = json(row.sourceSnapshot);
     const details = json(row.details);
     const user = row.assigneeUserId ? await tx.user.findFirst({ where: { id: row.assigneeUserId, organizationId: row.organizationId, deletedAt: null }, select: { fullName: true, username: true } }) : null;
-    const previous = row.previousId ? await tx.materialAnalysis.findFirst({ where: { id: row.previousId, organizationId: row.organizationId }, select: { number: true } }) : null;
+    const previous = row.previousId ? await tx.materialAnalysis.findFirst({ where: { id: row.previousId, organizationId: row.organizationId }, select: { number: true, deletedAt: true } }) : null;
     const events = await tx.materialAnalysisEvent.findMany({ where: { organizationId: row.organizationId, analysisId: row.id }, orderBy: { version: 'asc' } });
-    const allowedActions: MaterialAnalysisAction[] = [];
-    if (active(row.status) && granted.includes(permissions.assign)) allowedActions.push('ASSIGN');
-    const canSupplement = canSupplementMaterialAnalysis(row, actor.id, granted);
-    if (row.status === 'PENDING' && canSupplement) allowedActions.push('WITHDRAW');
-    if (canHandleMaterialAnalysis(row, actor.id, granted)) {
-      allowedActions.push('UPDATE');
-      if (row.status === 'PENDING') allowedActions.push('START', 'REJECT');
-      if (row.status === 'IN_ANALYSIS') allowedActions.push('COMPLETE', 'TERMINATE');
-    } else if (canSupplement) {
-      allowedActions.push('SUPPLEMENT');
-    }
-    return { ...this.item(row, user ? user.fullName || projectEmployeeNumber(user.username, canReadEmployeeNumber(granted)) : null, current), submittedById: row.submittedById, createdAt: row.createdAt.toISOString(),
-      acceptedAt: row.acceptedAt?.toISOString() ?? null, previousId: row.previousId, previousNumber: previous?.number ?? null,
-      sourceChanged: current ? current.version !== row.sourceVersion || !current.eligible : true, allowedActions,
+    const eventUsers = events.length ? await tx.user.findMany({ where: { id: { in: [...new Set(events.map(event => event.actorUserId))] }, organizationId: row.organizationId, deletedAt: null },
+      select: { id: true, fullName: true } }) : [];
+    const actorNames = new Map(eventUsers.map(eventUser => [eventUser.id, normalize(eventUser.fullName)]));
+    return { ...this.item(row, user ? user.fullName || projectEmployeeNumber(user.username, canReadEmployeeNumber(granted)) : null, current, actionList(row, actor.id, granted)), submittedById: row.submittedById, createdAt: row.createdAt.toISOString(),
+      acceptedAt: row.acceptedAt?.toISOString() ?? null, previousId: previous && !previous.deletedAt ? row.previousId : null, previousNumber: previous?.number ?? null,
+      sourceChanged: current ? current.version !== row.sourceVersion || !current.eligible : true,
       defectDescription: textField(snapshot, 'defectDescription') ?? '', traceCode: current ? textField(snapshot, 'traceCode') : null,
       productCode: current ? textField(snapshot, 'productCode') : null, sampleQuantity: typeof details.sampleQuantity === 'number' ? details.sampleQuantity : null,
       operatingCondition: textField(details, 'operatingCondition'), plan: textField(details, 'plan'), shippedOn: textField(details, 'shippedOn'),
@@ -419,8 +465,11 @@ export class MaterialAnalysisService {
       interimSummary: textField(details, 'interimSummary'), conclusion: textField(details, 'conclusion') as MaterialAnalysisConclusion | null,
       conclusionSummary: textField(details, 'conclusionSummary'), noReportReason: textField(details, 'noReportReason'),
       photoFileIds: fileFields(details, 'photoFileIds'), recordFileIds: fileFields(details, 'recordFileIds'), reportFileIds: fileFields(details, 'reportFileIds'),
-      events: events.map(event => ({ id: event.id, actorUserId: event.actorUserId, action: event.action, version: event.version,
-        createdAt: event.createdAt.toISOString(), reason: textField(json(event.changes), 'reason') ?? undefined })) };
+      events: events.map(event => {
+        const changes = json(event.changes);
+        return { id: event.id, actorUserId: event.actorUserId, actorName: actorNames.get(event.actorUserId) ?? null, action: event.action, version: event.version,
+          createdAt: event.createdAt.toISOString(), reason: textField(changes, 'reason') ?? undefined, previousStatus: eventStatus(changes, 'previousStatus'), status: eventStatus(changes, 'status') };
+      }) };
   }
 
   async listAssignedToMe(actor: AdminActor) {
@@ -430,7 +479,7 @@ export class MaterialAnalysisService {
       await assertProblemWorkflowScope(tx, actor, organizationId);
       const granted = await adminPermissions(tx, actor.id, organizationId);
       if (!granted.includes(permissions.read) || !granted.includes(permissions.handle)) return [];
-      const rows = await tx.materialAnalysis.findMany({ where: { organizationId, assigneeUserId: actor.id, status: { in: [...MATERIAL_ANALYSIS_ACTIVE] } },
+      const rows = await tx.materialAnalysis.findMany({ where: { organizationId, deletedAt: null, assigneeUserId: actor.id, status: { in: [...MATERIAL_ANALYSIS_ACTIVE] } },
         select: { id: true, number: true, status: true, dueOn: true } });
       return rows.map(row => ({ ...row, dueAt: row.dueOn ? new Date(row.dueOn.getTime() + (24 * 60 * 60 * 1000 - localOffset) - 1).toISOString() : null }));
     });

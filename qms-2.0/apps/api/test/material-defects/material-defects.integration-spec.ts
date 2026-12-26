@@ -61,7 +61,7 @@ describe('material unified ledger', () => {
     const filter = encodeURIComponent(JSON.stringify({ logic: 'ALL', items: [{ field: 'materialCode', operator: 'EQ', value: 'M-01' },
       { field: 'materialBatch', operator: 'EQ', value: 'Batch-B' }] }));
     expect((await http(sqe.cookie, 'get', `${ledger}?filters=${filter}`).expect(200)).body).toMatchObject({ total: 0, items: [] });
-    expect((await http(sqe.cookie, 'get', eightD).expect(200)).body).toMatchObject({ total: 1, items: [{ id: problem.id,
+    expect((await http(sqe.cookie, 'get', eightD).expect(200)).body).toMatchObject({ total: 1, items: [{ id: problem.id, version: problem.version,
       sources: [{ id: customer.id, source: 'CUSTOMER' }, { id: process.id, source: 'PROCESS' }] }] });
     expect((await http(sqe.cookie, 'get', `${ledger}?search=unique-88&pageSize=1`).expect(200)).body).toMatchObject({ total: 1, items: [{ id: process.id }] });
     expect((await http(sqe.cookie, 'get', `${eightD}?search=unique-88`).expect(200)).body).toMatchObject({ total: 1, items: [{ id: problem.id }] });

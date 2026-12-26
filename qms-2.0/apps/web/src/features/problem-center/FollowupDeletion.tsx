@@ -42,7 +42,7 @@ async function post<ResultType>(path: string, body: string, signal: AbortSignal,
   }, { handleForbiddenLocally: true, replayAfterReauthentication: false });
 }
 
-export function useFollowupDeletion<Row extends { id: string; reportNumber: string; status?: string; stage?: string }>({
+export function useFollowupDeletion<Row extends { id: string; reportNumber: string; status?: string; stage?: string | null }>({
   organizationId, pageScope, rows, disabled, itemFor, refreshList, onDeleted,
 }: {
   organizationId?: string; pageScope: string; rows: Row[]; disabled: boolean;

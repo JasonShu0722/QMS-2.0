@@ -59,8 +59,8 @@ export function useMaterialDefectFilters(view: MaterialDefectView, organizationI
   })) }) : undefined };
 }
 
-export function MaterialDefectFilters({ view, applied, onApply, children }: {
-  view: MaterialDefectView; applied: Filters; onApply: (value: Filters | undefined) => void;
+export function MaterialDefectFilters({ view, applied, disabled, onApply, children }: {
+  view: MaterialDefectView; applied: Filters; disabled?: boolean; onApply: (value: Filters | undefined) => void;
   children: (control: ReactNode, header: (name: string) => ReactNode) => ReactNode;
 }) {
   const fields: Field[] = fieldsByView[view];
@@ -92,7 +92,7 @@ export function MaterialDefectFilters({ view, applied, onApply, children }: {
   };
   const contents = active ? <LedgerFilterPanel anchor={anchor} trigger={trigger} label="台账筛选" title="筛选" closeLabel="关闭筛选" onDismiss={restore => dismiss(active, restore)}>
     <div ref={panel} className="material-defects-filter-fields">
-      {active === 'toolbar' ? <label>匹配方式<select aria-label="匹配方式" value={draft.logic} onChange={event => setDraft({ ...draft, logic: event.target.value === 'ANY' ? 'ANY' : 'ALL' })}>
+      {active === 'toolbar' ? <label className="process-quality-filter-logic"><span>匹配方式</span><select aria-label="匹配方式" value={draft.logic} onChange={event => setDraft({ ...draft, logic: event.target.value === 'ANY' ? 'ANY' : 'ALL' })}>
         <option value="ALL">满足全部条件</option><option value="ANY">满足任一条件</option>
       </select></label> : null}
       {visible.map(({ item, index }) => {
@@ -110,13 +110,13 @@ export function MaterialDefectFilters({ view, applied, onApply, children }: {
     <Space wrap><Button disabled={draft.items.length >= 12} onClick={add}>添加条件</Button><Button onClick={() => setDraft({ ...draft, items: active === 'toolbar' ? [] : draft.items.filter(item => item.field !== active) })}>清空</Button>
       <Button onClick={() => { onApply(undefined); dismiss(active, true); }}>恢复默认</Button><Button type="primary" onClick={() => { onApply(normalizeFilters(draft, fields)); dismiss(active, true); }}>应用筛选</Button></Space>
   </LedgerFilterPanel> : null;
-  const control = <LedgerFilterPopover open={active === 'toolbar'} trigger={trigger} label="筛选" count={applied.items.length} onOpen={open} onDismiss={restore => dismiss('toolbar', restore)} onFocus={focus}>{active === 'toolbar' ? contents : <span />}</LedgerFilterPopover>;
+  const control = <LedgerFilterPopover open={active === 'toolbar'} trigger={trigger} label="筛选" count={applied.items.length} disabled={disabled} onOpen={open} onDismiss={restore => dismiss('toolbar', restore)} onFocus={focus}>{active === 'toolbar' ? contents : <span />}</LedgerFilterPopover>;
   return children(control, name => {
     const field = fields.find(field => field.name === name);
     if (!field) return name;
     const expanded = active === name;
-    return <LedgerFilterHeader aria-label={field.label} triggerLabel={'按' + field.label + '筛选'} active={applied.items.some(item => item.field === name)} expanded={expanded}
-      onOpen={element => open(element, field)} wrapTrigger={button => <Popover open={expanded} trigger="click" content={expanded ? contents : undefined} placement="bottomLeft"
+    return <LedgerFilterHeader aria-label={field.label} triggerLabel={'按' + field.label + '筛选'} active={applied.items.some(item => item.field === name)} expanded={expanded} disabled={disabled}
+      onOpen={element => open(element, field)} onEscape={() => dismiss(name, true)} wrapTrigger={button => <Popover open={expanded} trigger="click" content={expanded ? contents : undefined} placement="bottomLeft"
         onOpenChange={next => { if (!next && expanded) dismiss(name, false); }} afterOpenChange={next => { if (next) focus(); }} destroyOnHidden>{button}</Popover>} />;
   });
 }

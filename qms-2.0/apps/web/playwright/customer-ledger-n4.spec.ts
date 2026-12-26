@@ -144,6 +144,30 @@ governanceTest('registers the formal ledger and follows real CQE, FAE and SQE ap
     expect(dialogIds.labelledby).not.toBe('test-id');
     expect(dialogIds).toMatchObject({ targetCount: 1, title: '人工登记客诉' });
     const editor = page.getByRole('dialog', { name: '人工登记客诉', exact: true });
+    const startAnalysis = editor.getByRole('switch', { name: '是否启动客诉解析', exact: true });
+    const originalViewport = page.viewportSize() ?? { width: 1280, height: 720 };
+    const toggleGeometry = [];
+    for (const [width, height] of [[1440, 1000], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await expect(startAnalysis).toBeEnabled();
+      const geometry = await startAnalysis.evaluate(element => {
+        const field = element.closest('.customer-ledger-editor-field')!;
+        const label = field.firstElementChild!.getBoundingClientRect();
+        const track = element.getBoundingClientRect();
+        return { trackWidth: track.width, fieldWidth: field.clientWidth, leftDifference: Math.abs(track.left - label.left), labelOverlap: label.bottom - track.top };
+      });
+      expect(geometry.trackWidth).toBeLessThan(70);
+      expect(geometry.trackWidth).toBeLessThan(geometry.fieldWidth);
+      expect(geometry.leftDifference).toBeLessThan(2);
+      expect(geometry.labelOverlap).toBeLessThanOrEqual(0);
+      toggleGeometry.push({ width, height, ...geometry });
+    }
+    await page.setViewportSize(originalViewport);
+    await startAnalysis.press('Space');
+    await expect(startAnalysis).toBeChecked();
+    await startAnalysis.press('Space');
+    await expect(startAnalysis).not.toBeChecked();
+    await attachJson(testInfo, 'n4-registration-switch-geometry.json', toggleGeometry);
     const description = unique('N4单件真实客诉');
     await editor.getByLabel('客诉类型', { exact: true }).selectOption('AFTER_SALES');
     await editor.getByRole('combobox', { name: '客户', exact: true }).fill(customerName);

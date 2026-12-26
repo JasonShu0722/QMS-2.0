@@ -16,6 +16,7 @@
 .customer-ledger-form > label { display: grid; align-content: start; gap: var(--qms-section-gap); min-width: 0; overflow-wrap: anywhere; }
 .customer-ledger-editor-grid { gap: 8px; }
 .customer-ledger-editor-field { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.customer-ledger-editor-toggle { display: flex; align-items: center; min-height: var(--ant-control-height, 36px); }
 .customer-ledger-barcodes { display: flex; align-items: start; gap: 8px; min-width: 0; }
 .customer-ledger-barcodes > .ant-select { flex: 1; min-width: 0; }
 .customer-ledger-editor-field > :is(.ant-picker, .ant-select) { width: 100%; min-width: 0; }

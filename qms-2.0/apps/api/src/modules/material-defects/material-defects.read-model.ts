@@ -115,12 +115,12 @@ export function ledgerPageQuery(organizationId: string, sourceRows: Prisma.Sql, 
 }
 
 function eightDReadModel(organizationId: string, visibility: Prisma.Sql, registry: ProblemDomainRegistry, actor: AdminActor, canReadProjects: boolean) {
-  const problemFields = Prisma.sql`p.id, p.report_number, p.domain_code, p.source_type, p.source_id, p.status, p.severity, p.owner_id, p.updated_at`;
+  const problemFields = Prisma.sql`p.id, p.report_number, p.domain_code, p.source_type, p.source_id, p.status, p.severity, p.owner_id, p.updated_at, p.version`;
   const where = Prisma.sql`p.organization_id = ${organizationId}::uuid AND p.archived_at IS NULL AND p.status <> 'ARCHIVED' AND ${visibility}`;
   const internal = [INTERNAL_EIGHT_D_DOMAINS.PROCESS, INTERNAL_EIGHT_D_DOMAINS.CUSTOMER, INTERNAL_EIGHT_D_DOMAINS.NEW_PRODUCT].map(domain => {
     const { sql, predicate } = registry.followup(domain.domainCode, domain.sourceType, actor, organizationId);
     const projectJoin = canReadProjects && domain === INTERNAL_EIGHT_D_DOMAINS.NEW_PRODUCT;
-    return Prisma.sql`SELECT ${problemFields}, ${sql.stage} AS stage, ${sql.dueAt} AS due_at, display.title, display.description,
+    return Prisma.sql`SELECT ${problemFields}, (p.workflow_instance_id IS NOT NULL) AS deletion_eligible, ${sql.stage} AS stage, ${sql.dueAt} AS due_at, display.title, display.description,
       ${projectJoin ? Prisma.sql`report_project.code` : Prisma.sql`NULL::text`} AS project_code, ${sql.ownerName} AS owner_name
       FROM problem_indexes p ${sql.joins}
       ${projectJoin ? Prisma.sql`LEFT JOIN new_product_defect_selections report_selection ON report_selection.organization_id = p.organization_id
@@ -129,7 +129,8 @@ function eightDReadModel(organizationId: string, visibility: Prisma.Sql, registr
           AND report_project.id = report_selection.project_id` : Prisma.empty}
       WHERE ${where} AND ${predicate}`;
   });
-  const supplier = Prisma.sql`SELECT ${problemFields}, state.stage,
+  const supplier = Prisma.sql`SELECT ${problemFields}, (p.workflow_instance_id IS NOT NULL AND control.incoming_source_id IS NOT NULL
+    AND supplier.reply_mode = 'INTERNAL' AND supplier.response_form = 'EIGHT_D') AS deletion_eligible, state.stage,
     CASE state.stage WHEN 'ANALYSIS' THEN COALESCE(control.analysis_due_at, p.due_at)
       WHEN 'SUBMISSION' THEN control.submission_due_at
       WHEN 'CLOSURE' THEN control.closure_due_at WHEN 'CLOSURE_REVIEW' THEN control.closure_due_at END AS due_at,
@@ -171,7 +172,8 @@ export function eightDPageQuery(organizationId: string, sourceRows: Prisma.Sql, 
     eight_d_rows AS (${eightDReadModel(organizationId, visibility, registry, actor, canReadProjects)}),
     ${readPage(eligible, query, sort)}
     SELECT (SELECT count(*)::int FROM eligible) AS total, COALESCE((SELECT jsonb_agg(${problemRef('eight_d')} || jsonb_build_object(
-      'title', eight_d.title, 'severity', eight_d.severity, 'stage', eight_d.stage, 'ownerId', eight_d.owner_id, 'ownerName', eight_d.owner_name,
+      'title', eight_d.title, 'version', eight_d.version, 'deletionEligible', eight_d.deletion_eligible,
+      'severity', eight_d.severity, 'stage', eight_d.stage, 'ownerId', eight_d.owner_id, 'ownerName', eight_d.owner_name,
       'dueAt', eight_d.due_at, 'updatedAt', eight_d.updated_at, 'sources', matches.sources, 'materials', matches.materials) ORDER BY ${sort})
     FROM selected eight_d CROSS JOIN LATERAL (WITH matched AS (${matchingSource}) SELECT
       (SELECT jsonb_agg(${sourceRef()} ORDER BY row.source, row.id) FROM matched row) AS sources,

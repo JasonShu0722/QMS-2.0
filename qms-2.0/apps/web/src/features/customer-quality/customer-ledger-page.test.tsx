@@ -153,6 +153,89 @@ it('shows only the FA number on the analysis list and opens the original complai
   expect(original).toHaveAttribute('href', '/app/customer-quality?complaintId=' + id);
 });
 
+it('stops selected analyses using their versions and leaves a failed item selected for retry', async () => {
+  const first = { ...item, faNumber: 'ZX-FA-20260001', faOpen: true };
+  const second = { ...item, id: '33333333-3333-4333-8333-333333333333', faNumber: 'ZX-FA-20260002', faOpen: true, version: 3 };
+  let active = [first, second];
+  let rejectSecond = true;
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    const resource = path.split('?')[0];
+    if (resource === base + '/failure-analyses') return { items: active, total: active.length, page: 1, pageSize: 20 };
+    if (resource.endsWith('/failure-analysis') && init?.method === 'POST') {
+      if (resource.includes(second.id) && rejectSecond) {
+        rejectSecond = false;
+        throw new ApiError({ code: 'CONCURRENCY_CONFLICT', message: '版本已更新' }, 409);
+      }
+      const matched = active.find(row => resource.includes(row.id))!;
+      active = active.filter(row => row.id !== matched.id);
+      return { ...matched, faOpen: false, version: matched.version + 1 };
+    }
+    return read(path, init);
+  });
+  showContent(<CustomerQualityPage analysis />, '/app/customer-quality/analyses');
+  await screen.findByText(first.faNumber, { selector: 'button', exact: true }, { timeout: 8000 });
+  fireEvent.click((await screen.findAllByLabelText('选择当前页客诉解析', { exact: true }, { timeout: 8000 }))[0]!);
+  const stopButton = () => screen.getByText('批量停用客诉解析', { selector: 'button span', exact: true });
+  fireEvent.click(stopButton());
+  const confirm = async () => {
+    const dialog = await screen.findByRole('dialog', { name: '批量停用客诉解析' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认停用' }));
+  };
+  await confirm();
+  expect(await screen.findByText(/已停用 1 条客诉解析，1 条未停用/)).toBeVisible();
+  await waitFor(() => expect(screen.queryByText(first.faNumber, { selector: 'button', exact: true })).not.toBeInTheDocument());
+  expect(screen.getByLabelText('选择客诉解析 ' + second.faNumber)).toBeChecked();
+  expect(writes().map(([path, init]) => [path, JSON.parse(String(init?.body))])).toEqual([
+    [base + '/' + id + '/failure-analysis', { action: 'CLOSE', expectedVersion: 1 }],
+    [base + '/' + second.id + '/failure-analysis', { action: 'CLOSE', expectedVersion: 3 }],
+  ]);
+  fireEvent.click(stopButton());
+  await confirm();
+  expect(await screen.findByText('已停用 1 条客诉解析')).toBeVisible();
+  await waitFor(() => expect(screen.queryByText(second.faNumber, { selector: 'button', exact: true })).not.toBeInTheDocument());
+});
+
+it('omits analysis selection when the user cannot stop any visible analysis', async () => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path.startsWith(base + '/failure-analyses')) return { items: [{ ...item, faNumber: 'ZX-FA-20260001', faOpen: true }], total: 1, page: 1, pageSize: 20 };
+    if (path.includes('/my-permissions')) return { organizationId: org, permissions: ['customer-quality:complaints:read'] };
+    return read(path, init);
+  });
+  showContent(<CustomerQualityPage analysis />, '/app/customer-quality/analyses');
+  expect(await screen.findByText('ZX-FA-20260001', { selector: 'button', exact: true }, { timeout: 8000 })).toBeVisible();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '批量停用客诉解析' })).not.toBeInTheDocument();
+});
+
+it('clears a selected analysis that is still visible but cannot be stopped after refresh', async () => {
+  const first = { ...item, faNumber: 'ZX-FA-20260001', faOpen: true };
+  const second = { ...first, id: '33333333-3333-4333-8333-333333333333', faNumber: 'ZX-FA-20260002' };
+  let active: (typeof first)[] = [first, second];
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path.startsWith(base + '/failure-analyses')) return { items: active, total: active.length, page: 1, pageSize: 20 };
+    if (path.includes('/my-permissions')) return { organizationId: org, permissions: permissions.filter(permission => !permission.endsWith(':closed-edit')) };
+    return read(path, init);
+  });
+  showContent(<CustomerQualityPage analysis />, '/app/customer-quality/analyses');
+  const selected = await screen.findByLabelText('选择客诉解析 ' + first.faNumber, {}, { timeout: 8000 });
+  await waitFor(() => expect(selected).toBeEnabled());
+  fireEvent.click(selected);
+  expect(selected).toBeChecked();
+  active = [{ ...first, version: first.version + 1, status: 'CLOSED' }, second];
+  fireEvent.click(screen.getByLabelText('刷新', { exact: true }));
+  await waitFor(() => {
+    expect(screen.getByLabelText('选择客诉解析 ' + second.faNumber)).toBeEnabled();
+    expect(screen.getByLabelText('选择客诉解析 ' + first.faNumber)).toBeDisabled();
+  }, { timeout: 8000 });
+  expect(screen.getByLabelText('选择客诉解析 ' + first.faNumber)).not.toBeChecked();
+  expect(screen.queryByLabelText('台账批量操作')).not.toBeInTheDocument();
+  expect(screen.queryByText('所选来源版本已更新。')).not.toBeInTheDocument();
+  expect(writes()).toHaveLength(0);
+});
+
 it('adds a searched failure material without requiring a supplier and keeps the saved row', async () => {
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation((path, init) => path.includes('/maintenance-options')

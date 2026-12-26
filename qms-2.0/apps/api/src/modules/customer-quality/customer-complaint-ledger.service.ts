@@ -418,6 +418,8 @@ export class CustomerComplaintLedgerService {
       permission: [LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write], isolationLevel: 'ReadCommitted' }, async tx => {
       const current = await this.row(tx, organizationId, id);
       if (current.archived_at) ledgerFail('CUSTOMER_LEDGER_ARCHIVED', 409);
+      if (ledgerDisplayStatus(current.ledger_status, current.status) === 'CLOSED') await assertAdminAccess(tx, actor, organizationId, LEDGER_PERMISSIONS.closedEdit);
+      if (dto.expectedVersion !== undefined && current.version !== dto.expectedVersion) ledgerFail('CONCURRENCY_CONFLICT', 409);
       const nextOpen = dto.action === 'OPEN';
       if (!nextOpen && !faNumberOf(current)) ledgerFail('CUSTOMER_COMPLAINT_NOT_FOUND', 404);
       const change = faVisibilityChange(current, nextOpen);

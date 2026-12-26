@@ -8,6 +8,11 @@
   width: 100%;
   min-width: 0;
   margin-block-end: 8px;
+  max-block-size: min(42dvh, 360px);
+  overflow-y: auto;
+  padding: 4px;
+  margin-inline: -4px;
+  box-sizing: content-box;
 }
 
 .material-defects-filter-fields .process-quality-filter-row {
