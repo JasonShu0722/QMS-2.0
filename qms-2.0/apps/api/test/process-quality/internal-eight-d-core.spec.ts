@@ -225,6 +225,11 @@ describe('bounded shared internal 8D core (unit only)', () => {
     service.validateFlow = async () => undefined;
     service.assertOwnerAssignment = async () => { events.push('owner-assignment'); };
     service.eligibleWorker = async () => { events.push('owner-work'); return true; };
+    service.feature = async (transaction: unknown, organizationId: string, userId: string, permission: string) => {
+      expect([transaction, organizationId, userId, permission]).toEqual([tx, actor.organizationId, ownerUserId, 'workflow:act']);
+      events.push('owner-workflow');
+      return true;
+    };
     service.lockUsers = async (_tx: unknown, _org: string, ids: string[]) => { expect(ids).toEqual([ownerUserId]); events.push('owner-lock'); };
     service.confirmSourcePreview = async () => undefined;
     service.audit = { record: async (event: Record<string, unknown>) => { audit.push(event); } };
@@ -246,7 +251,7 @@ describe('bounded shared internal 8D core (unit only)', () => {
     await expect(service.issue(actor, { sources: [{ defectId, expectedVersion: 1 }], ownerUserId, responsibleSectionDepartmentId, severity: 'LOW',
       sourceConfirmations: [{ defectId, relatedProblemIds: [], recurrence: 'NOT_RECURRENCE' }] }, 'trace', 'test-key'))
       .resolves.toEqual({ problem: { id: problemId }, replayed: false });
-    expect(events).toEqual(['owner-assignment', 'owner-work', 'resolve', 'owner-lock', 'owner-assignment', 'owner-work', 'trusted-runtime']);
+    expect(events).toEqual(['owner-assignment', 'owner-work', 'owner-workflow', 'resolve', 'owner-lock', 'owner-assignment', 'owner-work', 'owner-workflow', 'trusted-runtime']);
     expect(resolver.mock.calls[0]).toEqual(domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS ? [tx, source] : [tx, source, actor]);
     expect(permissions).toContain(domain.sourceReadPermission);
     expect(permissions.filter(p => p === `${domain.permissionPrefix}:issue`)).toHaveLength(3);
