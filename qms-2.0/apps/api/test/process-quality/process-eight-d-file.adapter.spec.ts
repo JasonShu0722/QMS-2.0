@@ -14,7 +14,7 @@ function fixture() {
     readResourceOrganizationId: jest.fn(async () => target),
     lockRecord: jest.fn(async () => record),
     authorizeRead: jest.fn(async () => {}),
-    authorizeEdit: jest.fn(async () => {}),
+    authorizeDocumentEdit: jest.fn(async () => {}),
   };
   const adapter = new ProcessEightDFileAdapter({} as never, service as never);
   return { actor, target, resource, record, tx, service, adapter };
@@ -27,7 +27,7 @@ it('derives READ scope only from the persisted report, retaining real actor iden
   expect(f.service.readResourceOrganizationId).toHaveBeenCalledWith(f.tx, f.resource.resourceId);
   expect(f.service.lockRecord).toHaveBeenCalledWith(f.tx, reader, f.resource.resourceId, 'READ');
   expect(f.service.authorizeRead).toHaveBeenCalledWith(f.tx, reader, f.record);
-  expect(f.service.authorizeEdit).not.toHaveBeenCalled();
+  expect(f.service.authorizeDocumentEdit).not.toHaveBeenCalled();
   expect(f.actor).toEqual(original);
 });
 
@@ -36,7 +36,7 @@ it.each(['upload', 'complete', 'attach', 'delete'] as const)('preserves the orig
   await f.adapter.authorizeAndLock(f.tx as never, f.actor, f.resource, action);
   expect(f.service.readResourceOrganizationId).not.toHaveBeenCalled();
   expect(f.service.lockRecord).toHaveBeenCalledWith(f.tx, f.actor, f.resource.resourceId, 'EDIT');
-  expect(f.service.authorizeEdit).toHaveBeenCalledWith(f.tx, f.actor, f.record);
+  expect(f.service.authorizeDocumentEdit).toHaveBeenCalledWith(f.tx, f.actor, f.record);
   expect(f.service.authorizeRead).not.toHaveBeenCalled();
 });
 

@@ -42,6 +42,7 @@ export interface ProblemDomainReadAdapter {
   visibilityPredicate(actor: WorkflowActor, organizationId: string): Prisma.Sql;
   responseFormPredicate?(form: DomainSourceResponseForm): Prisma.Sql;
   followupSql?(actor: WorkflowActor, organizationId: string): ProblemFollowupSql;
+  boardFactsSql?(): Prisma.Sql;
   authorizeRead(tx: Prisma.TransactionClient, context: ProblemDomainReadContext): Promise<void>;
   readSummaries(tx: Prisma.TransactionClient, actor: WorkflowActor, problems: readonly ProblemIndex[]): Promise<ReadonlyMap<string, ProblemDomainSummary>>;
   readWorkspace(tx: Prisma.TransactionClient, context: ProblemDomainReadContext, instance: WorkflowInstance | null): Promise<ProblemDomainWorkspace | null>;
@@ -94,6 +95,16 @@ export class ProblemDomainRegistry implements OnApplicationBootstrap {
       sql: adapter.followupSql(actor, organizationId),
       predicate: Prisma.sql`p.domain_code = ${domainCode} AND p.source_type = ${sourceType} AND p.source_id IS NOT NULL`,
     };
+  }
+  boardFacts(actor: WorkflowActor, organizationId: string): Prisma.Sql {
+    const branches = this.adapters.flatMap(adapter => {
+      const source = Prisma.sql`p.domain_code = ${adapter.domainCode} AND p.source_type = ${adapter.sourceType}`;
+      const followup = adapter.followupSql?.(actor, organizationId);
+      const facts = adapter.boardFactsSql?.() ?? (followup ? Prisma.sql`SELECT ${followup.projection} FROM (VALUES (1)) AS scope(seed) ${followup.joins}` : undefined);
+      return facts ? [Prisma.sql`SELECT title, description, "sectionName", "ownerName" FROM (${facts}) facts WHERE ${source}`] : [];
+    });
+    return branches.length ? Prisma.sql`LEFT JOIN LATERAL (${Prisma.join(branches, ' UNION ALL ')}) board ON TRUE`
+      : Prisma.sql`LEFT JOIN LATERAL (SELECT NULL::text AS title, NULL::text AS description, NULL::text AS "sectionName", NULL::text AS "ownerName") board ON TRUE`;
   }
   forProblem(problem: Pick<ProblemIndex, 'domainCode' | 'sourceType' | 'sourceId'>): ProblemDomainReadAdapter {
     const adapter = this.adapters.find((entry) => entry.domainCode === problem.domainCode && entry.sourceType === problem.sourceType);

@@ -88,10 +88,10 @@ describe('assigned inbox with real HTTP sessions and PostgreSQL', () => {
     await get(ownerToken, { kind: 'PROCESS_EIGHT_D' }).expect(200, { total: 0, items: [] });
   }, 120_000);
 
-  it('opens a single assigned internal 8D without problem panel access, and rejects a stale appointment', async () => {
+  it('opens an assigned analysis without general problem, task, or workflow permission and rejects stale appointments', async () => {
     const f = await fixture();
     const colleague = await f.person(f.section.id);
-    await prisma.rolePermission.deleteMany({ where: { roleId: f.role.id, permission: { code: { in: ['problem-index:read', 'task:read'] } } } });
+    await prisma.rolePermission.deleteMany({ where: { roleId: f.role.id, permission: { code: { in: ['problem-index:read', 'task:read', 'workflow:act'] } } } });
     const ownerToken = await token(f.owner.user.id);
     const otherToken = await token(colleague.user.id);
     const taskId = `PROCESS_EIGHT_D:handling:${f.problem.id}`;
@@ -100,7 +100,7 @@ describe('assigned inbox with real HTTP sessions and PostgreSQL', () => {
     const list = await get(ownerToken, { kind: 'PROCESS_EIGHT_D' }).expect(200);
     expect(list.body.items[0]?.href).toBe(`/app/my-tasks?eightD=${encodeURIComponent(taskId)}&problemId=${f.problem.id}`);
     const mine = await detail(ownerToken).expect('Cache-Control', 'no-store').expect(200);
-    expect(mine.body).toMatchObject({ id: `handling:${f.problem.id}`, problemId: f.problem.id, userId: f.owner.user.id, actions: expect.arrayContaining(['ANALYSIS_COMPLETE']) });
+    expect(mine.body).toMatchObject({ id: `handling:${f.problem.id}`, problemId: f.problem.id, userId: f.owner.user.id, actions: ['OPEN_REPORT', 'ANALYSIS_COMPLETE'] });
     await detail(otherToken).expect(404);
     await detail(ownerToken, randomUUID()).expect(404);
     await prisma.userPosition.update({ where: { id: f.owner.assignment.id }, data: { endedAt: new Date() } });

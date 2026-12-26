@@ -122,7 +122,7 @@ it('keeps failure analysis files in their own attachment section', async () => {
   expect(screen.queryByRole('region', { name: '失效分析附件' })).not.toBeInTheDocument();
   render(<LanguageProvider><MemoryRouter><UnsavedChangesProvider>
     <CustomerFailureAnalysisDetail record={{ ...record, faNumber: 'ZX-FA-20260001', faOpen: true }} permissions={permissions}
-      stages={['ANALYSIS']} organizationId={org} onDenied={vi.fn()} onSaved={vi.fn()} onClosed={vi.fn()} refreshDetail={async () => record} />
+      stages={['ANALYSIS']} organizationId={org} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => record} />
   </UnsavedChangesProvider></MemoryRouter></LanguageProvider>);
   const analysis = within(screen.getByRole('region', { name: '失效分析附件' }));
   expect(await analysis.findByText(analysisFile.originalName)).toBeVisible();

@@ -71,12 +71,12 @@ export class ProcessEightDController {
 
   @Put(':id') @ApiOkResponse({ type: ProcessEightDReportDto })
   @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
-  @RequireAccess({ featurePermission: 'process-quality:issues:work', organizationScope: bodyScope })
+  @RequireAccess({ featurePermission: 'process-quality:issues:read', organizationScope: bodyScope })
   save(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Body() body: SaveProcessEightDDto, @Headers('idempotency-key') key: string) { return this.service.save(actor(request), id, body, requestTraceId(request), key); }
 
   @Post(':id/closure-check') @HttpCode(200) @ApiOkResponse({ type: [ProcessEightDSubmissionIssueDto] })
   @ApiHeader({ name: 'x-csrf-token', required: true })
-  @RequireAccess({ featurePermission: 'process-quality:issues:work', organizationScope: bodyScope })
+  @RequireAccess({ featurePermission: 'process-quality:issues:read', organizationScope: bodyScope })
   closureCheck(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Body() body: ProcessEightDClosureCheckDto) { return this.service.closureCheck(actor(request), id, body.document); }
 
   @Post(':id/analysis-complete') @HttpCode(200) @ApiOkResponse({ type: ProcessEightDReportDto })

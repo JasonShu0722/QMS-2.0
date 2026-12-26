@@ -16,7 +16,7 @@ export class ProcessEightDFileAdapter implements FileResourceAccessAdapter, OnMo
     const reader = action === 'read' ? { ...actor, scopeOrganizationId: await this.service.readResourceOrganizationId(tx, resource.resourceId) } : actor;
     const record = await this.service.lockRecord(tx, reader, resource.resourceId, action === 'read' ? 'READ' : 'EDIT');
     if (action === 'read') await this.service.authorizeRead(tx, reader, record);
-    else await this.service.authorizeEdit(tx, actor, record);
+    else await this.service.authorizeDocumentEdit(tx, actor, record);
     // FileLifecycle checks this adapter before every delete: review and closed evidence stay protected.
     return { organizationId: record.problem.organizationId, version: record.report.version,
       ...(action === 'delete' ? { requiredEvidenceRows: completedD7EvidenceRows(record.report.document) } : {}) };

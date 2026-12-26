@@ -5,7 +5,7 @@ import { ApiError } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { categoryOptions } from '../process-quality/process-ledger';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
-import { LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, scopedLedger, type LedgerConflict, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
+import { analysisStatusLabel, LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, scopedLedger, type LedgerConflict, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 import { useCustomerLedgerWrite } from './customer-ledger-write';
 
 export type LedgerCapabilities = components['schemas']['CustomerLedgerCapabilitiesDto'];
@@ -26,7 +26,8 @@ function values(record: LedgerDetail, stage: MaintenanceStage, analysisRecord = 
   if (stage === 'RESPONSIBILITY') return { responsibilityCategory: String(record.responsibilityCategory) === 'FALSE_POSITIVE' ? 'NTF' : record.responsibilityCategory ?? null, responsibleDepartmentId: details?.responsibleDepartmentId ?? null };
   if (stage === 'DISPOSITION') return { dispositionNote: details?.dispositionNote ?? null, dispositionPlan: details?.dispositionPlan ?? null, returnedOn: details?.returnedOn ?? null };
   if (analysisRecord) return { analysisUserId: details?.analysisUserId ?? null, analysisNotes: details?.analysisNotes ?? null, analysisCompletedOn: details?.analysisCompletedOn ?? null,
-    analysisPriority: details?.analysisPriority ?? null, analysisDueOn: details?.analysisDueOn ?? null, pcbaNumber: details?.pcbaNumber ?? null };
+    analysisPriority: details?.analysisPriority ?? null, analysisDueOn: details?.analysisDueOn ?? null, pcbaNumber: details?.pcbaNumber ?? null,
+    analysisStatus: record.analysisStatus === 'COMPLETED' ? 'COMPLETED' : undefined };
   return { analysisUserId: details?.analysisUserId ?? null, analysisNotes: details?.analysisNotes ?? null,
     analysisCompletedOn: details?.analysisCompletedOn ?? null, materialCode: details?.materialCode ?? null, supplierProfileId: details?.supplierProfileId ?? null };
 }
@@ -98,13 +99,13 @@ export function CustomerLedgerMaintenance({ record, stage, organizationId, allow
     <LedgerConflicts conflicts={conflicts} confirmed={confirmed} onConfirm={setConfirmed} disabled={locked} />
     {version === undefined ? <Button loading={refreshing} onClick={() => void refreshVersion()}>重试读取最新版本</Button> : null}
     {writer.uncertain ? <Alert type="warning" title="保存结果未知，输入已锁定。重试会核对原请求。" /> : null}
-    <CustomerMaintenanceFields stage={stage} draft={draft} locked={locked} organizationId={organizationId} onDenied={onDenied} change={change} analysisRecord={analysisRecord} />
+    <CustomerMaintenanceFields stage={stage} draft={draft} locked={locked} organizationId={organizationId} onDenied={onDenied} change={change} analysisRecord={analysisRecord} analysisStatus={record.analysisStatus} />
   </Modal>;
 }
 
-export function CustomerMaintenanceFields({ stage, draft, locked, organizationId, onDenied, change, analysisRecord = false }: {
+export function CustomerMaintenanceFields({ stage, draft, locked, organizationId, onDenied, change, analysisRecord = false, analysisStatus }: {
   stage: MaintenanceStage; draft: Draft; locked: boolean; organizationId?: string; onDenied: (cause: unknown) => void;
-  change: <Key extends keyof Draft>(key: Key, value: Draft[Key]) => void; analysisRecord?: boolean;
+  change: <Key extends keyof Draft>(key: Key, value: Draft[Key]) => void; analysisRecord?: boolean; analysisStatus?: LedgerItem['analysisStatus'];
 }) {
   function reference(key: 'analysisUserId' | 'materialCode' | 'supplierProfileId' | 'responsibleDepartmentId', kind: string, label: string) {
     const id = `customer-maintenance-${key}`;
@@ -117,6 +118,10 @@ export function CustomerMaintenanceFields({ stage, draft, locked, organizationId
       {stage === 'ANALYSIS' ? <>
         {reference('analysisUserId', 'personnel', analysisRecord ? 'FAE 解析人员' : '分析人员')}
         {analysisRecord && <>
+          <label>解析状态<select aria-label="解析状态" value={draft.analysisStatus ?? ''} disabled={analysisStatus === 'COMPLETED'}
+            onChange={event => change('analysisStatus', event.target.value === 'COMPLETED' ? 'COMPLETED' : undefined)}>
+            {analysisStatus !== 'COMPLETED' && <option value="">{analysisStatusLabel(analysisStatus)}</option>}<option value="COMPLETED">解析完成</option>
+          </select></label>
           <label>解析优先级<select value={draft.analysisPriority ?? ''} aria-label="解析优先级" onChange={event => change('analysisPriority', (event.target.value || null) as Draft['analysisPriority'])}>
             <option value="">未填写</option><option value="NORMAL">普通</option><option value="URGENT">紧急</option>
           </select></label>

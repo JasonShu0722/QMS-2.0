@@ -116,19 +116,20 @@ test('real neutral problem supports saved views, evidence, immutable revisions, 
     await page.getByRole('link', { name: '问题中心', exact: true }).click();
     await page.getByRole('navigation', { name: '问题中心 上下文菜单', exact: true }).getByRole('link', { name: '问题管理面板', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/app/problem-center`));
-    const queryButton = page.getByRole('button', { name: /^查\s*询$/ });
-    await expect(queryButton).toBeVisible({ timeout: 15000 });
-    await page.getByLabel('报告编号检索').fill(fixture.problem.reportNumber);
-    await page.waitForTimeout(200);
-    expect(pageErrors).toEqual([]);
-    await expect(queryButton).toBeVisible({ timeout: 15000 });
-    await queryButton.click();
+    const problemSearch = page.getByRole('searchbox', { name: '搜索报告编号或问题标题' });
+    await expect(problemSearch).toBeEnabled({ timeout: 15000 });
+    await problemSearch.fill(fixture.problem.reportNumber);
+    await problemSearch.press('Enter');
     const problemLink = page.getByRole('link', { name: fixture.problem.reportNumber, exact: true });
     await expect(problemLink).toBeVisible();
+    expect(pageErrors).toEqual([]);
 
     const viewName = `中性问题视图-${Date.now()}`;
-    await page.getByLabel('视图名称').fill(viewName);
-    await page.getByRole('button', { name: '保存新视图', exact: true }).click();
+    const viewButton = page.getByRole('button', { name: '保存视图', exact: true });
+    await viewButton.click();
+    const viewDialog = page.getByRole('dialog', { name: '保存视图' });
+    await viewDialog.getByLabel('视图名称').fill(viewName);
+    await viewDialog.getByRole('button', { name: '保存新视图', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('视图已保存');
     const viewList = await page.request.get(`/api/v1/problem-views?organizationId=${fixture.owner.organizationId}&pageSize=100&offset=0`);
     expect(viewList.status()).toBe(200);
@@ -144,8 +145,11 @@ test('real neutral problem supports saved views, evidence, immutable revisions, 
       configuration: view!.configuration,
     });
     expect(concurrentUpdate.status()).toBe(200);
-    await page.getByRole('button', { name: '更新视图', exact: true }).click();
-    await expect(page.getByRole('button', { name: '重新加载保存视图', exact: true })).toBeVisible();
+    if (!await viewDialog.isVisible()) await viewButton.click();
+    const updateView = viewDialog.getByRole('button', { name: '更新视图', exact: true });
+    await updateView.click();
+    await expect(viewDialog.getByRole('button', { name: '重新加载保存视图', exact: true })).toBeVisible();
+    await updateView.press('Escape');
 
     await problemLink.click();
     await expect(page).toHaveURL(new RegExp(`/app/problem-workspace/${fixture.problem.id}`));

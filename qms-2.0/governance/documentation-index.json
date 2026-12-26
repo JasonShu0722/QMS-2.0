@@ -104,7 +104,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
+            "sha256": "9d8205b3fa849339c977173a358864239f5599d01b701cf7023c1d0b59cfcd5e"
           },
           {
             "path": "docs/OPENCLAW-OPS-HANDOFF.md",
@@ -190,7 +190,7 @@
         "sources": [
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
+            "sha256": "9d8205b3fa849339c977173a358864239f5599d01b701cf7023c1d0b59cfcd5e"
           },
           {
             "path": "docs/PLATFORM-HANDOFF.md",
@@ -282,7 +282,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
+            "sha256": "9d8205b3fa849339c977173a358864239f5599d01b701cf7023c1d0b59cfcd5e"
           },
           {
             "path": ".agents/skills/qms-start-development/SKILL.md",
@@ -430,7 +430,7 @@
           },
           {
             "path": "../docs/superpowers/specs/2026-09-21-qms-frontend-design-standard.md",
-            "sha256": "3e6a75a42f93d955f0aaf5e8048ce0b9234884a8790e782c2ea4844f38a904a0"
+            "sha256": "a30b52d55125535051ce99a68d2372896f4590362db852ce07b078934b4e9ffb"
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
@@ -646,7 +646,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "78e208341772016ec57e58f364d18c84a21284aa9276902cd65fea2f30120f6a"
+            "sha256": "7b34c2d5ae3de5058a61c651ece02b23fec94defb1205e5ef0812be2a7b8a7fe"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
@@ -658,7 +658,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-detail.tsx",
-            "sha256": "7fdc6363db528ca00b4520bffd99d0d3f60416f99f6407ec800b24c50ab264c4"
+            "sha256": "13d1d364bd1967f21df1a5f6c21f9d0cebdef8f17d67820faa5c3a5f1ba38182"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-write.ts",
@@ -666,7 +666,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-editor.tsx",
-            "sha256": "963ad9331361fa6cc01832f17c253c441ea14e723ad5dc65a5e5bb71b34668f8"
+            "sha256": "ff95321ac0188b7fedb83c42ea7000cb392d2dc0982813e53ffd5d3b24be7f99"
           },
           {
             "path": "../docs/superpowers/specs/2026-10-29-qms-management-console-design.md",
@@ -1056,7 +1056,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
+            "sha256": "9d8205b3fa849339c977173a358864239f5599d01b701cf7023c1d0b59cfcd5e"
           },
           {
             "path": "docs/OPENCLAW-OPS-HANDOFF.md",
@@ -1188,7 +1188,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
+            "sha256": "9d8205b3fa849339c977173a358864239f5599d01b701cf7023c1d0b59cfcd5e"
           },
           {
             "path": "docs/ENGINEERING-TOOLS.md",
@@ -1222,7 +1222,7 @@
         "sources": [
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
+            "sha256": "9d8205b3fa849339c977173a358864239f5599d01b701cf7023c1d0b59cfcd5e"
           },
           {
             "path": "docs/PLATFORM-HANDOFF.md",
@@ -1298,7 +1298,7 @@
           },
           {
             "path": "docs/DEVELOPMENT-GOVERNANCE.md",
-            "sha256": "9a040c918809eccfd31f1aafc77c250622bcb514bff526dec2f44c19b7026045"
+            "sha256": "9d8205b3fa849339c977173a358864239f5599d01b701cf7023c1d0b59cfcd5e"
           },
           {
             "path": ".agents/skills/qms-feature-delivery/SKILL.md",

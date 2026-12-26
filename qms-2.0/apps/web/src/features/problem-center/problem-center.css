@@ -29,6 +29,9 @@
 .problem-center__sort-fields label { display: grid; gap: 4px; min-width: 0; }
 .problem-center__sort-fields select { max-width: 100%; }
 .problem-center__popup-filter-rows { max-height: min(28dvh, 270px); overflow: auto; padding: 3px; margin: -3px; }
+.problem-center__board-filter-fields { display: grid; min-width: 0; gap: 8px; }
+.problem-center__views-popup { width: min(620px, calc(100vw - 48px)); }
+.problem-center .process-quality-toolbar-main > .problem-center__counts { margin: 0; }
 @media (max-width: 760px) {
   .problem-center__heading { align-items: stretch; flex-direction: column; gap: var(--qms-section-gap); }
   .problem-center__heading .ant-input { min-width: 0; }

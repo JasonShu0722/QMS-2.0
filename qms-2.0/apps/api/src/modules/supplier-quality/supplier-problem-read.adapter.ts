@@ -16,6 +16,15 @@ export class SupplierProblemReadAdapter implements ProblemDomainReadAdapter {
   readonly domainCode = 'supplier-quality';
   readonly sourceType = 'supplier-quality';
 
+  boardFactsSql(): Prisma.Sql {
+    return Prisma.sql`SELECT supplier.title, supplier.defect_description AS description, profile.display_name AS "sectionName",
+      NULLIF(BTRIM(owner_user.full_name), '') AS "ownerName"
+      FROM supplier_quality_problems supplier
+      JOIN supplier_business_profiles profile ON profile.id = supplier.profile_id AND profile.owner_organization_id = p.organization_id
+      LEFT JOIN users owner_user ON owner_user.id = p.owner_id AND owner_user.organization_id = p.organization_id
+      WHERE supplier.id = p.source_id AND supplier.problem_index_id = p.id AND supplier.owner_organization_id = p.organization_id`;
+  }
+
   visibilityPredicate(actor: WorkflowActor, organizationId: string): Prisma.Sql {
     if (actor.accountType !== 'INTERNAL') return Prisma.sql`FALSE`;
     return Prisma.sql`(

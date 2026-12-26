@@ -116,7 +116,7 @@ test('process failure material actions follow the selected material and submit t
     assigneeUserId: null, dueOn: null, number: expect.stringMatching(/^ZX-MFA-\d{8}$/) });
 });
 
-test('one-click FA registration shares the RMA sequence and reopening preserves it', async ({ page, context }) => {
+test('the complaint switch controls visibility while preserving the original FA record', async ({ page, context }) => {
   test.setTimeout(120_000);
   await page.goto('/login');
   await page.getByLabel('账号', { exact: true }).fill('local.internal');
@@ -135,19 +135,64 @@ test('one-click FA registration shares the RMA sequence and reopening preserves 
   expect(complaintNumber).toMatch(/^ZX-RMA-\d{8}$/);
   await page.goto('/app/customer-quality?complaintId=' + id);
   const rma = page.getByRole('dialog', { name: '客诉详情' });
-  await rma.getByRole('button', { name: '登记客诉解析' }).click();
   const fa = page.getByRole('dialog', { name: '客诉解析详情' });
-  await expect(fa.getByText(faNumber, { exact: true })).toBeVisible();
-  await fa.getByRole('button', { name: '关闭客诉解析' }).click();
-  await expect(fa).toBeHidden();
+  const saveSwitch = async (enabled: boolean) => {
+    await rma.getByRole('button', { name: '编辑登记' }).click();
+    await page.getByRole('combobox', { name: '是否启动客诉解析' }).selectOption(String(enabled));
+    const saved = page.waitForResponse(result => new URL(result.url()).pathname === '/api/v1/customer-quality/ledger/' + id && result.request().method() === 'PUT');
+    await page.getByRole('button', { name: '保存台账' }).click();
+    expect((await saved).ok()).toBe(true);
+    await expect(page.getByRole('button', { name: '保存台账' })).toBeHidden();
+  };
+  await expect(rma.getByRole('region', { name: '基本信息' })).toContainText('是否启动客诉解析');
+  await expect(rma.getByRole('region', { name: '旧件物料跟进' })).toContainText('收件日期');
+  await saveSwitch(true);
   const headers = page.locator('thead tr').first().getByRole('columnheader');
   await expect(headers.nth(1)).toHaveText('客诉单号');
-  await expect(headers.nth(2)).toHaveText('FA 单号');
+  await expect(page.getByRole('columnheader', { name: 'FA 单号' })).toHaveCount(0);
+  await rma.getByRole('link', { name: '查看客诉解析' }).click();
+  await expect(fa.getByText(faNumber, { exact: true })).toBeVisible();
+  await expect(fa.getByText('待解析', { exact: true })).toBeVisible();
+  await expect(fa.getByRole('button', { name: '关闭客诉解析' })).toHaveCount(0);
+  await expect(headers.nth(1)).toHaveText('FA 单号');
+  await expect(page.getByRole('columnheader', { name: '客诉单号' })).toHaveCount(0);
+  await page.goto('/app/customer-quality?complaintId=' + id);
+  await saveSwitch(false);
+  await page.goto('/app/customer-quality/analyses');
   const search = page.getByRole('searchbox', { name: '搜索客诉' });
   await search.fill(faNumber);
   await search.press('Enter');
   await expect(page.getByText('暂无符合条件的客诉解析')).toBeVisible();
   await page.goto('/app/customer-quality?complaintId=' + id);
-  await rma.getByRole('button', { name: '重新开启客诉解析' }).click();
+  await saveSwitch(true);
+  await rma.getByRole('link', { name: '查看客诉解析' }).click();
   await expect(fa.getByText(faNumber, { exact: true })).toBeVisible();
+});
+
+test('the problem board uses the ledger filter and toolbar within the active organization', async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await page.goto('/login');
+  await page.getByLabel('账号', { exact: true }).fill('local.internal');
+  await fillSecret(page.getByLabel('密码', { exact: true }), password);
+  const login = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/login') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await completeMfa(context.request, await login, 'local.internal', page);
+  await page.goto('/app/problem-center');
+  const toolbar = page.getByRole('group', { name: '台账工具栏' });
+  await expect(toolbar.getByRole('searchbox', { name: '搜索报告编号或问题标题' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '切换组织' })).toHaveCount(0);
+  const filter = toolbar.getByRole('button', { name: '筛选条件', exact: true });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 840 });
+    await expect(filter).toBeEnabled();
+    await filter.click();
+    const panel = page.getByRole('dialog', { name: '筛选面板' });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('button', { name: '应用筛选' })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await panel.getByRole('button', { name: '关闭筛选' }).click();
+    await expect(panel).toBeHidden();
+  }
+  await toolbar.getByRole('button', { name: '保存视图' }).click();
+  await expect(page.getByRole('dialog', { name: '保存视图' }).getByLabel('视图名称')).toBeVisible();
 });

@@ -41,20 +41,20 @@ export class ProcessEightDTaskService {
 
   private async readTasks(actor: WorkflowActor, query: ProcessEightDTaskQueryDto, assignedOnly: boolean) {
     const authorize = async (tx: Prisma.TransactionClient) => {
-      await this.rounds.assertActor(tx, actor);
-      if (!assignedOnly) await assertWorkflowFeature(tx, actor, actor.organizationId, 'task:read');
+      if (assignedOnly) await this.reports.authorizeAssignedTaskList(tx, actor);
+      else await this.authorize(tx, actor, 'task:read');
+    };
+    const canActInWorkflow = async (tx: Prisma.TransactionClient) => {
+      if (!assignedOnly) return true;
+      const [access] = await tx.$queryRaw<{ allowed: boolean }[]>(Prisma.sql`SELECT
+        ${featurePredicate(Prisma.sql`${actor.id}::uuid`, Prisma.sql`${actor.organizationId}::uuid`, Prisma.sql`'workflow:act'`)} AS allowed`);
+      return access?.allowed === true;
     };
     const candidates = await this.transaction(async tx => {
-      if (assignedOnly) {
-        const [access] = await tx.$queryRaw<{ allowed: boolean }[]>(Prisma.sql`SELECT
-          ${featurePredicate(Prisma.sql`${actor.id}::uuid`, Prisma.sql`${actor.organizationId}::uuid`, Prisma.sql`'workflow:act'`)} AS allowed`);
-        if (!access?.allowed) return null;
-      }
       await authorize(tx);
-      const extensionProblemIds = await this.extensions.candidateProblemIds(tx, actor);
+      const extensionProblemIds = await canActInWorkflow(tx) ? await this.extensions.candidateProblemIds(tx, actor) : [];
       return this.reports.taskCandidates(tx, actor.organizationId, actor.id, extensionProblemIds, query.problemId);
-    });
-    if (!candidates) return [];
+    }).catch(error => { if (assignedOnly && inaccessible(error)) return []; throw error; });
     const items: TaskProjection[] = [];
     // Release each problem's structure locks before the next problem acquires user locks.
     for (const candidate of candidates) {
@@ -68,14 +68,15 @@ export class ProcessEightDTaskService {
           const stage = handlingReminderStage(c);
           const base = { problemId: c.problemId, reportNumber: record.problem.reportNumber, workflowVersionId: c.workflowVersionId,
             userId: actor.id, rowVersion: c.rowVersion, contentVersion: c.contentVersion, instanceVersion: c.instanceVersion };
-          const extensionStages = await this.reports.deadlineRequestStages(tx, actor, record);
+          const canAct = await canActInWorkflow(tx);
+          const extensionStages = canAct ? await this.reports.deadlineRequestStages(tx, actor, record) : [];
           if (actor.id === c.ownerUserId && stage && record.instance.status === 'RUNNING' && record.instance.currentNodeId === c.ownerNodeId) {
             try {
               await this.reports.authorizeEdit(tx, actor, record);
               const dueAt = deadlineDueAt(c, stage);
               items.push({ ...base, id: `handling:${c.problemId}`, kind: 'HANDLING', stage, status: 'HANDLING', dueAt, overdue: !!dueAt && new Date(dueAt).getTime() < Date.now(),
                 extensionRequestId: null, extensionRequestVersion: null, requestedDueAt: null, extensionStages,
-                actions: ['OPEN_REPORT', ...(stage === 'ANALYSIS' ? ['ANALYSIS_COMPLETE' as const] : ['SUBMIT' as const]), ...(extensionStages.length ? ['REQUEST_EXTENSION' as const] : [])] });
+                actions: ['OPEN_REPORT', ...(stage === 'ANALYSIS' ? ['ANALYSIS_COMPLETE' as const] : canAct ? ['SUBMIT' as const] : []), ...(extensionStages.length ? ['REQUEST_EXTENSION' as const] : [])] });
             } catch (error) { if (!inaccessible(error)) throw error; }
           }
           if (extensionStages.length && !items.some(item => item.kind === 'HANDLING')) {
@@ -84,7 +85,7 @@ export class ProcessEightDTaskService {
               dueAt, overdue: !!dueAt && new Date(dueAt).getTime() < Date.now(), extensionRequestId: null, extensionRequestVersion: null,
               requestedDueAt: null, extensionStages, actions: ['OPEN_REPORT', 'REQUEST_EXTENSION'] });
           }
-          try {
+          if (canAct) try {
             for (const r of await this.extensions.eligible(tx, actor, c.problemId)) {
               items.push({ ...base, id: `extension:${r.id}`, kind: 'EXTENSION', stage: r.stage, status: r.status as 'LEADER_PENDING' | 'QUALITY_PENDING',
                 dueAt: r.originalDueAt, overdue: new Date(r.originalDueAt).getTime() < Date.now(), extensionRequestId: r.id, extensionRequestVersion: r.version,
@@ -109,12 +110,17 @@ export class ProcessEightDTaskService {
               else { item.extensionStages = stages; if (!stages.length) item.actions = item.actions.filter(action => action !== 'REQUEST_EXTENSION'); }
             }
           }
+          if (assignedOnly && canAct && !await canActInWorkflow(tx)) {
+            return items.filter(item => item.kind === 'HANDLING').map(item => ({ ...item, extensionStages: [],
+              actions: item.actions.filter(action => action !== 'SUBMIT' && action !== 'REQUEST_EXTENSION') }));
+          }
           await authorize(tx);
           return items;
         }));
       } catch (error) { if (!inaccessible(error)) throw error; }
     }
-    await this.transaction(authorize);
+    try { await this.transaction(authorize); }
+    catch (error) { if (assignedOnly && inaccessible(error)) return []; throw error; }
     return items;
   }
 

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import { PROBLEM_WORKFLOW_SCOPES, type ProblemWorkflowStage } from '../../common/problem-workflow/problem-workflow-access.js';
 import { PROCESS_RESPONSIBILITY_CATEGORIES } from '../process-quality/process-defect-ledger.service.js';
 
@@ -11,6 +11,8 @@ export type CustomerResponsibilityCategory = (typeof customerResponsibilityCateg
 export const customerLedgerBatchMax = 1000;
 export const failureAnalysisResource = 'CustomerComplaintFailureAnalysis';
 export const customerAnalysisPriorities = ['NORMAL', 'URGENT'] as const;
+export const customerAnalysisStatuses = ['PENDING', 'IN_PROGRESS', 'COMPLETED'] as const;
+export type CustomerAnalysisStatus = (typeof customerAnalysisStatuses)[number];
 
 export class CustomerFailureMaterialWriteDto {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() id?: string;
@@ -89,6 +91,7 @@ export class CustomerLedgerMaintenanceUpdateDto extends CustomerLedgerMaintenanc
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
   @ApiProperty({ minimum: 1, maximum: 2147483646 }) @IsInt() @Min(1) @Max(2147483646) expectedVersion!: number;
   @ApiProperty({ enum: customerMaintenanceStages }) @IsIn(customerMaintenanceStages) stage!: (typeof customerMaintenanceStages)[number];
+  @ApiPropertyOptional({ enum: ['COMPLETED'] }) @IsIn(['COMPLETED']) @ValidateIf((_o, v) => v !== undefined) analysisStatus?: 'COMPLETED';
 }
 
 export class CustomerLedgerVersionedItemDto {

@@ -43,6 +43,11 @@ export const problemCenterTranslations: Record<string, string> = {
   '标题': 'Title', '问题列表': 'Problem list', '责任方': 'Responsible party', '更新时间': 'Updated', '创建时间': 'Created',
   '上移': 'Move up', '下移': 'Move down', '本页暂无问题': 'No problems on this page', '暂无问题': 'No problems',
   '待处理': 'Open', '等待中': 'Pending', '已解决': 'Resolved', '已关闭': 'Closed', '已归档': 'Archived',
+  '未识别领域': 'Unknown domain', '未识别类型': 'Unknown problem type', '未识别状态': 'Unknown status',
+  '客诉': 'Customer complaint', '制程不良': 'Process defect', '来料不良': 'Incoming defect', '新品不良': 'New product defect',
+  '新品问题': 'New product issue', '审核不符合项': 'Audit nonconformity', '8D 问题': '8D issue',
+  '已应用旧视图的筛选条件': 'Filters from this saved view are active', '清除旧筛选': 'Clear those filters',
+  '选择视图': 'Select a view',
 };
 
 export default problemCenterTranslations;

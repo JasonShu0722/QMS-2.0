@@ -65,6 +65,9 @@ export const PERMISSION_CATALOG: Group[] = [
       operation('supplier-incoming:defects:write', '登记和修订来料不良'),
       operation('supplier-incoming:defects:issue', '手动发起来料8D'),
     ] },
+    { key: 'incoming-issues', name: '来料问题管理', status: 'active', operations: [
+      operation('supplier-incoming:issues:maintain', '维护来料问题报告'),
+    ] },
     { key: 'material-defects', name: '物料不良一元表', status: 'active', operations: [
       operation('material-defects:ledger:read', '查看物料不良一元表'),
     ] },
@@ -112,6 +115,7 @@ export const PERMISSION_CATALOG: Group[] = [
       operation('process-quality:issues:risk', '调整制程8D风险'),
       operation('process-quality:issues:reassign', '撤回重派制程8D责任范围'),
       operation('process-quality:issues:deadlines', '设置制程8D质量侧期限'),
+      operation('process-quality:issues:maintain', '维护制程问题报告'),
     ] },
   ] },
   { key: 'customer', name: '客户质量', status: 'active', modules: [
@@ -134,6 +138,7 @@ export const PERMISSION_CATALOG: Group[] = [
       operation('customer-quality:issues:risk', '调整客户8D风险'),
       operation('customer-quality:issues:reassign', '撤回重派客户8D责任范围'),
       operation('customer-quality:issues:deadlines', '设置客户8D质量侧期限'),
+      operation('customer-quality:issues:maintain', '维护客户问题报告'),
     ] },
   ] },
   { key: 'new-product', name: '新品质量', status: 'active', modules: [

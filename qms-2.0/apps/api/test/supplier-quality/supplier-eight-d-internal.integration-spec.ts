@@ -20,6 +20,26 @@ describe('controlled supplier 8D core before external disclosure', () => {
   }, 120_000);
   afterAll(async () => { await app?.close(); });
 
+  it('allows the supplier report sender to maintain content without acting as the supplier', async () => {
+    const f = await supplierEightDFixture(app);
+    const report = await f.read();
+    expect(report.allowedActions).toContain('save');
+    expect(report.allowedActions).not.toContain('submit');
+    expect(report.allowedActions).not.toContain('analysis-complete');
+    const input = { ...f.version(report), document: { ...report.document, closureSummary: 'Original issuer update' } };
+    const key = randomUUID();
+    const saved = await f.http(f.sqe.cookie, 'put', f.prefix, input, key).expect(200);
+    expect(saved.body.document.closureSummary).toBe('Original issuer update');
+    expect((await f.http(f.sqe.cookie, 'put', f.prefix, input, key).expect(200)).body).toEqual(saved.body);
+    await f.http(f.sqe.cookie, 'post', `${f.prefix}/submit`, f.version(saved.body)).expect(403);
+    await f.http(f.outsider.cookie, 'put', f.prefix, { ...input, ...f.version(saved.body) }).expect(403);
+    const core = app.get(SupplierEightDService);
+    await expect(f.db.$transaction(tx => core.fileGrant(tx, f.sqe.actor, f.draft.id, 'upload', 'response')))
+      .resolves.toMatchObject({ organizationId: f.vendor.org.id });
+    await expect(f.db.$transaction(tx => core.fileGrant(tx, f.otherVendor.actor, f.draft.id, 'upload', 'response')))
+      .rejects.toMatchObject({ status: 404 });
+  }, 30_000);
+
   it('rejects a direct-only SQE appointment rather than treating its functional permissions as a responsible section', async () => {
     const f = await supplierEightDFixture(app);
     await f.db.position.update({ where: { id: f.f.owner.position.id }, data: { departmentId: null } });
@@ -74,7 +94,7 @@ describe('controlled supplier 8D core before external disclosure', () => {
   it('uses the actual assigned INTERNAL responder, immutable submission, actual SQE/manager and closed supplements', async () => {
     const f = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
     const document = supplierEightDDocument();
-    await f.http(f.sqe.cookie, 'put', f.prefix, { ...f.version(f.issued), document }).expect(403);
+    await f.http(f.manager.cookie, 'put', f.prefix, { ...f.version(f.issued), document }).expect(403);
     const saveKey = randomUUID(), saveBody = { ...f.version(f.issued), document };
     const saved = (await f.http(f.outsider.cookie, 'put', f.prefix, saveBody, saveKey).expect(200)).body;
     let current = saved;

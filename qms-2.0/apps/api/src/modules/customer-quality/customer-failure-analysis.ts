@@ -16,6 +16,7 @@ const responsibilityLabels: Record<string, string> = {
 
 const historyFields: Record<string, string> = {
   analysisUserName: 'FAE解析人员', analysisNotes: '分析内容', analysisCompletedOn: '分析完成日期',
+  analysisStatus: '解析状态',
   analysisPriority: '解析优先级', analysisDueOn: '要求完成日期', pcbaNumber: 'PCBA编号',
   materialCode: '失效料号', materialName: '物料名称', supplierName: '供应商',
   responsibilityCategory: '责任类型', responsibleDepartmentName: '责任部门',
@@ -35,6 +36,7 @@ const registrationFields: Record<string, string> = {
 };
 const complaintTypes: Record<string, string> = { ZERO_KM: '零公里', AFTER_SALES: '售后', 零公里: '零公里', 售后: '售后' };
 const priorities: Record<string, string> = { NORMAL: '普通', URGENT: '紧急' };
+const analysisStatuses: Record<string, string> = { PENDING: '待解析', IN_PROGRESS: '解析中', COMPLETED: '解析完成' };
 
 function parsedRecord(raw: unknown): Record<string, unknown> | undefined {
   if (typeof raw !== 'string' || !raw.trim()) return undefined;
@@ -96,7 +98,8 @@ export function customerLedgerHistoryContent(eventType: string, raw: unknown) {
     if (field === null) return [label + '：已清空'];
     if (typeof field !== 'string') return [];
     const value = key === 'responsibilityCategory' ? Object.hasOwn(responsibilityLabels, field) ? responsibilityLabels[field] : '未分类'
-      : key === 'analysisPriority' ? Object.hasOwn(priorities, field) ? priorities[field] : undefined : historyText(field);
+      : key === 'analysisPriority' ? Object.hasOwn(priorities, field) ? priorities[field] : undefined
+      : key === 'analysisStatus' ? Object.hasOwn(analysisStatuses, field) ? analysisStatuses[field] : undefined : historyText(field);
     return value ? [label + '：' + value] : [];
   });
   if (event.operation === 'UPDATE' || event.operation === 'SUPPLEMENT' || event.operation === 'REGISTRATION') fields.push(...registrationChanges(event));

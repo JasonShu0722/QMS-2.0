@@ -54,6 +54,22 @@ it('filters and orders authorized customer 8D by effective stage deadlines befor
     expect(overdue.body).toMatchObject({ total: 1, items: [{ id: firstId }] });
     await request(app.getHttpServer()).get(followup).set('Cookie', await session(fixture.ungranted.user.id)).expect(403);
 
+    const board = '/api/v1/problem-index';
+    const boardFilters = { logic: 'ALL', items: [
+      { field: 'domainCode', operator: 'EQ', value: 'customer-quality' },
+      { field: 'responsibleSectionName', operator: 'CONTAINS', value: fixture.section.name },
+    ] };
+    const boardResult = await request(app.getHttpServer()).get(board).query({ search: title, filters: JSON.stringify(boardFilters), pageSize: 1 }).set('Cookie', cookie).expect(200);
+    expect(boardResult.body).toMatchObject({ total: 1, items: [{ id: firstId, summary: { title, fields: expect.arrayContaining([
+      expect.objectContaining({ key: 'responsibleSectionName', value: fixture.section.name }),
+      expect.objectContaining({ key: 'stage', value: '分析阶段' }),
+    ]) } }] });
+    await prisma.rolePermission.deleteMany({ where: { roleId: fixture.role.id, permission: { code: 'customer-quality:issues:read' } } });
+    const forbiddenBoard = await request(app.getHttpServer()).get(board).query({ search: title, filters: JSON.stringify(boardFilters) }).set('Cookie', cookie).expect(200);
+    expect(forbiddenBoard.body).toMatchObject({ total: 0, items: [] });
+    const reportRead = await prisma.permission.findUniqueOrThrow({ where: { code: 'customer-quality:issues:read' } });
+    await prisma.rolePermission.create({ data: { roleId: fixture.role.id, permissionId: reportRead.id } });
+
     const reportPath = `/api/v1/customer-quality/eight-d/${secondId}/report`;
     const saved = (await request(app.getHttpServer()).get(reportPath).set('Cookie', cookie).expect(200)).body.snapshot;
     const revisionId = randomUUID();

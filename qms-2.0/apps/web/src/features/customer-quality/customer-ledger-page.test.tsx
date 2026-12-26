@@ -1,7 +1,7 @@
 import type { components } from '@qms/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, apiRequest, csrfToken, getSession } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
@@ -71,24 +71,25 @@ it('loads the first ledger page without eagerly loading customer or engineer pic
   expect(screen.queryByText('重试候选人员与客户')).not.toBeInTheDocument();
 });
 
-it('places the RMA and FA numbers immediately after selection by default', async () => {
+it('places only the RMA number immediately after selection in the complaint ledger', async () => {
   const view = show();
   await findDescription();
   await screen.findAllByLabelText('选择当前页客诉');
   const headers = [...view.container.querySelectorAll<HTMLElement>('thead th')];
   expect(within(headers[0]!).getByLabelText('选择当前页客诉')).toBeInTheDocument();
   expect(headers[1]).toHaveTextContent('客诉单号');
-  expect(headers[2]).toHaveTextContent('FA 单号');
+  expect(headers[2]).toHaveTextContent('发生日期');
+  expect(headers.some(header => header.textContent?.includes('FA 单号'))).toBe(false);
 });
 
-it('registers the FA in one action and hides the same record when closed', async () => {
+it('saves the FA switch as part of basic information maintenance', async () => {
   let current = { ...item, complaintNumber: 'ZX-RMA-20260001', faNumber: null as string | null, faOpen: false };
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation((path, init) => {
     const resource = path.split('?')[0];
-    if (resource === base + '/' + id + '/failure-analysis') {
-      const action = JSON.parse(String(init?.body)).action;
-      current = { ...current, faNumber: 'ZX-FA-20260001', faOpen: action === 'OPEN' };
+    if (resource === base + '/' + id && init?.method === 'PUT') {
+      const faOpen = JSON.parse(String(init.body)).faOpen;
+      current = { ...current, version: current.version + 1, faNumber: 'ZX-FA-20260001', faOpen };
       return Promise.resolve(current);
     }
     if (resource === base + '/' + id) return Promise.resolve(current);
@@ -98,20 +99,51 @@ it('registers the FA in one action and hides the same record when closed', async
     }
     return read(path, init);
   });
-  function LocationProbe() { return <output data-testid="complaint-location">{useLocation().pathname}</output>; }
-  showContent(<><LocationProbe /><Routes><Route path="/app/customer-quality" element={<CustomerQualityPage />} />
-    <Route path="/app/customer-quality/analyses" element={<CustomerQualityPage analysis />} /></Routes></>);
-  fireEvent.click(await findDescription());
-  fireEvent.click(await screen.findByRole('button', { name: '登记客诉解析' }));
-  await waitFor(() => expect(writes().map(([, options]) => JSON.parse(String(options?.body)).action)).toEqual(['OPEN']));
-  await waitFor(() => expect(screen.getByTestId('complaint-location')).toHaveTextContent('/app/customer-quality/analyses'));
+  const candidates = [{ assignmentId: 'assignment', userId: 'user', fullName: '实际工程师', username: 'qe', positionName: '项目质量', departmentName: '质量' }];
+  function Detail() {
+    const [record, setRecord] = useState(current);
+    return <DetailWithHeader record={record} candidates={candidates} permissions={permissions} stages={['REGISTRATION', 'ANALYSIS', 'DISPOSITION']} userId="user"
+      onDenied={vi.fn()} onSaved={value => setRecord({ ...record, ...value, faNumber: value.faNumber ?? null, faOpen: value.faOpen === true })} refreshDetail={async () => current} />;
+  }
+  showContent(<Detail />);
+  const basics = await screen.findByRole('region', { name: '基本信息' });
+  expect(within(basics).getByText('是否启动客诉解析')).toBeVisible();
+  const oldParts = screen.getByRole('region', { name: '旧件物料跟进' });
+  expect(within(oldParts).getByRole('button', { name: '维护收件' })).toBeVisible();
+  expect(within(oldParts).getByText('快递单号')).toBeVisible();
+  const saveSwitch = async (value: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: '编辑登记' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: '是否启动客诉解析' }), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: '保存台账' }));
+  };
+  await saveSwitch('true');
+  await waitFor(() => expect(writes().map(([, options]) => JSON.parse(String(options?.body)).faOpen)).toEqual([true]));
+  const analysisLink = await screen.findByRole('link', { name: '查看客诉解析' });
+  expect(analysisLink).toHaveAttribute('href', '/app/customer-quality/analyses?complaintId=' + id);
+  await saveSwitch('false');
+  await waitFor(() => expect(writes().map(([, options]) => JSON.parse(String(options?.body)).faOpen)).toEqual([true, false]));
+});
+
+it('shows only the FA number on the analysis list and opens the original complaint from the details', async () => {
+  const registered = { ...item, complaintNumber: 'ZX-RMA-20260001', faNumber: 'ZX-FA-20260001', faOpen: true };
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, init) => {
+    const resource = path.split('?')[0];
+    if (resource === base + '/' + id) return Promise.resolve(registered);
+    if (resource === base + '/failure-analyses') return Promise.resolve({ items: [registered], total: 1, page: 1, pageSize: 20 });
+    return read(path, init);
+  });
+  showContent(<CustomerQualityPage analysis />, '/app/customer-quality/analyses');
+  const number = await screen.findByRole('button', { name: 'ZX-FA-20260001' }, { timeout: 8000 });
+  expect((await screen.findAllByRole('columnheader'))[1]).toHaveTextContent('FA 单号');
+  expect(screen.queryByRole('columnheader', { name: '客诉单号' })).not.toBeInTheDocument();
+  fireEvent.click(number);
   const detail = await screen.findByRole('region', { name: '客诉解析详情' });
   expect(within(detail).getByText('ZX-FA-20260001')).toBeVisible();
   expect(within(detail).queryByRole('region', { name: '责任判断' })).not.toBeInTheDocument();
-  expect(writes().map(([, options]) => JSON.parse(String(options?.body)).action)).toEqual(['OPEN']);
-  fireEvent.click(screen.getByRole('button', { name: '关闭客诉解析' }));
-  expect(await screen.findByText('暂无符合条件的客诉解析')).toBeVisible();
-  expect(writes().map(([, options]) => JSON.parse(String(options?.body)).action)).toEqual(['OPEN', 'CLOSE']);
+  expect(screen.queryByRole('button', { name: '关闭客诉解析' })).not.toBeInTheDocument();
+  const original = within(detail).getByRole('link', { name: 'ZX-RMA-20260001' });
+  expect(original).toHaveAttribute('href', '/app/customer-quality?complaintId=' + id);
 });
 
 it('adds a searched failure material without requiring a supplier and keeps the saved row', async () => {
@@ -181,7 +213,7 @@ it('does not fall back to legacy reports when the formal detail is missing', asy
   expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.startsWith(legacyPath))).toBe(false);
 });
 
-it('shows the compact registration columns and opens the five-section drawer from the description', async () => {
+it('shows the compact registration columns and the separate old-part section in the complaint details', async () => {
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
     if (path.includes('/my-permissions')) return { organizationId: org, permissions: [...permissions, 'customer-quality:issues:issue'] };
@@ -192,7 +224,7 @@ it('shows the compact registration columns and opens the five-section drawer fro
   show();
   const description = await findDescription();
   expect(screen.getAllByRole('columnheader').map(header => header.getAttribute('aria-label') ?? header.textContent)).toEqual([
-    '选择', '客诉单号', 'FA 单号', '发生日期', '客户名称', '产品类型', '项目号', '问题描述', '客诉类型', '项目状态', '追溯信息', '不良数量', '责任类型',
+    '选择', '客诉单号', '发生日期', '客户名称', '产品类型', '项目号', '问题描述', '客诉类型', '项目状态', '追溯信息', '不良数量', '责任类型',
   ]);
   expect(screen.getByText('停产')).toBeVisible();
   expect(screen.getByRole('button', { name: item.complaintNumber })).toBeVisible();
@@ -206,7 +238,7 @@ it('shows the compact registration columns and opens the five-section drawer fro
   fireEvent.click(description.isConnected ? description : await findDescription());
   const drawer = await screen.findByRole('dialog', { name: '客诉详情' });
   await within(drawer).findByRole('heading', { name: '基本信息' }, { timeout: 10_000 });
-  expect(within(drawer).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['基本信息', '失效分析', '责任判断', '处置跟进', '关闭跟进', '更新记录']);
+  expect(within(drawer).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['基本信息', '旧件物料跟进', '失效分析', '责任判断', '处置跟进', '关闭跟进', '更新记录']);
   expect(within(drawer).getByText(item.complaintNumber)).toBeVisible();
 });
 

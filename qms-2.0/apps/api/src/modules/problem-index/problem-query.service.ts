@@ -9,6 +9,7 @@ import { ProblemDomainRegistry, type ProblemDomainSummary, type ProblemFollowupF
 import { ProblemIndexQueryDto, ProcessFollowupQueryDto, type ProblemIndexPageResponseDto, type ProblemIndexResponseDto, type ProblemStatusCountDto, type ProcessFollowupPageResponseDto, type ProcessFollowupStage } from './problem-index.dto.js';
 import { summaryProjection } from './problem-domain-projection.js';
 import { parseProcessFollowupFilters, type ProcessFollowupFilterDto } from './process-followup-filter.dto.js';
+import { parseProblemBoardFilters, type ProblemBoardFilterDto } from './problem-board-filter.dto.js';
 
 const indexColumns = Prisma.sql`p.id, p.organization_id AS "organizationId", p.report_number AS "reportNumber", p.domain_code AS "domainCode", p.problem_type AS "problemType", p.source_type AS "sourceType", p.source_id AS "sourceId", p.status, p.severity, p.responsible_party AS "responsibleParty", p.owner_id AS "ownerId", p.workflow_instance_id AS "workflowInstanceId", p.closed_at AS "closedAt", p.archived_at AS "archivedAt", p.version, p.created_by_id AS "createdById", p.updated_by_id AS "updatedById", p.created_at AS "createdAt", p.updated_at AS "updatedAt"`;
 const columns = Prisma.sql`${indexColumns}, p.due_at AS "dueAt"`;
@@ -20,7 +21,7 @@ function searchPattern(search?: string): string | undefined {
   return value ? `%${value.replace(/[\\%_]/g, '\\$&')}%` : undefined;
 }
 
-function followupCondition(column: Prisma.Sql, { field, operator, value }: ProcessFollowupFilterDto): Prisma.Sql {
+function followupCondition(column: Prisma.Sql, { field, operator, value }: ProcessFollowupFilterDto | ProblemBoardFilterDto): Prisma.Sql {
   const isName = field === 'ownerName' || field === 'responsibleSectionName';
   const filtered = isName ? Prisma.sql`NULLIF(BTRIM(${column}), '')` : column;
   if (operator === 'EMPTY') return Prisma.sql`${filtered} IS NULL`;
@@ -96,18 +97,26 @@ export class ProblemQueryService {
     const checked = Object.assign(new ProblemIndexQueryDto(), query);
     if (validateSync(checked, { whitelist: true, forbidNonWhitelisted: true }).length || (query.dueFrom && query.dueTo && new Date(query.dueFrom) > new Date(query.dueTo))) throw new BadRequestException();
     const organizationId = query.organizationId ?? actor.organizationId;
+    const filters = parseProblemBoardFilters(checked.filters);
     const conditions: Prisma.Sql[] = [this.scope(actor, organizationId, query.responseForm)];
     if (query.excludeArchived && query.status !== 'ARCHIVED') conditions.push(Prisma.sql`p.archived_at IS NULL AND p.status <> 'ARCHIVED'`);
     for (const [value, column] of [[query.domainCode, Prisma.sql`p.domain_code`], [query.problemType, Prisma.sql`p.problem_type`], [query.sourceType, Prisma.sql`p.source_type`], [query.status, Prisma.sql`p.status::text`], [query.severity, Prisma.sql`p.severity`]] as const) if (value !== undefined) conditions.push(Prisma.sql`${column} = ${value}`);
     if (query.ownerId) conditions.push(Prisma.sql`p.owner_id = ${query.ownerId}::uuid`);
     const pattern = searchPattern(query.search);
-    if (pattern) conditions.push(Prisma.sql`p.report_number ILIKE ${pattern}`);
+    if (pattern) conditions.push(Prisma.sql`(p.report_number ILIKE ${pattern} OR board.title ILIKE ${pattern} OR board.description ILIKE ${pattern})`);
+    if (filters) {
+      const filterColumns = { domainCode: Prisma.sql`p.domain_code`, problemType: Prisma.sql`p.problem_type`, status: Prisma.sql`p.status::text`,
+        severity: Prisma.sql`p.severity`, responsibleSectionName: Prisma.sql`board."sectionName"`, ownerName: Prisma.sql`board."ownerName"`, dueAt: Prisma.sql`p.due_at` };
+      conditions.push(Prisma.sql`(${Prisma.join(filters.items.map(item => followupCondition(filterColumns[item.field], item)), filters.logic === 'ANY' ? ' OR ' : ' AND ')})`);
+    }
     if (query.dueFrom) conditions.push(Prisma.sql`p.due_at >= ${new Date(query.dueFrom)}`);
     if (query.dueTo) conditions.push(Prisma.sql`p.due_at <= ${new Date(query.dueTo)}`);
     if (query.overdueAt) conditions.push(Prisma.sql`p.due_at < ${new Date(query.overdueAt)} AND p.closed_at IS NULL AND p.archived_at IS NULL AND p.status NOT IN ('CLOSED', 'ARCHIVED')`);
     return this.prisma.$transaction(async (tx) => {
       await assertWorkflowFeature(tx, actor, organizationId, 'problem-index:read');
-      const result = await readPage<ProblemIndex>(tx, Prisma.sql`SELECT ${columns} FROM problem_indexes p WHERE ${Prisma.join(conditions, ' AND ')}`, query);
+      const joins = pattern || filters?.items.some(item => item.field === 'responsibleSectionName' || item.field === 'ownerName')
+        ? this.registry.boardFacts(actor, organizationId) : Prisma.empty;
+      const result = await readPage<ProblemIndex>(tx, Prisma.sql`SELECT ${columns} FROM problem_indexes p ${joins} WHERE ${Prisma.join(conditions, ' AND ')}`, query);
       const grouped = new Map<ReturnType<ProblemDomainRegistry['forProblem']>, ProblemIndex[]>();
       for (const problem of result.items) {
         const adapter = this.registry.forProblem(problem);

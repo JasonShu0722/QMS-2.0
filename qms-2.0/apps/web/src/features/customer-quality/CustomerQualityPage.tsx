@@ -21,17 +21,16 @@ import { subscribeSessionSignals } from '../auth/session-invalidation';
 import { SessionVerificationGate } from '../auth/SessionVerificationGate';
 import { customerIssueSource, InternalEightDIssueDrawer } from '../internal-eight-d/InternalEightDIssueDrawer';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
-import { candidateLabel, customerAnalysisPath, LedgerError, LedgerWarnings, ledgerBarcodes, ledgerBase, ledgerProjectLabel, scopedLedger, stageLabel, typeLabel, uuid, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
+import { analysisStatusChoices, analysisStatusLabel, candidateLabel, LedgerError, LedgerWarnings, ledgerBarcodes, ledgerBase, ledgerProjectLabel, scopedLedger, stageLabel, typeLabel, uuid, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 import './customer-quality.css';
 import '../process-quality/process-quality.css';
 
 type LedgerPage = components['schemas']['CustomerLedgerPageDto'];
 type Permissions = components['schemas']['PermissionsResponseDto'];
-const numberColumns = ['complaintNumber', 'faNumber'];
-const defaultColumns = [...numberColumns, 'occurredOn', 'customerName', 'productType', 'projectCode', 'defectDescription', 'complaintType', 'stage', 'trace', 'quantity', 'responsibilityCategory'];
-const analysisColumns = [...numberColumns, 'complaintType', 'projectCode', 'customerName', 'defectDescription', 'analysisUserName', 'analysisPriority', 'analysisDueOn', 'analysisCompletedOn', 'failureMaterialCount'];
+const defaultColumns = ['complaintNumber', 'occurredOn', 'customerName', 'productType', 'projectCode', 'defectDescription', 'complaintType', 'stage', 'trace', 'quantity', 'responsibilityCategory'];
+const analysisColumns = ['faNumber', 'complaintType', 'projectCode', 'customerName', 'defectDescription', 'analysisStatus', 'analysisUserName', 'analysisPriority', 'analysisDueOn', 'analysisCompletedOn', 'failureMaterialCount'];
 const ledgerFilterLabels = { customerId: '客户', componentCode: '组件号', projectCode: '项目号', stage: '项目状态', occurredFrom: '发生日期从', occurredTo: '发生日期至', qualityEngineerId: '工程师', status: '台账状态', responsibilityCategory: '责任类型', mine: '我负责的' };
-const filterLabels = { ...ledgerFilterLabels, analysisUserId: 'FAE 解析人员', analysisStatus: '解析完成情况', analysisFrom: '解析完成日期从', analysisTo: '解析完成日期至' };
+const filterLabels = { ...ledgerFilterLabels, analysisUserId: 'FAE 解析人员', analysisStatus: '解析状态', analysisFrom: '解析完成日期从', analysisTo: '解析完成日期至' };
 type FilterKey = keyof typeof filterLabels;
 type Filters = Partial<Record<FilterKey, string>>;
 const registrationFilterKeys = Object.keys(ledgerFilterLabels) as FilterKey[];
@@ -292,12 +291,12 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
   const filterRows = filterKeys.filter(key => key in draftFilters);
   const unusedFilters = filterKeys.filter(key => !(key in draftFilters));
   const people = [...new Map((candidates ?? []).map(candidate => [candidate.userId, candidate])).values()];
-  const choices: Partial<Record<FilterKey, [string, string][]>> = {
+  const choices: Partial<Record<FilterKey, readonly (readonly [string, string])[]>> = {
     customerId: (customers ?? []).map(customer => [customer.id, customer.name]),
     qualityEngineerId: people.map(candidate => [candidate.userId, candidateLabel(candidate)]),
     stage: [['NEW_PRODUCT', '新品'], ['MASS_PRODUCTION', '量产'], ['DISCONTINUED', '停产']],
     status: [['FOLLOWING', '跟进中'], ['CLOSED', '已关闭']],
-    analysisStatus: [['PENDING', '未完成'], ['COMPLETED', '已完成']],
+    analysisStatus: analysisStatusChoices,
     mine: [['true', '是']],
     responsibilityCategory: customerResponsibilityOptions.map(({ value, label }) => [value, label]),
   };
@@ -377,12 +376,10 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
     }),
   }) : undefined;
   const columns: TableColumnsType<LedgerItem> = [
-    { title: '客诉单号', key: 'complaintNumber', width: 165, ellipsis: true, render: (_, row) => analysis
-      ? <Link to={scopedLedger('/app/customer-quality?complaintId=' + row.id, organizationId)}>{row.complaintNumber}</Link>
-      : <button type="button" title={row.complaintNumber} className="process-quality-detail-link" onClick={() => requestLeave(() => { void openDetail(row.id).catch(() => undefined); })}>{row.complaintNumber}</button> },
-    { title: 'FA 单号', key: 'faNumber', width: 155, ellipsis: true, render: (_, row) => !row.faNumber ? '—' : analysis
-      ? <button type="button" title={row.faNumber} className="process-quality-detail-link" onClick={() => requestLeave(() => { void openDetail(row.id).catch(() => undefined); })}>{row.faNumber}</button>
-      : <Link to={scopedLedger(customerAnalysisPath + '?complaintId=' + row.id, organizationId)}>{row.faNumber}</Link> },
+    { title: '客诉单号', key: 'complaintNumber', width: 165, ellipsis: true, render: (_, row) =>
+      <button type="button" title={row.complaintNumber} className="process-quality-detail-link" onClick={() => requestLeave(() => { void openDetail(row.id).catch(() => undefined); })}>{row.complaintNumber}</button> },
+    { title: 'FA 单号', key: 'faNumber', width: 155, ellipsis: true, render: (_, row) => !row.faNumber ? '—' :
+      <button type="button" title={row.faNumber} className="process-quality-detail-link" onClick={() => requestLeave(() => { void openDetail(row.id).catch(() => undefined); })}>{row.faNumber}</button> },
     { title: filterHeader('发生日期', '按发生日期筛选', 'occurredFrom', !!(filters.occurredFrom || filters.occurredTo)), onHeaderCell: () => ({ 'aria-label': '发生日期' }), key: 'occurredOn', width: 120, className: 'process-quality-compact-column', align: 'center', render: (_, row) => row.normalized.occurredOn ?? '未填写' },
     { title: filterHeader('客户名称', '按客户筛选', 'customerId'), onHeaderCell: () => ({ 'aria-label': '客户名称' }), key: 'customerName', width: 150, className: 'process-quality-compact-column', align: 'center', ellipsis: true, render: (_, row) => row.normalized.customerName ?? '客户待匹配' },
     { title: '产品类型', key: 'productType', width: 110, render: (_, row) => row.mapping?.mapping?.productCategory ?? '—' },
@@ -410,12 +407,13 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
   ];
   const visibleColumns: TableColumnsType<LedgerItem> = analysis ? [
     ...analysisColumns.flatMap(key => columns.filter(column => column.key === key)),
+    { title: filterHeader('解析状态', '按解析状态筛选', 'analysisStatus'), key: 'analysisStatus', width: 110, render: (_, row) => <Tag>{analysisStatusLabel(row.analysisStatus)}</Tag> },
     { title: canFilterAnalyst ? filterHeader('FAE 解析人员', '按解析人员筛选', 'analysisUserId') : 'FAE 解析人员', key: 'analysisUserName', width: 130, ellipsis: true, render: (_, row) => row.analysisUserName ?? '—' },
     { title: '解析优先级', key: 'analysisPriority', width: 100, render: (_, row) => row.analysisPriority === 'URGENT' ? <Tag color="warning">紧急</Tag> : row.analysisPriority === 'NORMAL' ? '普通' : '—' },
     { title: '要求完成日期', key: 'analysisDueOn', width: 130, render: (_, row) => row.analysisDueOn ?? '—' },
-    { title: filterHeader('解析完成日期', '按解析完成日期筛选', 'analysisFrom', !!(filters.analysisFrom || filters.analysisTo)), key: 'analysisCompletedOn', width: 150, render: (_, row) => row.analysisCompletedOn ?? '未完成' },
+    { title: filterHeader('解析完成日期', '按解析完成日期筛选', 'analysisFrom', !!(filters.analysisFrom || filters.analysisTo)), key: 'analysisCompletedOn', width: 150, render: (_, row) => row.analysisCompletedOn ?? '—' },
     { title: '失效物料', key: 'failureMaterialCount', width: 110, render: (_, row) => row.failureMaterialCount ?? 0 },
-  ] : columns;
+  ] : columns.filter(column => column.key !== 'faNumber');
   if (accessLost) return <main className="customer-quality-page"><Alert type="warning" showIcon title="访问已失效，当前列表、详情和草稿已清除。请重新登录或确认目标组织权限后重新进入。" /><LedgerError cause={error} /></main>;
   return <main className="customer-quality-page process-quality-page">
     <SessionVerificationGate open={revalidating} onUnavailable={() => revoke(new ApiError({ code: 'CLIENT_INVALID_RESPONSE', message: '暂时无法核验目标组织权限' }))}><Spin aria-label="正在核验目标组织权限" /></SessionVerificationGate>
@@ -452,10 +450,10 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
         {detailError && selectedId.current ? <Button onClick={() => { void openDetail(selectedId.current!).catch(() => undefined); }}>重试详情读取</Button> : null}
         {lookupRetry('重试工程师选项', candidateError)}
         {lookupRetry('重试客户选项', customerError)}
-        {detail ? analysis ? <CustomerFailureAnalysisDetail key={detail.id} record={detail} permissions={permissions} stages={stages} organizationId={organizationId} onDenied={revoke} onSaved={saved} refreshDetail={() => openDetail(detail.id, true)} headerActions={headerActions} onClosed={() => { clearDetail(); setSelectedSources(current => current.filter(row => row.id !== detail.id)); if (page > 1 && pageSources.length === 1) setPage(page - 1); setRevision(current => current + 1); }} />
+        {detail ? analysis ? <CustomerFailureAnalysisDetail key={detail.id} record={detail} permissions={permissions} stages={stages} organizationId={organizationId} onDenied={revoke} onSaved={saved} refreshDetail={() => openDetail(detail.id, true)} headerActions={headerActions} />
           : <CustomerLedgerDetail key={detail.id} record={detail} candidates={candidates ?? []} customers={customers} userId={session?.userId} permissions={permissions} stages={stages} organizationId={organizationId} onDenied={revoke} onSaved={saved} refreshDetail={() => openDetail(detail.id, true)} headerActions={headerActions} /> : null}
       </Drawer>
-      {editorOpen && canRegister ? <CustomerLedgerEditor organizationId={organizationId} customers={customers} customerPickerFeedback={lookupRetry('重试客户选项', customerError) ?? (!hasCustomers ? <Spin size="small" aria-label="加载客户选项" /> : null)} onDenied={revoke} onClose={() => setEditorOpen(false)} onSaved={saved} refreshDetail={async () => undefined} /> : null}
+      {editorOpen && canRegister ? <CustomerLedgerEditor organizationId={organizationId} canToggleAnalysis={stages.includes('ANALYSIS')} customers={customers} customerPickerFeedback={lookupRetry('重试客户选项', customerError) ?? (!hasCustomers ? <Spin size="small" aria-label="加载客户选项" /> : null)} onDenied={revoke} onClose={() => setEditorOpen(false)} onSaved={saved} refreshDetail={async () => undefined} /> : null}
       {importOpen && canRegister ? <CustomerLedgerImportPanel organizationId={organizationId} existing={result?.items ?? []} customers={customers} onDenied={revoke} onClose={() => setImportOpen(false)} onCommitted={() => setRevision(current => current + 1)} /> : null}
       {batch ? <CustomerLedgerBatchDialog {...batch} organizationId={organizationId} allowed={batch.stage === 'DELETE' ? canDelete : batchStages.includes(batch.stage)} onDenied={actionDenied} onClose={() => setBatch(undefined)}
         onRefresh={() => refreshAfterBatch(batch.records.map(row => row.id))}

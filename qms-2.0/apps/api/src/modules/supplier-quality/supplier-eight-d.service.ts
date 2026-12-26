@@ -254,7 +254,7 @@ export class SupplierEightDService {
   async closureCheck(actor: SupplierEightDActor, id: string, draft: unknown) {
     return this.transaction(async tx => {
       const record = await this.lockRecord(tx, actor, id, true);
-      await this.authorizeReply(tx, actor, record);
+      await this.authorizeSave(tx, actor, record);
       this.editable(record);
       const document = this.normalizeDraft(draft);
       const ids = documentFileIds(document);
@@ -840,9 +840,8 @@ export class SupplierEightDService {
     }
     if (kind !== 'response') fail('FILE_RESOURCE_DENIED', 403);
     if (action !== 'read') {
-      if (record.control.incomingSourceId && !record.control.closedAt) await this.authorizeSave(tx, actor, record);
-      else await this.authorizeReply(tx, actor, record);
       this.editable(record);
+      await this.authorizeSave(tx, actor, record);
     }
     return { organizationId: record.supplier.supplierOrganizationId ?? record.control.organizationId, version: record.supplier.version,
       ...(action === 'delete' ? { requiredEvidenceRows: completedD7EvidenceRows(this.document(record)) } : {}) };
@@ -860,8 +859,14 @@ export class SupplierEightDService {
   private async authorizeSave(tx: Prisma.TransactionClient, actor: SupplierEightDActor, record: SupplierEightDRecord) {
     if (!record.control.closedAt) {
       const c = record.control;
-      if (c.incomingSourceId && actor.accountType === 'INTERNAL' && c.collaboratorUserIds.includes(actor.id)
-        && await this.incomingCollaboratorEligible(tx, c.organizationId, actor.id)) return this.authorizeRead(tx, actor, record);
+      if (actor.accountType === 'INTERNAL' && actor.organizationId === c.organizationId) {
+        this.local(actor);
+        if (actor.id === record.problem.createdById || c.incomingSourceId && (
+          await this.feature(tx, c.organizationId, actor.id, 'supplier-incoming:issues:maintain') ||
+          c.collaboratorUserIds.includes(actor.id) && await this.incomingCollaboratorEligible(tx, c.organizationId, actor.id))) {
+          return this.authorizeRead(tx, actor, record);
+        }
+      }
       return this.authorizeReply(tx, actor, record);
     }
     this.local(actor); await this.authorizeRead(tx, actor, record);
@@ -1199,7 +1204,9 @@ export class SupplierEightDService {
       if (replay) {
         if (action === 'DEADLINES') await this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:deadlines');
         else if (action === 'COLLABORATORS') await this.authorizeSqe(tx, actor, record, 'supplier-quality:issues:work');
-        else if (action === 'SAVE' && (record.control.incomingSourceId || jsonObject(replay).closedAt !== null)) await this.authorizeSave(tx, actor, record);
+        else if (action === 'SAVE' && (record.control.incomingSourceId || jsonObject(replay).closedAt !== null
+          || !record.control.closedAt && record.instance.status === 'RUNNING' && !record.problem.archivedAt && record.problem.status !== 'ARCHIVED'
+          && !isClosureReviewNode(record.node))) await this.authorizeSave(tx, actor, record);
         else await this.authorizeReply(tx, actor, record);
         return replay as unknown as SupplierEightDReportDto;
       }

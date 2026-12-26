@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, Equals, IsArray, IsDefined, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, Validate, ValidateIf, ValidateNested, ValidatorConstraint, type ValidationArguments, type ValidatorConstraintInterface } from 'class-validator';
 import { ProblemIndexQueryDto, ProblemScopeQueryDto, ProcessFollowupQueryDto, PROBLEM_SORT_FIELDS } from './problem-index.dto.js';
 import { ProcessFollowupFiltersDto } from './process-followup-filter.dto.js';
+import { ProblemBoardFiltersDto } from './problem-board-filter.dto.js';
 
 export const PROBLEM_VIEW_COLUMNS = ['reportNumber', 'title', 'domainCode', 'problemType', 'status', 'severity', 'responsibleParty', 'ownerId', 'dueAt', 'updatedAt', 'processStage'] as const;
 type ProblemViewColumn = typeof PROBLEM_VIEW_COLUMNS[number];
@@ -13,6 +14,8 @@ export class ProblemSavedViewFiltersDto extends IntersectionType(
 ) {
   @ApiPropertyOptional({ type: ProcessFollowupFiltersDto }) @ValidateIf((_object, value) => value !== undefined) @IsObject() @ValidateNested() @Type(() => ProcessFollowupFiltersDto)
   processFollowupFilters?: ProcessFollowupFiltersDto;
+  @ApiPropertyOptional({ type: ProblemBoardFiltersDto }) @ValidateIf((_object, value) => value !== undefined) @IsObject() @ValidateNested() @Type(() => ProblemBoardFiltersDto)
+  boardFilters?: ProblemBoardFiltersDto;
 }
 
 export class ProblemSavedViewSortDto {
