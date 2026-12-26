@@ -6,9 +6,9 @@ import { ApiError } from '../../api/client';
 import { QmsLoading } from '../../components/QmsLoading';
 import { useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { LedgerRefreshAction, LedgerTable } from '../../ui/ledger';
-import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { usePhoneLayout } from '../../ui/usePhoneLayout';
 import { subscribeSessionSignals } from '../auth/session-invalidation';
+import { useFollowupDeletion } from '../problem-center/FollowupDeletion';
 import { IncomingError, incomingCalendarLabel, useIncomingLedger, useIncomingScope } from '../supplier-incoming/incomingUi';
 import { incomingUrl } from '../supplier-incoming/incomingRoutes';
 import { MaterialDefectFilters, ledgerStatuses, problemStatuses, severities, sourceLabels, typeLabels, useMaterialDefectFilters, type MaterialDefectView } from './material-defect-filters';
@@ -97,18 +97,18 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
   const { filters, setFilters, serialized } = useMaterialDefectFilters(view, organizationId);
   const [search, setSearch] = useState('');
   const [keyword, setKeyword] = useState('');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>();
   const [selected, setSelected] = useState<LedgerRow | Problem>();
-  const [selectedProblems, setSelectedProblems] = useState<Record<string, Problem>>({});
   const requestLeave = useNavigationGuard();
-  const parameters = new URLSearchParams({ sortDirection });
+  const { organization } = useIncomingScope();
+  const parameters = new URLSearchParams();
+  if (sortDirection) parameters.set('sortDirection', sortDirection);
   if (keyword) parameters.set('search', keyword);
   if (serialized) parameters.set('filters', serialized);
   const ledgerId = 'material-defects-' + view;
   const read = useIncomingLedger<LedgerRow | Problem>(ledgerId, base + '/' + view, organizationId, parameters, true);
   const denied = read.error instanceof ApiError && (read.error.status === 401 || read.error.status === 403);
   useEffect(() => { if (denied) setSelected(undefined); }, [denied]);
-  useEffect(() => { if (view !== 'eight-d' || denied) setSelectedProblems({}); }, [view, denied]);
   const open = (row: LedgerRow | Problem) => requestLeave(() => setSelected(row));
   const close = () => requestLeave(() => { setSelected(undefined); read.reload(); }, true);
   const saved = (keep = true) => {
@@ -121,14 +121,16 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
   const rows = read.data?.items ?? [];
   const batch = useMaterialDefectBatch({ rows, enabled: view === 'ledger' && !denied, organizationId, refreshing: read.loading,
     scope: JSON.stringify([view, organizationId, parameters.toString(), read.pagination.current, read.pagination.pageSize]), reload: read.reload });
-  const selectedProblemRows = Object.values(selectedProblems);
-  const visibleProblemRows = view === 'eight-d' ? rows.filter((row): row is Problem => 'sources' in row) : [];
-  const problemSelectionColumn = view === 'eight-d' ? ledgerSelectionColumn<LedgerRow | Problem>({
-    label: '选择',
-    all: { label: '选择当前页 8D 问题', checked: !!visibleProblemRows.length && visibleProblemRows.every(row => !!selectedProblems[row.id]), indeterminate: !!selectedProblemRows.length && selectedProblemRows.length < visibleProblemRows.length, disabled: read.loading || !visibleProblemRows.length, onChange: checked => setSelectedProblems(current => { const next = { ...current }; visibleProblemRows.forEach(row => { if (checked) next[row.id] = row; else delete next[row.id]; }); return next; }) },
-    row: row => ({ label: '选择 8D 问题 ' + ('sources' in row ? row.reportNumber : row.id), checked: !!selectedProblems[row.id], disabled: ! ('sources' in row), onChange: checked => { if (!('sources' in row)) return; setSelectedProblems(current => { const next = { ...current }; if (checked) next[row.id] = row; else delete next[row.id]; return next; }); } }),
-  }) : undefined;
-  const problemSelectionActions = selectedProblemRows.length ? <div className="qms-ledger__floating-actions" role="toolbar" aria-label="问题清单批量操作"><span role="status">已选 {selectedProblemRows.length} 条</span><Button onClick={() => setSelectedProblems({})}>取消选择</Button><span>批量流程动作请在对应 8D 工作区执行</span></div> : null;
+  const deletion = useFollowupDeletion<Problem>({
+    organizationId: view === 'eight-d' ? organization : undefined,
+    pageScope: JSON.stringify([organization, parameters.toString(), read.pagination.current, read.pagination.pageSize]),
+    rows: rows.filter((row): row is Problem => 'sources' in row), disabled: read.loading || !!read.error || !!selected,
+    itemFor: row => row.deletionEligible ? { id: row.id, expectedVersion: row.version } : undefined,
+    refreshList: read.reload, onDeleted: read.refreshAfterDelete,
+  });
+  const problemSelectionColumn = deletion.selectionColumn && { ...deletion.selectionColumn,
+    render: (value: unknown, row: LedgerRow | Problem) => 'sources' in row ? deletion.selectionColumn?.render(value, row) : null };
+  const sortOrder = sortDirection === 'asc' ? 'ascend' : sortDirection === 'desc' ? 'descend' : null;
   const rowKey = (row: LedgerRow | Problem) => 'sources' in row ? row.id : row.source + ':' + row.id;
   const columns = (header: (name: string) => ReactNode): TableColumnsType<LedgerRow | Problem> => {
     const materialColumns: TableColumnsType<LedgerRow | Problem> = [
@@ -137,7 +139,7 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
     ];
     if (view === 'ledger') return [
       { key: 'source', title: header('source'), width: 125, render: (_, row) => !('sources' in row) && <Tag>{typeLabels[row.source]}</Tag> },
-      { key: 'problemDate', title: header('problemDate'), width: 130, sorter: true, sortOrder: sortDirection === 'asc' ? 'ascend' : 'descend', render: (_, row) => !('sources' in row) && <span title={row.source === 'INCOMING' ? '来料登记日期' : '问题发生日期'}>{formatDate(row.problemDate)}</span> },
+      { key: 'problemDate', title: header('problemDate'), width: 130, sorter: true, sortOrder, render: (_, row) => !('sources' in row) && <span title={row.source === 'INCOMING' ? '来料登记日期' : '问题发生日期'}>{formatDate(row.problemDate)}</span> },
       { key: 'description', title: '不良描述', width: 255, align: 'left', ellipsis: true, render: (_, row) => !('sources' in row) && <button className="process-quality-detail-link" type="button" title={row.description ?? ''} onClick={() => open(row)}>{row.description || '查看不良详情'}</button> },
       ...materialColumns,
       { key: 'quantity', title: header('defectQuantity'), width: 120, render: (_, row) => !('sources' in row) && (row.defectQuantity ?? '—') },
@@ -163,33 +165,34 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
       { key: 'stage', title: header('stage'), width: 155, render: (_, row) => 'sources' in row && (row.stage ?? '—') },
       { key: 'owner', title: header('ownerName'), width: 130, render: (_, row) => 'sources' in row && (row.ownerName ?? '—') },
       { key: 'dueAt', title: header('dueAt'), width: 135, render: (_, row) => 'sources' in row && formatDate(row.dueAt) },
-      { key: 'updatedAt', title: '最近更新', width: 125, sorter: true, sortOrder: sortDirection === 'asc' ? 'ascend' : 'descend', render: (_, row) => formatDate(row.updatedAt) },
+      { key: 'updatedAt', title: '最近更新', width: 125, sorter: true, sortOrder, render: (_, row) => formatDate(row.updatedAt) },
     ];
   };
   return <>
     {batch.actions}{batch.feedback}{batch.dialog}
-    <MaterialDefectFilters view={view} applied={filters} onApply={next => requestLeave(() => { setFilters(next); read.resetPage(); })}>
+    <MaterialDefectFilters view={view} applied={filters} disabled={deletion.locked} onApply={next => requestLeave(() => { setFilters(next); read.resetPage(); })}>
       {(filter, header) => <LedgerTable<LedgerRow | Problem> compactHeaders compactLayout fillWidth pinnedHorizontalScroll className="process-quality-ledger" ledgerId={ledgerId}
         organizationId={organizationId} requiredColumnKeys={view === 'ledger' ? ['source', 'description'] : ['reportNumber', 'title']}
         defaultVisibleColumnKeys={view === 'ledger' ? ['source', 'problemDate', 'description', 'material', 'materialName', 'quantity', 'supplier', 'sqe', 'verification', 'status', 'eightD'] : undefined}
         insertNewColumnsBefore={[[ 'materialName', view === 'ledger' ? 'quantity' : 'supplier', true ]]}
         rowKey={rowKey} columns={columns(header).map(column => ({ align: 'center', ...column }))} dataSource={rows} selectionColumn={view === 'ledger' ? batch.selectionColumn : problemSelectionColumn}
         actionBar={<Space wrap>
-          <Input.Search className="material-defects-search" allowClear aria-label={view === 'ledger' ? '搜索物料不良台账' : '搜索物料不良问题清单'}
+          <Input.Search className="material-defects-search" allowClear disabled={deletion.locked} aria-label={view === 'ledger' ? '搜索物料不良台账' : '搜索物料不良问题清单'}
             placeholder={view === 'ledger' ? '项目号、原单、物料、供应商或不良描述' : '项目号、8D 编号、问题标题或描述'} value={search} maxLength={200}
             onChange={event => setSearch(event.target.value)} onSearch={value => requestLeave(() => { setKeyword(value.trim()); read.resetPage(); })} />
-          {filter}<LedgerRefreshAction loading={read.loading} onClick={() => requestLeave(read.reload)} />
+          {filter}<LedgerRefreshAction loading={read.loading || deletion.locked} onClick={() => requestLeave(() => { deletion.prepareRefresh(); read.reload(); })} />
         </Space>} loading={read.loading} pagination={false}
         toolbarContent={read.error ? undefined : <Pagination {...read.pagination} size="small" simple={phone} showQuickJumper={!phone}
-          disabled={read.loading || batch.locked} showTotal={total => `共 ${total} 条`} />}
+          disabled={read.loading || batch.locked || deletion.locked} showTotal={total => `共 ${total} 条`} />}
         onChange={(_, _filters, sorter, extra) => {
-          if (extra.action !== 'sort' || Array.isArray(sorter)) return;
-          requestLeave(() => { setSortDirection(sorter.order === 'ascend' ? 'asc' : 'desc'); read.resetPage(); });
+          if (deletion.locked || extra.action !== 'sort' || Array.isArray(sorter)) return;
+          requestLeave(() => { setSortDirection(sorter.order === 'ascend' ? 'asc' : sorter.order === 'descend' ? 'desc' : undefined); read.resetPage(); });
         }}
         bodyFallback={denied ? <Alert type="warning" showIcon title="暂无物料不良一元表访问权限" /> : read.error ? <IncomingError error={read.error} retry={read.reload} fallback="物料不良一元表加载失败" /> : undefined}
         locale={{ emptyText: read.loading ? null : <Empty description={keyword || serialized ? '未找到符合筛选条件的记录' : view === 'ledger' ? '暂无物料不良台账' : '暂无关联 8D'} /> }} />}
     </MaterialDefectFilters>
-    {problemSelectionActions}
+    {deletion.actions ? <div className="qms-ledger__floating-actions" role="toolbar" aria-label="问题清单批量操作">{deletion.actions}</div> : null}
+    {deletion.feedback}
     {selected && !denied && !('sources' in selected) && selected.source === 'INCOMING' ?
       <IncomingDetail key={selected.id} row={selected} organizationId={organizationId} onClose={close} onSaved={saved} onDenied={deniedDetail} />
       : selected && !denied ? <Drawer open title={'sources' in selected ? selected.reportNumber : '物料不良详情'} size="min(900px, 100vw)" onClose={close}

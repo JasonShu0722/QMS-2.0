@@ -1,6 +1,7 @@
 import { Button, Popover } from 'antd';
 import { Filter, X } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
+import './filter-popover.css';
 
 type FilterAnchor = RefObject<HTMLElement | undefined>;
 type FilterOption = readonly [value: string, label: string];
@@ -31,7 +32,8 @@ export function LedgerFilterPopover({ open, trigger, label, count, disabled, chi
     if (next && trigger.current) onOpen(trigger.current);
     else if (!next && open) onDismiss(false);
   }} afterOpenChange={next => { if (next) onFocus(); }} content={children} trigger="click" placement={placement} align={placement === 'bottomLeft' ? { overflow: { shiftX: true } } : undefined} destroyOnHidden>
-    <Button ref={trigger} aria-label={label} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} icon={<Filter size={14} />}>{label}{count ? ` ${count}` : ''}</Button>
+    <Button ref={trigger} aria-label={label} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} icon={<Filter size={14} />}
+      onKeyDown={event => { if (open && event.key === 'Escape') { event.stopPropagation(); onDismiss(true); } }}>{label}{count ? ` ${count}` : ''}</Button>
   </Popover>;
 }
 
@@ -50,10 +52,16 @@ export function LedgerFilterPanel({ anchor, trigger, label, title, closeLabel, c
   </div>;
 }
 
-export function LedgerFilterHeader({ 'aria-label': label, triggerLabel, active, expanded, disabled, onOpen, wrapTrigger }: {
+export function LedgerFilterHeader({ 'aria-label': label, triggerLabel, active, expanded, disabled, onOpen, onEscape, wrapTrigger }: {
   'aria-label': string; triggerLabel: string; active: boolean; expanded: boolean; disabled?: boolean; onOpen: (element: HTMLElement) => void;
+  onEscape?: () => void;
   wrapTrigger?: (button: ReactNode) => ReactNode;
 }) {
-  const button = <button type="button" aria-label={triggerLabel} aria-haspopup="dialog" aria-expanded={expanded} aria-pressed={active} disabled={disabled} onClick={event => { event.stopPropagation(); onOpen(event.currentTarget); }}><Filter size={13} aria-hidden="true" /></button>;
+  const button = <button type="button" aria-label={triggerLabel} aria-haspopup="dialog" aria-expanded={expanded} aria-pressed={active} disabled={disabled}
+    onKeyDown={event => {
+      if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+      if (expanded && onEscape && event.key === 'Escape') { event.stopPropagation(); onEscape(); }
+    }}
+    onClick={event => { event.stopPropagation(); onOpen(event.currentTarget); }}><Filter size={13} aria-hidden="true" /></button>;
   return <span aria-label={label} className="process-quality-filter-title"><span>{label}</span>{wrapTrigger ? wrapTrigger(button) : button}</span>;
 }

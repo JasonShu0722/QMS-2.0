@@ -22,7 +22,7 @@ export class MaterialAnalysisFileAdapter implements OnModuleInit {
   private async authorizeAndLock(tx: AdminTransaction, actor: FileActor, resource: FileResourceRef, action: FileResourceAction, resourceType: MaterialAnalysisFileType) {
     if (resource.resourceType !== resourceType || !isUUID(resource.resourceId) || actor.accountType !== 'INTERNAL') analysisError('FILE_RESOURCE_DENIED', 403);
     await assertActiveAuthentication(tx, actor);
-    const target = await tx.materialAnalysis.findUnique({ where: { id: resource.resourceId }, select: { organizationId: true } });
+    const target = await tx.materialAnalysis.findUnique({ where: { id: resource.resourceId, deletedAt: null }, select: { organizationId: true } });
     if (!target) analysisError('FILE_RESOURCE_DENIED', 403);
     const { organizationId } = target;
     await assertProblemWorkflowScope(tx, { ...actor, scopeOrganizationId: organizationId }, organizationId);

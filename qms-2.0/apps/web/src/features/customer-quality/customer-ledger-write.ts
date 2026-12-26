@@ -71,5 +71,5 @@ export function useCustomerLedgerWrite(onDenied: (cause: unknown) => void, expec
       throw cause;
     } finally { active.current = false; if (!signal.aborted) setBusy(false); }
   }
-  return { write, discard, busy, uncertain, signal: () => controller.current!.signal };
+  return { write, discard, busy, uncertain, isUncertain: () => unknown.current, signal: () => controller.current!.signal };
 }

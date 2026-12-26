@@ -69,7 +69,14 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     expect(second).toMatchObject({ faNumber, faOpen: true, version: first.version });
     const results = () => ledger.list(engineer, { ...new CustomerLedgerListDto(), search: faNumber }, true);
     await expect(results()).resolves.toMatchObject({ total: 1 });
-    await expect(ledger.failureAnalysisLifecycle(engineer, record.id, { action: 'CLOSE' }, randomUUID(), randomUUID())).resolves.toMatchObject({ faOpen: false, faNumber });
+    const staleClose = { action: 'CLOSE' as const, expectedVersion: record.version };
+    await expect(ledger.failureAnalysisLifecycle(engineer, record.id, staleClose, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CONCURRENCY_CONFLICT' } });
+    await expect(results()).resolves.toMatchObject({ total: 1 });
+    const stop = { action: 'CLOSE' as const, expectedVersion: first.version };
+    const stopKey = randomUUID();
+    const stopped = await ledger.failureAnalysisLifecycle(engineer, record.id, stop, randomUUID(), stopKey);
+    expect(stopped).toMatchObject({ faOpen: false, faNumber });
+    await expect(ledger.failureAnalysisLifecycle(engineer, record.id, stop, randomUUID(), stopKey)).resolves.toMatchObject({ version: stopped.version, faOpen: false });
     await expect(results()).resolves.toMatchObject({ total: 0 });
     await expect(open()).resolves.toMatchObject({ faOpen: true, faNumber });
     await expect(results()).resolves.toMatchObject({ total: 1 });

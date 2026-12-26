@@ -38,7 +38,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const code = isHttp && status < 500 ? safeErrorCode(exception) : undefined;
     const exposesValidationFields = status === HttpStatus.BAD_REQUEST
       || (status === HttpStatus.CONFLICT && code === 'FILE_REQUIRED_EVIDENCE');
+    const payload = isHttp && code === 'MATERIAL_ANALYSIS_ALREADY_ACTIVE' ? exception.getResponse() : undefined;
+    const requestNumber = typeof payload === 'object' && payload !== null && 'requestNumber' in payload && typeof payload.requestNumber === 'string'
+      && /^(?:ZX-MFA-[0-9]{8,12}|MFA-[A-Z0-9-]{1,64})$/.test(payload.requestNumber) ? payload.requestNumber : undefined;
     const message = status >= 500 ? '服务暂时不可用'
+      : requestNumber ? `该失效物料已有在办解析单（${requestNumber}）`
       : code ? PLATFORM_ERROR_MESSAGES[code] : '请求无法处理';
     const traceId = requestTraceId(host.switchToHttp().getRequest?.());
     response.setHeader('X-Request-Id', traceId);

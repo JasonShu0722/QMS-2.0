@@ -6,7 +6,7 @@ export const materialAnalysisStatuses = {
 
 const eventLabels: Record<string, string> = {
   CREATE: '创建解析单', ASSIGN: '配置跟进工程师', START: '开始解析', SUPPLEMENT: '补充资料', UPDATE: '保存解析进度',
-  CLAIM: '认领解析单', ACCEPT: '受理解析单', REJECT: '拒绝解析单', WITHDRAW: '撤回解析单', COMPLETE: '完成解析', TERMINATE: '终止解析',
+  CLAIM: '认领解析单', ACCEPT: '受理解析单', REJECT: '拒绝解析单', WITHDRAW: '撤回解析单', COMPLETE: '完成解析', TERMINATE: '终止解析', REOPEN: '重新打开解析单', DELETE: '删除解析单',
 };
 
 export function materialAnalysisEventLabel(action: string) {

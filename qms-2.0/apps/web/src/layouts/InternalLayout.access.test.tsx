@@ -284,15 +284,16 @@ it('uses only the current organization for a problem board URL containing a lega
 });
 
 it('opens a permitted route, then retires its access and navigation on revalidation', async () => {
+  let permissions = ownPermissions('problem-index:read');
   vi.mocked(apiRequest).mockImplementation(async request => {
     if (request.startsWith(`${indexApi}?`)) return result([]);
     if (request.startsWith('/api/v1/problem-views?')) return { items: [], total: 0 };
-    return ownPermissions('problem-index:read');
+    return permissions;
   });
   mount('/app/problem-center');
   expect(await screen.findByRole('heading', { name: '问题管理面板' })).toBeVisible();
   expect(menu().getByRole('link', { name: '问题管理面板' })).toHaveAttribute('aria-current', 'page');
-  vi.mocked(apiRequest).mockResolvedValue(ownPermissions());
+  permissions = ownPermissions();
   await act(async () => publishSessionSignal('revalidate'));
   expect(await screen.findByText('无权访问此页面')).toBeVisible();
   expect(screen.queryByRole('heading', { name: '问题管理面板' })).not.toBeInTheDocument();

@@ -10,6 +10,7 @@ import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { LedgerFilterCondition, LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
 import { CustomerLedgerDetail } from './customer-ledger-detail';
 import { CustomerFailureAnalysisDetail } from './CustomerFailureAnalysisDetail';
+import { CustomerAnalysisStopDialog, type CustomerAnalysisStopResult } from './CustomerAnalysisStopDialog';
 import { CustomerLedgerEditor } from './customer-ledger-editor';
 import { CustomerLedgerImportPanel } from './customer-ledger-import-panel';
 import { customerResponsibilityOptions, maintenanceTitles, responsibilityLabel, type LedgerCapabilities } from './customer-ledger-maintenance';
@@ -37,6 +38,8 @@ const registrationFilterKeys = Object.keys(ledgerFilterLabels) as FilterKey[];
 const analysisFilterKeys: FilterKey[] = ['customerId', 'componentCode', 'projectCode', 'occurredFrom', 'occurredTo', 'analysisUserId', 'analysisStatus', 'analysisFrom', 'analysisTo'];
 const analysisReadOnlyFilterKeys = analysisFilterKeys.filter(key => key !== 'analysisUserId');
 const dateFilters: FilterKey[] = ['occurredFrom', 'occurredTo', 'analysisFrom', 'analysisTo'];
+const canStopAnalysisRow = (row: LedgerItem, canEditClosed: boolean) => row.faOpen === true && !row.archived && row.legacyStatus !== 'ARCHIVED'
+  && (row.status !== 'CLOSED' || canEditClosed);
 
 async function readLedgerGrants(organizationId: string, signal?: AbortSignal) {
   const capabilities = await apiRequest<LedgerCapabilities>(scopedLedger(`${ledgerBase}/capabilities`, organizationId), { signal, cache: 'no-store' }, { handleForbiddenLocally: true });
@@ -92,6 +95,8 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
   const [selectedSources, setSelectedSources] = useState<LedgerItem[]>([]);
   const [issueOpen, setIssueOpen] = useState(false);
   const [batch, setBatch] = useState<{ stage: CustomerBatchStage; records: LedgerItem[]; single?: boolean }>();
+  const [stoppingAnalyses, setStoppingAnalyses] = useState<LedgerItem[]>();
+  const [stopResult, setStopResult] = useState<CustomerAnalysisStopResult>();
   const [existingSources, setExistingSources] = useState<LedgerItem[]>();
   const [notice, setNotice] = useState<{ text: string; problemId?: string }>();
   const [filterSource, setFilterSource] = useState<FilterKey | 'toolbar'>();
@@ -118,6 +123,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
     selectedId.current = undefined; setAccessLost(true); setAuthorized(false); setPermissions([]); setSession(undefined);
     setResult(undefined); setDetail(undefined); setDetailOpen(false); setCandidates(undefined); setCustomers(undefined); setCapabilities(undefined); setEditorOpen(false); setImportOpen(false);
     setSelectedSources([]); setIssueOpen(false); setBatch(undefined); setExistingSources(undefined); setNotice(undefined); setFilterSource(undefined); setIssued(undefined);
+    setStoppingAnalyses(undefined); setStopResult(undefined);
     setSearchDraft(''); setSearch(''); setError(cause); setDetailError(undefined); setPermissionError(undefined); setLoading(false); setDetailLoading(false);
   }, []);
   useEffect(() => {
@@ -143,6 +149,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
           selectedId.current = undefined;
           setDetail(undefined); setDetailOpen(false); setEditorOpen(false); setImportOpen(false);
           setSelectedSources([]); setIssueOpen(false); setBatch(undefined); setExistingSources(undefined);
+          setStoppingAnalyses(undefined); setStopResult(undefined);
           setIssued(undefined); setNotice(undefined); setDetailLoading(false);
           setCapabilities(undefined);
         }
@@ -329,8 +336,17 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
   const batchStages = (['RESPONSIBILITY', 'DISPOSITION', 'CLOSURE'] as Exclude<CustomerBatchStage, 'DELETE'>[]).filter(stage => !analysis && stages.includes(stage)
     && permissions.includes('customer-quality:complaints:write') && (stage !== 'CLOSURE' || permissions.includes('customer-quality:complaints:close')));
   const selectionLimit = 100;
-  const canSelect = analysis || canIssue || canDelete || canLink || batchStages.length > 0;
-  const busy = !!batch || !!existingSources || issueOpen;
+  const canStopAnalysis = analysis && stages.includes('ANALYSIS') && permissions.includes('customer-quality:complaints:write');
+  const canEditClosedAnalysis = permissions.includes('customer-quality:complaints:closed-edit');
+  useEffect(() => {
+    if (!analysis || !result) return;
+    const actionable = new Set(result.items.filter(row => canStopAnalysis && canStopAnalysisRow(row, canEditClosedAnalysis)).map(row => row.id));
+    setSelectedSources(current => {
+      const next = current.filter(row => actionable.has(row.id));
+      return next.length === current.length ? current : next;
+    });
+  }, [analysis, canEditClosedAnalysis, canStopAnalysis, result]);
+  const busy = !!batch || !!existingSources || !!stoppingAnalyses || issueOpen;
   function refreshAfterBatch(ids: string[], removed = false) {
     const affected = new Set(ids);
     setBatch(undefined); setExistingSources(undefined);
@@ -347,16 +363,20 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
     else setCapabilityRevision(current => current + 1);
   }
   const canRegister = !analysis && stages.includes('REGISTRATION') && permissions.includes('customer-quality:complaints:write');
-  const staleSelected = (result?.items ?? []).filter(row => selectedSources.some(source => source.id === row.id && source.version !== row.version));
-  const pageSources = result?.items ?? [];
-  const selectedIds = new Set(selectedSources.map(source => source.id));
+  const canStopRow = (row: LedgerItem) => canStopAnalysis && canStopAnalysisRow(row, canEditClosedAnalysis);
+  const pageSources = (result?.items ?? []).filter(row => !analysis || canStopRow(row));
+  const selectedAnalyses = analysis ? selectedSources.filter(row => pageSources.some(visible => visible.id === row.id)) : [];
+  const visibleSelection = analysis ? selectedAnalyses : selectedSources;
+  const staleSelected = (result?.items ?? []).filter(row => visibleSelection.some(source => source.id === row.id && source.version !== row.version));
+  const canSelect = canIssue || canDelete || canLink || batchStages.length > 0 || canStopAnalysis && pageSources.length > 0;
+  const selectedIds = new Set(visibleSelection.map(source => source.id));
   const selectedOnPage = pageSources.filter(row => selectedIds.has(row.id)).length;
-  const actionsDisabled = busy || filterOpen || loading || !!error || !!staleSelected.length;
+  const actionsDisabled = busy || revalidating || filterOpen || loading || !!error || !!staleSelected.length;
   const selectedArchived = selectedSources.some(row => row.archived || row.legacyStatus === 'ARCHIVED');
   const selectionColumn = canSelect ? ledgerSelectionColumn<LedgerItem>({
     label: '选择',
     all: {
-      label: '选择当前页客诉', checked: pageSources.length > 0 && selectedOnPage === pageSources.length,
+      label: analysis ? '选择当前页客诉解析' : '选择当前页客诉', checked: pageSources.length > 0 && selectedOnPage === pageSources.length,
       indeterminate: selectedOnPage > 0 && selectedOnPage < pageSources.length,
       disabled: busy || loading || !pageSources.length || (selectedOnPage === 0 && selectedSources.length >= selectionLimit),
       onChange: checked => setSelectedSources(current => {
@@ -368,8 +388,8 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
         return [...current, ...pageSources.filter(row => !currentIds.has(row.id)).slice(0, selectionLimit - current.length)];
       }),
     },
-    row: row => ({ label: `选择客诉 ${row.normalized.defectDescription ?? row.normalized.customerName ?? '待补正记录'}`, checked: selectedIds.has(row.id),
-      disabled: busy || loading || selectedSources.length >= selectionLimit && !selectedIds.has(row.id),
+    row: row => ({ label: analysis ? `选择客诉解析 ${row.faNumber ?? row.complaintNumber}` : `选择客诉 ${row.normalized.defectDescription ?? row.normalized.customerName ?? '待补正记录'}`, checked: selectedIds.has(row.id),
+      disabled: busy || loading || analysis && !canStopRow(row) || selectedSources.length >= selectionLimit && !selectedIds.has(row.id),
       onChange: checked => setSelectedSources(current => checked
         ? current.length >= selectionLimit || current.some(source => source.id === row.id) ? current : [...current, row]
         : current.filter(source => source.id !== row.id)),
@@ -424,11 +444,15 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
       <Link to={scopedLedger(`/app/customer-quality/problems?${new URLSearchParams({ search: issued.problem.reportNumber })}`, organizationId)}>在客诉问题跟进中查看</Link>
     </Space>} /> : null}
     {notice ? <Alert type="success" showIcon title={notice.text} action={notice.problemId ? <Link to={scopedLedger(`/app/problem-workspace/${notice.problemId}`, organizationId)}>查看 8D</Link> : undefined} /> : null}
+    {stopResult ? <Alert type={stopResult.failures.length ? 'warning' : 'success'} showIcon
+      title={`已停用 ${stopResult.stopped.length} 条客诉解析${stopResult.failures.length ? `，${stopResult.failures.length} 条未停用` : ''}`}
+      description={stopResult.failures.length ? <ul>{stopResult.failures.map(({ number, reason }) => <li key={number}>{number} · {reason}</li>)}</ul> : undefined} /> : null}
     {authorized ? <>
       <section className="process-quality-card process-quality-compact-ledger">
-        {canSelect && selectedSources.length > 0 ? <div className="qms-ledger__floating-actions" role="toolbar" aria-label="台账批量操作">
-          <span aria-live="polite">已选择 {selectedSources.length}/{selectionLimit} 条（跨页保留）</span>
+        {canSelect && visibleSelection.length > 0 ? <div className="qms-ledger__floating-actions" role="toolbar" aria-label="台账批量操作">
+          <span aria-live="polite">{analysis ? `已选择 ${selectedOnPage} 条` : `已选择 ${selectedSources.length}/${selectionLimit} 条（跨页保留）`}</span>
           <Button disabled={busy} onClick={() => requestLeave(() => setSelectedSources([]))}>取消选择</Button>
+          {canStopAnalysis && selectedAnalyses.length ? <Button disabled={actionsDisabled} onClick={() => requestLeave(() => { setStoppingAnalyses(selectedAnalyses); setStopResult(undefined); })}>批量停用客诉解析</Button> : null}
           {canLink ? <Button disabled={actionsDisabled || selectedArchived} onClick={() => requestLeave(() => setExistingSources(selectedSources))}>关联已有问题</Button> : null}
           {batchStages.map(stage => <Button key={stage} aria-label={`批量${stage === 'CLOSURE' ? '关闭跟进' : maintenanceTitles[stage]}`} disabled={actionsDisabled || selectedArchived || selectedSources.some(row => stage === 'CLOSURE' ? row.status !== 'FOLLOWING' || row.qualityEngineerId !== session?.userId : row.status === 'CLOSED' && !permissions.includes('customer-quality:complaints:closed-edit'))} onClick={() => requestLeave(() => setBatch({ stage, records: selectedSources }))}>{stage === 'CLOSURE' ? '关闭跟进' : maintenanceTitles[stage]}</Button>)}
           {canDelete ? <Button danger disabled={actionsDisabled} onClick={() => requestLeave(() => setBatch({ stage: 'DELETE', records: selectedSources }))}>删除所选</Button> : null}
@@ -443,7 +467,7 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
         <LedgerRefreshAction onClick={refresh} loading={loading} />
         {capabilityError ? <Button onClick={() => setCapabilityRevision(value => value + 1)}>重试操作权限</Button> : null}
         {engineerColumnVisible ? lookupRetry('重试工程师选项', candidateError) : null}
-        </div>} loading={loading && !!result} bodyFallback={loading && !result ? <div className="process-quality-loading"><Spin aria-label="加载客诉台账" /></div> : error ? <Button onClick={refresh}>重试台账读取</Button> : undefined} ledgerId={ledgerId} organizationId={targetOrganizationId} viewId={analysis ? view : `${view}:registration`} requiredColumnKeys={['defectDescription']} defaultVisibleColumnKeys={analysis ? analysisColumns : defaultColumns} insertNewColumnsBefore={[[ 'complaintNumber', 'occurredOn', true ], [ 'faNumber', 'occurredOn', true ]]} onResolvedVisibleColumnKeys={updateVisibleColumns} selectionColumn={selectionColumn} className="process-quality-ledger customer-ledger-table" tableLayout="fixed" rowKey="id" dataSource={result?.items ?? []} columns={visibleColumns.map(column => ({ ...column, align: column.key === 'defectDescription' ? 'left' : 'center' }))} locale={{ emptyText: <Empty description={analysis ? '暂无符合条件的客诉解析' : '权限范围内暂无符合条件的客诉'} /> }} pagination={{ current: page, pageSize, total: result?.total ?? 0, showTotal: total => <Typography.Text>共 {total} 条</Typography.Text>, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => requestLeave(() => { setPage(size === pageSize ? next : 1); setPageSize(size); }) }} />
+        </div>} loading={loading && !!result} bodyFallback={loading && !result ? <div className="process-quality-loading"><Spin aria-label="加载客诉台账" /></div> : error ? <Button onClick={refresh}>重试台账读取</Button> : undefined} ledgerId={ledgerId} organizationId={targetOrganizationId} viewId={analysis ? view : `${view}:registration`} requiredColumnKeys={['defectDescription']} defaultVisibleColumnKeys={analysis ? analysisColumns : defaultColumns} insertNewColumnsBefore={[[ 'complaintNumber', 'occurredOn', true ], [ 'faNumber', 'occurredOn', true ]]} onResolvedVisibleColumnKeys={updateVisibleColumns} selectionColumn={selectionColumn} className="process-quality-ledger customer-ledger-table" tableLayout="fixed" rowKey="id" dataSource={result?.items ?? []} columns={visibleColumns.map(column => ({ ...column, align: column.key === 'defectDescription' ? 'left' : 'center' }))} locale={{ emptyText: <Empty description={analysis ? '暂无符合条件的客诉解析' : '权限范围内暂无符合条件的客诉'} /> }} pagination={{ current: page, pageSize, total: result?.total ?? 0, showTotal: total => <Typography.Text>共 {total} 条</Typography.Text>, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], onChange: (next, size) => requestLeave(() => { if (analysis && (next !== page || size !== pageSize)) setSelectedSources([]); setPage(size === pageSize ? next : 1); setPageSize(size); }) }} />
       </section>
       <Drawer title={analysis ? '客诉解析详情' : '客诉详情'} open={detailOpen} onClose={() => requestLeave(clearDetail, true)} size="min(760px, 100vw)" destroyOnHidden classNames={{ header: 'process-quality-drawer-header' }} extra={<Space wrap><div ref={setHeaderActions} />{canDelete && detail ? <Button danger disabled={busy || detailLoading || !!detailError} onClick={() => requestLeave(() => setBatch({ stage: 'DELETE', records: [detail], single: true }))}>删除台账</Button> : null}</Space>}>
         {detailLoading && !detail ? <div className="process-quality-loading"><Spin aria-label="正在加载客诉详情" /></div> : null}<LedgerError cause={detailError} />
@@ -455,6 +479,9 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
       </Drawer>
       {editorOpen && canRegister ? <CustomerLedgerEditor organizationId={organizationId} canToggleAnalysis={stages.includes('ANALYSIS')} customers={customers} customerPickerFeedback={lookupRetry('重试客户选项', customerError) ?? (!hasCustomers ? <Spin size="small" aria-label="加载客户选项" /> : null)} onDenied={revoke} onClose={() => setEditorOpen(false)} onSaved={saved} refreshDetail={async () => undefined} /> : null}
       {importOpen && canRegister ? <CustomerLedgerImportPanel organizationId={organizationId} existing={result?.items ?? []} customers={customers} onDenied={revoke} onClose={() => setImportOpen(false)} onCommitted={() => setRevision(current => current + 1)} /> : null}
+      {stoppingAnalyses ? <CustomerAnalysisStopDialog records={stoppingAnalyses} organizationId={organizationId} allowed={canStopAnalysis && !revalidating} onDenied={actionDenied}
+        onClose={(stopped, uncertain) => { setStoppingAnalyses(undefined); if (stopped.length || uncertain) refreshAfterBatch(stopped, true); }}
+        onFinished={value => { setStoppingAnalyses(undefined); setStopResult(value); refreshAfterBatch(value.stopped, true); }} /> : null}
       {batch ? <CustomerLedgerBatchDialog {...batch} organizationId={organizationId} allowed={batch.stage === 'DELETE' ? canDelete : batchStages.includes(batch.stage)} onDenied={actionDenied} onClose={() => setBatch(undefined)}
         onRefresh={() => refreshAfterBatch(batch.records.map(row => row.id))}
         onSaved={ids => { setNotice({ text: `已${batch.stage === 'DELETE' ? '删除' : '更新'} ${ids.length} 条客诉` }); refreshAfterBatch(ids, batch.stage === 'DELETE'); }} /> : null}

@@ -39,6 +39,42 @@ test('an authorized internal user opens the unified ledger and independent analy
   await expect(page.getByRole('columnheader', { name: /物料编码/ })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '物料名称' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '明细' })).toHaveCount(0);
+  const dateHeader = page.getByRole('columnheader', { name: /问题日期/ });
+  const typeHeader = page.getByRole('columnheader', { name: /类型/ });
+  const headerBg = await typeHeader.evaluate(element => getComputedStyle(element).backgroundColor);
+  for (const [direction, ariaSort] of [['asc', 'ascending'], ['desc', 'descending'], [null, null]] as const) {
+    const request = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/v1/material-defects/ledger' && url.searchParams.get('sortDirection') === direction;
+    });
+    await dateHeader.click({ position: { x: 6, y: 10 } });
+    expect((await request).ok()).toBe(true);
+    await expect.poll(() => dateHeader.getAttribute('aria-sort')).toBe(ariaSort);
+    await expect.poll(() => dateHeader.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(headerBg);
+  }
+  const dateFilter = dateHeader.getByRole('button', { name: '按问题日期筛选' });
+  await dateFilter.press('Enter');
+  const datePanel = page.getByRole('dialog', { name: '台账筛选' });
+  await expect(datePanel).toBeVisible();
+  expect(await dateHeader.getAttribute('aria-sort')).toBeNull();
+  await page.keyboard.press('Escape');
+  await expect(datePanel).toBeHidden();
+  await expect(dateFilter).toBeFocused();
+  const assertFilterSpacing = async () => {
+    const anchor = page.getByRole('button', { name: '筛选', exact: true });
+    await anchor.click();
+    const panel = page.getByRole('dialog', { name: '台账筛选' });
+    const mode = panel.getByRole('combobox', { name: '匹配方式' });
+    await expect(mode).toBeFocused();
+    const labelBox = (await panel.getByText('匹配方式', { exact: true }).boundingBox())!;
+    const controlBox = (await mode.boundingBox())!;
+    expect(controlBox.x - labelBox.x - labelBox.width).toBeGreaterThanOrEqual(6);
+    await expect(panel.getByRole('button', { name: '应用筛选' })).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(anchor).toBeFocused();
+  };
+  await assertFilterSpacing();
   await row.getByRole('button', { name: description, exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText(description);
   await expect(page.getByRole('dialog').getByRole('button', { name: /发起物料解析|确认分析完成/ })).toHaveCount(0);
@@ -53,6 +89,7 @@ test('an authorized internal user opens the unified ledger and independent analy
   const columns = page.getByRole('button', { name: '列设置' });
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 });
+    await assertFilterSpacing();
     await expect(empty).toBeInViewport();
     await expect(total).toBeVisible();
     await expect(columns).toBeVisible();
@@ -144,7 +181,20 @@ test('the complaint switch controls visibility while preserving the original FA 
   await page.goto('/app/customer-quality');
   await page.getByRole('button', { name: '人工登记客诉' }).click();
   const registration = page.getByRole('dialog', { name: '人工登记客诉' });
-  await expect(registration.getByRole('switch', { name: '是否启动客诉解析' })).toHaveAttribute('aria-checked', 'false');
+  const registrationSwitch = registration.getByRole('switch', { name: '是否启动客诉解析' });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(registrationSwitch).toHaveAttribute('aria-checked', 'false');
+    const geometry = await registrationSwitch.evaluate(element => {
+      const track = element.getBoundingClientRect();
+      const field = element.parentElement!.getBoundingClientRect();
+      return { width: track.width, startGap: Math.abs(track.left - field.left), fieldWidth: field.width };
+    });
+    expect(geometry.width).toBeLessThan(72);
+    expect(geometry.width).toBeLessThan(geometry.fieldWidth);
+    expect(geometry.startGap).toBeLessThanOrEqual(4);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await registration.getByRole('button', { name: /取\s*消/ }).click();
   await page.goto('/app/customer-quality?complaintId=' + id);
   const rma = page.getByRole('dialog', { name: '客诉详情' });

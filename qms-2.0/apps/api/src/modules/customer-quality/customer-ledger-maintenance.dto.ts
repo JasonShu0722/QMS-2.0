@@ -31,6 +31,7 @@ export class CustomerFailureMaterialDto extends CustomerFailureMaterialWriteDto 
 export class CustomerFailureAnalysisLifecycleDto {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
   @ApiProperty({ enum: ['OPEN', 'CLOSE'] }) @IsIn(['OPEN', 'CLOSE']) action!: 'OPEN' | 'CLOSE';
+  @ApiPropertyOptional({ minimum: 1, maximum: 2147483646 }) @ValidateIf((_o, value) => value !== undefined) @IsInt() @Min(1) @Max(2147483646) expectedVersion?: number;
 }
 
 export class CustomerLedgerCapabilitiesDto {

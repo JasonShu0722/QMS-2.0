@@ -56,17 +56,17 @@
     }
   },
   "customer-ledger": {
-    "reviewedOn": "2026-12-25",
-    "reason": "#286 对照两类登记、相机及追溯码操作，更新登记弹窗的本地浏览器截图。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮保留客诉登记与原单入口，解析按钮调整见精调计划。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。",
+    "reviewedOn": "2026-12-26",
+    "reason": "#286 对照两类登记、相机及追溯码操作，更新登记弹窗的本地浏览器截图。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮保留客诉登记与原单入口，解析按钮调整见精调计划。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 #309 同步客诉解析的批量停用与原 FA 恢复路径。登记截图仍用于指示字段位置。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
-      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "7b34c2d5ae3de5058a61c651ece02b23fec94defb1205e5ef0812be2a7b8a7fe",
-      "apps/api/src/modules/customer-quality/customer-complaint-ledger.service.ts": "2acf4cfb8834e7d63dce468eecb51268ce5009d75856d892c746db50ec1e6f4d",
+      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "91ec05c74edb54de9e6fd4ec410711aa9ad0e0fb4aa04b402f8c334bfbbda451",
+      "apps/api/src/modules/customer-quality/customer-complaint-ledger.service.ts": "0cd61a62f5e717676662114c5a6047a0a78904c53755be8fc8ed85335e158b20",
       "apps/web/src/features/attachments/AttachmentCameraDialog.tsx": "3815da1725437b7832c552c7557dec7df347cb339d149a833d30012eb1063713",
       "apps/web/src/features/attachments/useAttachmentStaging.ts": "acbde225daf2256d3b4e640a3f2b5a29a24a518f9d7e95d2e29e149c16d8ea11",
       "apps/web/src/features/process-quality/ProcessTraceScanner.tsx": "e2940228b814ca2b36ba68c35d99248ef0814bf7e1c538674cbd32933ee01347",
-      "apps/web/src/features/customer-quality/customer-ledger-editor.tsx": "8734af9469da0b350fc860eb53ebb5dff0034f8f550d30bad20f6b43ec114509",
+      "apps/web/src/features/customer-quality/customer-ledger-editor.tsx": "f95deca57d8cd223f631c43cfc332c048e8b4cd5170cd3f2d0863cfdaa99e625",
       "apps/web/src/features/imports/LedgerTemplate.tsx": "55de0a0d19728c8e8d2822e2bb6d210e12c54d3816590d686478dc9685ce0d28",
       "apps/web/src/features/imports/ledger-sheet.ts": "fec7d3262dbcee23483921a5539a8b8810ccd617e59baebd6ab2cc7cec0ba2f8",
       "apps/web/src/features/customer-quality/customer-ledger-import-panel.tsx": "3b34d07c0c14dc90b990737486d1b98ba74da76b8d722ef2f761d916da2cb177",
@@ -74,14 +74,14 @@
     }
   },
   "customer-followup": {
-    "reviewedOn": "2026-12-25",
-    "reason": "V0.0.104 首轮复核入口、代表步骤和脱敏截图。#282 复核：台账目标组织重验不改变问题跟进入口与步骤。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮供应商导航退役与重排保留本指南所用入口和操作。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。",
+    "reviewedOn": "2026-12-26",
+    "reason": "V0.0.104 首轮复核入口、代表步骤和脱敏截图。#282 复核：台账目标组织重验不改变问题跟进入口与步骤。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮供应商导航退役与重排保留本指南所用入口和操作。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 #309 核对客诉解析清单的独立停用动作，客诉 8D 发单和跟进步骤沿用原指引。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
       "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "e1f5eb5e50bb03f87af57e4aedae82d0c52e18525172b9d9dccd55c6413980d1",
       "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "23d908c96248bff2b028a2b3cab968d7638b56ad2ebab7b69bcec47c5fd860b4",
-      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "7b34c2d5ae3de5058a61c651ece02b23fec94defb1205e5ef0812be2a7b8a7fe",
+      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "91ec05c74edb54de9e6fd4ec410711aa9ad0e0fb4aa04b402f8c334bfbbda451",
       "apps/api/src/modules/customer-quality/customer-eight-d.service.ts": "0621016f3d8c9c94855a16e87b8f5ef0d2151ea01ffbb74fa994e143458d72da"
     }
   }

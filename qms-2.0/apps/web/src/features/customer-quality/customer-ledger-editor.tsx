@@ -327,8 +327,8 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     {writer.uncertain ? <Alert type="warning" showIcon title="上次保存结果未知，原请求已锁定；重试会使用同一幂等键及原文，不会另建一条。" /> : null}
     <fieldset disabled={locked} className="customer-ledger-form customer-ledger-editor-grid">
       {renderField(['complaintType', '客诉类型'])}
-      {!record ? field('faOpen', '是否启动客诉解析', <Switch aria-label="是否启动客诉解析" checked={faOpen} disabled={locked || !canToggleAnalysis}
-        onChange={enabled => { setFaOpen(enabled); markDirty(); }} />) : null}
+      {!record ? field('faOpen', '是否启动客诉解析', <div className="customer-ledger-editor-toggle"><Switch aria-label="是否启动客诉解析" checked={faOpen} disabled={locked || !canToggleAnalysis}
+        onChange={enabled => { setFaOpen(enabled); markDirty(); }} /></div>) : null}
       {field('customerName', '客户', <Select aria-label="客户" aria-required={!record || undefined} aria-invalid={submitted && requirementErrors.has('customerName') || undefined}
         allowClear disabled={locked} placeholder="搜索客户名称或编码" value={selectedCustomer}
         options={customerOptions} showSearch={{ optionFilterProp: 'search' }} virtual={false}

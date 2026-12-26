@@ -76,6 +76,7 @@ export const PERMISSION_CATALOG: Group[] = [
       operation('material-analysis:requests:create', '发起物料解析'),
       operation('material-analysis:requests:assign', '配置物料解析跟进工程师'),
       operation('material-analysis:requests:handle', '办理物料解析'),
+      operation('material-analysis:requests:delete', '删除物料解析单'),
     ] },
     { key: 'key-material-inspection', name: '重点物料检查', status: 'active', operations: [
       operation('supplier-incoming:key-materials:read', '查看重点物料检查'),

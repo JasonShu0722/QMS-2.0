@@ -1,0 +1,43 @@
+.material-analysis-filter {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.material-analysis-filter-rows {
+  max-block-size: min(45dvh, 330px);
+  overflow: auto;
+  padding: 3px;
+  margin: -3px;
+}
+
+.material-analysis-filter-rows .process-quality-filter-row > * { min-width: 0; }
+.material-analysis-filter-reference .supplier-reference-select { flex: 1; min-width: 0; }
+.material-analysis-filter-reference .ant-select { width: 100%; }
+.material-analysis-filter-reference > .ant-btn { flex-shrink: 0; }
+
+.material-analysis-detail {
+  --qms-detail-label-width: 7em;
+  min-width: 0;
+}
+
+.material-analysis-detail .qms-detail-fields dd,
+.material-analysis-history-reason { white-space: pre-wrap; }
+
+.material-analysis-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  align-items: start;
+  gap: 8px;
+  margin-block-start: 8px;
+}
+
+.material-analysis-editor .ant-form-item { min-width: 0; margin: 0; }
+.material-analysis-editor .ant-input-number { width: 100%; }
+.material-analysis-editor-wide { grid-column: 1 / -1; }
+.material-analysis-attachments { display: grid; gap: 8px; }
+.material-analysis-editor-actions { margin-block-start: 8px; }
+.material-analysis-history { table-layout: fixed; }
+.material-analysis-history th:first-child { width: 24%; }
+.material-analysis-history th:last-child { width: 20%; }
