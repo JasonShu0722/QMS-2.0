@@ -257,6 +257,11 @@ describe('process 8D issue owner post-source boundary (no database)', () => {
       assertOwnerAssignment: async () => { events.push(afterSource ? 'late assignment' : 'early assignment');
         if (afterSource && state === 'ASSIGNMENT') throw Object.assign(new Error('expired'), { status: 403 }); },
       eligibleWorker: async () => { events.push(afterSource ? 'late work' : 'early work'); return !(afterSource && state === 'WORK'); },
+      feature: async (_transaction: unknown, organizationId: string, userId: string, permission: string) => {
+        expect([organizationId, userId, permission]).toEqual([actor.organizationId, ownerUserId, 'workflow:act']);
+        events.push(afterSource ? 'late workflow permission' : 'early workflow permission');
+        return true;
+      },
       domainIssues: { issue: async (_command: unknown, adapters: { authorize: (tx: unknown, command: unknown, replay: boolean) => Promise<void>; bindWorkflow: (tx: unknown, binding: unknown) => Promise<unknown> }) => {
         await adapters.authorize(tx, {}, false); events.push('source resolved'); afterSource = true;
         await adapters.bindWorkflow(tx, { organizationId: actor.organizationId, problemIndexId: randomUUID(), expectedProblemVersion: 1 }); return {};
@@ -265,7 +270,7 @@ describe('process 8D issue owner post-source boundary (no database)', () => {
     }) as ProcessEightDService;
     const result = service.issue(actor as never, { sources: [{ defectId, expectedVersion: 1 }], ownerUserId, responsibleSectionDepartmentId, severity: 'LOW', processBoardCode: '0', issueTitle: 'Mock boundary',
       sourceConfirmations: [{ defectId, relatedProblemIds: [], recurrence: 'NOT_RECURRENCE' }] }, randomUUID(), randomUUID());
-    if (state === 'VALID') { await result; expect(events.slice(-5)).toEqual(['source resolved', 'lock owner', 'late assignment', 'late work', 'runtime']); }
+    if (state === 'VALID') { await result; expect(events.slice(-6)).toEqual(['source resolved', 'lock owner', 'late assignment', 'late work', 'late workflow permission', 'runtime']); }
     else { await expect(result).rejects.toMatchObject({ status: 403 }); expect(events).not.toContain('runtime'); }
   });
 });

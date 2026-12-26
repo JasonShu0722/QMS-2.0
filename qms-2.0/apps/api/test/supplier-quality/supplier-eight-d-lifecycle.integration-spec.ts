@@ -294,9 +294,16 @@ describe('supplier 8D actual domain lifecycle / HTTP / PostgreSQL', () => {
     await f.http(f.vendor.cookie, 'post', `${f.portal}/submit`, f.version(current)).expect(400);
   }, 30_000);
 
-  it('legacy INTERNAL controlled mode permits only its assigned internal responder, not arbitrary problem writers', async () => {
+  it('allows the original issuer to edit legacy INTERNAL content and reserves response actions for the assigned responder', async () => {
     const f = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
-    await f.http(f.sqe.cookie, 'put', f.prefix, { ...f.version(f.issued), document: supplierEightDDocument() }).expect(403);
+    const document = supplierEightDDocument();
+    document.closureSummary = 'Updated by the original issuer';
+    const saved = (await f.http(f.sqe.cookie, 'put', f.prefix, { ...f.version(f.issued), document }).expect(200)).body;
+    expect(saved.document.closureSummary).toBe(document.closureSummary);
+    const input = { ...f.version(saved), document: supplierEightDDocument() };
+    await f.http(f.manager.cookie, 'put', f.prefix, input).expect(403);
+    await f.http(f.sqe.cookie, 'post', `${f.prefix}/analysis-complete`, { ...f.version(saved), submissionDueAt: '2026-11-03T00:00:00Z' }).expect(403);
+    await f.http(f.sqe.cookie, 'post', `${f.prefix}/submit`, f.version(saved)).expect(403);
     const submitted = await submit(f);
     const revision = await f.db.supplierResponseRevision.findUniqueOrThrow({ where: { id: submitted.submittedRevisionId } });
     expect(revision.submittedById).toBe(f.outsider.actor.id);

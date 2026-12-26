@@ -604,7 +604,18 @@ describe('process 8D real domain transactions with managed workflow configuratio
     const instance = await prisma.workflowInstance.findUniqueOrThrow({ where: { id: model.instanceId } });
     expect(instance.workflowVersionId).not.toBe(legacy.workflowVersionId);
     expect(await service.binding(f.issuer.actor)).toEqual(legacy);
-    await expect(service.save(f.issuer.actor, id, { expectedVersion: 1, document: f.draft() }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    const document = { ...f.draft(), closureSummary: '发单人维护报告正文' };
+    const saved = await service.save(f.issuer.actor, id, { expectedVersion: model.version, document }, randomUUID(), randomUUID());
+    expect(saved).toMatchObject({ document: { closureSummary: document.closureSummary }, status: model.status,
+      instanceVersion: model.instanceVersion, analysisCompletedAt: null, version: 2, contentVersion: 2 });
+    expect(saved.allowedActions).toContain('save');
+    expect(saved.allowedActions).not.toContain('analysis-complete');
+    expect(saved.allowedActions).not.toContain('submit');
+    await expect(service.save(f.collaborator.actor, id, { expectedVersion: saved.version, document }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    await expect(service.analysisComplete(f.issuer.actor, id, { expectedVersion: saved.version, submissionDueAt: new Date('2026-11-10T00:00:00Z') }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    await expect(service.submit(f.issuer.actor, id, { expectedVersion: saved.version }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    expect(await f.read(id)).toMatchObject({ document: { closureSummary: document.closureSummary }, version: saved.version,
+      contentVersion: saved.contentVersion, analysisCompletedAt: null });
   }, 120_000);
 
   it('shows real 8D link and unlink actions in the capped defect update timeline', async () => {

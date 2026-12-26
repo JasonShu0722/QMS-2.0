@@ -58,12 +58,14 @@ it('creates a pending analysis from a saved customer material without supplier o
     <MaterialAnalysisSourceActions sourceDomain="CUSTOMER" sourceId={sourceId} materialId={previousId} organizationId={organizationId} />
   </ConfigProvider></LanguageProvider></MemoryRouter>);
   const create = await screen.findByRole('button', { name: '发起物料解析' });
-  await waitFor(() => expect(create).toBeEnabled());
-  fireEvent.click(create);
   await waitFor(() => {
-    const request = vi.mocked(apiRequest).mock.calls.find(([path, options]) => path === endpoint && options?.method === 'POST');
-    expect(JSON.parse(String(request?.[1]?.body))).toEqual({ sourceDomain: 'CUSTOMER', sourceId, materialId: previousId, organizationId, sourceVersion: 3 });
+    expect(create).toBeEnabled();
+    expect(create).not.toHaveClass('ant-btn-loading');
   });
+  fireEvent.click(create);
+  await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path, options]) => path === endpoint && options?.method === 'POST')).toBe(true));
+  const request = vi.mocked(apiRequest).mock.calls.find(([path, options]) => path === endpoint && options?.method === 'POST');
+  expect(JSON.parse(String(request?.[1]?.body))).toEqual({ sourceDomain: 'CUSTOMER', sourceId, materialId: previousId, organizationId, sourceVersion: 3 });
   expect(await screen.findByRole('link', { name: '查看解析 ZX-MFA-20260001' })).toHaveAttribute('href', expect.stringContaining('id=next-analysis'));
   expect(screen.getByText('待受理')).toBeVisible();
   expect(screen.getByRole('button', { name: '发起物料解析' })).toBeDisabled();
@@ -86,10 +88,13 @@ it('submits only the selected process material directly from its row', async () 
       materials={[{ id: 'first', materialCode: 'CAP-01' }, { id: 'second', materialCode: 'CAP-02' }]} />
   </ConfigProvider></LanguageProvider></MemoryRouter>);
   const create = await screen.findByRole('button', { name: '发起物料解析 CAP-02' });
-  await waitFor(() => expect(create).toBeEnabled());
+  await waitFor(() => {
+    expect(create).toBeEnabled();
+    expect(create).not.toHaveClass('ant-btn-loading');
+  });
   fireEvent.click(create);
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path, options]) => path === endpoint &&
-    JSON.parse(String(options?.body)).materialId === 'second')).toBe(true));
+    options?.method === 'POST' && JSON.parse(String(options.body)).materialId === 'second')).toBe(true));
 });
 
 it('never queries or starts an analysis from incoming defects', () => {
