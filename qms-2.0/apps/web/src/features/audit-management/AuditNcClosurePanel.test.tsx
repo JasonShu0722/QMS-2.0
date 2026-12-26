@@ -43,6 +43,22 @@ it('keeps the closure action unavailable before independent verification', async
   expect(screen.queryByRole('button', { name: '关闭整改' })).not.toBeInTheDocument();
 });
 
+it('shows the audit severity and the existence of a formal issue without exposing the internal identifier', async () => {
+  const relatedIssueId = '16720ef9-6961-48ca-88f7-568881d893ab';
+  vi.mocked(apiRequest).mockImplementation(async path => String(path).endsWith('/ncs')
+    ? [{ ...openNc, problem_index_id: relatedIssueId }, { ...openNc, id: 'nc-2', severity: 'UNKNOWN_SEVERITY', status: 'UNKNOWN_STATUS' }]
+    : { organizationId: 'org-1', permissions: ['audit-management:write'] });
+  render(<AuditNcClosurePanel />);
+  fireEvent.change(screen.getByLabelText('整改审核执行 ID'), { target: { value: 'execution-1' } });
+  fireEvent.click(screen.getByRole('button', { name: '查看整改记录' }));
+  expect(await screen.findByText('严重不符合')).toBeVisible();
+  expect(screen.getByText('已登记正式问题')).toBeVisible();
+  expect(screen.getByText('严重度未识别')).toBeVisible();
+  expect(screen.getByText('状态未识别')).toBeVisible();
+  expect(document.body.textContent).not.toContain(relatedIssueId);
+  expect(document.body.textContent).not.toMatch(/UNKNOWN_SEVERITY|UNKNOWN_STATUS/);
+});
+
 it('offers replacement only for the assigned finding with a deleted responsible user', async () => {
   const affected = { ...openNc, status: 'ASSIGNED', assignee_user_id: 'deleted-handler', assignee_deleted: true, version: 2 };
   const ordinary = { ...affected, id: 'nc-2', assignee_user_id: 'active-handler', assignee_deleted: false };

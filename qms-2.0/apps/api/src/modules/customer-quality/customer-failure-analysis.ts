@@ -7,6 +7,7 @@ const operationLabels: Record<string, string> = {
   ANALYSIS: '更新客诉解析', RESPONSIBILITY: '更新责任判定', DISPOSITION: '更新旧件处置',
   RECEIVING: '更新收件信息', RECEIPT: '更新收件信息', REGISTRATION: '更新客诉登记',
   UPDATE: '更新客诉登记', SUPPLEMENT: '补充客诉登记',
+  ENGINEER_ASSIGNMENT: '指派跟进工程师', ENGINEER_REASSIGNMENT: '变更跟进工程师', STALE_ENGINEER_HANDOFF: '交接原跟进工程师',
 };
 
 const responsibilityLabels: Record<string, string> = {

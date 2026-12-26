@@ -5,6 +5,7 @@ import type { components } from '@qms/contracts';
 import { ApiError, apiRequest, csrfToken, getSession, safeAccountError } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { readOrganizationPermissions } from '../navigation/organization-permissions';
+import { auditSeverityLabels } from './audit-severity';
 
 type AuditNc = components['schemas']['AuditNcResponseDto'];
 type Action = 'assign' | 'response' | 'verify' | 'close';
@@ -96,7 +97,7 @@ export function AuditNcClosurePanel() {
     <Space.Compact className="audit-management-lookup"><Input aria-label="整改审核执行 ID" value={executionInput} onChange={(event) => setExecutionInput(event.target.value)} placeholder="输入审核执行 ID" /><Button onClick={lookup} loading={loading} disabled={busy || !executionInput.trim()}>查看整改记录</Button></Space.Compact>
     {error ? <Alert type={error instanceof ApiError && error.status === 403 ? 'warning' : 'error'} showIcon title={error instanceof ApiError ? safeAccountError(error) : '整改记录加载或操作失败'} action={executionId ? <Button disabled={busy} onClick={refresh}>刷新记录</Button> : undefined} /> : null}
     {loading ? <Spin /> : items ? <RecordList items={items} itemKey={item => item.id} empty={<Empty description="该执行暂无整改记录" />} renderItem={(item) => <>
-      <RecordListDetails title={<Space><Typography.Text strong>{item.severity}</Typography.Text><Tag>{statusLabels[item.status] ?? item.status}</Tag></Space>} description={<Space orientation="vertical"><span>期限：{new Date(item.due_at).toLocaleString()}</span>{item.response ? <span>整改回复：{item.response}</span> : null}{item.verification_note ? <span>验证结论：{item.verification_note}</span> : null}{item.problem_index_id ? <span>正式问题：{item.problem_index_id}</span> : null}</Space>} />
+      <RecordListDetails title={<Space><Typography.Text strong>{Object.hasOwn(auditSeverityLabels, item.severity) ? auditSeverityLabels[item.severity as keyof typeof auditSeverityLabels] : '严重度未识别'}</Typography.Text><Tag>{Object.hasOwn(statusLabels, item.status) ? statusLabels[item.status] : '状态未识别'}</Tag></Space>} description={<Space orientation="vertical"><span>期限：{new Date(item.due_at).toLocaleString()}</span>{item.response ? <span>整改回复：{item.response}</span> : null}{item.verification_note ? <span>验证结论：{item.verification_note}</span> : null}{item.problem_index_id ? <span>已登记正式问题</span> : null}</Space>} />
       <RecordListActions>{canWrite ? [
       ...(['OPEN', 'REJECTED'].includes(item.status) || item.status === 'ASSIGNED' && item.assignee_deleted
         ? [<Button key="assign" onClick={() => open('assign', item)}>{item.assignee_deleted ? '重新分派整改' : '分派整改'}</Button>] : []),

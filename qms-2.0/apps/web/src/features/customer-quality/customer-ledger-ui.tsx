@@ -13,6 +13,11 @@ export const customerAnalysisPath = '/app/customer-quality/analyses';
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const scopedLedger = (path: string, organizationId?: string) => organizationId ? `${path}${path.includes('?') ? '&' : '?'}organizationId=${encodeURIComponent(organizationId)}` : path;
 export const candidateLabel = (candidate: LedgerCandidate) => personLabel(candidate, true);
+export const followUpEngineerLabel = (record: LedgerItem, candidates: LedgerCandidate[]) => {
+  if (!record.qualityEngineerId) return '待分配';
+  const candidate = candidates.find(item => item.userId === record.qualityEngineerId && item.assignmentId === record.qualityEngineerAssignmentId);
+  return candidate?.fullName?.trim() || '原跟进人（姓名或任职待核对）';
+};
 export const typeLabel = (value: string | null) => value === 'ZERO_KM' ? '零公里' : value === 'AFTER_SALES' ? '售后' : '待补正';
 export const analysisStatusChoices = [['PENDING', '待解析'], ['IN_PROGRESS', '解析中'], ['COMPLETED', '解析完成']] as const;
 export const analysisStatusLabel = (value: string | null | undefined) => analysisStatusChoices.find(([status]) => status === value)?.[1] ?? '待解析';
@@ -24,7 +29,8 @@ export function ledgerProjectLabel(record: LedgerItem) {
 export function ledgerBarcodes(record: LedgerItem) {
   return record.normalized.barcodes ?? (record.normalized.barcode ? [record.normalized.barcode] : []);
 }
-export type LedgerConflict = { field: string; before: unknown; latest: unknown; local: unknown };
+type ConflictSide = 'before' | 'latest' | 'local';
+export type LedgerConflict = { field: string; before: unknown; latest: unknown; local: unknown; labels?: Partial<Record<ConflictSide, string>> };
 export function ledgerChanges<T extends object>(before: T, draft: T): Partial<T> {
   return Object.fromEntries((Object.keys(draft) as (keyof T)[]).filter(key => rawText(draft[key]) !== rawText(before[key])).map(key => [key, draft[key]])) as Partial<T>;
 }
@@ -33,11 +39,30 @@ export function ledgerConflicts<T extends object>(before: T, draft: T, latest: T
     .filter(key => rawText(before[key]) !== rawText(latest[key]) && rawText(draft[key]) !== rawText(latest[key]))
     .map(key => ({ field: String(key), before: before[key], latest: latest[key], local: draft[key] }));
 }
+const conflictLabels: Record<string, string> = {
+  investigation: '调查情况', courierNumber: '快递单号', receivedOn: '收件日期', customerId: '关联客户',
+  analysisUserId: '解析人员', analysisNotes: '分析内容', analysisCompletedOn: '解析完成日期', analysisStatus: '解析状态',
+  analysisPriority: '解析优先级', analysisDueOn: '要求完成日期', pcbaNumber: 'PCBA 编号', materialCode: '失效料号',
+  supplierProfileId: '供应商', responsibilityCategory: '责任类型', responsibleDepartmentId: '责任部门',
+  dispositionNote: '旧件处置意见', dispositionPlan: '旧件处置方案', returnedOn: '故障件退库日期',
+};
+const responsibilityLabels: Record<string, string> = { MATERIAL: '物料', OPERATION: '作业', EQUIPMENT: '设备', PROCESS: '工艺', DESIGN: '设计',
+  NTF: 'NTF', FALSE_POSITIVE: 'NTF', CUSTOMER: '客户责任', OTHER: '其他', PENDING_ANALYSIS: '待分析' };
+const unavailableReferenceLabels = { before: '原选项名称不可用', latest: '服务器选项名称不可用', local: '本地选项名称不可用' };
+function conflictValue(conflict: LedgerConflict, side: ConflictSide) {
+  const { field } = conflict;
+  const text = rawText(conflict[side]);
+  if (!text) return '（空）';
+  if (field === 'analysisStatus') return analysisStatusLabel(text);
+  if (field === 'analysisPriority') return text === 'NORMAL' ? '普通' : text === 'URGENT' ? '紧急' : '优先级待核对';
+  if (field === 'complaintType') return typeLabel(text);
+  if (field === 'responsibilityCategory') return Object.hasOwn(responsibilityLabels, text) ? responsibilityLabels[text] : '责任类型待核对';
+  if (['customerId', 'analysisUserId', 'supplierProfileId', 'responsibleDepartmentId'].includes(field)) return conflict.labels?.[side]?.trim() || unavailableReferenceLabels[side];
+  return ledgerFields.some(([key]) => key === field) || Object.hasOwn(conflictLabels, field) ? text : '请核对原单';
+}
 export function LedgerConflicts({ conflicts, confirmed, onConfirm, disabled }: { conflicts: LedgerConflict[]; confirmed: boolean; onConfirm: (value: boolean) => void; disabled: boolean }) {
   if (!conflicts.length) return null;
-  const labels: Record<string, string> = { investigation: '调查情况', courierNumber: '快递单号', receivedOn: '收件日期', customerId: '关联客户', qualityEngineerAssignmentId: '实际跟进质量工程师', faOpen: '是否启动客诉解析', analysisStatus: '解析状态' };
-  const display = (field: string, value: unknown) => field === 'faOpen' ? value ? '是' : '否' : field === 'analysisStatus' ? analysisStatusLabel(rawText(value)) : rawText(value) || '（空）';
-  return <section aria-label="字段冲突核对"><Alert type="warning" title="同一字段已被修改，请核对原值、服务器新值及本地草稿后明确确认。" /><dl className="customer-ledger-facts">{conflicts.map(conflict => <div key={conflict.field}><dt>{ledgerFields.find(([key]) => key === conflict.field)?.[1] ?? labels[conflict.field] ?? conflict.field}</dt><dd className="customer-ledger-raw"><div>原：{display(conflict.field, conflict.before)}</div><div>服务器：{display(conflict.field, conflict.latest)}</div><div>本地：{display(conflict.field, conflict.local)}</div></dd></div>)}</dl><label><input type="checkbox" aria-label="确认保留本地冲突值" checked={confirmed} disabled={disabled} onChange={event => onConfirm(event.target.checked)} />确认保留本地冲突值</label></section>;
+  return <section aria-label="字段冲突核对"><Alert type="warning" title="同一字段已被修改，请核对原值、服务器新值及本地草稿后明确确认。" /><dl className="customer-ledger-facts">{conflicts.map(conflict => <div key={conflict.field}><dt>{ledgerFields.find(([key]) => key === conflict.field)?.[1] ?? (Object.hasOwn(conflictLabels, conflict.field) ? conflictLabels[conflict.field] : '客诉信息')}</dt><dd className="customer-ledger-raw"><div>原：{conflictValue(conflict, 'before')}</div><div>服务器：{conflictValue(conflict, 'latest')}</div><div>本地：{conflictValue(conflict, 'local')}</div></dd></div>)}</dl><label><input type="checkbox" aria-label="确认保留本地冲突值" checked={confirmed} disabled={disabled} onChange={event => onConfirm(event.target.checked)} />确认保留本地冲突值</label></section>;
 }
 const warningLabels: Record<string, string> = {
   INVALID_VALUE: '格式无效，规范值为空（不参与计算）', BEFORE_PRODUCTION: '发生日期早于生产日期，不计算服务月数 / MIS',
@@ -50,6 +75,7 @@ const warningLabels: Record<string, string> = {
   PROJECT_MISMATCH: '原项目号与当前组件映射不一致',
   PROJECT_UNAVAILABLE: '原项目号暂无有效档案',
 };
+const warningFieldLabels: Record<string, string> = { qualityEngineerId: '跟进工程师', stage: '项目状态', barcodes: '追溯码' };
 export function LedgerError({ cause }: { cause: unknown }) {
   return cause ? <Alert showIcon type={ledgerDenied(cause) ? 'warning' : 'error'} title={cause instanceof ApiError ? safeAccountError(cause) : cause instanceof Error ? cause.message : '操作失败，请重试。'} description={cause instanceof ApiError ? cause.traceId : undefined} /> : null;
 }
@@ -57,6 +83,8 @@ export function LedgerWarnings({ warnings, raw, label }: { warnings: LedgerItem[
   if (!warnings.length) return null;
   return <Tooltip trigger={['hover', 'focus']} title={<ul className="customer-ledger-warning-list">{warnings.map((warning, index) => {
     const field = ledgerFields.find(([key]) => key === warning.field);
-    return <li key={`${warning.field}-${warning.code}-${index}`}>{field?.[1] ?? warning.field}：{warningLabels[warning.code] ?? warning.code}{field ? <div className="customer-ledger-raw">原填写：{rawText(raw[field[0]]) || '（空）'}</div> : null}</li>;
+    const fieldLabel = field?.[1] ?? (Object.hasOwn(warningFieldLabels, warning.field) ? warningFieldLabels[warning.field] : '客诉信息');
+    const reason = Object.hasOwn(warningLabels, warning.code) ? warningLabels[warning.code] : '请核对登记信息';
+    return <li key={`${warning.field}-${warning.code}-${index}`}>{fieldLabel}：{reason}{field ? <div className="customer-ledger-raw">原填写：{rawText(raw[field[0]]) || '（空）'}</div> : null}</li>;
   })}</ul>}><button type="button" className="customer-ledger-warning" aria-label={`${label} 待补正说明`}>!</button></Tooltip>;
 }

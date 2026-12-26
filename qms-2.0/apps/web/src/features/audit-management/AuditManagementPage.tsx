@@ -307,10 +307,10 @@ export function AuditManagementPage({ planId: initialPlanId }: { planId?: string
     </section>
     {error ? <Alert type={permissionDenied(error) ? 'warning' : 'error'} showIcon title={permissionDenied(error) ? '暂无审核计划访问权限' : errorMessage(error)} description={error instanceof ApiError && error.traceId ? `追踪标识：${error.traceId}` : undefined} action={!permissionDenied(error) ? <Button onClick={() => void load()}>重试</Button> : undefined} /> : null}
     <section className="audit-management-card" aria-live="polite">
-      {loading ? <div className="audit-management-loading"><Spin /></div> : error ? null : plan ? <Descriptions column={{ xs: 1, sm: 2 }} title={<Space><span>{plan.title}</span><Tag color={plan.status === 'COMPLETED' ? 'green' : plan.status === 'CANCELLED' ? 'red' : 'blue'}>{statusLabels[plan.status]}</Tag></Space>} items={[
+      {loading ? <div className="audit-management-loading"><Spin /></div> : error ? null : plan ? <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} title={<Space><span>{plan.title}</span><Tag color={plan.status === 'COMPLETED' ? 'green' : plan.status === 'CANCELLED' ? 'red' : 'blue'}>{statusLabels[plan.status]}</Tag></Space>} items={[
         { key: 'year', label: '年度', children: plan.year }, { key: 'type', label: '审核类型', children: typeLabels[plan.audit_type] },
         { key: 'start', label: '计划开始', children: new Date(plan.planned_start).toLocaleString() }, { key: 'end', label: '计划结束', children: new Date(plan.planned_end).toLocaleString() },
-        { key: 'version', label: '版本', children: plan.version }, { key: 'organization', label: '组织', children: plan.organization_id },
+        { key: 'version', label: '版本', children: plan.version }, { key: 'organization', label: '组织', children: '当前组织' },
       ]} /> : <Empty description={planId ? '未找到审核计划' : '输入审核计划 ID 后查看详情'} />}
     </section>
     <AuditMobileExecution />

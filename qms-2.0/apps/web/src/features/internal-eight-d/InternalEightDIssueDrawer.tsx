@@ -9,6 +9,7 @@ import { denied, ProcessError } from '../process-quality/process-ledger';
 import { useCustomerLedgerWrite } from '../customer-quality/customer-ledger-write';
 import { EightDRecurrenceFields, type EightDRecurrence } from './EightDRecurrenceFields';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
+import { useEightDStatus } from './eight-d-status';
 
 type Body = components['schemas']['IssueCustomerEightDDto'] | components['schemas']['IssueNewProductEightDDto'];
 type Preview = components['schemas']['CustomerEightDSourcePreviewDto'];
@@ -36,6 +37,7 @@ function numberingClassification(source?: Preview) {
 export function InternalEightDIssueDrawer({ domain, organizationId, sources, onClose, onIssued, onDenied }: { domain: InternalEightDDomain; organizationId?: string; sources: EightDIssueSource[]; onClose: () => void; onIssued: (result: Result) => void; onDenied: (cause: unknown) => void }) {
   const base = `/api/v1/${domain}/eight-d`;
   const [form] = Form.useForm<Body>();
+  const statusOf = useEightDStatus();
   const scope = useWorkTabsStore(state => state.sessionScope);
   const [previews, setPreviews] = useState<Preview[]>();
   const [confirmations, setConfirmations] = useState<Record<string, 'RECURRENCE' | 'NOT_RECURRENCE'>>({});
@@ -270,7 +272,7 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
     {previews && selectedClass && !incompleteClassification ? <Typography.Paragraph>编号分类 · ZX8D-{selectedClass}</Typography.Paragraph> : null}
     {previewLoading ? <Spin aria-label="加载来源预览" /> : !previews ? <Button disabled={invalidated} onClick={() => void loadPreviews()}>重试来源预览</Button> : reviewSources.length ? <section aria-label="发单来源预览" className="process-quality-source-preview">{reviewSources.map(item => <section key={item.sourceId} className="process-quality-card">
       <Typography.Text strong>{baseline.find(record => record.id === item.sourceId)?.description || '待补正'}</Typography.Text>
-      {item.relatedProblems.map(problem => <div key={problem.problemId}><Link to={`/app/problem-workspace/${problem.problemId}`}>{problem.reportNumber}</Link> · <span>{problem.title}</span> <span>{problem.status}</span></div>)}
+      {item.relatedProblems.map(problem => <div key={problem.problemId}><Link to={`/app/problem-workspace/${problem.problemId}`}>{problem.reportNumber}</Link> · <span>{problem.title}</span> <span>{statusOf(problem.status).label}</span></div>)}
       {item.hasHiddenRelations ? <Alert type="warning" title="另有无权查看的关联，请核对复发结论。" /> : null}
       {!customer && (item.relatedProblems.length || item.hasHiddenRelations) ? <>
       <Radio.Group aria-label={`来源复发判定 ${item.sourceId}`} disabled={busy || writer.uncertain || !!proposal} value={confirmations[item.sourceId]} onChange={event => { setDirty(true); setConfirmations(current => ({ ...current, [item.sourceId]: event.target.value })); }}><Radio value="RECURRENCE">复发</Radio><Radio value="NOT_RECURRENCE">非复发</Radio></Radio.Group><Input aria-label={`判定说明 ${item.sourceId}`} placeholder="判定说明（非复发必填）" maxLength={2000} disabled={busy || writer.uncertain || !!proposal} value={reasons[item.sourceId] ?? ''} onChange={event => { setDirty(true); setReasons(current => ({ ...current, [item.sourceId]: event.target.value })); }} />

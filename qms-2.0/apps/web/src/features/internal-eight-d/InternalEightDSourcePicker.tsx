@@ -3,11 +3,13 @@ import type { components } from '@qms/contracts';
 import { Alert, Button, Checkbox, Input, Pagination, Radio, Space, Spin } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { eightDDomain } from './domain';
+import { useEightDStatus } from './eight-d-status';
 
 type Source = components['schemas']['CustomerEightDSourcePreviewInputDto']['sources'][number] & { description: string };
 type Preview = components['schemas']['CustomerEightDSourcePreviewDto'];
 type Confirmation = NonNullable<components['schemas']['CustomerEightDSourcesDto']['sourceConfirmations']>[number];
 export function InternalEightDSourcePicker({ domain, report, read, disabled, onChange }: InternalEightDSourcePickerProps) {
+  const statusOf = useEightDStatus();
   const [keyword, setKeyword] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -92,7 +94,7 @@ export function InternalEightDSourcePicker({ domain, report, read, disabled, onC
     {selected.map(row => <Space wrap key={row.sourceId}><span>{row.description}</span><Button disabled={locked} onClick={() => { invalidate(); setSelected(previous => previous.filter(item => item.sourceId !== row.sourceId)); }}>移除待补来源</Button><Radio aria-label={`主来源 ${row.sourceId}`} disabled={locked || closed} checked={primary === row.sourceId} onChange={() => { invalidate(); setPrimary(row.sourceId); }}>主来源</Radio></Space>)}
     <div><Button disabled={locked || !remaining.length && !selected.length} loading={checking} onClick={() => void check()}>预览并核对来源关联</Button></div>
     {error && <Alert type="error" title={error} />}
-    {preview?.map(row => <section key={row.sourceId}><h4>{selected.find(item => item.sourceId === row.sourceId)?.description}</h4>{row.relatedProblems.map(problem => <p key={problem.problemId}>{problem.reportNumber} · {problem.title} · {problem.status}</p>)}
+    {preview?.map(row => <section key={row.sourceId}><h4>{selected.find(item => item.sourceId === row.sourceId)?.description}</h4>{row.relatedProblems.map(problem => <p key={problem.problemId}>{problem.reportNumber} · {problem.title} · {statusOf(problem.status).label}</p>)}
       {row.hasHiddenRelations && <Alert type="warning" title="另有不可见关联，请核对复发结论。" />}
       {row.relatedProblems.length || row.hasHiddenRelations ? <><label>复发关联结论<select aria-label={`复发关联结论 ${row.sourceId}`} disabled={locked} value={confirmations[row.sourceId]?.recurrence ?? ''} onChange={event => { const recurrence = event.target.value as Confirmation['recurrence']; setConfirmations(previous => { const next = { ...previous }; if (!recurrence) delete next[row.sourceId]; else next[row.sourceId] = { sourceId: row.sourceId, recurrence, relatedSetToken: row.relatedSetToken, relatedProblemIds: row.relatedProblems.map(problem => problem.problemId), ...(previous[row.sourceId]?.reason ? { reason: previous[row.sourceId].reason } : {}) }; return next; }); }}><option value="">请明确选择</option><option value="RECURRENCE">复发</option><option value="NOT_RECURRENCE">非复发继续关联</option></select></label>
         {confirmations[row.sourceId] && <label>关联说明（非复发必填）<Input.TextArea aria-label={`关联说明 ${row.sourceId}`} disabled={locked} maxLength={2000} value={confirmations[row.sourceId].reason ?? ''} onChange={event => setConfirmations(previous => ({ ...previous, [row.sourceId]: { ...previous[row.sourceId], reason: event.target.value } }))} /></label>}</> : <p>未发现其他关联</p>}

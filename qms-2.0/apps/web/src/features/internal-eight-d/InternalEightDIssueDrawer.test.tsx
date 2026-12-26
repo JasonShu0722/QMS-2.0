@@ -35,6 +35,7 @@ async function select(label: string, value: string) {
 }
 async function fill() {
   await screen.findByText('OLD-8D');
+  expect(screen.getByText('已关闭', { exact: true })).toBeVisible();
   fireEvent.click(screen.getByRole('radio', { name: /^复发$/ }));
   await select('风险等级', '高'); await select('责任科室', '制造科'); await select('负责人', '负责人 / 制造科（owner）');
 }

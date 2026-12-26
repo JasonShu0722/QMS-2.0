@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useLanguage } from '../../i18n/Language';
 import { LedgerFilterCondition, LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
 import { useEightDSeverityText } from '../process-eight-d/eight-d';
+import { auditSeverityLabels } from '../audit-management/audit-severity';
 import { followupOperators, followupSeverities, withoutValue } from './process-followup-filters';
 
 export type ProblemBoardGroup = components['schemas']['ProblemBoardFiltersDto'];
@@ -12,7 +13,6 @@ export type ProblemBoardField = Condition['field'];
 export const problemDomains = { 'customer-quality': '客户质量', 'process-quality': '制程质量', 'supplier-quality': '供应商质量', 'new-product-quality': '新品质量', 'audit-management': '审核管理' } as const;
 export const problemTypes = { CUSTOMER_COMPLAINT: '客诉', PROCESS_DEFECT: '制程不良', INCOMING_DEFECT: '来料不良', NEW_PRODUCT_DEFECT: '新品不良', NEW_PRODUCT_ISSUE: '新品问题', AUDIT_NC: '审核不符合项', EIGHT_D: '8D 问题', BRIEF: '简报' } as const;
 export const problemStatusLabels = { OPEN: '待处理', IN_PROGRESS: '处理中', PENDING: '等待中', RESOLVED: '已解决', CLOSED: '已关闭', ARCHIVED: '已归档' } as const;
-export const auditSeverityLabels = { MINOR: '轻微不符合', MAJOR: '严重不符合', CRITICAL: '危急不符合' } as const;
 const fields = { domainCode: '领域', problemType: '问题类型', status: '状态', severity: '风险', responsibleSectionName: '责任方', ownerName: '负责人', dueAt: '截止时间' } satisfies Record<ProblemBoardField, string>;
 const empty: ProblemBoardGroup = { logic: 'ALL', items: [] };
 const maxItems = 10;

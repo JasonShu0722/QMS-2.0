@@ -1,3 +1,5 @@
+@import '../ui/detail-fields.css';
+
 :root {
   color: var(--qms-text);
   background: var(--qms-background);

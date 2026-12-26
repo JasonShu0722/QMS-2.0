@@ -4,7 +4,7 @@ import { assertProblemWorkflowScope } from '../../common/problem-workflow/proble
 import { assertAdminAccess, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { FileResourceAccess, type FileActor, type FileResourceAction, type FileResourceRef } from '../file-management/file-resource-access.js';
-import { analysisError, MATERIAL_ANALYSIS_FILE_TYPES, MATERIAL_ANALYSIS_PERMISSIONS, type MaterialAnalysisFileType } from './material-analysis-policy.js';
+import { analysisError, canHandleMaterialAnalysis, canSupplementMaterialAnalysis, MATERIAL_ANALYSIS_FILE_TYPES, MATERIAL_ANALYSIS_PERMISSIONS, type MaterialAnalysisFileType } from './material-analysis-policy.js';
 import { lockMaterialAnalysis } from './material-analysis.service.js';
 
 const fields = { 'material-analysis-photo': 'photoFileIds', 'material-analysis-record': 'recordFileIds', 'material-analysis-report': 'reportFileIds' } as const;
@@ -32,11 +32,9 @@ export class MaterialAnalysisFileAdapter implements OnModuleInit {
     const field = fields[resourceType];
     const stored = row.details && typeof row.details === 'object' && !Array.isArray(row.details) ? row.details[field] : undefined;
     const attached = Array.isArray(stored) ? stored.filter((value): value is string => typeof value === 'string') : [];
-    const canHandle = granted.includes(permissions.handle) && row.assigneeUserId === actor.id && row.status === 'IN_ANALYSIS';
-    const canUploadInitialPhoto = resourceType === 'material-analysis-photo' && granted.includes(permissions.create)
-      && row.submittedById === actor.id && row.status === 'PENDING' && action !== 'attach';
-    if (action !== 'read' && !canHandle && !canUploadInitialPhoto) analysisError('FILE_RESOURCE_DENIED', 403);
-    const restrictRead = action === 'read' && !canHandle && !canUploadInitialPhoto;
+    const canEditEvidence = canHandleMaterialAnalysis(row, actor.id, granted) || canSupplementMaterialAnalysis(row, actor.id, granted);
+    if (action !== 'read' && !canEditEvidence) analysisError('FILE_RESOURCE_DENIED', 403);
+    const restrictRead = action === 'read' && !canEditEvidence;
     return { organizationId, version: row.version, ...(restrictRead ? { readableFileIds: attached } : {}),
       ...(action === 'delete' ? { requiredEvidenceRows: [{ path: field, fileIds: attached }] } : {}) };
   }

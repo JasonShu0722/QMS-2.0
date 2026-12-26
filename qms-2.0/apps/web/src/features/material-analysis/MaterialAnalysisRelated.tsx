@@ -19,7 +19,7 @@ export type RelatedSource = Pick<Schemas['ProcessEightDReportSourceDto'], 'sourc
 type Source = { sourceDomain: NonNullable<SourceDomain>; sourceId: string };
 const permission = 'material-analysis:requests:read';
 const statusNames = {
-  PENDING: ['待受理', 'Pending acceptance'], IN_ANALYSIS: ['解析中', 'In analysis'], COMPLETED: ['已完成', 'Completed'],
+  PENDING: ['待解析', 'Awaiting analysis'], IN_ANALYSIS: ['解析中', 'In analysis'], COMPLETED: ['已完成', 'Completed'],
   REJECTED: ['已拒绝', 'Rejected'], WITHDRAWN: ['已撤回', 'Withdrawn'], TERMINATED: ['已终止', 'Terminated'],
 } as const;
 
@@ -119,7 +119,7 @@ function AuthorizedRelated({ organizationId, sourceKey }: { organizationId: stri
             event.preventDefault();
             requestLeave(() => navigate(path));
           }
-        }}>{row.number}</Link><Tag>{statusNames[row.status]?.[english ? 1 : 0] ?? row.status}</Tag></Space>;
+        }}>{row.number}</Link><Tag>{Object.hasOwn(statusNames, row.status) ? statusNames[row.status][english ? 1 : 0] : english ? 'Unknown progress' : '未知进度'}</Tag></Space>;
       })}</Space> : !result.incomplete ? <p>{english ? 'No related analyses' : '暂无关联解析'}</p> : null}
       {result.incomplete && <Alert type="warning" title={english ? 'Some related analyses could not be loaded' : '部分关联解析读取失败'}
         action={<Button onClick={() => { setResult(undefined); setRevision(value => value + 1); }}>{english ? 'Retry' : '重试'}</Button>} />}

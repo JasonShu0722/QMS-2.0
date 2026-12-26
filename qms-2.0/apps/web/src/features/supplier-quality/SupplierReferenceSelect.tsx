@@ -5,8 +5,9 @@ import { QmsLoading } from '../../components/QmsLoading';
 import { useLanguage } from '../../i18n/Language';
 import { supplierError, type ReferenceOption, type ReferenceOptions } from './supplierQuality';
 
-export function SupplierReferenceSelect({ path, value, onChange, onDenied, id, disabled, placeholder }: {
+export function SupplierReferenceSelect({ path, value, onChange, onSelectOption, onDenied, id, disabled, placeholder }: {
   path: string; value?: string; onChange?: (value: string) => void; onDenied?: (cause: unknown) => void; id?: string; disabled?: boolean; placeholder?: string;
+  onSelectOption?: (option: ReferenceOption) => void;
 }) {
   const { t } = useLanguage();
   const deniedCallback = useRef(onDenied); deniedCallback.current = onDenied;
@@ -55,7 +56,11 @@ export function SupplierReferenceSelect({ path, value, onChange, onDenied, id, d
   return <div className="supplier-reference-select">
     <Select id={id} value={value} disabled={disabled} placeholder={placeholder} showSearch filterOption={false} loading={loading} searchValue={search}
       onSearch={(text) => { setSearch(text.slice(0, 100)); setPage(1); setItems([]); setTotal(0); }}
-      onChange={(next: string) => { onChange?.(next); setSearch(''); setPage(1); }}
+      onChange={(next: string) => {
+        const selectedOption = onSelectOption && options.find(option => option.id === next);
+        if (selectedOption) onSelectOption(selectedOption);
+        onChange?.(next); setSearch(''); setPage(1);
+      }}
       options={options.map((item) => ({ value: item.id, label: item.label }))}
       notFoundContent={loading ? <QmsLoading label={t('加载中')} /> : error ? '选项加载失败' : '无匹配结果'}
       popupRender={(menu) => <>{menu}{items.length < total ? <Button block type="text" loading={loading} disabled={!!error} onMouseDown={(event) => event.preventDefault()} onClick={() => setPage((current) => current + 1)}>加载更多</Button> : null}</>} />

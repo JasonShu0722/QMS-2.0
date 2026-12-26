@@ -167,17 +167,21 @@ describe('PR75 explicitly authorized stale-engineer handoff on real PostgreSQL',
     expect((await ledger.close(cqe, row.id, { expectedVersion: edited.version, note: 'Qualified CQE completes' }, randomUUID(), randomUUID())).status).toBe('CLOSED');
   });
 
-  it('rejects valid responsibility and unassigned records, and requires every explicit capability rather than an ADMIN name', async () => {
+  it('assigns unassigned and currently assigned records only with all effective permissions', async () => {
     const { row } = await fixture({ stale: false });
     const before = await snapshot(row.id);
-    await post(operator, row.id, input(row.version)).expect(409);
-    const empty = await importLedgerComplaint(ledger, registrar, {});
-    await post(operator, empty.id, input(empty.version)).expect(409);
     for (const permissions of [base, [reassignPermission, P.read], [reassignPermission, P.write]]) {
       await post(await person(permissions, organizationId, 'Manager ADMIN'), row.id, input(row.version)).expect(403);
     }
     expect((await snapshot(row.id)).row).toEqual(before.row);
     expect((await snapshot(row.id)).events).toEqual(before.events);
+    const handed = await post(operator, row.id, input(row.version)).expect(201);
+    expect(handed.body).toMatchObject({ qualityEngineerId: cqe.id, qualityEngineerAssignmentId: cqe.assignmentId, qualityEngineerSource: 'MANUAL', version: row.version + 1 });
+    expect(JSON.parse((await snapshot(row.id)).events.at(-1)!.note)).toMatchObject({ operation: 'ENGINEER_REASSIGNMENT' });
+    const empty = await importLedgerComplaint(ledger, registrar, {});
+    const assigned = await post(operator, empty.id, input(empty.version)).expect(201);
+    expect(assigned.body).toMatchObject({ qualityEngineerId: cqe.id, qualityEngineerAssignmentId: cqe.assignmentId, qualityEngineerSource: 'MANUAL', version: empty.version + 1 });
+    expect(JSON.parse((await snapshot(empty.id)).events.at(-1)!.note)).toMatchObject({ operation: 'ENGINEER_ASSIGNMENT' });
   });
 
   it('rejects wrong-organization, ended, future, disabled and featureless targets without success receipts', async () => {

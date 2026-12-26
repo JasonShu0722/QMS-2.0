@@ -10,7 +10,7 @@ import { FileLifecycleService } from '../file-management/file-lifecycle.service.
 import { NumberingService } from '../problem-index/numbering.service.js';
 import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import type { ConfirmMaterialAnalysisSourceDto, CreateMaterialAnalysisDto, MaterialAnalysisAssigneeQueryDto, MaterialAnalysisDetailDto, MaterialAnalysisItemDto, MaterialAnalysisMutationDto, MaterialAnalysisQueryDto, MaterialAnalysisSourceQueryDto } from './material-analysis.dto.js';
-import { analysisError, MATERIAL_ANALYSIS_ACTIVE, MATERIAL_ANALYSIS_PERMISSIONS, materialAnalysisTransition, type MaterialAnalysisAction, type MaterialAnalysisConclusion, type MaterialAnalysisStatus } from './material-analysis-policy.js';
+import { analysisError, canHandleMaterialAnalysis, canSupplementMaterialAnalysis, MATERIAL_ANALYSIS_ACTIVE, MATERIAL_ANALYSIS_PERMISSIONS, materialAnalysisActive as active, materialAnalysisTransition, type MaterialAnalysisAction, type MaterialAnalysisConclusion, type MaterialAnalysisStatus } from './material-analysis-policy.js';
 import { MATERIAL_ANALYSIS_SOURCE_ACCESS, type MaterialAnalysisSourceAccess, type MaterialAnalysisSourceDomain, type MaterialAnalysisSourceFacts, type MaterialAnalysisSourceRef } from './material-analysis-source.js';
 
 const permissions = MATERIAL_ANALYSIS_PERMISSIONS;
@@ -20,7 +20,8 @@ const sourceReadPermissions = {
   INCOMING: 'supplier-incoming:defects:read',
 } as const;
 const localOffset = 8 * 60 * 60 * 1000;
-const active = (status: string) => status === 'PENDING' || status === 'IN_ANALYSIS';
+const internalId = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
+const sourceLabelText = (text: string | null | undefined) => text?.trim() && !internalId.test(text) ? text.trim().slice(0, 160) : null;
 const day = (value: Date) => value.toISOString().slice(0, 10);
 const localToday = () => day(new Date(Date.now() + localOffset));
 const normalize = (value: string | null | undefined) => value?.trim() || null;
@@ -99,7 +100,7 @@ export class MaterialAnalysisService {
       const canReadSupplier = granted.includes('supplier-quality:profiles:read');
       return { sourceVersion: source.version, eligible: source.eligible, analysisCompleted: source.analysisCompleted,
         sourceComplete: !!normalize(source.materialCode),
-        sourceLabel: source.sourceLabel, defectDescription: source.defectDescription, materialCode: source.materialCode, materialName: source.materialName,
+        sourceLabel: sourceLabelText(source.sourceLabel) ?? sourceLabelText(source.defectDescription) ?? '原单', defectDescription: source.defectDescription, materialCode: source.materialCode, materialName: source.materialName,
         supplierId: canReadSupplier ? source.supplierId : null, supplierName: canReadSupplier ? source.supplierName : null,
         materialBatch: source.materialBatch, traceCode: source.traceCode ?? null,
         responsibleSqeId: source.responsibleSqeId, responsibleSqeName: sqe ? sqe.fullName || projectEmployeeNumber(sqe.username, canReadEmployeeNumber(granted)) : null,
@@ -176,14 +177,17 @@ export class MaterialAnalysisService {
     if (!domains.length) return matches;
     const visibility = new Map<string, boolean>();
     const batchSize = 250;
+    const needle = value.replace(/\\([\\%_])/g, '$1').toLowerCase();
     let after: string | undefined;
     for (;;) {
       const candidates: MaterialAnalysis[] = await tx.materialAnalysis.findMany({
         where: { organizationId, sourceDomain: { in: domains }, id: { gt: after },
-          sourceSnapshot: { path: ['sourceLabel'], string_contains: value, mode: 'insensitive' } },
+          OR: [{ sourceSnapshot: { path: ['sourceLabel'], string_contains: value, mode: 'insensitive' } },
+            { sourceSnapshot: { path: ['defectDescription'], string_contains: value, mode: 'insensitive' } }] },
         orderBy: { id: 'asc' }, take: batchSize,
       });
       for (const row of candidates) {
+        if (!this.snapshotSourceLabel(row)?.toLowerCase().includes(needle)) continue;
         const key = [row.sourceDomain, row.sourceId, row.materialObjectId].join(':');
         let visible = visibility.get(key);
         if (visible === undefined) {
@@ -201,7 +205,7 @@ export class MaterialAnalysisService {
     const organizationId = this.scope(actor, query.organizationId);
     return this.prisma.$transaction(async tx => {
       const granted = await this.authorize(tx, actor, organizationId);
-      if (!granted.includes(permissions.create) && !granted.includes(permissions.handle)) analysisError('FEATURE_PERMISSION_DENIED', 403);
+      if (!granted.includes(permissions.assign)) analysisError('FEATURE_PERMISSION_DENIED', 403);
       const search = query.search?.trim().toLowerCase();
       const organization = Prisma.sql`${organizationId}::uuid`;
       const user = Prisma.sql`candidate.id`;
@@ -260,7 +264,10 @@ export class MaterialAnalysisService {
       const materialCode = normalize(source.materialCode);
       if (!materialCode) analysisError('MATERIAL_ANALYSIS_SOURCE_INCOMPLETE', 409);
       const assignee = body.assigneeUserId ?? null;
-      if (assignee) await this.assertAssignee(tx, organizationId, assignee);
+      if (assignee) {
+        await this.reauthorizeMutation(tx, scoped, organizationId, permissions.assign);
+        await this.assertAssignee(tx, organizationId, assignee);
+      }
       const siblings = { organizationId, sourceDomain: ref.domain, sourceId: ref.id, materialObjectId };
       if (await tx.materialAnalysis.findFirst({ where: { ...siblings, status: { in: [...MATERIAL_ANALYSIS_ACTIVE] } }, select: { id: true } })) analysisError('MATERIAL_ANALYSIS_ALREADY_ACTIVE', 409);
       const previous = await tx.materialAnalysis.findFirst({ where: { ...siblings, ...(body.previousId ? { id: body.previousId } : {}) },
@@ -271,11 +278,15 @@ export class MaterialAnalysisService {
       const row = await tx.materialAnalysis.create({ data: { ...siblings, number, sourceVersion: source.version, status: 'PENDING',
         materialName: source.materialName, materialBatch: source.materialBatch, materialCode, supplierId: source.supplierId,
         supplierName: source.supplierName, submittedById: actor.id, assigneeUserId: assignee, dueOn, previousId: previous?.id,
-        sourceSnapshot: { sourceLabel: source.sourceLabel, defectDescription: source.defectDescription ?? null, traceCode: source.traceCode ?? null, productCode: source.productCode ?? null },
+        sourceSnapshot: { sourceLabel: sourceLabelText(source.sourceLabel) ?? sourceLabelText(source.defectDescription), defectDescription: source.defectDescription ?? null, traceCode: source.traceCode ?? null, productCode: source.productCode ?? null },
         details: { sampleQuantity: body.sampleQuantity ?? null, operatingCondition: normalize(body.operatingCondition), manufacturer: normalize(body.manufacturer) } } });
       await this.event(tx, scoped, row, 'CREATE', { reason, assigneeUserId: assignee, dueOn: body.dueOn ?? null }, traceId);
       return { id: row.id };
-    }, undefined, async (tx, replay) => { await this.authorize(tx, scoped, organizationId); await lockMaterialAnalysis(tx, organizationId, replay.id, true); });
+    }, undefined, async (tx, replay) => {
+      if (body.assigneeUserId) await this.reauthorizeMutation(tx, scoped, organizationId, permissions.assign);
+      else await this.authorize(tx, scoped, organizationId);
+      await lockMaterialAnalysis(tx, organizationId, replay.id, true);
+    });
     return this.detail(scoped, result.id, organizationId);
   }
 
@@ -289,43 +300,52 @@ export class MaterialAnalysisService {
     const organizationId = this.scope(actor, body.organizationId);
     const scoped = { ...actor, scopeOrganizationId: organizationId };
     const action = body.action;
-    const permission = action === 'WITHDRAW' ? permissions.create : permissions.handle;
+    const permission = action === 'ASSIGN' ? permissions.assign : action === 'WITHDRAW' || action === 'SUPPLEMENT' ? permissions.create : permissions.handle;
+    const assertActor = (row: MaterialAnalysis) => {
+      if (action !== 'ASSIGN' && actor.id !== (permission === permissions.create ? row.submittedById : row.assigneeUserId)) analysisError('FEATURE_PERMISSION_DENIED', 403);
+    };
     await this.mutations.run({ actor: scoped, organizationId, key, traceId, action: 'MATERIAL_ANALYSIS_UPDATED', payload: { id, ...body, organizationId },
       permission: [permissions.read, permission], isolationLevel: 'ReadCommitted' }, async tx => {
       await assertProblemWorkflowScope(tx, scoped, organizationId);
       const row = await lockMaterialAnalysis(tx, organizationId, id);
       await this.reauthorizeMutation(tx, scoped, organizationId, permission);
       if (row.version !== body.expectedVersion) analysisError('CONCURRENCY_CONFLICT', 409);
-      if (action === 'CLAIM') {
-        if (row.assigneeUserId) analysisError('MATERIAL_ANALYSIS_ACTION_UNAVAILABLE', 409);
-      } else if (actor.id !== (action === 'WITHDRAW' ? row.submittedById : row.assigneeUserId)) analysisError('FEATURE_PERMISSION_DENIED', 403);
+      assertActor(row);
       const status = materialAnalysisTransition(row.status as MaterialAnalysisStatus, action);
       const reason = normalize(body.reason);
       if (['REJECT', 'WITHDRAW', 'TERMINATE'].includes(action) && !reason) analysisError('MATERIAL_ANALYSIS_REASON_REQUIRED', 400);
+      if (action !== 'ASSIGN' && body.assigneeUserId !== undefined) analysisError('FEATURE_PERMISSION_DENIED', 403);
+      if (action === 'SUPPLEMENT' && [body.dueOn, body.plan, body.shippedOn, body.trackingNumber, body.receivedOn, body.expectedResponseOn,
+        body.interimSummary, body.conclusion, body.conclusionSummary, body.noReportReason].some(value => value !== undefined)) analysisError('FEATURE_PERMISSION_DENIED', 403);
       const now = new Date();
       const details = json(row.details);
-      const patch = action === 'UPDATE' || action === 'COMPLETE' ? await this.detailsPatch(tx, scoped, id, details, body) : {};
-      const assignee = action === 'CLAIM' ? actor.id : action === 'UPDATE' ? body.assigneeUserId : undefined;
-      const dueOn = (action === 'UPDATE' || action === 'COMPLETE') && body.dueOn ? dateOnly(body.dueOn) : undefined;
-      if (assignee) await this.assertAssignee(tx, organizationId, assignee);
+      const handlesProgress = action === 'START' || action === 'UPDATE' || action === 'COMPLETE';
+      const patch = handlesProgress || action === 'SUPPLEMENT' ? await this.detailsPatch(tx, scoped, id, details, body) : {};
+      const assignee = action === 'ASSIGN' ? normalize(body.assigneeUserId)?.toLowerCase() : undefined;
+      const dueOn = handlesProgress && body.dueOn ? dateOnly(body.dueOn) : undefined;
+      if (action === 'ASSIGN') {
+        if (!assignee) analysisError('MATERIAL_ANALYSIS_ASSIGNEE_INVALID', 409);
+        await this.assertAssignee(tx, organizationId, assignee);
+      }
       const updated = await tx.materialAnalysis.update({ where: { id }, data: { status, version: { increment: 1 },
         assigneeUserId: assignee, dueOn, details: { ...details, ...patch },
-        acceptedAt: action === 'ACCEPT' ? now : undefined, completedAt: action === 'COMPLETE' ? now : undefined } });
+        acceptedAt: action === 'START' ? now : undefined, completedAt: action === 'COMPLETE' ? now : undefined } });
       await this.event(tx, scoped, updated, action, { ...patch, reason, ...(assignee ? { assigneeUserId: assignee } : {}),
         ...(dueOn ? { dueOn: day(dueOn) } : {}) }, traceId);
       return { id };
     }, undefined, async tx => {
-      await this.authorize(tx, scoped, organizationId);
-      await lockMaterialAnalysis(tx, organizationId, id, true);
+      await this.reauthorizeMutation(tx, scoped, organizationId, permission);
+      assertActor(await lockMaterialAnalysis(tx, organizationId, id, true));
     });
     return this.detail(scoped, id, organizationId);
   }
 
   private async detailsPatch(tx: AdminTransaction, actor: AdminActor, id: string, current: Prisma.JsonObject, body: MaterialAnalysisMutationDto) {
     const details: Record<string, Prisma.InputJsonValue | null> = {};
-    for (const field of ['plan', 'shippedOn', 'trackingNumber', 'receivedOn', 'expectedResponseOn', 'interimSummary'] as const) {
+    for (const field of ['operatingCondition', 'manufacturer', 'plan', 'shippedOn', 'trackingNumber', 'receivedOn', 'expectedResponseOn', 'interimSummary'] as const) {
       if (body[field] !== undefined) details[field] = normalize(body[field]);
     }
+    if (body.sampleQuantity !== undefined) details.sampleQuantity = body.sampleQuantity;
     const dateFields = ['shippedOn', 'receivedOn', 'expectedResponseOn'] as const;
     for (const field of dateFields) if (typeof details[field] === 'string') dateOnly(details[field]);
     const next = { ...current, ...details };
@@ -357,9 +377,14 @@ export class MaterialAnalysisService {
       resourceType: 'MaterialAnalysis', resourceId: row.id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: row.version } }, tx);
   }
 
+  private snapshotSourceLabel(row: MaterialAnalysis) {
+    const snapshot = json(row.sourceSnapshot);
+    return sourceLabelText(textField(snapshot, 'sourceLabel')) ?? sourceLabelText(textField(snapshot, 'defectDescription'));
+  }
+
   private item(row: MaterialAnalysis, assigneeName: string | null, source: MaterialAnalysisSourceFacts | null, today = localToday()): MaterialAnalysisItemDto {
     return { id: row.id, organizationId: row.organizationId, number: row.number, version: row.version, sourceDomain: row.sourceDomain as MaterialAnalysisSourceDomain,
-      sourceId: source ? row.sourceId : null, sourceLabel: source ? textField(json(row.sourceSnapshot), 'sourceLabel') : null,
+      sourceId: source ? row.sourceId : null, sourceLabel: source ? this.snapshotSourceLabel(row) : null,
       materialId: source ? sourceOf(row).materialId ?? null : null, materialCode: row.materialCode, materialName: row.materialName,
       materialBatch: row.materialBatch, supplierName: row.supplierName, manufacturer: textField(json(row.details), 'manufacturer'),
       assigneeUserId: row.assigneeUserId, assigneeName, status: row.status as MaterialAnalysisStatus, dueOn: row.dueOn ? day(row.dueOn) : null, updatedAt: row.updatedAt.toISOString(),
@@ -374,11 +399,15 @@ export class MaterialAnalysisService {
     const previous = row.previousId ? await tx.materialAnalysis.findFirst({ where: { id: row.previousId, organizationId: row.organizationId }, select: { number: true } }) : null;
     const events = await tx.materialAnalysisEvent.findMany({ where: { organizationId: row.organizationId, analysisId: row.id }, orderBy: { version: 'asc' } });
     const allowedActions: MaterialAnalysisAction[] = [];
-    if (row.status === 'PENDING' && !row.assigneeUserId && granted.includes(permissions.handle)) allowedActions.push('CLAIM');
-    if (row.status === 'PENDING' && actor.id === row.submittedById && granted.includes(permissions.create)) allowedActions.push('WITHDRAW');
-    if (actor.id === row.assigneeUserId && granted.includes(permissions.handle)) {
-      if (row.status === 'PENDING') allowedActions.push('ACCEPT', 'REJECT');
-      if (row.status === 'IN_ANALYSIS') allowedActions.push('UPDATE', 'COMPLETE', 'TERMINATE');
+    if (active(row.status) && granted.includes(permissions.assign)) allowedActions.push('ASSIGN');
+    const canSupplement = canSupplementMaterialAnalysis(row, actor.id, granted);
+    if (row.status === 'PENDING' && canSupplement) allowedActions.push('WITHDRAW');
+    if (canHandleMaterialAnalysis(row, actor.id, granted)) {
+      allowedActions.push('UPDATE');
+      if (row.status === 'PENDING') allowedActions.push('START', 'REJECT');
+      if (row.status === 'IN_ANALYSIS') allowedActions.push('COMPLETE', 'TERMINATE');
+    } else if (canSupplement) {
+      allowedActions.push('SUPPLEMENT');
     }
     return { ...this.item(row, user ? user.fullName || projectEmployeeNumber(user.username, canReadEmployeeNumber(granted)) : null, current), submittedById: row.submittedById, createdAt: row.createdAt.toISOString(),
       acceptedAt: row.acceptedAt?.toISOString() ?? null, previousId: row.previousId, previousNumber: previous?.number ?? null,

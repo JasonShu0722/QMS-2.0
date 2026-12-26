@@ -68,7 +68,7 @@ export function CustomerLedgerImportPanel({ organizationId, existing, customers 
   }
   function customerLabel(id: string | null) {
     const customer = customers.find(item => item.id === id);
-    return customer ? `${customer.code} · ${customer.name}` : id ? `${id}（名称未解析）` : '未关联';
+    return customer ? `${customer.code} · ${customer.name}` : id ? '已关联，客户名称不可用' : '未关联';
   }
   const ready = !!preview && rows.every(row => row.action !== 'SUPPLEMENT' || !!row.targetId && !!row.expectedVersion && confirmed.has(row.rowNumber));
   async function refreshVersions(retained: ImportRow[]) {

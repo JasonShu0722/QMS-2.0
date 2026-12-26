@@ -3,16 +3,18 @@ import { describe, expect, it } from '@jest/globals';
 const loadPolicy = () => import('../../src/modules/material-analysis/material-analysis-policy.js');
 
 describe('material analysis lifecycle', () => {
-  it('moves a pending request to analysis only after acceptance', async () => {
+  it('moves a pending request to analysis when its engineer starts analysis', async () => {
     const { materialAnalysisTransition } = await loadPolicy();
-    expect(materialAnalysisTransition('PENDING', 'ACCEPT')).toBe('IN_ANALYSIS');
+    expect(materialAnalysisTransition('PENDING', 'START')).toBe('IN_ANALYSIS');
     expect(() => materialAnalysisTransition('PENDING', 'COMPLETE')).toThrow();
   });
 
-  it('claims a pending request without changing its lifecycle state', async () => {
+  it('assigns active requests without changing progress and retires legacy actions', async () => {
     const { materialAnalysisTransition } = await loadPolicy();
-    expect(materialAnalysisTransition('PENDING', 'CLAIM')).toBe('PENDING');
-    expect(() => materialAnalysisTransition('IN_ANALYSIS', 'CLAIM')).toThrow();
+    expect(materialAnalysisTransition('PENDING', 'ASSIGN')).toBe('PENDING');
+    expect(materialAnalysisTransition('IN_ANALYSIS', 'ASSIGN')).toBe('IN_ANALYSIS');
+    expect(() => materialAnalysisTransition('PENDING', 'CLAIM' as never)).toThrow();
+    expect(() => materialAnalysisTransition('PENDING', 'ACCEPT' as never)).toThrow();
   });
 
   it('keeps in-progress updates active and retains terminal outcomes', async () => {
@@ -23,5 +25,8 @@ describe('material analysis lifecycle', () => {
     expect(materialAnalysisTransition('PENDING', 'REJECT')).toBe('REJECTED');
     expect(materialAnalysisTransition('PENDING', 'WITHDRAW')).toBe('WITHDRAWN');
     expect(() => materialAnalysisTransition('COMPLETED', 'UPDATE')).toThrow();
+    expect(materialAnalysisTransition('PENDING', 'SUPPLEMENT')).toBe('PENDING');
+    expect(materialAnalysisTransition('IN_ANALYSIS', 'SUPPLEMENT')).toBe('IN_ANALYSIS');
+    expect(() => materialAnalysisTransition('COMPLETED', 'SUPPLEMENT')).toThrow();
   });
 });

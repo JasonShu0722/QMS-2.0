@@ -58,6 +58,9 @@ export class MaterialAnalysisMutationDto extends MaterialAnalysisScopeDto {
   @ApiPropertyOptional({ maxLength: 2000 }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
   @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(dateFormat) dueOn?: string;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() assigneeUserId?: string;
+  @ApiPropertyOptional({ minimum: 1, maximum: 2147483647, type: Number, nullable: true }) @IsOptional() @IsInt() @Min(1) @Max(2147483647) sampleQuantity?: number | null;
+  @ApiPropertyOptional({ maxLength: 1000, type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) operatingCondition?: string | null;
+  @ApiPropertyOptional({ maxLength: 240, type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(240) manufacturer?: string | null;
   @ApiPropertyOptional({ maxLength: 10000, nullable: true }) @IsOptional() @IsString() @MaxLength(10000) plan?: string | null;
   @ApiPropertyOptional({ format: 'date', type: String, nullable: true }) @IsOptional() @Matches(dateFormat) shippedOn?: string | null;
   @ApiPropertyOptional({ maxLength: 160, nullable: true }) @IsOptional() @IsString() @MaxLength(160) trackingNumber?: string | null;

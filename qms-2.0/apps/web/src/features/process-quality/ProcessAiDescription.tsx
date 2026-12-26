@@ -104,17 +104,18 @@ export function ProcessAiDescription({ record, permissions, canRegister, onSaved
         onClick={() => void execute(task, task.status === 'FAILED' ? 'retry' : 'regenerate')} /> : null}
     </Space>
     {task?.errorCode && (status === 'FAILED' || status === 'RETRY') && <Alert type="warning" showIcon title={ingestionIssue(task.errorCode, text('zh', 'en') === 'en')} description={<>{text('任务编号', 'Task ID')}: <code>{task.id}</code></>} />}
-    <dl className="process-ai-description-fields">
-      <dt>直接组合</dt>
-      <dd className="process-quality-description">{record.descriptionDirect ?? '—'}</dd>
-      {hasAi && record.descriptionInput?.length ? <>
+    <dl className="qms-detail-fields process-ai-description-fields">
+      <div><dt>直接组合</dt>
+        <dd className="process-quality-description">{record.descriptionDirect ?? '—'}</dd>
+      </div>
+      {hasAi && record.descriptionInput?.length ? <div>
         <dt>原始选定字段</dt>
         <dd>{record.descriptionInput.map((field, index) => <div key={index}>{field.label || field.path}：{field.value === null ? '—' : String(field.value)}</div>)}</dd>
-      </> : null}
-      {hasAi ? <>
+      </div> : null}
+      {hasAi ? <div>
         <dt>{record.descriptionSource === 'MANUAL' ? 'AI建议' : 'AI结果'}</dt>
         <dd className="process-quality-description">{record.descriptionAi ?? task?.result ?? '—'}</dd>
-      </> : null}
+      </div> : null}
     </dl>
     <ProcessError cause={error} fallback="描述状态加载或操作失败，请重试。" />
     {writer.uncertain ? <Alert type="warning" title="操作结果未知，请重试原请求。" action={unknownRetry} /> : null}

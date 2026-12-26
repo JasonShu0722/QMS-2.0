@@ -1,5 +1,5 @@
 import type { components } from '@qms/contracts';
-import { Alert, Button, Input, Modal, Tag, Typography } from 'antd';
+import { Alert, Button, Input, Modal, Switch, Tag, Typography } from 'antd';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -10,7 +10,7 @@ import { CustomerLedgerEditor } from './customer-ledger-editor';
 import { CustomerLedgerSourceAttachments } from './customer-ledger-source-attachments';
 import { CustomerLedgerHandoff } from './customer-ledger-handoff';
 import { CustomerLedgerMaintenance, maintenanceTitles, responsibilityLabel, type LedgerCapabilities, type MaintenanceStage } from './customer-ledger-maintenance';
-import { analysisStatusLabel, candidateLabel, customerAnalysisPath, LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, scopedLedger, type LedgerConflict, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
+import { analysisStatusLabel, customerAnalysisPath, followUpEngineerLabel, LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, scopedLedger, type LedgerConflict, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 import { useCustomerLedgerWrite } from './customer-ledger-write';
 import './customer-ledger-detail.css';
 
@@ -44,12 +44,15 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
   const [conflicts, setConflicts] = useState<LedgerConflict[]>([]); const [confirmed, setConfirmed] = useState(false);
   const [dirty, setDirty] = useState(false); const [error, setError] = useState<unknown>(); const [conflict, setConflict] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [faError, setFaError] = useState<unknown>();
+  const [faAttempt, setFaAttempt] = useState<{ expectedVersion: number; faOpen: boolean }>();
   const [sourcePending, setSourcePending] = useState(false);
   const sourcePendingRef = useRef(false);
   const sourceChanged = useCallback((pending: boolean) => { sourcePendingRef.current = pending; setSourcePending(pending); }, []);
   const writer = useCustomerLedgerWrite(onDenied);
+  const faWriter = useCustomerLedgerWrite(onDenied);
   const requestLeave = useNavigationGuard();
-  useUnsavedChanges(dirty || writer.uncertain); useNavigationBusy(writer.busy || refreshing);
+  useUnsavedChanges(dirty || writer.uncertain || faWriter.uncertain); useNavigationBusy(writer.busy || faWriter.busy || refreshing);
   const archived = record.archived === true || record.legacyStatus === 'ARCHIVED';
   const featureWrite = permissions.includes('customer-quality:complaints:write');
   const assigned = candidates.find(candidate => candidate.assignmentId === record.qualityEngineerAssignmentId && candidate.userId === record.qualityEngineerId);
@@ -59,12 +62,15 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
   const canReceive = !archived && featureWrite && (stages?.includes('DISPOSITION') ?? true) && !!userId && (corresponding || record.registeredByUserId === userId);
   const canClose = !archived && featureWrite && (stages?.includes('CLOSURE') ?? true) && corresponding && permissions.includes('customer-quality:complaints:close');
   const allowed = (stage: MaintenanceStage) => !archived && !!stages?.includes(stage) && (record.status !== 'CLOSED' || permissions.includes('customer-quality:complaints:closed-edit'));
+  const canToggleFa = canEdit && allowed('ANALYSIS') && !editing && !maintenanceStage && !action;
   const maintenance = record.maintenance;
   const faPath = scopedLedger(customerAnalysisPath + '?complaintId=' + record.id, organizationId);
   const actionAllowed = action === 'receiving' ? canReceive : canClose;
   const maintenanceAllowed = !!maintenanceStage && allowed(maintenanceStage);
-  const live = useRef({ canEdit, actionAllowed, maintenanceAllowed });
-  live.current = { canEdit, actionAllowed, maintenanceAllowed };
+  const live = useRef({ canEdit, canToggleFa, actionAllowed, maintenanceAllowed });
+  live.current = { canEdit, canToggleFa, actionAllowed, maintenanceAllowed };
+  const closer = record.closedByUserId && (record.history.find(entry => entry.actorUserId === record.closedByUserId && entry.actorName)?.actorName
+    ?? candidates.find(candidate => candidate.userId === record.closedByUserId)?.fullName ?? '姓名不可用');
   const conflictPending = !!conflicts.length && !confirmed;
   function start(next: NonNullable<typeof action>) {
     requestLeave(() => { writer.discard(); setAction(next); setVersion(record.version); setCourier(record.courierNumber ?? ''); setReceived(record.receivedOn ?? ''); setReceivingBaseline({ courierNumber: record.courierNumber ?? '', receivedOn: record.receivedOn ?? '' }); setConflicts([]); setConfirmed(false); setNote(''); setError(undefined); setConflict(false); setDirty(false); });
@@ -108,6 +114,28 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
   function editStage(stage: MaintenanceStage) {
     return allowed(stage) ? <Button size="small" onClick={() => requestLeave(() => setMaintenanceStage(stage))}>编辑{maintenanceTitles[stage]}</Button> : null;
   }
+  async function saveFa(attempt: NonNullable<typeof faAttempt>) {
+    if (!live.current.canToggleFa || sourcePendingRef.current || faWriter.busy || refreshing) return;
+    setFaError(undefined);
+    setFaAttempt(attempt);
+    try {
+      const value = await faWriter.write<LedgerItem>(`${ledgerBase}/${record.id}`, { organizationId, fields: {}, ...attempt }, 'PUT', () => live.current.canToggleFa && !sourcePendingRef.current);
+      setFaAttempt(undefined);
+      onSaved(value);
+    } catch (cause) {
+      if (faWriter.signal().aborted) return;
+      setFaError(cause);
+      if (cause instanceof ApiError && cause.status === 409) {
+        setFaAttempt(undefined);
+        setRefreshing(true);
+        try {
+          const latest = await refreshDetail();
+          if (latest && !faWriter.signal().aborted) setFaError(new Error('客诉记录已更新，请核对开关后重试。'));
+        } catch (refreshError) { if (!faWriter.signal().aborted) setFaError(refreshError); }
+        finally { if (!faWriter.signal().aborted) setRefreshing(false); }
+      }
+    }
+  }
   return <section className="process-quality-detail-sections customer-ledger-detail" aria-label="客诉详情">
     {canEdit && headerActions ? createPortal(
       <Button size="small" aria-label="编辑登记" onClick={() => requestLeave(() => { writer.discard(); setAction(undefined); setDirty(false); setEditing(true); })}>编辑登记</Button>,
@@ -116,12 +144,22 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
     <DetailSection title="基本信息">
       <dl className="process-quality-registration-fields">
         <div><dt>客诉单号</dt><dd>{record.complaintNumber}</dd></div>
-        <div><dt>是否启动客诉解析</dt><dd>{record.faOpen ? '是' : '否'}</dd></div>
+        <div><dt>是否启动客诉解析</dt><dd><Switch aria-label="是否启动客诉解析" checked={record.faOpen === true}
+          loading={faWriter.busy || refreshing && !action} disabled={!canToggleFa || writer.busy || faWriter.uncertain || sourcePending}
+          onChange={faOpen => requestLeave(() => { void saveFa({ expectedVersion: record.version, faOpen }); })} /></dd></div>
+        <div><dt>跟进工程师</dt><dd>
+          {followUpEngineerLabel(record, candidates)}{' '}
+          <CustomerLedgerHandoff record={record} candidates={candidateOptions} permissions={permissions} organizationId={organizationId}
+            readOnly={faWriter.uncertain} sourcePending={sourcePending} canDispatch={() => !sourcePendingRef.current} onDenied={onDenied} onSaved={onSaved} refreshDetail={refreshDetail} />
+        </dd></div>
         <CustomerComplaintFacts record={record} />
       </dl>
+      <LedgerError cause={faError} />
+      {faWriter.uncertain && faAttempt ? <Alert type="warning" title="开关保存结果未知。请核对并重试原请求。"
+        action={<Button disabled={!canToggleFa || sourcePending} loading={faWriter.busy} onClick={() => void saveFa(faAttempt)}>核对并重试开关</Button>} /> : null}
       <CustomerLedgerSourceAttachments recordId={record.id} organizationId={organizationId} readOnly={!canEdit} onDenied={onDenied} onPendingChange={sourceChanged} />
     </DetailSection>
-    <DetailSection title="旧件物料跟进" extra={canReceive ? <Button size="small" aria-label="维护收件" onClick={() => start('receiving')}>维护收件</Button> : null}>
+    <DetailSection title="旧件物流跟进" extra={canReceive ? <Button size="small" aria-label="维护收件" onClick={() => start('receiving')}>维护收件</Button> : null}>
       <dl className="process-quality-registration-fields">
         <div><dt>快递单号</dt><dd>{record.courierNumber ?? '未填写'}</dd></div>
         <div><dt>收件日期</dt><dd>{record.receivedOn ?? '未填写'}</dd></div>
@@ -138,11 +176,7 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
         <div><dt>责任类型</dt><dd>{responsibilityLabel(record.responsibilityCategory)}</dd></div>
         <div><dt>责任部门</dt><dd>{maintenance?.responsibleDepartmentName ?? '—'}</dd></div>
         {record.normalized.investigation ? <div className="customer-ledger-detail-wide"><dt>调查情况</dt><dd className="customer-ledger-raw">{record.normalized.investigation}</dd></div> : null}
-        <div><dt>实际跟进质量工程师</dt><dd>{assigned ? candidateLabel(assigned) : record.qualityEngineerId ? '原跟进人（任职待核对）' : '待分配'}</dd></div>
-        <div><dt>人员来源</dt><dd>{record.qualityEngineerSource === 'MANUAL' ? '人工指定' : record.qualityEngineerSource === 'MAPPING' ? '映射带出' : '未分配'}</dd></div>
       </dl>
-      <CustomerLedgerHandoff record={record} candidates={candidateOptions} permissions={permissions} organizationId={organizationId}
-        sourcePending={sourcePending} canDispatch={() => !sourcePendingRef.current} onDenied={onDenied} onSaved={onSaved} refreshDetail={refreshDetail} />
     </DetailSection>
     <DetailSection title={maintenanceTitles.DISPOSITION} extra={editStage('DISPOSITION')}>
       <dl className="process-quality-registration-fields">
@@ -155,7 +189,7 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
       <dl className="process-quality-registration-fields">
         <div><dt>台账状态</dt><dd><Tag>{record.status === 'CLOSED' ? '已关闭' : '跟进中'}</Tag></dd></div>
         <div><dt>关闭时间</dt><dd>{record.closedAt ?? '未关闭'}</dd></div>
-        <div><dt>关闭人</dt><dd>{record.closedByUserId ?? '—'}</dd></div>
+        <div><dt>关闭人</dt><dd>{closer || '—'}</dd></div>
         <div className="customer-ledger-detail-wide"><dt>调查结论 / 关闭结果</dt><dd className="customer-ledger-raw">{record.closureNote ?? '未填写'}</dd></div>
       </dl>
     </DetailSection>
@@ -169,7 +203,7 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
         </tr>) : <tr><td colSpan={3}>暂无更新记录</td></tr>}</tbody>
       </table>
     </section>
-    {editing && !archived ? <CustomerLedgerEditor record={record} organizationId={organizationId} customers={customers} canInvestigate={corresponding} canToggleAnalysis={allowed('ANALYSIS')} sourcePending={sourcePending} canDispatch={() => live.current.canEdit && !sourcePendingRef.current} onDenied={onDenied} onSaved={value => { setEditing(false); onSaved(value); }} onClose={() => setEditing(false)} refreshDetail={refreshDetail} /> : null}
+    {editing && !archived ? <CustomerLedgerEditor record={record} organizationId={organizationId} customers={customers} canInvestigate={corresponding} sourcePending={sourcePending} canDispatch={() => live.current.canEdit && !sourcePendingRef.current} onDenied={onDenied} onSaved={value => { setEditing(false); onSaved(value); }} onClose={() => setEditing(false)} refreshDetail={refreshDetail} /> : null}
     {maintenanceStage ? <CustomerLedgerMaintenance key={maintenanceStage} record={record} stage={maintenanceStage} organizationId={organizationId} allowed={maintenanceAllowed}
       pending={false} canDispatch={() => live.current.maintenanceAllowed}
       onClose={() => setMaintenanceStage(undefined)} onDenied={onDenied} onSaved={value => { setMaintenanceStage(undefined); onSaved(value); }} refreshDetail={refreshDetail} /> : null}
