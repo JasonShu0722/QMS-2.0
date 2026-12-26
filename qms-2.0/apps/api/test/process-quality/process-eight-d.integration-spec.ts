@@ -1022,6 +1022,10 @@ describe('process 8D real domain transactions with managed workflow configuratio
     expect((await query.list(f.owner.actor, form('EIGHT_D', 3))).items).toEqual([]);
     const briefs = await query.list(f.owner.actor, form('BRIEF'));
     expect(briefs).toMatchObject({ total: 1, items: [{ id: brief.id }], statusCounts: [{ status: 'OPEN', count: 1 }] });
+    const ownerName = '制程简报负责人';
+    await prisma.user.update({ where: { id: f.owner.user.id }, data: { fullName: ownerName } });
+    const withOwner = await query.list(f.owner.actor, { ...form('BRIEF'), filters: JSON.stringify({ logic: 'ALL', items: [{ field: 'ownerName', operator: 'EQ', value: ownerName }] }) });
+    expect(withOwner).toMatchObject({ total: 1, items: [{ id: brief.id, summary: { fields: expect.arrayContaining([{ key: 'ownerName', label: '负责人', value: ownerName }]) } }] });
     expect((await query.list(f.owner.actor, base)).total).toBe(3);
     const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'process-quality:issues:read' } });
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: f.role.id, permissionId: permission.id } } });

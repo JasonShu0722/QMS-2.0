@@ -15,6 +15,8 @@ const indexColumns = Prisma.sql`p.id, p.organization_id AS "organizationId", p.r
 const columns = Prisma.sql`${indexColumns}, p.due_at AS "dueAt"`;
 const ordering = { createdAt: Prisma.sql`"createdAt"`, updatedAt: Prisma.sql`"updatedAt"`, dueAt: Prisma.sql`"dueAt"`, reportNumber: Prisma.sql`"reportNumber"`, status: Prisma.sql`status`, severity: Prisma.sql`severity` };
 type FollowupRow = ProblemIndex & ProblemFollowupFacts & { stage: ProcessFollowupStage; responsibleSectionDepartmentId: string };
+type BoardRow = ProblemIndex & { indexedOwnerName: string | null };
+const indexedOwnerName = Prisma.sql`NULLIF(BTRIM(indexed_owner.full_name), '')`;
 
 function searchPattern(search?: string): string | undefined {
   const value = search?.trim();
@@ -106,7 +108,8 @@ export class ProblemQueryService {
     if (pattern) conditions.push(Prisma.sql`(p.report_number ILIKE ${pattern} OR board.title ILIKE ${pattern} OR board.description ILIKE ${pattern})`);
     if (filters) {
       const filterColumns = { domainCode: Prisma.sql`p.domain_code`, problemType: Prisma.sql`p.problem_type`, status: Prisma.sql`p.status::text`,
-        severity: Prisma.sql`p.severity`, responsibleSectionName: Prisma.sql`board."sectionName"`, ownerName: Prisma.sql`board."ownerName"`, dueAt: Prisma.sql`p.due_at` };
+        severity: Prisma.sql`p.severity`, responsibleSectionName: Prisma.sql`board."sectionName"`,
+        ownerName: Prisma.sql`CASE WHEN board.title IS NULL THEN ${indexedOwnerName} ELSE board."ownerName" END`, dueAt: Prisma.sql`p.due_at` };
       conditions.push(Prisma.sql`(${Prisma.join(filters.items.map(item => followupCondition(filterColumns[item.field], item)), filters.logic === 'ANY' ? ' OR ' : ' AND ')})`);
     }
     if (query.dueFrom) conditions.push(Prisma.sql`p.due_at >= ${new Date(query.dueFrom)}`);
@@ -116,8 +119,10 @@ export class ProblemQueryService {
       await assertWorkflowFeature(tx, actor, organizationId, 'problem-index:read');
       const joins = pattern || filters?.items.some(item => item.field === 'responsibleSectionName' || item.field === 'ownerName')
         ? this.registry.boardFacts(actor, organizationId) : Prisma.empty;
-      const result = await readPage<ProblemIndex>(tx, Prisma.sql`SELECT ${columns} FROM problem_indexes p ${joins} WHERE ${Prisma.join(conditions, ' AND ')}`, query);
-      const grouped = new Map<ReturnType<ProblemDomainRegistry['forProblem']>, ProblemIndex[]>();
+      const result = await readPage<BoardRow>(tx, Prisma.sql`SELECT ${columns}, ${indexedOwnerName} AS "indexedOwnerName"
+        FROM problem_indexes p LEFT JOIN users indexed_owner ON indexed_owner.organization_id = p.organization_id AND indexed_owner.id = p.owner_id
+        ${joins} WHERE ${Prisma.join(conditions, ' AND ')}`, query);
+      const grouped = new Map<ReturnType<ProblemDomainRegistry['forProblem']>, BoardRow[]>();
       for (const problem of result.items) {
         const adapter = this.registry.forProblem(problem);
         grouped.set(adapter, [...(grouped.get(adapter) ?? []), problem]);
@@ -128,7 +133,9 @@ export class ProblemQueryService {
         for (const problem of problems) {
           const summary = batch.get(problem.id);
           if (!summary) throw new Error('PROBLEM_SUMMARY_UNAVAILABLE');
-          summaries.set(problem.id, summary);
+          const indexedName = problem.indexedOwnerName;
+          summaries.set(problem.id, indexedName && !summary.fields?.some(field => field.key === 'ownerName')
+            ? { ...summary, fields: [...(summary.fields ?? []), { key: 'ownerName', label: '负责人', value: indexedName }] } : summary);
         }
       }
       await this.authenticate(tx, actor, organizationId);
