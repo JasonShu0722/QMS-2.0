@@ -49,10 +49,10 @@
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
       "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "8f81e46dee23a5ff08784cc6d0772666bee63f01338c1824cbc032513b20d7d7",
-      "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "23d908c96248bff2b028a2b3cab968d7638b56ad2ebab7b69bcec47c5fd860b4",
+      "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "8c5b7aa71b5e5f255714ddac75fa1547423e931a28534714d4e3ad85e3073399",
       "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "75e9a724bfd14f54561f898c87124ea656a98fceb572b770c438eca13f2977e9",
       "apps/web/src/features/process-quality/ProcessEightDIssueDrawer.tsx": "b062f9258dd29248d3b3fe91361b94caad60bb86038a5488b87b845997bd2d86",
-      "apps/api/src/modules/process-quality/process-eight-d.service.ts": "6998002666c9ac6ede2e02149d25d564c1f932ee0cda781810afe2c8c58d2dae"
+      "apps/api/src/modules/process-quality/process-eight-d.service.ts": "a2e1ae78cd97569ef38bf83cd7f1f12623931f25ce653ac6b9da8e628d690e0b"
     }
   },
   "customer-ledger": {
@@ -75,12 +75,12 @@
   },
   "customer-followup": {
     "reviewedOn": "2026-12-26",
-    "reason": "V0.0.104 首轮复核入口、代表步骤和脱敏截图。#282 复核：台账目标组织重验不改变问题跟进入口与步骤。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮供应商导航退役与重排保留本指南所用入口和操作。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 #309 核对客诉解析清单的独立停用动作，客诉 8D 发单和跟进步骤沿用原指引。",
+    "reason": "V0.0.104 首轮复核入口、代表步骤和脱敏截图。#282 复核：台账目标组织重验不改变问题跟进入口与步骤。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮供应商导航退役与重排保留本指南所用入口和操作。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 #309 核对客诉解析清单的独立停用动作，客诉 8D 发单和跟进步骤沿用原指引。 #313 补充责任名称和履历。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
       "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "8f81e46dee23a5ff08784cc6d0772666bee63f01338c1824cbc032513b20d7d7",
-      "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "23d908c96248bff2b028a2b3cab968d7638b56ad2ebab7b69bcec47c5fd860b4",
+      "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "8c5b7aa71b5e5f255714ddac75fa1547423e931a28534714d4e3ad85e3073399",
       "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "6ab964cac3c5c17bc07948829e1887deb42ada98dcdfefa1eedb471213d2b6aa",
       "apps/api/src/modules/customer-quality/customer-eight-d.service.ts": "0621016f3d8c9c94855a16e87b8f5ef0d2151ea01ffbb74fa994e143458d72da"
     }
