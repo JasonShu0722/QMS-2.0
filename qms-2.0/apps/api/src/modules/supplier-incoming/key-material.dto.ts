@@ -104,6 +104,12 @@ export class KeyMaterialCheckDto {
 
 export class KeyMaterialQueryDto extends IncomingPageQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) materialCode?: string;
+  @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) materialName?: string;
+  @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) inspectedOn?: string;
+  @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) testedOn?: string;
+  @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) mesInspectionCode?: string;
+  @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) batch?: string;
+  @ApiPropertyOptional({ enum: ['PASS', 'NG'] }) @IsOptional() @IsIn(['PASS', 'NG']) conclusion?: 'PASS' | 'NG';
   @ApiPropertyOptional({ enum: checkStatuses }) @IsOptional() @IsIn(checkStatuses) status?: typeof checkStatuses[number];
 }
 

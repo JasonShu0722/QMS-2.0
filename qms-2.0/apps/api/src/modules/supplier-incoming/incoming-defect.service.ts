@@ -82,6 +82,11 @@ export class IncomingDefectService {
       for (const field of ['profileId', 'oaNumber', 'materialCode', 'incomingBatch', 'reelCode', 'arrivalCategory', 'materialCategory', 'severity', 'responsibleSqeId', 'reportReplyDueOn', 'disposition'] as const) {
         if (query[field]) filters.push(Prisma.sql`facts->>${field}::text = ${query[field]}`);
       }
+      for (const field of ['materialName', 'defectDescription'] as const) {
+        const value = query[field]?.trim();
+        if (value) filters.push(Prisma.sql`strpos(lower(facts->>${field}::text), lower(${value})) > 0`);
+      }
+      if (query.defectQuantity !== undefined) filters.push(Prisma.sql`facts->'defectQuantity' = to_jsonb(${query.defectQuantity}::integer)`);
       if (query.createdOn) filters.push(Prisma.sql`(created_at AT TIME ZONE 'Asia/Shanghai')::date = ${incomingCalendarDate(query.createdOn)}::date`);
       if (query.status) filters.push(Prisma.sql`status = ${query.status}`);
       if (query.problemId) filters.push(Prisma.sql`(problem_id = ${query.problemId}::uuid OR legacy_problem_id = ${query.problemId}::uuid)`);

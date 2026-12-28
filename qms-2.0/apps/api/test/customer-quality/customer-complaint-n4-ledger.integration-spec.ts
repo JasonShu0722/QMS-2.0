@@ -9,7 +9,7 @@ import { PositionOnboardingService } from '../../src/modules/organization/positi
 import { ComponentProjectService } from '../../src/modules/platform-configuration/component-project.service.js';
 import { CustomerComplaintLedgerService } from '../../src/modules/customer-quality/customer-complaint-ledger.service.js';
 import { LEDGER_PERMISSIONS } from '../../src/modules/customer-quality/customer-complaint-ledger.types.js';
-import { CustomerLedgerListDto } from '../../src/modules/customer-quality/customer-complaint-ledger.dto.js';
+import { CustomerFailureAnalysisListDto, CustomerLedgerListDto, type CustomerLedgerSeverity } from '../../src/modules/customer-quality/customer-complaint-ledger.dto.js';
 import { CustomerQualityService } from '../../src/modules/customer-quality/customer-quality.service.js';
 import { importLedgerComplaint } from './customer-ledger.fixture.js';
 
@@ -58,6 +58,50 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     await components.createMapping(engineer, organizationId, { componentCode, projectRecordId: projectId, productCategory: 'controller' }, randomUUID(), randomUUID());
   });
   afterAll(async () => prisma.$disconnect());
+
+  it('keeps manual grading and its filters separate from the existing severity policy snapshot', async () => {
+    const description = 'Grading filter marker';
+    const created = await ledger.create(registrar, { ...registration({ defectDescription: description }), severity: 'S' }, randomUUID(), randomUUID());
+    const second = await ledger.create(registrar, { ...registration({ defectDescription: description.toUpperCase() }), severity: 'S' }, randomUUID(), randomUUID());
+    await ledger.create(registrar, { ...registration({ defectDescription: description }), severity: 'A' }, randomUUID(), randomUUID());
+    await make({ defectDescription: description, customerName: 'Grading filter marker', componentCode: 'unmapped-grade' });
+    expect(created).toMatchObject({ severity: 'S', mapping: { mapping: { productCategory: 'controller' } } });
+    const query = { ...new CustomerLedgerListDto(), severity: 'S' as const, productCategory: 'controller', defectDescription: 'filter marker', complaintType: 'ZERO_KM', pageSize: 1 };
+    const firstPage = await ledger.list(registrar, query);
+    const secondPage = await ledger.list(registrar, { ...query, page: 2 });
+    expect(firstPage.total).toBe(2);
+    expect(secondPage.total).toBe(2);
+    expect(new Set([...firstPage.items, ...secondPage.items].map(entry => entry.id))).toEqual(new Set([created.id, second.id]));
+    await expect(ledger.list(registrar, { ...query, ...{ productCategory: 'control' } })).resolves.toMatchObject({ total: 0 });
+    await expect(ledger.list(registrar, { ...query, ...{ defectDescription: '查看待补正记录' } })).resolves.toMatchObject({ total: 0 });
+    await expect(ledger.productCategories(registrar)).resolves.toEqual({ items: ['controller'] });
+    await expect(ledger.update(registrar, created.id, { expectedVersion: created.version, fields: {}, severity: 'invalid' as CustomerLedgerSeverity }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 400 });
+    await expect(ledger.update(registrar, created.id, { expectedVersion: created.version, fields: {}, severity: 'B' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    const saved = await ledger.update(engineer, created.id, { expectedVersion: created.version, fields: {}, severity: 'B' }, randomUUID(), randomUUID());
+    await expect(ledger.update(engineer, created.id, { expectedVersion: created.version, fields: {}, severity: 'C' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
+    expect(saved).toMatchObject({ severity: 'B' });
+    const cleared = await ledger.update(engineer, created.id, { expectedVersion: saved.version, fields: {}, severity: null }, randomUUID(), randomUUID());
+    expect(cleared).toMatchObject({ severity: null });
+    const legacyInput = { customerId, complaintType: 'ZERO_KM' as const, defectDescription: description, severity: 'LOW', severityPolicyVersion: 'legacy', severitySnapshot: { requiresFormalIssue: true } };
+    const legacyRow = await legacy.createComplaint(registrar, legacyInput, randomUUID(), randomUUID());
+    const unchanged = await ledger.update(registrar, legacyRow.id, { expectedVersion: 1, fields: { defectDescription: description } }, randomUUID(), randomUUID());
+    expect(unchanged).toMatchObject({ severity: null });
+    const graded = await ledger.update(registrar, legacyRow.id, { expectedVersion: unchanged.version, fields: {}, severity: 'C' }, randomUUID(), randomUUID());
+    expect(graded).toMatchObject({ severity: 'C' });
+    await expect(prisma.customerQualityComplaint.findUniqueOrThrow({ where: { id: legacyRow.id } })).resolves.toMatchObject({ severity: 'LOW', severityPolicyVersion: 'legacy', severitySnapshot: { level: 'LOW', requiresFormalIssue: true } });
+    await expect(ledger.detail(registrar, legacyRow.id)).resolves.toMatchObject({ history: expect.arrayContaining([expect.objectContaining({ content: expect.stringContaining('严重度') })]) });
+  });
+
+  it('applies ledger and FA field filters before record counts and preserves meaningful zero', async () => {
+    const record = await ledger.create(engineer, { ...registration({ defectDescription: 'FA combined filter', barcodes: ['QR-TRACE-FIRST', 'QR-TRACE-SECOND'], productionOn: '2026-11-27' }), faOpen: true }, randomUUID(), randomUUID());
+    const withAnalysis = await ledger.maintain(engineer, record.id, { stage: 'ANALYSIS', expectedVersion: record.version, analysisPriority: 'URGENT', analysisDueOn: '2026-12-27' }, randomUUID(), randomUUID());
+    await ledger.receiving(engineer, record.id, { expectedVersion: withAnalysis.version, receivedOn: '2026-12-20', courierNumber: 'QMS-DELIVERY' }, randomUUID(), randomUUID());
+    const filter = { ...new CustomerFailureAnalysisListDto(), faNumber: record.faNumber!, trace: 'first / qr-trace', analysisPriority: 'URGENT', analysisDueTo: '2026-12-27',
+      failureMaterialCount: 0, mileage: 0, quantity: 1, productionFrom: '2026-11-27', receivedFrom: '2026-12-20', courierNumber: 'DELIVERY' };
+    await expect(ledger.list(engineer, filter, true)).resolves.toMatchObject({ total: 1, items: [{ id: record.id }] });
+    await expect(ledger.list(engineer, { ...filter, failureMaterialCount: 1 }, true)).resolves.toMatchObject({ total: 0 });
+    await expect(ledger.list(engineer, { ...filter, analysisDueFrom: '2026-12-29' }, true)).rejects.toMatchObject({ status: 400 });
+  });
 
   it('numbers RMA, creates one FA under concurrent requests, hides it on close, and restores it on reopen', async () => {
     const record = await make({ defectDescription: 'FA lifecycle fixture' });

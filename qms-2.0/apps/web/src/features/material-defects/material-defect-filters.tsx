@@ -14,13 +14,19 @@ type Field = { name: string; label: string; kind: 'text' | 'date' | 'number' | '
 const commonFields: Field[] = [
   { name: 'source', label: '类型', kind: 'enum', options: typeLabels },
   { name: 'materialCode', label: '物料编码', kind: 'text' },
+  { name: 'materialName', label: '物料名称', kind: 'text' },
   { name: 'materialBatch', label: '物料批次', kind: 'text' },
   { name: 'supplierName', label: '供应商', kind: 'text' },
   { name: 'sqeName', label: '责任 SQE', kind: 'text' },
 ];
 const fieldsByView = {
-  ledger: [...commonFields, { name: 'problemDate', label: '问题日期', kind: 'date' }, { name: 'defectQuantity', label: '不良数量', kind: 'number' }, { name: 'status', label: '台账状态', kind: 'enum', options: ledgerStatuses }],
-  'eight-d': [...commonFields, { name: 'eightDStatus', label: '问题状态', kind: 'enum', options: problemStatuses }, { name: 'severity', label: '严重度', kind: 'enum', options: severities }, { name: 'stage', label: '当前环节', kind: 'text' }, { name: 'ownerName', label: '8D 负责人', kind: 'text' }, { name: 'dueAt', label: '有效到期日', kind: 'date' }],
+  ledger: [...commonFields, { name: 'problemDate', label: '问题日期', kind: 'date' }, { name: 'description', label: '不良描述', kind: 'text' },
+    { name: 'defectQuantity', label: '不良数量', kind: 'number' }, { name: 'status', label: '台账状态', kind: 'enum', options: ledgerStatuses },
+    { name: 'sourceNumber', label: '原单编号', kind: 'text' }, { name: 'traceCode', label: '追溯码', kind: 'text' },
+    { name: 'analysisCompletedOn', label: '分析完成日期', kind: 'date' }, { name: 'severity', label: '严重度', kind: 'text' },
+    { name: 'verification', label: '复核状态', kind: 'enum', options: { UNREVIEWED: '待复核', CONFIRMED_DEFECT: '不良属实', NOT_MATERIAL: '非物料不良', NEGOTIATED: '协商处理', RETURN_ANALYSIS: '返厂解析' } }],
+  'eight-d': [...commonFields, { name: 'reportNumber', label: '8D 编号', kind: 'text' }, { name: 'title', label: '问题标题', kind: 'text' },
+    { name: 'eightDStatus', label: '问题状态', kind: 'enum', options: problemStatuses }, { name: 'severity', label: '严重度', kind: 'enum', options: severities }, { name: 'stage', label: '当前环节', kind: 'text' }, { name: 'ownerName', label: '8D 负责人', kind: 'text' }, { name: 'dueAt', label: '有效到期日', kind: 'date' }],
 } satisfies Record<string, Field[]>;
 
 export type MaterialDefectView = keyof typeof fieldsByView;

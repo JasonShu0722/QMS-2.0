@@ -94,6 +94,7 @@ export class ProcessDefectMaterialInputDto {
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 200 }) @IsOptional() @IsString() @MaxLength(200) materialName?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, format: 'uuid' }) @IsOptional() @IsUUID() supplierOrganizationId?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, format: 'uuid' }) @IsOptional() @IsUUID() supplierProfileId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 240 }) @IsOptional() @IsString() @MaxLength(240) manufacturer?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) materialBatch?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, format: 'uuid' }) @IsOptional() @IsUUID() sqeUserId?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 2000 }) @IsOptional() @IsString() @MaxLength(2000) notes?: string | null;

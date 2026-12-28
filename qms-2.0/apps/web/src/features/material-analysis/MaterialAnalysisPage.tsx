@@ -6,6 +6,7 @@ import { ApiError, apiRequest, csrfToken } from '../../api/client';
 import { Link } from 'react-router-dom';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { LedgerRefreshAction } from '../../ui/ledger';
+import { DetailUpdateHistory } from '../../ui/DetailUpdateHistory';
 import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { LedgerFilterCondition, LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
@@ -38,18 +39,29 @@ type RecordAction = keyof typeof recordActions;
 type BatchAction = keyof typeof batchActionLabels;
 const batchActionNames = Object.keys(batchActionLabels) as BatchAction[];
 const requiresReason = (action: RecordAction) => action === 'REJECT' || action === 'WITHDRAW' || action === 'TERMINATE';
-const historyTime = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short' });
 const conclusions = { CONFIRMED_DEFECT: '物料失效属实', NOT_REPRODUCED: '未复现', NOT_MATERIAL: '非物料原因', INSUFFICIENT_EVIDENCE: '证据不足' } satisfies Record<NonNullable<Detail['conclusion']>, string>;
 const views = [{ value: '', label: '全部' }, { value: 'MINE', label: '我的在办' }, { value: 'OVERDUE', label: '已逾期' }, { value: 'ENDED', label: '已结束' }];
 const logistics = [{ value: 'NOT_SHIPPED', label: '未寄出' }, { value: 'SHIPPED', label: '已寄出' }, { value: 'RECEIVED', label: '已收件' }];
 const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 const filterFields = [
   ['number', '解析编号', '包含'], ['sourceLabel', '来源编号', '包含'], ['materialCode', '物料编码', '包含'],
-  ['sourceDomain', '类型', '等于'], ['supplierId', '供应商', '等于'], ['status', '进度', '等于'],
+  ['materialName', '物料名称', '包含'], ['materialBatch', '物料批次', '包含'],
+  ['sourceDomain', '类型', '等于'], ['supplierName', '供应商', '包含'], ['supplierId', '供应商档案', '等于'],
+  ['manufacturer', '原厂', '包含'], ['manufacturerPresence', '原厂填写状态', '等于'], ['assigneeName', '跟进工程师', '包含'], ['status', '进度', '等于'],
   ['logistics', '样品', '等于'], ['dueFrom', '计划完成起始日', '不早于'], ['dueTo', '计划完成结束日', '不晚于'],
+  ['completedFrom', '实际完成起始日', '不早于'], ['completedTo', '实际完成结束日', '不晚于'],
+  ['updatedFrom', '最近更新起始日', '不早于'], ['updatedTo', '最近更新结束日', '不晚于'],
 ] as const;
 type FilterKey = typeof filterFields[number][0];
 type Filters = Partial<Record<FilterKey, string>>;
+const dateFilters = [['dueFrom', 'dueTo'], ['completedFrom', 'completedTo'], ['updatedFrom', 'updatedTo']] as const;
+const columnFilters = {
+  number: ['number'], sourceDomain: ['sourceDomain'], materialCode: ['materialCode'], materialName: ['materialName'], materialBatch: ['materialBatch'],
+  supplierName: ['supplierName', 'supplierId'], manufacturer: ['manufacturer', 'manufacturerPresence'], assigneeName: ['assigneeName'], status: ['status'],
+  dueOn: ['dueFrom', 'dueTo'], completedAt: ['completedFrom', 'completedTo'], updatedAt: ['updatedFrom', 'updatedTo'],
+} as const satisfies Record<string, readonly FilterKey[]>;
+type ColumnFilter = keyof typeof columnFilters;
+type FilterOwner = 'toolbar' | ColumnFilter;
 
 function analysisActionError(cause: unknown) {
   if (!(cause instanceof ApiError)) return '操作失败，请重试';
@@ -77,13 +89,13 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
   const requestLeave = useNavigationGuard();
   const [view, setView] = useState('');
   const [search, setSearch] = useState('');
-  const [filterOwner, setFilterOwner] = useState<'toolbar' | 'status'>();
+  const [filterOwner, setFilterOwner] = useState<FilterOwner>();
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const filterAnchor = useRef<HTMLElement | undefined>(undefined);
   const filterPanel = useRef<HTMLFormElement>(null);
-  const activeFilterOwner = useRef<'toolbar' | 'status'>(undefined);
+  const activeFilterOwner = useRef<FilterOwner>(undefined);
   const ledgerRegion = useRef<HTMLDivElement>(null);
-  const restoreHeaderFocus = useRef(false);
+  const restoreHeaderFocus = useRef<ColumnFilter>(undefined);
   const [filters, setFilters] = useState<Filters>({});
   const [draft, setDraft] = useState<Filters>({});
   const [draftFields, setDraftFields] = useState<FilterKey[]>([]);
@@ -96,8 +108,10 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
   const batchAttempts = useRef(new Map<string, string>());
   const [batchFeedback, setBatchFeedback] = useState<{ success: number; failed: string[]; error?: string; skipped?: number }>();
   const grants = useIncomingGrants(organizationId, true, true);
-  const canPickSupplier = ['supplier-incoming:defects:read', 'supplier-incoming:key-materials:read', 'supplier-incoming:inspections:read'].some(grants.has);
-  const applied = new URLSearchParams(Object.entries({ ...filters, view, search }).filter(([, value]) => value));
+  const canReadSupplier = grants.has('supplier-quality:profiles:read');
+  const canPickSupplier = canReadSupplier && ['supplier-incoming:defects:read', 'supplier-incoming:key-materials:read', 'supplier-incoming:inspections:read'].some(grants.has);
+  const canFilter = (key: string) => key === 'supplierId' ? canPickSupplier : key !== 'supplierName' || canReadSupplier;
+  const applied = new URLSearchParams(Object.entries({ ...filters, view, search }).filter(([key, value]) => value && canFilter(key)));
   const ledger = useIncomingLedger<Row>('material-analysis', materialAnalysisApi, organizationId, applied, true);
   const visibleRows = ledger.data?.items ?? [];
   const selectableRows = visibleRows.filter(row => batchActionNames.some(action => row.allowedActions?.includes(action)));
@@ -185,9 +199,10 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
   </div> : null;
   useLayoutEffect(() => {
     if (!restoreHeaderFocus.current || ledger.loading) return;
-    restoreHeaderFocus.current = false;
+    const column = restoreHeaderFocus.current;
+    restoreHeaderFocus.current = undefined;
     if (!document.activeElement || document.activeElement === document.body || document.activeElement === filterAnchor.current) {
-      ledgerRegion.current?.querySelector<HTMLElement>('thead [aria-label="按解析进度筛选"]')?.focus();
+      ledgerRegion.current?.querySelector<HTMLElement>(`thead [data-analysis-filter="${column}"] button`)?.focus();
     }
   }, [ledger.loading, ledger.data]);
   const selection = query.get('id');
@@ -199,14 +214,21 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
     else next.delete('id');
     setQuery(next, { replace: true });
   };
-  const openFilters = (element: HTMLElement, owner: 'toolbar' | 'status' = 'toolbar') => {
+  const keysFor = (owner: FilterOwner | undefined): readonly FilterKey[] => !owner || owner === 'toolbar' ? filterFields.map(([key]) => key) : columnFilters[owner];
+  const availableKeys = (owner: FilterOwner | undefined) => keysFor(owner).filter(canFilter);
+  const initialFields = (owner: FilterOwner | undefined, value: Filters) => {
+    const keys = availableKeys(owner);
+    const active = keys.filter(key => !!value[key]);
+    return active.length || !owner || owner === 'toolbar' ? active : keys.slice(0, 1);
+  };
+  const openFilters = (element: HTMLElement, owner: FilterOwner = 'toolbar') => {
     filterAnchor.current = element;
     activeFilterOwner.current = owner;
     setDraft(filters);
-    setDraftFields(owner === 'status' ? ['status'] : filterFields.map(([key]) => key).filter(key => !!filters[key] && (key !== 'supplierId' || canPickSupplier)));
+    setDraftFields(initialFields(owner, filters));
     setFilterOwner(owner);
   };
-  const dismissFilters = (owner: 'toolbar' | 'status' | undefined, restoreFocus: boolean) => {
+  const dismissFilters = (owner: FilterOwner | undefined, restoreFocus: boolean) => {
     if (activeFilterOwner.current !== owner) return;
     activeFilterOwner.current = undefined;
     setFilterOwner(undefined);
@@ -215,7 +237,7 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
   const filter = (key: FilterKey, value = '') => setDraft(current => ({ ...current, [key]: value }));
   function applyFilters(value: Filters) {
     requestLeave(() => {
-      restoreHeaderFocus.current = filterOwner === 'status' && (value.status !== filters.status || ledger.pagination.current !== 1);
+      if (filterOwner && filterOwner !== 'toolbar' && (JSON.stringify(value) !== JSON.stringify(filters) || ledger.pagination.current !== 1)) restoreHeaderFocus.current = filterOwner;
       setFilters(value);
       ledger.resetPage();
       dismissFilters(filterOwner, true);
@@ -223,11 +245,13 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
   }
   const focusFilters = () => filterPanel.current?.querySelector<HTMLElement>('input, select:not(:disabled), [data-add-filter]')?.focus({ preventScroll: true });
   const localPopup = (element?: HTMLElement) => filterPanel.current ?? element?.parentElement ?? document.body;
-  const availableFields = filterFields.filter(([key]) => filterOwner === 'status' ? key === 'status' : key !== 'supplierId' || canPickSupplier);
+  const availableFields = filterFields.filter(([key]) => availableKeys(filterOwner).includes(key));
   const fieldsToAdd = availableFields.filter(([key]) => !draftFields.includes(key));
-  const invalidRange = !!draft.dueFrom && !!draft.dueTo && draft.dueFrom > draft.dueTo;
+  const invalidRange = dateFilters.some(([from, to]) => !!draft[from] && !!draft[to] && draft[from] > draft[to]);
   const removeCondition = (key: FilterKey) => { setDraftFields(current => current.filter(field => field !== key)); filter(key); };
-  const resetDraft = () => { setDraft(filterOwner === 'status' ? { ...filters, status: '' } : {}); setDraftFields(filterOwner === 'status' ? ['status'] : []); };
+  const clearFilters = (): Filters => filterOwner && filterOwner !== 'toolbar'
+    ? Object.fromEntries(Object.entries(filters).filter(([key]) => !availableKeys(filterOwner).includes(key as FilterKey))) : {};
+  const resetDraft = () => { const value = clearFilters(); setDraft(value); setDraftFields(initialFields(filterOwner, value)); };
   function filterValue(key: FilterKey, label: string) {
     if (key === 'supplierId') return <Space.Compact block className="material-analysis-filter-reference">
       <ConfigProvider getPopupContainer={localPopup}>
@@ -236,15 +260,17 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
       </ConfigProvider>
       {draft.supplierId && <Button onClick={() => filter('supplierId')}>清除</Button>}
     </Space.Compact>;
-    if (key === 'sourceDomain' || key === 'status' || key === 'logistics') {
-      const choices = key === 'sourceDomain' ? options(sourceTypes) : key === 'status' ? options(statuses) : logistics;
+    if (key === 'sourceDomain' || key === 'status' || key === 'logistics' || key === 'manufacturerPresence') {
+      const choices = key === 'sourceDomain' ? options(sourceTypes) : key === 'status' ? options(statuses) : key === 'logistics' ? logistics : [{ value: 'EMPTY', label: '未填写' }];
       return <select aria-label={label} value={draft[key] ?? ''} onChange={event => filter(key, event.target.value)}>
         <option value="">请选择</option>{choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>;
     }
-    if (key === 'dueFrom' || key === 'dueTo') return <Input type="date" aria-label={label} value={draft[key] ?? ''}
-      max={key === 'dueFrom' ? draft.dueTo || undefined : undefined} min={key === 'dueTo' ? draft.dueFrom || undefined : undefined} onChange={event => filter(key, event.target.value)} />;
-    return <Input aria-label={label} maxLength={key === 'sourceLabel' ? 160 : 100} value={draft[key] ?? ''} onChange={event => filter(key, event.target.value)} />;
+    const range = dateFilters.find(([from, to]) => key === from || key === to);
+    if (range) return <Input type="date" aria-label={label} value={draft[key] ?? ''}
+      max={key === range[0] ? draft[range[1]] || undefined : undefined} min={key === range[1] ? draft[range[0]] || undefined : undefined} onChange={event => filter(key, event.target.value)} />;
+    return <Input aria-label={label} maxLength={key === 'sourceLabel' || key === 'materialBatch' ? 160 : ['materialName', 'supplierName', 'manufacturer'].includes(key) ? 240 : 100}
+      value={draft[key] ?? ''} onChange={event => filter(key, event.target.value)} />;
   }
   const filterContents = filterOwner ? <LedgerFilterPanel anchor={filterAnchor} trigger={filterTrigger} label="解析筛选" title="筛选条件" closeLabel="关闭筛选"
     onDismiss={restore => dismissFilters(filterOwner, restore)}>
@@ -265,49 +291,56 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
             }} onRemove={() => removeCondition(key)}>{filterValue(key, label)}</LedgerFilterCondition>;
         })}
       </div>}
-      {invalidRange && <span role="alert">计划完成起始日应早于或等于结束日</span>}
+      {invalidRange && <span role="alert">起始日期应早于或等于结束日期</span>}
       <Space wrap>
         <Button data-add-filter disabled={!fieldsToAdd.length} onClick={() => { if (fieldsToAdd.length) setDraftFields(current => [...current, fieldsToAdd[0][0]]); }}>添加条件</Button>
         <Button onClick={resetDraft}>清空</Button>
-        <Button onClick={() => applyFilters(filterOwner === 'status' ? Object.fromEntries(Object.entries(filters).filter(([key]) => key !== 'status')) : {})}>恢复默认</Button>
+        <Button onClick={() => applyFilters(clearFilters())}>恢复默认</Button>
         <Button htmlType="submit" type="primary" disabled={invalidRange}>应用筛选</Button>
       </Space>
     </form>
   </LedgerFilterPanel> : null;
+  function filterHeader(column: ColumnFilter, label: string) {
+    const open = filterOwner === column;
+    if (column === 'supplierName' && !canReadSupplier) return { onHeaderCell: () => ({ 'aria-label': label }), title: label };
+    return { onHeaderCell: () => ({ 'aria-label': label }), title: <span aria-label={label} data-analysis-filter={column}><LedgerFilterHeader aria-label={label} triggerLabel={'按' + (column === 'status' ? '解析进度' : label) + '筛选'}
+      active={keysFor(column).some(key => !!filters[key])} expanded={open} onOpen={element => openFilters(element, column)}
+      onEscape={() => dismissFilters(column, true)}
+      wrapTrigger={button => <Popover open={open} trigger="click" placement="bottomLeft" align={{ overflow: { shiftX: true } }}
+        content={open ? filterContents : undefined} onOpenChange={next => { if (!next) dismissFilters(column, false); }}
+        afterOpenChange={next => { if (next) focusFilters(); }} destroyOnHidden>{button}</Popover>} /></span> };
+  }
   const batchResult = batchFeedback ? batchFeedback.failed.length ? '已完成 ' + batchFeedback.success + ' 条，' + batchFeedback.failed.length + ' 条失败' : '已完成 ' + batchFeedback.success + ' 条批量操作' : '';
   const batchFeedbackView = batchFeedback ? <Alert type={batchFeedback.error ? 'error' : batchFeedback.failed.length ? 'warning' : 'success'} showIcon
     title={batchFeedback.error ?? (batchFeedback.skipped ? '批量操作已中断，剩余 ' + batchFeedback.skipped + ' 条未执行' : batchResult)}
     description={batchFeedback.failed.length ? <>{!!batchFeedback.skipped && <p>{batchResult}</p>}<ul>{batchFeedback.failed.map(failure => <li key={failure}>{failure}</li>)}</ul></> : undefined} /> : null;
   return <>
     {!batchTarget && batchFeedbackView}
-    <div ref={ledgerRegion}><IncomingTable<Row> read={ledger} ledgerId="material-analysis" organizationId={organization} requiredColumnKeys={['number']} insertNewColumnsBefore={[[ 'materialName', 'materialBatch', true ]]}
+    <div ref={ledgerRegion}><IncomingTable<Row> read={ledger} ledgerId="material-analysis" organizationId={organization} requiredColumnKeys={['number']} insertNewColumnsBefore={[[ 'materialName', 'materialBatch', true ], ['manufacturer', 'assigneeName', true]]}
       empty={applied.size ? '没有符合条件的解析单' : '暂无解析单'}
       toolbarContent={<Space wrap>
         <Select aria-label="解析视图" options={views} value={view} onChange={value => requestLeave(() => { setView(value); ledger.resetPage(); })} />
-        <Input.Search aria-label="搜索物料解析" placeholder="解析编号、来源、料号或供应商" maxLength={160} allowClear onSearch={value => requestLeave(() => { setSearch(value.trim()); ledger.resetPage(); })} />
+        <Input.Search aria-label="搜索物料解析" placeholder={canReadSupplier ? '解析编号、来源、物料、供应商或原厂' : '解析编号、来源、物料或原厂'} maxLength={160} allowClear onSearch={value => requestLeave(() => { setSearch(value.trim()); ledger.resetPage(); })} />
         <LedgerFilterPopover open={filterOwner === 'toolbar'} trigger={filterTrigger}
-          label="解析筛选" count={Object.values(filters).filter(Boolean).length} onOpen={openFilters} onDismiss={restore => dismissFilters('toolbar', restore)}
+          label="解析筛选" count={Object.entries(filters).filter(([key, value]) => value && canFilter(key)).length} onOpen={openFilters} onDismiss={restore => dismissFilters('toolbar', restore)}
           onFocus={focusFilters}>
           {filterOwner === 'toolbar' ? filterContents : <span />}
         </LedgerFilterPopover>
         <LedgerRefreshAction loading={ledger.loading} onClick={() => requestLeave(ledger.reload)} />
       </Space>}
       columns={[
-        { key: 'number', title: '解析编号', width: 155, render: (_, row) => <Button type="link" onClick={() => requestLeave(() => choose(row.id))}>{row.number}</Button> },
-        { key: 'sourceLabel', title: '类型', width: 125, render: (_, row) => <Tag>{sourceTypes[row.sourceDomain] ?? '未知类型'}</Tag> },
-        { key: 'materialCode', title: '物料编码', width: 175, dataIndex: 'materialCode', ellipsis: true },
-        { key: 'materialName', title: '物料名称', width: 185, align: 'left', render: (_, row) => row.materialName || '—', ellipsis: true },
-        { key: 'materialBatch', title: '物料批次', width: 125, render: (_, row) => row.materialBatch || '—', ellipsis: true },
-        { key: 'supplierName', title: '供应商 / 原厂', width: 185, render: (_, row) => [row.supplierName, row.manufacturer].filter(Boolean).join(' / ') || '—', ellipsis: true },
-        { key: 'assigneeName', title: '跟进工程师', width: 115, render: (_, row) => row.assigneeName ?? (row.assigneeUserId ? '姓名不可用' : '未指派') },
-        { key: 'status', title: <LedgerFilterHeader aria-label="进度" triggerLabel="按解析进度筛选" active={!!filters.status} expanded={filterOwner === 'status'}
-          onOpen={element => openFilters(element, 'status')} wrapTrigger={button => <Popover open={filterOwner === 'status'} trigger="click" placement="bottomLeft" align={{ overflow: { shiftX: true } }}
-            content={filterOwner === 'status' ? filterContents : undefined} onOpenChange={next => { if (!next) dismissFilters('status', false); }}
-            afterOpenChange={next => { if (next) focusFilters(); }} destroyOnHidden>{button}</Popover>} />, width: 118,
-          render: (_, row) => <Tag color={row.overdue ? 'error' : undefined}>{materialAnalysisStatusLabel(row.status)}</Tag> },
-        { key: 'dueOn', title: '计划完成日期', width: 155, render: (_, row) => <Space wrap>{row.dueOn ?? '—'}{row.overdue && <Tag color="error">已逾期</Tag>}</Space> },
-        { key: 'completedAt', title: '实际完成日期', width: 135, render: (_, row) => row.completedAt ? incomingCalendarLabel(row.completedAt) : '—' },
-        { key: 'updatedAt', title: '最近更新', width: 118, render: (_, row) => incomingCalendarLabel(row.updatedAt) },
+        { key: 'number', ...filterHeader('number', '解析编号'), width: 155, render: (_, row) => <Button type="link" onClick={() => requestLeave(() => choose(row.id))}>{row.number}</Button> },
+        { key: 'sourceLabel', ...filterHeader('sourceDomain', '类型'), width: 125, render: (_, row) => <Tag>{sourceTypes[row.sourceDomain] ?? '未知类型'}</Tag> },
+        { key: 'materialCode', ...filterHeader('materialCode', '物料编码'), width: 175, render: (_, row) => row.materialCode ?? '—', ellipsis: true },
+        { key: 'materialName', ...filterHeader('materialName', '物料名称'), width: 185, align: 'left', render: (_, row) => row.materialName || '—', ellipsis: true },
+        { key: 'materialBatch', ...filterHeader('materialBatch', '物料批次'), width: 125, render: (_, row) => row.materialBatch || '—', ellipsis: true },
+        { key: 'supplierName', ...filterHeader('supplierName', '供应商'), width: 185, render: (_, row) => row.supplierName || '—', ellipsis: true },
+        { key: 'manufacturer', ...filterHeader('manufacturer', '原厂'), width: 155, render: (_, row) => row.manufacturer || '—', ellipsis: true },
+        { key: 'assigneeName', ...filterHeader('assigneeName', '跟进工程师'), width: 145, render: (_, row) => row.assigneeName ?? (row.assigneeUserId ? '姓名不可用' : '未指派') },
+        { key: 'status', ...filterHeader('status', '进度'), width: 118, render: (_, row) => <Tag color={row.overdue ? 'error' : undefined}>{materialAnalysisStatusLabel(row.status)}</Tag> },
+        { key: 'dueOn', ...filterHeader('dueOn', '计划完成日期'), width: 155, render: (_, row) => <Space wrap>{row.dueOn ?? '—'}{row.overdue && <Tag color="error">已逾期</Tag>}</Space> },
+        { key: 'completedAt', ...filterHeader('completedAt', '实际完成日期'), width: 145, render: (_, row) => row.completedAt ? incomingCalendarLabel(row.completedAt) : '—' },
+        { key: 'updatedAt', ...filterHeader('updatedAt', '最近更新'), width: 118, render: (_, row) => incomingCalendarLabel(row.updatedAt) },
       ]} selectionColumn={selectionColumn} /></div>
     {batchActions}
     {batchTarget && <Modal open title={batchTarget.action === 'DELETE' ? '删除物料解析' : batchActionLabels[batchTarget.action] + '物料解析'} okText="确认" cancelText="取消"
@@ -381,7 +414,7 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
     const handling = action === 'START' || action === 'UPDATE' || action === 'COMPLETE';
     const editing = handling || action === 'SUPPLEMENT';
     const payload: Command = { organizationId: record.organizationId, action, expectedVersion: record.version, reason: fields.reason,
-      ...(editing ? { sampleQuantity: fields.sampleQuantity ?? null, operatingCondition: fields.operatingCondition, manufacturer: fields.manufacturer, ...fileIds } : {}),
+      ...(editing ? { sampleQuantity: fields.sampleQuantity ?? null, operatingCondition: fields.operatingCondition, ...(record.manufacturerFromSource ? {} : { manufacturer: fields.manufacturer }), ...fileIds } : {}),
       ...(handling ? { dueOn: fields.dueOn || undefined, plan: fields.plan, shippedOn: fields.shippedOn || null, trackingNumber: fields.trackingNumber,
         receivedOn: fields.receivedOn || null, expectedResponseOn: fields.expectedResponseOn || null, interimSummary: fields.interimSummary } : {}),
       ...(action === 'COMPLETE' ? { conclusion: fields.conclusion, conclusionSummary: fields.conclusionSummary, noReportReason: fields.noReportReason } : {}),
@@ -402,7 +435,7 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
     void form.validateFields().then(values => submit(!canUpdate ? 'SUPPLEMENT' : canStart && values.progress === 'IN_ANALYSIS' ? 'START' : canComplete && values.progress === 'COMPLETED' ? 'COMPLETE' : 'UPDATE', values), () => {});
   }
   return <div className="process-quality-detail-sections material-analysis-detail">
-    {record.sourceChanged && <Alert showIcon type="warning" title="原台账已变更，本单保留申请时的信息" />}
+    {record.sourceChanged && <Alert showIcon type="warning" title="部分原台账关联信息不可用，缺失部分显示申请时的记录" />}
     {!assigning && !confirming && <IncomingError error={mutation.error} />}
     <AnalysisSection title="基本信息" actions={record.allowedActions.includes('ASSIGN') ? <Button size="small" disabled={busy || editing} onClick={() => setAssigning(true)}>配置跟进工程师</Button> : undefined}>
       <dl className="qms-detail-fields">
@@ -413,8 +446,8 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
         <AnalysisFact label="物料名称">{record.materialName}</AnalysisFact>
         <AnalysisFact label="物料批次">{record.materialBatch}</AnalysisFact>
         <AnalysisFact label="供应商">{record.supplierName}</AnalysisFact>
+        {(!editable || record.manufacturerFromSource) && <AnalysisFact label="原厂">{record.manufacturer}</AnalysisFact>}
         {!editable && <>
-          <AnalysisFact label="原厂">{record.manufacturer}</AnalysisFact>
           <AnalysisFact label="样品数量">{record.sampleQuantity}</AnalysisFact>
           <AnalysisFact label="工况" wide>{record.operatingCondition}</AnalysisFact>
         </>}
@@ -441,7 +474,7 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
       </dl>
       {editable && <Form<EditFields> form={form} className="material-analysis-editor" layout="vertical" initialValues={{ ...record, progress: record.status }} onValuesChange={() => setDirty(true)} disabled={busy}>
         <Form.Item name="sampleQuantity" label="样品数量"><InputNumber min={1} max={2147483647} precision={0} /></Form.Item>
-        <Form.Item name="manufacturer" label="原厂"><Input maxLength={240} /></Form.Item>
+        {!record.manufacturerFromSource && <Form.Item name="manufacturer" label="原厂"><Input maxLength={240} /></Form.Item>}
         <Form.Item name="operatingCondition" className="material-analysis-editor-wide" label="工况"><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
         {canUpdate && <>
         {(canStart || canComplete) && <Form.Item name="progress" label="解析进度">
@@ -475,17 +508,11 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
         <Button type="primary" disabled={busy} loading={mutation.busy} onClick={saveEditor}>{canUpdate ? '保存解析进度' : '保存补充资料'}</Button>
       </Space>}
     </AnalysisSection>
-    <AnalysisSection title="更新记录">
-      <table className="qms-detail-table material-analysis-history" aria-label="更新记录">
-        <thead><tr><th scope="col">时间</th><th scope="col">更新内容</th><th scope="col">更新人</th></tr></thead>
-        <tbody>{record.events.length ? [...record.events].sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.version - left.version).map(event => <tr key={event.id}>
-          <td>{Number.isFinite(Date.parse(event.createdAt)) ? <time dateTime={event.createdAt}>{historyTime.format(new Date(event.createdAt))}</time> : '—'}</td>
-          <td>{materialAnalysisEventLabel(event.action)}{event.previousStatus && event.status && event.previousStatus !== event.status && <div>{materialAnalysisStatusLabel(event.previousStatus)} → {materialAnalysisStatusLabel(event.status)}</div>}
-            {event.reason && <div className="material-analysis-history-reason">{event.reason}</div>}</td>
-          <td>{event.actorName ?? '未记录'}</td>
-        </tr>) : <tr><td colSpan={3}>暂无更新记录</td></tr>}</tbody>
-      </table>
-    </AnalysisSection>
+    <DetailUpdateHistory entries={[...record.events].sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.version - left.version).map(event => ({
+      id: event.id, occurredAt: event.createdAt, actorName: event.actorName,
+      content: <>{materialAnalysisEventLabel(event.action)}{event.previousStatus && event.status && event.previousStatus !== event.status && <div>{materialAnalysisStatusLabel(event.previousStatus)} → {materialAnalysisStatusLabel(event.status)}</div>}
+        {event.reason && <div className="material-analysis-history-reason">{event.reason}</div>}</>,
+    }))} />
     {assigning && <MaterialAnalysisAssignment record={record} busy={busy} error={mutation.error} onClose={() => setAssigning(false)} onAssign={assigneeUserId => void submit('ASSIGN', { assigneeUserId })} />}
     {confirming && <Modal open title={recordActions[confirming] + '物料解析'} okText="确认" cancelText="取消" confirmLoading={mutation.busy}
       closable={!busy} keyboard={!busy} mask={{ closable: !busy }} cancelButtonProps={{ disabled: busy }}

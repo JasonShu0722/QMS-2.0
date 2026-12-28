@@ -2663,6 +2663,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-quality/ledger/product-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerComplaintLedgerController_productCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-quality/ledger/{id}/failure-analysis": {
         parameters: {
             query?: never;
@@ -13102,6 +13118,8 @@ export interface components {
         };
         CustomerLedgerItemDto: {
             /** @enum {string|null} */
+            severity?: "S" | "A" | "B" | "C" | null;
+            /** @enum {string|null} */
             responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER" | null;
             /** Format: uuid */
             id: string;
@@ -13159,6 +13177,9 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        CustomerLedgerProductCategoriesDto: {
+            items: string[];
         };
         CustomerFailureAnalysisLifecycleDto: {
             /** Format: uuid */
@@ -13264,6 +13285,7 @@ export interface components {
             materialCode: string;
             /** Format: uuid */
             supplierProfileId?: string | null;
+            manufacturer?: string | null;
             failurePosition?: string | null;
             notes?: string | null;
             materialName: string | null;
@@ -13313,6 +13335,8 @@ export interface components {
             actorName?: string;
         };
         CustomerLedgerDetailDto: {
+            /** @enum {string|null} */
+            severity?: "S" | "A" | "B" | "C" | null;
             /** @enum {string|null} */
             responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER" | null;
             /** Format: uuid */
@@ -13374,6 +13398,7 @@ export interface components {
             materialCode: string;
             /** Format: uuid */
             supplierProfileId?: string | null;
+            manufacturer?: string | null;
             failurePosition?: string | null;
             notes?: string | null;
         };
@@ -13467,6 +13492,8 @@ export interface components {
             /** Format: uuid */
             customerId?: string | null;
             registerPendingComponent?: boolean;
+            /** @enum {string|null} */
+            severity?: "S" | "A" | "B" | "C" | null;
             faOpen?: boolean;
             /**
              * Format: uuid
@@ -13482,6 +13509,8 @@ export interface components {
             /** Format: uuid */
             customerId?: string | null;
             registerPendingComponent?: boolean;
+            /** @enum {string|null} */
+            severity?: "S" | "A" | "B" | "C" | null;
             faOpen?: boolean;
             expectedVersion: number;
             /**
@@ -15632,7 +15661,7 @@ export interface components {
             sourceLabel: string | null;
             /** Format: uuid */
             materialId: string | null;
-            materialCode: string;
+            materialCode: string | null;
             materialName: string | null;
             materialBatch: string | null;
             supplierName: string | null;
@@ -15750,7 +15779,7 @@ export interface components {
             sourceLabel: string | null;
             /** Format: uuid */
             materialId: string | null;
-            materialCode: string;
+            materialCode: string | null;
             materialName: string | null;
             materialBatch: string | null;
             supplierName: string | null;
@@ -15772,6 +15801,7 @@ export interface components {
             submittedById: string;
             /** Format: date-time */
             createdAt: string;
+            manufacturerFromSource: boolean;
             /** Format: date-time */
             acceptedAt: string | null;
             /** Format: uuid */
@@ -15880,6 +15910,7 @@ export interface components {
             supplierOrganizationId?: string | null;
             /** Format: uuid */
             supplierProfileId?: string | null;
+            manufacturer?: string | null;
             materialBatch?: string | null;
             /** Format: uuid */
             sqeUserId?: string | null;
@@ -15909,6 +15940,7 @@ export interface components {
             supplierOrganizationId?: string | null;
             /** Format: uuid */
             supplierProfileId?: string | null;
+            manufacturer?: string | null;
             materialBatch?: string | null;
             /** Format: uuid */
             sqeUserId?: string | null;
@@ -16081,6 +16113,7 @@ export interface components {
             supplierOrganizationId?: string | null;
             /** Format: uuid */
             supplierProfileId?: string | null;
+            manufacturer?: string | null;
             materialBatch?: string | null;
             /** Format: uuid */
             sqeUserId?: string | null;
@@ -19542,7 +19575,7 @@ export interface components {
         };
         ProblemBoardFilterDto: {
             /** @enum {string} */
-            field: "domainCode" | "problemType" | "status" | "severity" | "responsibleSectionName" | "ownerName" | "dueAt";
+            field: "reportNumber" | "title" | "domainCode" | "problemType" | "status" | "severity" | "responsibleSectionName" | "ownerName" | "dueAt";
             /** @enum {string} */
             operator: "CONTAINS" | "NOT_CONTAINS" | "EQ" | "NE" | "EMPTY" | "NOT_EMPTY" | "GTE" | "LTE" | "AFTER" | "BEFORE";
             value?: string;
@@ -28498,6 +28531,20 @@ export interface operations {
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 complaintType?: "ZERO_KM" | "AFTER_SALES";
+                severity?: "S" | "A" | "B" | "C";
+                productCategory?: string;
+                defectDescription?: string;
+                complaintNumber?: string;
+                trace?: string;
+                courierNumber?: string;
+                quantity?: number;
+                mileage?: number;
+                receivedFrom?: string;
+                receivedTo?: string;
+                onlineFrom?: string;
+                onlineTo?: string;
+                productionFrom?: string;
+                productionTo?: string;
                 status?: "FOLLOWING" | "CLOSED";
                 responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER";
                 stage?: "NEW_PRODUCT" | "MASS_PRODUCTION" | "DISCONTINUED";
@@ -28576,6 +28623,20 @@ export interface operations {
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 complaintType?: "ZERO_KM" | "AFTER_SALES";
+                severity?: "S" | "A" | "B" | "C";
+                productCategory?: string;
+                defectDescription?: string;
+                complaintNumber?: string;
+                trace?: string;
+                courierNumber?: string;
+                quantity?: number;
+                mileage?: number;
+                receivedFrom?: string;
+                receivedTo?: string;
+                onlineFrom?: string;
+                onlineTo?: string;
+                productionFrom?: string;
+                productionTo?: string;
                 status?: "FOLLOWING" | "CLOSED";
                 responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER";
                 stage?: "NEW_PRODUCT" | "MASS_PRODUCTION" | "DISCONTINUED";
@@ -28588,6 +28649,11 @@ export interface operations {
                 linked?: "true" | "false";
                 occurredFrom?: string;
                 occurredTo?: string;
+                faNumber?: string;
+                analysisPriority?: "NORMAL" | "URGENT";
+                analysisDueFrom?: string;
+                analysisDueTo?: string;
+                failureMaterialCount?: number;
                 analysisUserId?: string;
                 analysisStatus?: "PENDING" | "IN_PROGRESS" | "COMPLETED";
                 analysisFrom?: string;
@@ -28605,6 +28671,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerLedgerPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    CustomerComplaintLedgerController_productCategories: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerLedgerProductCategoriesDto"];
                 };
             };
             default: {
@@ -28723,6 +28818,20 @@ export interface operations {
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 complaintType?: "ZERO_KM" | "AFTER_SALES";
+                severity?: "S" | "A" | "B" | "C";
+                productCategory?: string;
+                defectDescription?: string;
+                complaintNumber?: string;
+                trace?: string;
+                courierNumber?: string;
+                quantity?: number;
+                mileage?: number;
+                receivedFrom?: string;
+                receivedTo?: string;
+                onlineFrom?: string;
+                onlineTo?: string;
+                productionFrom?: string;
+                productionTo?: string;
                 status?: "FOLLOWING" | "CLOSED";
                 responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER";
                 stage?: "NEW_PRODUCT" | "MASS_PRODUCTION" | "DISCONTINUED";
@@ -33908,8 +34017,14 @@ export interface operations {
                 number?: string;
                 sourceLabel?: string;
                 materialCode?: string;
+                materialName?: string;
+                materialBatch?: string;
+                supplierName?: string;
+                manufacturer?: string;
+                manufacturerPresence?: "EMPTY";
                 supplierId?: string;
                 assigneeUserId?: string;
+                assigneeName?: string;
                 sourceDomain?: "PROCESS" | "CUSTOMER" | "INCOMING";
                 sourceId?: string;
                 status?: "PENDING" | "IN_ANALYSIS" | "COMPLETED" | "REJECTED" | "WITHDRAWN" | "TERMINATED";
@@ -33917,6 +34032,10 @@ export interface operations {
                 logistics?: "NOT_SHIPPED" | "SHIPPED" | "RECEIVED";
                 dueFrom?: string;
                 dueTo?: string;
+                completedFrom?: string;
+                completedTo?: string;
+                updatedFrom?: string;
+                updatedTo?: string;
             };
             header?: never;
             path?: never;
@@ -36372,6 +36491,9 @@ export interface operations {
                 organizationId?: string;
                 profileId?: string;
                 materialCode?: string;
+                materialName?: string;
+                incomingBatch?: string;
+                conclusion?: "PENDING" | "PASS" | "NG";
                 status?: "DRAFT" | "COMPLETED" | "CORRECTED";
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
@@ -36667,6 +36789,9 @@ export interface operations {
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 search?: string;
+                materialName?: string;
+                defectDescription?: string;
+                defectQuantity?: number;
                 profileId?: string;
                 oaNumber?: string;
                 materialCode?: string;
@@ -37252,6 +37377,12 @@ export interface operations {
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 materialCode?: string;
+                materialName?: string;
+                inspectedOn?: string;
+                testedOn?: string;
+                mesInspectionCode?: string;
+                batch?: string;
+                conclusion?: "PASS" | "NG";
                 status?: "DRAFT" | "AWAITING_ASSIGNMENT" | "PENDING_REVIEW" | "SUPPLEMENT_REQUIRED" | "CONFIRMED";
             };
             header?: never;
@@ -37452,6 +37583,12 @@ export interface operations {
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 materialCode?: string;
+                materialName?: string;
+                inspectedOn?: string;
+                testedOn?: string;
+                mesInspectionCode?: string;
+                batch?: string;
+                conclusion?: "PASS" | "NG";
                 status?: "DRAFT" | "AWAITING_ASSIGNMENT" | "PENDING_REVIEW" | "SUPPLEMENT_REQUIRED" | "CONFIRMED";
             };
             header?: never;
@@ -37726,6 +37863,12 @@ export interface operations {
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 materialCode?: string;
+                materialName?: string;
+                inspectedOn?: string;
+                testedOn?: string;
+                mesInspectionCode?: string;
+                batch?: string;
+                conclusion?: "PASS" | "NG";
                 status?: "DRAFT" | "AWAITING_ASSIGNMENT" | "PENDING_REVIEW" | "SUPPLEMENT_REQUIRED" | "CONFIRMED";
             };
             header?: never;

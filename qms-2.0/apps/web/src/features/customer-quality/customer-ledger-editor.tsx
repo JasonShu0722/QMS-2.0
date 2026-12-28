@@ -10,7 +10,7 @@ import { ProcessTraceScanner } from '../process-quality/ProcessTraceScanner';
 import { useAttachmentStaging } from '../attachments/useAttachmentStaging';
 import { ledgerFields, ledgerRegions, rawText, type LedgerFields } from './customer-ledger-import';
 import { CustomerLedgerMasterSelect } from './customer-ledger-master-select';
-import { LedgerConflicts, LedgerError, candidateLabel, ledgerBase, ledgerChanges, ledgerConflicts, ledgerMappedProject, scopedLedger, stageLabel, type LedgerConflict, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
+import { LedgerConflicts, LedgerError, candidateLabel, ledgerBase, ledgerChanges, ledgerConflicts, ledgerMappedProject, ledgerSeverityOptions, scopedLedger, stageLabel, type LedgerConflict, type LedgerDetail, type LedgerItem, type LedgerSeverity } from './customer-ledger-ui';
 import { ledgerDenied, useCustomerLedgerWrite } from './customer-ledger-write';
 
 const choices: Partial<Record<keyof LedgerFields, readonly (readonly [string, string])[]>> = {
@@ -63,6 +63,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
   const [fields, setFields] = useState<LedgerFields>(() => editorFields(record));
   const [baseline, setBaseline] = useState(record);
   const [faOpen, setFaOpen] = useState(false);
+  const [severity, setSeverity] = useState<LedgerSeverity | null>(record?.severity ?? null);
   const [component, setComponent] = useState<components['schemas']['CustomerLedgerMasterOptionDto'] | null>();
   const [registerPendingComponent, setRegisterPendingComponent] = useState(false);
   const [customerId, setCustomerId] = useState<string | null | undefined>();
@@ -145,8 +146,8 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     ? (engineerMapping.project?.stage === 'NEW_PRODUCT' ? engineerMapping.projectEngineer : engineerMapping.customerEngineer).assignmentId
     : undefined;
   const defaultEngineer = engineerChoices.find(candidate => candidate.assignmentId === mappedAssignment)?.assignmentId;
-  function values(detail?: LedgerDetail) { return { ...(detail ? editorFields(detail) : {}), customerId: detail?.customerId ?? null }; }
-  function draftValues() { return { ...fields, customerId: customerId === undefined ? baseline?.customerId ?? null : customerId }; }
+  function values(detail?: LedgerDetail) { return { ...(detail ? editorFields(detail) : {}), customerId: detail?.customerId ?? null, severity: detail?.severity ?? null }; }
+  function draftValues() { return { ...fields, customerId: customerId === undefined ? baseline?.customerId ?? null : customerId, severity }; }
   const changed = record ? ledgerChanges(values(baseline), draftValues()) : draftValues();
   const hiddenDrafts = record ? ledgerFields.filter(([key]) => key in changed && !visible(key)) : [];
   const incompatibleProject = !!mappedCode && changed.projectCode !== undefined && rawText(changed.projectCode).trim() !== mappedCode;
@@ -185,7 +186,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
           changes.complaintType = local.complaintType;
           fieldConflicts.push({ field: 'complaintType', before: before.complaintType, latest: fresh.complaintType, local: local.complaintType });
         }
-        const { customerId: nextCustomer, ...nextFields } = { ...fresh, ...changes };
+        const { customerId: nextCustomer, severity: nextSeverity, ...nextFields } = { ...fresh, ...changes };
         const localComponentCode = rawText(changes.componentCode).trim();
         const keepLocalComponent = 'componentCode' in changes && localComponentCode !== rawText(fresh.componentCode).trim();
         let nextComponent = keepLocalComponent ? component : undefined;
@@ -196,7 +197,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
           nextComponent = result.items.find(item => item.code === localComponentCode) ?? null;
         }
         setConflicts(fieldConflicts); setConfirmed(false);
-        setFields(nextFields); setCustomerId('customerId' in changes ? nextCustomer : undefined);
+        setFields(nextFields); setCustomerId('customerId' in changes ? nextCustomer : undefined); setSeverity(nextSeverity);
         setComponent(nextComponent);
         if (!keepLocalComponent || nextComponent) setRegisterPendingComponent(false);
         setBaseline(latest); setVersion(latest.version); setConflict(true);
@@ -251,6 +252,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     const body: components['schemas']['CustomerLedgerCreateDto'] = { organizationId, fields: editable,
       ...(registerPendingComponent ? { registerPendingComponent: true } : {}), ...(nextCustomer !== undefined ? { customerId: nextCustomer } : {}),
       ...(!record && canToggleAnalysis && faOpen ? { faOpen } : {}),
+      ...(record ? 'severity' in changed ? { severity } : {} : severity ? { severity } : {}),
       ...(engineerOverride ? { qualityEngineerAssignmentId: engineerOverride } : {}) };
     try {
       const value = record
@@ -271,7 +273,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
       }
     }
   }
-  function field(key: keyof LedgerFields | 'engineer' | 'faOpen', label: string, control: ReactNode, options?: { wide?: boolean; hint?: ReactNode }) {
+  function field(key: keyof LedgerFields | 'engineer' | 'faOpen' | 'severity', label: string, control: ReactNode, options?: { wide?: boolean; hint?: ReactNode }) {
     const required = !record && Object.hasOwn(registrationRequirements, key);
     const message = submitted && requirementErrors.has(key as RequiredField) ? registrationRequirements[key as RequiredField] : undefined;
     return <div key={key} className={`customer-ledger-editor-field${options?.wide ? ' customer-ledger-form-wide' : ''}`}>
@@ -337,6 +339,8 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
           if (record) markDirty();
           else changeField('customerName', availableCustomers.find(customer => customer.id === id)?.name ?? null);
         }} />, { hint: customerPickerFeedback })}
+      {field('severity', '严重度', <Select aria-label="严重度" allowClear disabled={locked} placeholder="请选择 / 留空"
+        value={severity ?? undefined} options={[...ledgerSeverityOptions]} virtual={false} onChange={(value?: LedgerSeverity) => { setSeverity(value ?? null); markDirty(); }} />)}
       {field('componentCode', '组件号', <CustomerLedgerMasterSelect kind="component" label="组件号" value={rawText(fields.componentCode)} disabled={locked} organizationId={organizationId} onDenied={onDenied}
         onChange={(item, register) => {
           setComponent(item ?? null); setRegisterPendingComponent(!!register);

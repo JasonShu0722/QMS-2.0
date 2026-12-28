@@ -80,6 +80,17 @@ it('looks up an exact material code across pages within the record organization'
   expect(row.getByLabelText('物料名称 1')).toHaveValue('');
 });
 
+it('keeps the manufacturer separate from supplier and clears only the edited material', () => {
+  const { row, onSaved } = editor();
+  fireEvent.click(screen.getByText('添加物料'));
+  const second = within(screen.getByLabelText('物料明细 2'));
+  fireEvent.change(row.getByRole('textbox', { name: '原厂 1' }), { target: { value: '原厂甲' } });
+  fireEvent.change(second.getByRole('textbox', { name: '原厂 2' }), { target: { value: '原厂乙' } });
+  fireEvent.change(row.getByRole('textbox', { name: '原厂 1' }), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  expect(onSaved).toHaveBeenCalledWith([{ ...original, manufacturer: null }, { manufacturer: '原厂乙' }]);
+});
+
 it('opens and searches the scoped supplier directory on demand and retains an unfamiliar selection', async () => {
   const { row, onSaved, onSupplierResolved } = editor();
   const select = row.getByRole('combobox', { name: '供应商名称 1' });

@@ -53,7 +53,12 @@ it('uses the process field grid across the detail sections and keeps the formal 
   expect(detail.getByText('项目号', { selector: 'dt' }).nextElementSibling).toHaveTextContent(/^P-258$/);
   expect(detail.getByText('追溯码', { selector: 'dt' }).nextElementSibling).toHaveTextContent(/^LEGACY-258$/);
   expect(detail.queryByText('登记事实与原填写（含待补正值）')).not.toBeInTheDocument();
+  const toggle = detail.getByRole('button', { name: '更新记录' });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(detail.queryByRole('table', { name: '更新记录' })).not.toBeInTheDocument();
+  fireEvent.click(toggle);
   const updates = detail.getByRole('table', { name: '更新记录' });
+  expect(within(updates).getByText('2026-12-09', { selector: 'time' })).toHaveAttribute('datetime', '2026-12-09T01:00:00Z');
   expect(within(updates).getAllByRole('columnheader').map(column => column.textContent)).toEqual(['时间', '更新内容', '更新人']);
   expect(detail.getByRole('cell', { name: '首次登记' })).toBeInTheDocument();
   expect(within(updates).queryByText('REGISTERED')).not.toBeInTheDocument();
@@ -67,6 +72,7 @@ it('shows a reconstructed change once and hides the raw history continuation row
     { ...original, content: '更新客诉登记 · 发生日期：2026-12-01 → 2026-12-03' },
     { ...original, id: 'second', sequence: 2, content: '', note: '{"part":2}' },
   ] }));
+  fireEvent.click(screen.getByRole('button', { name: '更新记录' }));
   const updates = within(screen.getByRole('table', { name: '更新记录' }));
   expect(updates.getAllByRole('row')).toHaveLength(2);
   expect(updates.getByRole('cell', { name: '更新客诉登记 · 发生日期：2026-12-01 → 2026-12-03' })).toBeVisible();

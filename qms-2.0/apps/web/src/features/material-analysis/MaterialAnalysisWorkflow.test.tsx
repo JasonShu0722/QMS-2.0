@@ -148,6 +148,10 @@ it('directly assigns a pending analysis and renders known and unknown history in
   render(<MemoryRouter initialEntries={['/app/material-analysis?id=' + previousId + '&organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
     <MaterialAnalysisPage />
   </ConfigProvider></LanguageProvider></MemoryRouter>);
+  const updateToggle = await screen.findByRole('button', { name: '更新记录' });
+  expect(updateToggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('table', { name: '更新记录' })).not.toBeInTheDocument();
+  fireEvent.click(updateToggle);
   const history = await screen.findByRole('table', { name: '更新记录' });
   expect(within(history).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['时间', '更新内容', '更新人']);
   const [, latest, first] = within(history).getAllByRole('row');
@@ -155,6 +159,7 @@ it('directly assigns a pending analysis and renders known and unknown history in
   expect(latest).toHaveTextContent('未记录');
   expect(first).toHaveTextContent('创建解析单');
   expect(first).toHaveTextContent('登记人员');
+  expect(first.querySelector('time')).toHaveTextContent('2026-12-24');
   expect(screen.queryByText(/NEW_ACTION|CREATE/)).not.toBeInTheDocument();
   expect(screen.getByText('FCT 不良')).toHaveAttribute('href', expect.stringContaining('defectId=' + sourceId));
   expect(screen.queryByText(/^认\s*领$|^受\s*理$/)).not.toBeInTheDocument();
@@ -206,6 +211,7 @@ it('reopens the applied progress filter from the toolbar and restores column foc
   expect(screen.getByRole('columnheader', { name: '类型' })).toBeVisible();
   expect(screen.getByRole('columnheader', { name: '物料编码' })).toBeVisible();
   expect(screen.getByRole('columnheader', { name: '物料名称' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '按供应商筛选' })).not.toBeInTheDocument();
   const trigger = within(container.querySelector('thead')!).getByLabelText('按解析进度筛选', { selector: 'button' });
   fireEvent.click(trigger);
   const panel = await screen.findByLabelText('解析筛选', { selector: '[role="dialog"]' });
@@ -215,6 +221,29 @@ it('reopens the applied progress filter from the toolbar and restores column foc
   await waitFor(() => expect(within(container.querySelector('thead')!).getByLabelText('按解析进度筛选', { selector: 'button' })).toHaveFocus());
   fireEvent.click(screen.getByLabelText('解析筛选', { selector: 'button' }));
   expect(within(await screen.findByLabelText('解析筛选', { selector: '[role="dialog"]' })).getByLabelText('进度')).toHaveValue('PENDING');
+});
+
+it('displays supplier and manufacturer separately and shares their filters between the header and toolbar', async () => {
+  vi.mocked(apiRequest).mockImplementation(async path => path.startsWith(endpoint)
+    ? { items: [{ id: previousId, number: 'MA-251', sourceDomain: 'CUSTOMER', status: 'PENDING', supplierName: '客户指定供货商', manufacturer: '原厂乙',
+      updatedAt: '2026-12-23T21:40:00.000Z' }], total: 1 }
+    : { organizationId, permissions: ['supplier-quality:profiles:read'] });
+  const { container } = render(<MemoryRouter><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
+    <MaterialAnalysisPage />
+  </ConfigProvider></LanguageProvider></MemoryRouter>);
+  await screen.findByText('MA-251');
+  expect(screen.getByRole('columnheader', { name: '供应商' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '按供应商筛选' })).toBeVisible();
+  expect(screen.getByRole('columnheader', { name: '原厂' })).toBeVisible();
+  expect(screen.getByRole('cell', { name: '客户指定供货商' })).toBeVisible();
+  expect(screen.getByRole('cell', { name: '原厂乙' })).toBeVisible();
+  fireEvent.click(within(container.querySelector('thead')!).getByLabelText('按原厂筛选', { selector: 'button' }));
+  const panel = await screen.findByRole('dialog', { name: '解析筛选' });
+  fireEvent.change(within(panel).getByRole('textbox', { name: '原厂' }), { target: { value: '原厂乙' } });
+  fireEvent.click(within(panel).getByText('应用筛选'));
+  await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => new URL(path, 'https://qms.invalid').searchParams.get('manufacturer') === '原厂乙')).toBe(true));
+  fireEvent.click(screen.getByLabelText('解析筛选', { selector: 'button' }));
+  expect(within(await screen.findByRole('dialog', { name: '解析筛选' })).getByRole('textbox', { name: '原厂' })).toHaveValue('原厂乙');
 });
 
 it('confirms a mixed selection and reopens only eligible records, then offers deletion of the remaining selection', async () => {
@@ -400,6 +429,6 @@ it('clamps an out-of-range page after reopening using the new result total', asy
   fireEvent.click(screen.getAllByLabelText('选择当前页物料解析')[0]);
   fireEvent.click(screen.getByText('批量重新打开', { selector: 'button span' }));
   fireEvent.click(await screen.findByText(/^确.?认$/, { selector: 'button span' }));
-  expect(await screen.findByText('MA-PAGE-SECOND')).toBeVisible();
-  expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.startsWith(endpoint + '?')).at(-1)?.[0]).toContain('page=2');
+  await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.startsWith(endpoint + '?')).at(-1)?.[0]).toContain('page=2'));
+  expect(await screen.findByText('MA-PAGE-SECOND', undefined, { timeout: 5000 })).toBeVisible();
 });

@@ -13,10 +13,11 @@ export type ProblemBoardField = Condition['field'];
 export const problemDomains = { 'customer-quality': '客户质量', 'process-quality': '制程质量', 'supplier-quality': '供应商质量', 'new-product-quality': '新品质量', 'audit-management': '审核管理' } as const;
 export const problemTypes = { CUSTOMER_COMPLAINT: '客诉', PROCESS_DEFECT: '制程不良', INCOMING_DEFECT: '来料不良', NEW_PRODUCT_DEFECT: '新品不良', NEW_PRODUCT_ISSUE: '新品问题', AUDIT_NC: '审核不符合项', EIGHT_D: '8D 问题', BRIEF: '简报' } as const;
 export const problemStatusLabels = { OPEN: '待处理', IN_PROGRESS: '处理中', PENDING: '等待中', RESOLVED: '已解决', CLOSED: '已关闭', ARCHIVED: '已归档' } as const;
-const fields = { domainCode: '领域', problemType: '问题类型', status: '状态', severity: '风险', responsibleSectionName: '责任方', ownerName: '负责人', dueAt: '截止时间' } satisfies Record<ProblemBoardField, string>;
+const fields = { domainCode: '领域', problemType: '问题类型', status: '状态', severity: '风险', responsibleSectionName: '责任方', ownerName: '负责人', dueAt: '截止时间', reportNumber: '报告编号', title: '标题' } satisfies Record<ProblemBoardField, string>;
 const empty: ProblemBoardGroup = { logic: 'ALL', items: [] };
 const maxItems = 10;
-const newCondition = (field: ProblemBoardField): Condition => ({ field, operator: field === 'ownerName' || field === 'responsibleSectionName' ? 'CONTAINS' : 'EQ' });
+const operatorField = (field: ProblemBoardField) => field === 'domainCode' || field === 'problemType' ? 'status' : field === 'reportNumber' || field === 'title' ? 'ownerName' : field;
+const newCondition = (field: ProblemBoardField): Condition => ({ field, operator: operatorField(field) === 'ownerName' || field === 'responsibleSectionName' ? 'CONTAINS' : 'EQ' });
 
 export function problemLabel(labels: Readonly<Record<string, string>>, key: string | undefined, fallback: string) {
   return key && Object.hasOwn(labels, key) ? labels[key]! : fallback;
@@ -26,7 +27,7 @@ export function normalizeBoardFilters(group?: ProblemBoardGroup): ProblemBoardGr
   if (!group || !Array.isArray(group.items)) return undefined;
   const items = group.items.flatMap((item): Condition[] => {
     if (!item || !Object.hasOwn(fields, item.field)) return [];
-    const field = item.field === 'domainCode' || item.field === 'problemType' ? 'status' : item.field;
+    const field = operatorField(item.field);
     if (!followupOperators(field).some(([value]) => value === item.operator)) return [];
     if (withoutValue(item.operator)) return [{ field: item.field, operator: item.operator }];
     const value = typeof item.value === 'string' ? item.value.trim() : undefined;
@@ -93,7 +94,7 @@ export function ProblemBoardFilters({ group, overdue, hasLegacyFilters, disabled
           const options = field === 'severity' ? severityOptions : choices?.map(([value, label]) => [value, t(label)]);
           const valueLabel = t('筛选值') + ' ' + (index + 1);
           return <LedgerFilterCondition key={index} index={index} field={field} fields={fieldOptions.map(([key, label]) => [key, t(label)])} operator={operator}
-            operators={followupOperators(field === 'domainCode' || field === 'problemType' ? 'status' : field).map(([value, label]) => [value, t(label)])} label={t}
+            operators={followupOperators(operatorField(field)).map(([value, label]) => [value, t(label)])} label={t}
             onFieldChange={next => setItem(index, newCondition(next as ProblemBoardField))}
             onOperatorChange={next => setItem(index, { ...item, operator: next as Condition['operator'], value: withoutValue(next as Condition['operator']) ? undefined : item.value })} onRemove={() => setItem(index)}>
             {withoutValue(operator) ? <span /> : options ? <select aria-label={valueLabel} value={item.value ?? ''} onChange={event => setItem(index, { ...item, value: event.target.value })}>

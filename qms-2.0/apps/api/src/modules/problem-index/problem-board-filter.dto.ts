@@ -7,7 +7,7 @@ import { PROBLEM_STATUSES } from './problem.types.js';
 const equality = ['EQ', 'NE', 'EMPTY', 'NOT_EMPTY'] as const;
 const names = ['CONTAINS', 'NOT_CONTAINS', ...equality] as const;
 const dates = ['GTE', 'LTE', 'AFTER', 'BEFORE', ...equality] as const;
-const operators = { domainCode: equality, problemType: equality, status: equality, severity: equality, responsibleSectionName: names, ownerName: names, dueAt: dates };
+const operators = { reportNumber: names, title: names, domainCode: equality, problemType: equality, status: equality, severity: equality, responsibleSectionName: names, ownerName: names, dueAt: dates };
 const fields = Object.keys(operators);
 const logic = ['ALL', 'ANY'] as const;
 const severities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL', 'MINOR', 'MAJOR'] as const;

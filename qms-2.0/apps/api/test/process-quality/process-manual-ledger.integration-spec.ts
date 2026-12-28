@@ -267,6 +267,27 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
     expect((await send('leader', 'put', `defects/${defect.id}`, { expectedVersion: cleared.version, materials: [] }).expect(200)).body.materials).toEqual([]);
   });
 
+  it('maintains manufacturer on a stable material without changing another material or its supplier', async () => {
+    const defect = await create({ materials: [{ materialCode: 'MANUFACTURER-A', supplierProfileId: profileId, manufacturer: ' 原厂甲 ' },
+      { materialCode: 'MANUFACTURER-B' }] });
+    const [first, second] = defect.materials;
+    expect(first).toMatchObject({ manufacturer: '原厂甲', supplierProfileId: profileId });
+    expect(second).not.toHaveProperty('manufacturer');
+    const updated = (await maintain('leader', 'RESPONSIBILITY', [{ defectId: defect.id, expectedVersion: defect.version,
+      fields: { materials: [{ id: first!.id, manufacturer: '原厂乙' }] } }]).expect(200)).body.items[0] as ProcessDefectDto;
+    const cleared = (await maintain('leader', 'RESPONSIBILITY', [{ defectId: defect.id, expectedVersion: updated.version,
+      fields: { materials: [{ id: first!.id, manufacturer: null }] } }]).expect(200)).body.items[0] as ProcessDefectDto;
+    expect(updated.materials[0]).toMatchObject({ id: first!.id, manufacturer: '原厂乙' });
+    expect((await read(defect.id).expect(200)).body.materials).toEqual([
+      expect.objectContaining({ id: first!.id, manufacturer: null, supplierProfileId: profileId }), second,
+    ]);
+    const facts = await prisma.$transaction(tx => app.get(ProcessDefectLedgerService).materialAnalysisFactsMany(tx, actor(), [
+      { id: defect.id, materialId: first!.id }, { id: defect.id, materialId: second!.id },
+    ]));
+    expect(facts.get(['PROCESS', defect.id, first!.id].join(':'))).toMatchObject({ version: cleared.version, manufacturer: null });
+    expect(facts.get(['PROCESS', defect.id, second!.id].join(':'))?.manufacturer).toBeUndefined();
+  });
+
   it('preserves a populated legacy line submitted unchanged with missing required facts', async () => {
     const defect = await seedLegacySupplier(await create({ materials: [{ materialCode: 'LEGACY', supplierProfileId: profileId, sqeUserId: people.sqe.id }] }), supplierIds[0]!);
     const reviewed = (await send('sqe', 'put', `defects/${defect.id}/materials/${defect.materials[0]!.id}/verification`, {

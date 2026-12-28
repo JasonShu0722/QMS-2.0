@@ -101,14 +101,15 @@ it('assigns a code-only process request and isolates the initiator, engineer and
     await db.materialAnalysis.update({ where: { id: replay.id }, data: { sourceSnapshot: { sourceLabel: defect.id, defectDescription: 'Crack in production' } } });
     await process.update(sqe.actor, defect.id, { expectedVersion: defect.version, description: 'Updated original defect description' }, randomUUID(), randomUUID());
     expect(await service.list(sqe.actor, { sourceLabel: defect.id })).toMatchObject({ total: 0 });
-    expect(await service.list(sqe.actor, { sourceLabel: 'Crack in production', pageSize: 1 })).toMatchObject({ total: 2, items: [{ sourceLabel: 'Crack in production' }] });
-    expect(await service.list(sqe.actor, { search: 'Crack in production', page: 2, pageSize: 1 })).toMatchObject({ total: 2, items: [{ sourceLabel: 'Crack in production' }] });
-    expect(await service.list(sqe.actor, { sourceLabel: 'Updated original defect description' })).toMatchObject({ total: 0 });
+    expect(await service.list(sqe.actor, { sourceLabel: 'Crack in production', pageSize: 1 })).toMatchObject({ total: 0 });
+    expect(await service.list(sqe.actor, { search: 'Updated original defect description', page: 2, pageSize: 1 })).toMatchObject({ total: 2, items: [{ sourceLabel: 'Updated original defect description' }] });
+    expect(await service.list(sqe.actor, { sourceLabel: 'Updated original defect description' })).toMatchObject({ total: 2 });
     await http(sqe.cookie, 'post', 'supplier-incoming/defects/bulk-delete', { items: [{ id: draft.id, expectedVersion: submitted.version }] }).expect(201);
     expect(await service.list(sqe.actor, { sourceLabel: 'fixture-source-search-label' })).toMatchObject({ items: [], total: 0 });
-    expect(await service.detail(sqe.actor, replay.id)).toMatchObject({ sourceId: defect.id, sourceLabel: 'Crack in production', sourceChanged: true, materialCode });
+    expect(await service.detail(sqe.actor, replay.id)).toMatchObject({ sourceId: defect.id, sourceLabel: 'Updated original defect description',
+      defectDescription: 'Updated original defect description', sourceChanged: false, materialCode });
     await db.materialAnalysis.update({ where: { id: pending.id }, data: { sourceSnapshot: { sourceLabel: defect.id } } });
-    expect(await service.detail(sqe.actor, pending.id)).toMatchObject({ sourceId: defect.id, sourceLabel: null });
+    expect(await service.detail(sqe.actor, pending.id)).toMatchObject({ sourceId: defect.id, sourceLabel: 'Updated original defect description' });
     expect(await service.list(sqe.actor, { view: 'ENDED' })).toMatchObject({ items: [{ id: pending.id, allowedActions: ['REOPEN'] }] });
     expect(await service.detail(manager.actor, pending.id)).toMatchObject({ allowedActions: [] });
     await expect(service.mutate(manager.actor, pending.id, { expectedVersion: ended.version, action: 'REOPEN' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
@@ -150,6 +151,7 @@ it('assigns a code-only process request and isolates the initiator, engineer and
     await db.rolePermission.delete({ where: { roleId_permissionId: { roleId: f.role.id, permissionId: sourceRead.id } } });
     expect(await service.detail(sqe.actor, replay.id)).toMatchObject({ sourceId: null, sourceLabel: null });
     expect(await service.list(sqe.actor, { search: 'Crack in production' })).toMatchObject({ total: 0 });
+    expect(await service.list(sqe.actor, { search: 'Updated original defect description' })).toMatchObject({ total: 0 });
   } finally {
     await app.close();
   }

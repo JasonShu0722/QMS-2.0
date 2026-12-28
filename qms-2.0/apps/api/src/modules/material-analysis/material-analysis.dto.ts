@@ -25,8 +25,14 @@ export class MaterialAnalysisQueryDto extends MaterialAnalysisScopeDto {
   @ApiPropertyOptional({ maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) number?: string;
   @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) sourceLabel?: string;
   @ApiPropertyOptional({ maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) materialCode?: string;
+  @ApiPropertyOptional({ maxLength: 240 }) @IsOptional() @IsString() @MaxLength(240) materialName?: string;
+  @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) materialBatch?: string;
+  @ApiPropertyOptional({ maxLength: 240 }) @IsOptional() @IsString() @MaxLength(240) supplierName?: string;
+  @ApiPropertyOptional({ maxLength: 240 }) @IsOptional() @IsString() @MaxLength(240) manufacturer?: string;
+  @ApiPropertyOptional({ enum: ['EMPTY'] }) @IsOptional() @IsIn(['EMPTY']) manufacturerPresence?: 'EMPTY';
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() supplierId?: string;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() assigneeUserId?: string;
+  @ApiPropertyOptional({ maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) assigneeName?: string;
   @ApiPropertyOptional({ enum: MATERIAL_ANALYSIS_SOURCES }) @IsOptional() @IsIn(MATERIAL_ANALYSIS_SOURCES) sourceDomain?: MaterialAnalysisSourceDomain;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() sourceId?: string;
   @ApiPropertyOptional({ enum: MATERIAL_ANALYSIS_STATUSES }) @IsOptional() @IsIn(MATERIAL_ANALYSIS_STATUSES) status?: MaterialAnalysisStatus;
@@ -34,6 +40,10 @@ export class MaterialAnalysisQueryDto extends MaterialAnalysisScopeDto {
   @ApiPropertyOptional({ enum: logistics }) @IsOptional() @IsIn(logistics) logistics?: (typeof logistics)[number];
   @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(dateFormat) dueFrom?: string;
   @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(dateFormat) dueTo?: string;
+  @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(dateFormat) completedFrom?: string;
+  @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(dateFormat) completedTo?: string;
+  @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(dateFormat) updatedFrom?: string;
+  @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(dateFormat) updatedTo?: string;
 }
 
 export class ConfirmMaterialAnalysisSourceDto extends MaterialAnalysisSourceQueryDto {
@@ -116,7 +126,7 @@ export class MaterialAnalysisItemDto {
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) sourceId!: string | null;
   @ApiProperty({ type: String, nullable: true }) sourceLabel!: string | null;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) materialId!: string | null;
-  @ApiProperty() materialCode!: string;
+  @ApiProperty({ type: String, nullable: true }) materialCode!: string | null;
   @ApiProperty({ type: String, nullable: true }) materialName!: string | null;
   @ApiProperty({ type: String, nullable: true }) materialBatch!: string | null;
   @ApiProperty({ type: String, nullable: true }) supplierName!: string | null;
@@ -153,6 +163,7 @@ export class MaterialAnalysisEventDto {
 export class MaterialAnalysisDetailDto extends MaterialAnalysisItemDto {
   @ApiProperty({ format: 'uuid' }) submittedById!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
+  @ApiProperty() manufacturerFromSource!: boolean;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) acceptedAt!: string | null;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) previousId!: string | null;
   @ApiProperty({ type: String, nullable: true }) previousNumber!: string | null;

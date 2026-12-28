@@ -22,22 +22,30 @@ import { subscribeSessionSignals } from '../auth/session-invalidation';
 import { SessionVerificationGate } from '../auth/SessionVerificationGate';
 import { customerIssueSource, InternalEightDIssueDrawer } from '../internal-eight-d/InternalEightDIssueDrawer';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
-import { analysisStatusChoices, analysisStatusLabel, candidateLabel, LedgerError, LedgerWarnings, ledgerBarcodes, ledgerBase, ledgerProjectLabel, scopedLedger, stageLabel, typeLabel, uuid, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
+import { analysisStatusChoices, analysisStatusLabel, candidateLabel, LedgerError, LedgerWarnings, ledgerBarcodes, ledgerBase, ledgerProjectLabel, LedgerSeverityLabel, ledgerSeverityOptions, scopedLedger, stageLabel, typeLabel, uuid, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 import './customer-quality.css';
 import '../process-quality/process-quality.css';
 
 type LedgerPage = components['schemas']['CustomerLedgerPageDto'];
 type Permissions = components['schemas']['PermissionsResponseDto'];
-const defaultColumns = ['complaintNumber', 'occurredOn', 'customerName', 'productType', 'projectCode', 'defectDescription', 'complaintType', 'stage', 'trace', 'quantity', 'responsibilityCategory'];
+const defaultColumns = ['complaintNumber', 'occurredOn', 'customerName', 'productType', 'projectCode', 'defectDescription', 'severity', 'complaintType', 'stage', 'trace', 'quantity', 'responsibilityCategory'];
 const analysisColumns = ['faNumber', 'complaintType', 'projectCode', 'customerName', 'defectDescription', 'analysisStatus', 'analysisUserName', 'analysisPriority', 'analysisDueOn', 'analysisCompletedOn', 'failureMaterialCount'];
-const ledgerFilterLabels = { customerId: '客户', componentCode: '组件号', projectCode: '项目号', stage: '项目状态', occurredFrom: '发生日期从', occurredTo: '发生日期至', qualityEngineerId: '工程师', status: '台账状态', responsibilityCategory: '责任类型', mine: '我负责的' };
-const filterLabels = { ...ledgerFilterLabels, analysisUserId: 'FAE 解析人员', analysisStatus: '解析状态', analysisFrom: '解析完成日期从', analysisTo: '解析完成日期至' };
+const ledgerFilterLabels = { customerId: '客户', componentCode: '组件号', projectCode: '项目号', stage: '项目状态', occurredFrom: '发生日期从', occurredTo: '发生日期至', qualityEngineerId: '工程师', status: '台账状态', responsibilityCategory: '责任类型', mine: '我负责的',
+  complaintType: '客诉类型', productCategory: '产品类型', defectDescription: '问题描述', severity: '严重度', complaintNumber: '客诉单号', trace: '追溯信息', quantity: '不良数量', mileage: '里程',
+  onlineFrom: '上线日期从', onlineTo: '上线日期至', productionFrom: '生产日期从', productionTo: '生产日期至', courierNumber: '快递单号', receivedFrom: '收件日期从', receivedTo: '收件日期至' };
+const filterLabels = { ...ledgerFilterLabels, analysisUserId: 'FAE 解析人员', analysisStatus: '解析状态', analysisFrom: '解析完成日期从', analysisTo: '解析完成日期至',
+  faNumber: 'FA 单号', analysisPriority: '解析优先级', analysisDueFrom: '要求完成日期从', analysisDueTo: '要求完成日期至', failureMaterialCount: '失效物料数' };
 type FilterKey = keyof typeof filterLabels;
 type Filters = Partial<Record<FilterKey, string>>;
 const registrationFilterKeys = Object.keys(ledgerFilterLabels) as FilterKey[];
-const analysisFilterKeys: FilterKey[] = ['customerId', 'componentCode', 'projectCode', 'occurredFrom', 'occurredTo', 'analysisUserId', 'analysisStatus', 'analysisFrom', 'analysisTo'];
+const analysisFilterKeys: FilterKey[] = ['customerId', 'componentCode', 'projectCode', 'occurredFrom', 'occurredTo', 'complaintType', 'productCategory', 'defectDescription', 'severity',
+  'faNumber', 'analysisUserId', 'analysisStatus', 'analysisPriority', 'analysisFrom', 'analysisTo', 'analysisDueFrom', 'analysisDueTo', 'failureMaterialCount'];
 const analysisReadOnlyFilterKeys = analysisFilterKeys.filter(key => key !== 'analysisUserId');
-const dateFilters: FilterKey[] = ['occurredFrom', 'occurredTo', 'analysisFrom', 'analysisTo'];
+const dateFilter = (key: FilterKey) => key.endsWith('From') || key.endsWith('To');
+const containsFilters: FilterKey[] = ['defectDescription', 'complaintNumber', 'faNumber', 'trace', 'courierNumber'];
+const numberFilters: FilterKey[] = ['quantity', 'mileage', 'failureMaterialCount'];
+const complaintTypeChoices = [['ZERO_KM', '零公里'], ['AFTER_SALES', '售后']] as const;
+type LedgerView = 'ALL' | typeof complaintTypeChoices[number][0];
 const canStopAnalysisRow = (row: LedgerItem, canEditClosed: boolean) => row.faOpen === true && !row.archived && row.legacyStatus !== 'ARCHIVED'
   && (row.status !== 'CLOSED' || canEditClosed);
 
@@ -85,10 +93,12 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
   const [engineerColumnVisible, setEngineerColumnVisible] = useState(false);
   const updateVisibleColumns = useCallback((keys: string[]) => setEngineerColumnVisible(keys.includes('qualityEngineer')), []);
   const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
-  const [view, setView] = useState<'ALL' | 'ZERO_KM' | 'AFTER_SALES'>('ALL');
   const [page, setPage] = useState(1); const [search, setSearch] = useState(''); const [searchDraft, setSearchDraft] = useState('');
   const [filters, setFilters] = useState<Filters>({});
+  const view: LedgerView = filters.complaintType === 'ZERO_KM' || filters.complaintType === 'AFTER_SALES' ? filters.complaintType : 'ALL';
   const [draftFilters, setDraftFilters] = useState<Filters>({});
+  const [productCategories, setProductCategories] = useState<string[]>();
+  const [productCategoryError, setProductCategoryError] = useState<unknown>();
   const [customers, setCustomers] = useState<components['schemas']['CustomerMasterDto'][]>();
   const [revision, setRevision] = useState(0); const [editorOpen, setEditorOpen] = useState(false); const [importOpen, setImportOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -225,14 +235,24 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
     if (!authorized || accessLost) return;
     const controller = new AbortController(); setLoading(true); setError(undefined);
     const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-    if (view !== 'ALL') query.set('complaintType', view);
     if (search) query.set('search', search);
     for (const key of filterKeys) if (filters[key]) query.set(key, filters[key]);
     void apiRequest<LedgerPage>(scopedLedger(`${ledgerBase}${analysis ? '/failure-analyses' : ''}?${query}`, organizationId), { signal: controller.signal }).then(value => {
       if (!controller.signal.aborted && !life.current?.signal.aborted) setResult(value);
     }).catch(cause => { if (!controller.signal.aborted && !life.current?.signal.aborted) { setResult(undefined); setError(cause); if (ledgerDenied(cause)) revoke(cause); } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [authorized, accessLost, page, pageSize, view, search, filters, revision, organizationId, revoke, analysis, filterKeys]);
+  }, [authorized, accessLost, page, pageSize, search, filters, revision, organizationId, revoke, analysis, filterKeys]);
+
+  const needsProductCategories = filterOpen && 'productCategory' in draftFilters;
+  useEffect(() => {
+    if (!authorized || accessLost || !needsProductCategories) return;
+    const controller = new AbortController();
+    setProductCategories(undefined); setProductCategoryError(undefined);
+    apiRequest<components['schemas']['CustomerLedgerProductCategoriesDto']>(scopedLedger(ledgerBase + '/product-categories', organizationId), { signal: controller.signal, cache: 'no-store' }, { handleForbiddenLocally: true })
+      .then(result => { if (!controller.signal.aborted) setProductCategories(result.items); })
+      .catch(cause => { if (!controller.signal.aborted) { if (ledgerDenied(cause)) revoke(cause); else setProductCategoryError(cause); } });
+    return () => controller.abort();
+  }, [authorized, accessLost, needsProductCategories, organizationId, lookupRevision, revoke]);
 
   const openDetail = useCallback(async (id: string, preserve = false) => {
     detailController.current?.abort(); const controller = new AbortController(); detailController.current = controller;
@@ -262,7 +282,13 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
     detailController.current?.abort(); detailSequence.current++; selectedId.current = undefined;
     setDetail(undefined); setDetailOpen(false); setDetailError(undefined); setDetailLoading(false);
   }
-  function chooseView(next: typeof view) { requestLeave(() => { if (next !== view) setSelectedSources([]); setView(next); setPage(1); clearDetail(); }); }
+  function chooseView(next: LedgerView) { requestLeave(() => {
+    if (next !== view) {
+      setSelectedSources([]);
+      setFilters(current => { const updated = { ...current }; if (next === 'ALL') delete updated.complaintType; else updated.complaintType = next; return updated; });
+    }
+    setPage(1); clearDetail();
+  }); }
   function focusFilter() {
     const content = filterPanel.current;
     (content?.querySelector<HTMLElement>(`[data-filter-value="${filterSource}"]`) ?? content?.querySelector<HTMLElement>('select, input, button'))?.focus({ preventScroll: true });
@@ -304,29 +330,35 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
     stage: [['NEW_PRODUCT', '新品'], ['MASS_PRODUCTION', '量产'], ['DISCONTINUED', '停产']],
     status: [['FOLLOWING', '跟进中'], ['CLOSED', '已关闭']],
     analysisStatus: analysisStatusChoices,
+    complaintType: complaintTypeChoices,
+    severity: ledgerSeverityOptions.map(({ value, label }) => [value, label]),
+    productCategory: [...new Set([...(productCategories ?? []), ...(draftFilters.productCategory ? [draftFilters.productCategory] : [])])].map(category => [category, category]),
+    analysisPriority: [['NORMAL', '普通'], ['URGENT', '紧急']],
     mine: [['true', '是']],
     responsibilityCategory: customerResponsibilityOptions.map(({ value, label }) => [value, label]),
   };
-  const filterInputLabel = (key: FilterKey) => dateFilters.includes(key) ? filterLabels[key] : `筛选${filterLabels[key]}`;
+  const filterInputLabel = (key: FilterKey) => dateFilter(key) ? filterLabels[key] : `筛选${filterLabels[key]}`;
   const filterContents = <LedgerFilterPanel anchor={filterAnchor} trigger={filterTrigger} label="筛选面板" title="筛选条件" closeLabel="关闭筛选" onDismiss={closeFilters}>
     <div ref={filterPanel} className="process-quality-filter-rows">
       {filterRows.map((key, index) => {
         const update = (value: string) => setDraftFilters(current => ({ ...current, [key]: value }));
-        const loadingChoices = key === 'customerId' && !hasCustomers || key === 'qualityEngineerId' && !hasCandidates;
-        const lookupError = key === 'customerId' ? customerError : key === 'qualityEngineerId' ? candidateError : undefined;
+        const loadingChoices = key === 'customerId' && !hasCustomers || key === 'qualityEngineerId' && !hasCandidates || key === 'productCategory' && !productCategories;
+        const lookupError = key === 'customerId' ? customerError : key === 'qualityEngineerId' ? candidateError : key === 'productCategory' ? productCategoryError : undefined;
         return <LedgerFilterCondition key={index} index={index} field={key} fields={[key, ...unusedFilters].map(field => [field, filterLabels[field]])}
-          operator="matches" operators={[["matches", key.endsWith('From') ? '不早于' : key.endsWith('To') ? '不晚于' : '等于']]}
+          operator="matches" operators={[["matches", key.endsWith('From') ? '不早于' : key.endsWith('To') ? '不晚于' : containsFilters.includes(key) ? '包含' : '等于']]}
           onFieldChange={field => { setDraftFilters(current => { const next = { ...current }; delete next[key]; return { ...next, [field]: '' }; }); }}
           onRemove={() => { setDraftFilters(current => { const next = { ...current }; delete next[key]; return next; }); }}>
           {key === 'analysisUserId' ? <SupplierReferenceSelect id="filter-customer-fae" placeholder="选择 FAE 解析人员" path={scopedLedger(ledgerBase + '/maintenance-options?kind=personnel', organizationId)} value={draftFilters[key] || undefined} onChange={update} onDenied={revoke} /> : lookupError ? lookupRetry(`重试${filterLabels[key]}选项`, lookupError) : choices[key] ? <select aria-label={filterInputLabel(key)} data-filter-value={key} value={draftFilters[key]} disabled={loadingChoices} onChange={event => update(event.target.value)}>
             <option value="">{loadingChoices ? '加载中' : '请选择'}</option>{choices[key]?.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select> : <input aria-label={filterInputLabel(key)} data-filter-value={key} type={dateFilters.includes(key) ? 'date' : 'text'} maxLength={200} value={draftFilters[key]} onChange={event => update(event.target.value)} />}
+          </select> : <input aria-label={filterInputLabel(key)} data-filter-value={key} type={dateFilter(key) ? 'date' : numberFilters.includes(key) ? 'number' : 'text'}
+            min={numberFilters.includes(key) ? 0 : undefined} max={numberFilters.includes(key) ? 2147483647 : undefined} maxLength={['componentCode', 'projectCode', 'complaintNumber', 'faNumber'].includes(key) ? 100 : 200}
+            value={draftFilters[key]} onChange={event => update(event.target.value)} />}
         </LedgerFilterCondition>;
       })}
     </div>
     <Space wrap>
       <Button disabled={!unusedFilters.length} onClick={() => setDraftFilters(current => ({ ...current, [unusedFilters[0]]: '' }))}>添加筛选条件</Button>
-      <Button onClick={() => setDraftFilters({})}>清空</Button>
+      <Button aria-label="清空筛选" onClick={() => setDraftFilters({})}>清空</Button>
       <Button type="primary" onClick={applyFilters}>应用筛选</Button>
     </Space>
   </LedgerFilterPanel>;
@@ -396,43 +428,45 @@ function CustomerLedgerContent({ organizationId, initialComplaintId, analysis }:
     }),
   }) : undefined;
   const columns: TableColumnsType<LedgerItem> = [
-    { title: '客诉单号', key: 'complaintNumber', width: 165, ellipsis: true, render: (_, row) =>
+    { title: filterHeader('客诉单号', '按客诉单号筛选', 'complaintNumber'), key: 'complaintNumber', width: 165, ellipsis: true, render: (_, row) =>
       <button type="button" title={row.complaintNumber} className="process-quality-detail-link" onClick={() => requestLeave(() => { void openDetail(row.id).catch(() => undefined); })}>{row.complaintNumber}</button> },
-    { title: 'FA 单号', key: 'faNumber', width: 155, ellipsis: true, render: (_, row) => !row.faNumber ? '—' :
+    { title: filterHeader('FA 单号', '按 FA 单号筛选', 'faNumber'), key: 'faNumber', width: 155, ellipsis: true, render: (_, row) => !row.faNumber ? '—' :
       <button type="button" title={row.faNumber} className="process-quality-detail-link" onClick={() => requestLeave(() => { void openDetail(row.id).catch(() => undefined); })}>{row.faNumber}</button> },
     { title: filterHeader('发生日期', '按发生日期筛选', 'occurredFrom', !!(filters.occurredFrom || filters.occurredTo)), onHeaderCell: () => ({ 'aria-label': '发生日期' }), key: 'occurredOn', width: 120, className: 'process-quality-compact-column', align: 'center', render: (_, row) => row.normalized.occurredOn ?? '未填写' },
     { title: filterHeader('客户名称', '按客户筛选', 'customerId'), onHeaderCell: () => ({ 'aria-label': '客户名称' }), key: 'customerName', width: 150, className: 'process-quality-compact-column', align: 'center', ellipsis: true, render: (_, row) => row.normalized.customerName ?? '客户待匹配' },
-    { title: '产品类型', key: 'productType', width: 110, render: (_, row) => row.mapping?.mapping?.productCategory ?? '—' },
+    { title: filterHeader('产品类型', '按产品类型筛选', 'productCategory'), key: 'productType', width: 110, ellipsis: true, render: (_, row) => row.mapping?.mapping?.productCategory ?? '—' },
     { title: filterHeader('项目号', '按项目号筛选', 'projectCode'), onHeaderCell: () => ({ 'aria-label': '项目号' }), key: 'projectCode', width: 130, className: 'process-quality-compact-column', align: 'center', ellipsis: true, render: (_, row) => ledgerProjectLabel(row) },
-    { title: '问题描述', key: 'defectDescription', width: 250, ellipsis: true, render: (_, row) => {
+    { title: filterHeader('问题描述', '按问题描述筛选', 'defectDescription'), key: 'defectDescription', width: 250, ellipsis: true, render: (_, row) => {
       const description = row.normalized.defectDescription || '查看待补正记录';
       return <div className="process-quality-description-heading"><button type="button" title={description} className="process-quality-detail-link" onClick={() => requestLeave(() => { void openDetail(row.id).catch(() => undefined); })}>{description}</button><LedgerWarnings label={description} warnings={row.warnings} raw={row.raw} /></div>;
     } },
-    { title: '客诉类型', key: 'complaintType', width: 100, render: (_, row) => typeLabel(row.normalized.complaintType) },
+    { title: filterHeader('严重度', '按严重度筛选', 'severity'), key: 'severity', width: 85, render: (_, row) => <LedgerSeverityLabel value={row.severity} /> },
+    { title: filterHeader('客诉类型', '按客诉类型筛选', 'complaintType'), key: 'complaintType', width: 100, render: (_, row) => typeLabel(row.normalized.complaintType) },
     { title: filterHeader('项目状态', '按项目状态筛选', 'stage'), onHeaderCell: () => ({ 'aria-label': '项目状态' }), key: 'stage', width: 110, className: 'process-quality-compact-column', align: 'center', render: (_, row) => <Tag>{stageLabel(row.stage)}</Tag> },
-    { title: '追溯信息', key: 'trace', width: 150, ellipsis: true, render: (_, row) => [row.normalized.complaintType === 'AFTER_SALES' ? row.normalized.vin : row.normalized.batch, ...ledgerBarcodes(row)].filter(Boolean).join(' / ') || '—' },
-    { title: '不良数量', key: 'quantity', width: 90, render: (_, row) => row.normalized.quantity ?? '待补正' },
+    { title: filterHeader('追溯信息', '按追溯信息筛选', 'trace'), key: 'trace', width: 150, ellipsis: true, render: (_, row) => [row.normalized.complaintType === 'AFTER_SALES' ? row.normalized.vin : row.normalized.batch, ...ledgerBarcodes(row)].filter(Boolean).join(' / ') || '—' },
+    { title: filterHeader('不良数量', '按不良数量筛选', 'quantity'), key: 'quantity', width: 90, render: (_, row) => row.normalized.quantity ?? '待补正' },
     { title: filterHeader('责任类型', '按责任类型筛选', 'responsibilityCategory'), onHeaderCell: () => ({ 'aria-label': '责任类型' }), key: 'responsibilityCategory', width: 110, render: (_, row) => responsibilityLabel(row.responsibilityCategory) },
     { title: filterHeader('组件号', '按组件号筛选', 'componentCode'), onHeaderCell: () => ({ 'aria-label': '组件号' }), key: 'componentCode', width: 120, render: (_, row) => row.normalized.componentCode ?? '—' },
-    { title: '里程', key: 'mileage', width: 100, render: (_, row) => row.normalized.mileage ?? '—' },
+    { title: filterHeader('里程', '按里程筛选', 'mileage'), key: 'mileage', width: 100, render: (_, row) => row.normalized.mileage ?? '—' },
     ...(view === 'ZERO_KM' ? [
-      { title: '上线日期', key: 'onlineOn', width: 120, render: (_: unknown, row: LedgerItem) => row.normalized.onlineOn ?? '未填写' },
-      { title: '生产日期 / 追溯', key: 'productionTrace', width: 180, render: (_: unknown, row: LedgerItem) => <>{row.normalized.productionOn ?? '未填写'}<br />{(ledgerBarcodes(row).join(' / ') || row.normalized.batch) ?? '未填写'}</> },
+      { title: filterHeader('上线日期', '按上线日期筛选', 'onlineFrom', !!(filters.onlineFrom || filters.onlineTo)), key: 'onlineOn', width: 120, render: (_: unknown, row: LedgerItem) => row.normalized.onlineOn ?? '未填写' },
+      { title: filterHeader('生产日期 / 追溯', '按生产日期筛选', 'productionFrom', !!(filters.productionFrom || filters.productionTo)), key: 'productionTrace', width: 180, render: (_: unknown, row: LedgerItem) => <>{row.normalized.productionOn ?? '未填写'}<br />{(ledgerBarcodes(row).join(' / ') || row.normalized.batch) ?? '未填写'}</> },
     ] : view === 'AFTER_SALES' ? [
       { title: '里程分档 / MIS', key: 'mileageMis', width: 160, render: (_: unknown, row: LedgerItem) => <>{row.mileageBand ?? '未计算'}<br />{row.misTag ?? '未计算'} / {row.serviceMonths === null ? '月数未计算' : `${row.serviceMonths} 月`}</> },
-      { title: '收件', key: 'receipt', width: 150, render: (_: unknown, row: LedgerItem) => <>{row.courierNumber ?? '未填写'}<br />{row.receivedOn ?? '日期未填写'}</> },
+      { title: filterHeader('收件', '按收件筛选', 'courierNumber', !!(filters.courierNumber || filters.receivedFrom || filters.receivedTo)), key: 'receipt', width: 150, render: (_: unknown, row: LedgerItem) => <>{row.courierNumber ?? '未填写'}<br />{row.receivedOn ?? '日期未填写'}</> },
     ] : []),
     { title: filterHeader('实际工程师', '按实际工程师筛选', 'qualityEngineerId', !!(filters.qualityEngineerId || filters.mine)), onHeaderCell: () => ({ 'aria-label': '实际工程师' }), key: 'qualityEngineer', width: 180, render: (_, row) => { const person = candidates?.find(candidate => candidate.assignmentId === row.qualityEngineerAssignmentId && candidate.userId === row.qualityEngineerId); return person ? candidateLabel(person) : row.qualityEngineerId ? hasCandidates ? '原跟进人（任职待核对）' : '—' : '待分配'; } },
     { title: filterHeader('台账状态', '按台账状态筛选', 'status'), onHeaderCell: () => ({ 'aria-label': '台账状态' }), key: 'status', width: 100, render: (_, row) => <Tag>{row.status === 'CLOSED' ? '已关闭' : '跟进中'}</Tag> },
   ];
   const visibleColumns: TableColumnsType<LedgerItem> = analysis ? [
     ...analysisColumns.flatMap(key => columns.filter(column => column.key === key)),
+    ...columns.filter(column => column.key === 'productType' || column.key === 'severity'),
     { title: filterHeader('解析状态', '按解析状态筛选', 'analysisStatus'), key: 'analysisStatus', width: 110, render: (_, row) => <Tag>{analysisStatusLabel(row.analysisStatus)}</Tag> },
     { title: canFilterAnalyst ? filterHeader('FAE 解析人员', '按解析人员筛选', 'analysisUserId') : 'FAE 解析人员', key: 'analysisUserName', width: 130, ellipsis: true, render: (_, row) => row.analysisUserName ?? '—' },
-    { title: '解析优先级', key: 'analysisPriority', width: 100, render: (_, row) => row.analysisPriority === 'URGENT' ? <Tag color="warning">紧急</Tag> : row.analysisPriority === 'NORMAL' ? '普通' : '—' },
-    { title: '要求完成日期', key: 'analysisDueOn', width: 130, render: (_, row) => row.analysisDueOn ?? '—' },
+    { title: filterHeader('解析优先级', '按解析优先级筛选', 'analysisPriority'), key: 'analysisPriority', width: 100, render: (_, row) => row.analysisPriority === 'URGENT' ? <Tag color="warning">紧急</Tag> : row.analysisPriority === 'NORMAL' ? '普通' : '—' },
+    { title: filterHeader('要求完成日期', '按要求完成日期筛选', 'analysisDueFrom', !!(filters.analysisDueFrom || filters.analysisDueTo)), key: 'analysisDueOn', width: 130, render: (_, row) => row.analysisDueOn ?? '—' },
     { title: filterHeader('解析完成日期', '按解析完成日期筛选', 'analysisFrom', !!(filters.analysisFrom || filters.analysisTo)), key: 'analysisCompletedOn', width: 150, render: (_, row) => row.analysisCompletedOn ?? '—' },
-    { title: '失效物料', key: 'failureMaterialCount', width: 110, render: (_, row) => row.failureMaterialCount ?? 0 },
+    { title: filterHeader('失效物料', '按失效物料数筛选', 'failureMaterialCount'), key: 'failureMaterialCount', width: 110, render: (_, row) => row.failureMaterialCount ?? 0 },
   ] : columns.filter(column => column.key !== 'faNumber');
   if (accessLost) return <main className="customer-quality-page"><Alert type="warning" showIcon title="访问已失效，当前列表、详情和草稿已清除。请重新登录或确认目标组织权限后重新进入。" /><LedgerError cause={error} /></main>;
   return <main className="customer-quality-page process-quality-page">

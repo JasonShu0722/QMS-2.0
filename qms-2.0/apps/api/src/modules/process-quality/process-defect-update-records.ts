@@ -7,7 +7,7 @@ const updateFieldLabels = {
   batchCode: '批次', workOrderCode: '工单', operationCode: '工序编码', operationName: '工序名称', lineCode: '产线编码', lineName: '生产线名称',
   projectCode: '项目号', productCode: '产品编码', traceCode: '追溯码', externalRecordKey: '来源记录键',
   analysisProgress: '分析进度', responsibilityCategory: '责任类别', materialCode: '物料编码', materialName: '物料名称',
-  supplierProfileId: '供应商', supplierOrganizationId: '供应商', materialBatch: '物料批次', sqeUserId: '责任 SQE', notes: '物料备注',
+  supplierProfileId: '供应商', supplierOrganizationId: '供应商', manufacturer: '原厂', materialBatch: '物料批次', sqeUserId: '责任 SQE', notes: '物料备注',
   verification: '复核情况', verificationNotes: '复核说明', dispositionPlan: '处置方案', dispositionProgress: '处置进度', dispositionCompletedAt: '处置完成时间',
   materialAdded: '新增异常物料', materialRemoved: '移除异常物料', materialOrder: '调整异常物料顺序',
   ledgerClosed: '关闭台账', ledgerReopened: '打开已关闭台账', attachmentAdded: '新增附件', attachmentRemoved: '删除附件',

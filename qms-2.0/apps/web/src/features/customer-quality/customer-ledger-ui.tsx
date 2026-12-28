@@ -1,5 +1,5 @@
 import type { components } from '@qms/contracts';
-import { Alert, Tooltip } from 'antd';
+import { Alert, Tag, Tooltip } from 'antd';
 import { ApiError, safeAccountError } from '../../api/client';
 import { ledgerFields, rawText } from './customer-ledger-import';
 import { ledgerDenied } from './customer-ledger-write';
@@ -8,6 +8,17 @@ import { personLabel } from '../../ui/personLabel';
 export type LedgerItem = components['schemas']['CustomerLedgerItemDto'];
 export type LedgerDetail = components['schemas']['CustomerLedgerDetailDto'];
 export type LedgerCandidate = components['schemas']['CustomerLedgerCandidateDto'];
+export type LedgerSeverity = NonNullable<LedgerItem['severity']>;
+export const ledgerSeverityOptions = [
+  { value: 'S', label: 'S类 · 致命/安全问题', color: 'error' },
+  { value: 'A', label: 'A类 · 重大功能问题', color: 'warning' },
+  { value: 'B', label: 'B类 · 一般功能/外观问题', color: 'processing' },
+  { value: 'C', label: 'C类 · 轻微瑕疵问题', color: 'default' },
+] as const satisfies readonly { value: LedgerSeverity; label: string; color: string }[];
+export function LedgerSeverityLabel({ value, full = false }: { value: LedgerItem['severity']; full?: boolean }) {
+  const grade = ledgerSeverityOptions.find(option => option.value === value);
+  return grade ? <Tag color={grade.color} title={grade.label}>{full ? grade.label : grade.value}</Tag> : <>—</>;
+}
 export const ledgerBase = '/api/v1/customer-quality/ledger';
 export const customerAnalysisPath = '/app/customer-quality/analyses';
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -40,6 +51,7 @@ export function ledgerConflicts<T extends object>(before: T, draft: T, latest: T
     .map(key => ({ field: String(key), before: before[key], latest: latest[key], local: draft[key] }));
 }
 const conflictLabels: Record<string, string> = {
+  severity: '严重度',
   investigation: '调查情况', courierNumber: '快递单号', receivedOn: '收件日期', customerId: '关联客户',
   analysisUserId: '解析人员', analysisNotes: '分析内容', analysisCompletedOn: '解析完成日期', analysisStatus: '解析状态',
   analysisPriority: '解析优先级', analysisDueOn: '要求完成日期', pcbaNumber: 'PCBA 编号', materialCode: '失效料号',
@@ -53,6 +65,7 @@ function conflictValue(conflict: LedgerConflict, side: ConflictSide) {
   const { field } = conflict;
   const text = rawText(conflict[side]);
   if (!text) return '（空）';
+  if (field === 'severity') return ledgerSeverityOptions.find(option => option.value === text)?.label ?? '未分级';
   if (field === 'analysisStatus') return analysisStatusLabel(text);
   if (field === 'analysisPriority') return text === 'NORMAL' ? '普通' : text === 'URGENT' ? '紧急' : '优先级待核对';
   if (field === 'complaintType') return typeLabel(text);

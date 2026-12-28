@@ -92,6 +92,8 @@ describe('domain authorized problem reads on PostgreSQL', () => {
     expect(adapter.summaryBatches.length - initialBatches).toBe(2);
     const empty = await request(server).get('/api/v1/problem-index?pageSize=1&page=3').set('Cookie', context.cookie).expect(200);
     expect(empty.body).toMatchObject({ items: [], total: 2 });
+    const byTitle = await request(server).get('/api/v1/problem-index').query({ filters: JSON.stringify({ logic: 'ALL', items: [{ field: 'title', operator: 'CONTAINS', value: second.reportNumber }] }) }).set('Cookie', context.cookie).expect(200);
+    expect(byTitle.body).toMatchObject({ items: [{ id: second.id }], total: 1 });
     for (const query of ['sortBy=source_id%3BDROP%20TABLE', 'ownerId=bad', 'status=OPEN&status=CLOSED', 'dueFrom=2026-09-19', 'pageSize=101', 'unexpected=secret']) {
       await request(server).get(`/api/v1/problem-index?${query}`).set('Cookie', context.cookie).expect(400);
     }

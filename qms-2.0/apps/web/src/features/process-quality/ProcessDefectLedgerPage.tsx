@@ -8,6 +8,7 @@ import { useLanguage } from '../../i18n/Language';
 import './process-quality.css';
 import { useCompletedSessionNavigation, useNavigationGuard } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
+import { DetailUpdateHistory } from '../../ui/DetailUpdateHistory';
 import { LedgerImportAction, LedgerRefreshAction, LedgerTable, useLedgerPageSize } from '../../ui/ledger';
 import { DefectImportPanel } from '../imports/DefectImportPanel';
 import { ProcessMaterialAnalysisSourceActions } from '../material-analysis/MaterialAnalysisSourceActions';
@@ -728,17 +729,8 @@ function ProcessLedgerContent({ organizationId, targetOrganizationId, initialDef
           {canLinkExisting && validExistingSources([detail]) ? <Button size="small" disabled={locked || !!deletionTargets || !!detailError} onClick={() => openExistingEightD([detail])}>关联已有问题</Button> : null}
           <RecordList items={linked} itemKey={problem => problem.id} renderItem={problem => <Link to={scoped(`/app/problem-workspace/${problem.id}`)}>{problem.reportNumber}</Link>} empty={<Typography.Text type="secondary">尚未关联正式问题</Typography.Text>} />
         </section>
-        <section className="process-quality-detail-section">
-          <Typography.Title level={5}>更新记录</Typography.Title>
-          {detail.updateRecords?.length === 100 ? <Typography.Text type="secondary">显示最近 100 条</Typography.Text> : null}
-          <table className="process-quality-update-records" aria-label="更新记录">
-            <thead><tr><th scope="col">时间</th><th scope="col">更新内容</th><th scope="col">更新人</th></tr></thead>
-            <tbody>{detail.updateRecords?.length ? detail.updateRecords.map(entry => <tr key={entry.id}>
-              <td><time dateTime={entry.occurredAt}>{occurrenceTimestamp.format(new Date(entry.occurredAt))}</time></td>
-              <td>{entry.content}</td><td>{entry.actorName}</td>
-            </tr>) : <tr><td colSpan={3}>暂无更新记录</td></tr>}</tbody>
-          </table>
-        </section>
+        <DetailUpdateHistory key={detail.id} entries={detail.updateRecords ?? []}
+          note={detail.updateRecords?.length === 100 ? <Typography.Text type="secondary">显示最近 100 条</Typography.Text> : null} />
         </div>
         {canIssue && !selected[detail.id] && selectedCount >= formalIssueLimit ? <Alert type="warning" showIcon title={`已选满${formalIssueLimit}条来源，请先取消一条已选来源，再选择此条。`} /> : null}
       </> : null}
@@ -784,7 +776,9 @@ export function ProcessFailureMaterials({ record, organizationId, supplierName, 
         onClick={event => { event.stopPropagation(); onEdit(board, id); }}>{code}</button> : code;
     } },
     { title: '物料名称', render: (_, item) => item.materialName || (item.materialCode ? '未匹配' : '—') },
-    { title: '供应商', render: (_, item) => supplierName(item) }, { title: '物料批次', dataIndex: 'materialBatch', render: value => value ?? '—' },
+    { title: '供应商', render: (_, item) => supplierName(item) },
+    { title: '原厂', render: (_, item) => item.manufacturer ?? '—' },
+    { title: '物料批次', dataIndex: 'materialBatch', render: value => value ?? '—' },
     { title: 'SQE', dataIndex: 'sqeUserId', render: value => value ? '已人工分配' : '未分配' },
     { title: '复核状态', render: (_, item) => {
       const label = verificationLabels[item.verification] ?? '未复核';

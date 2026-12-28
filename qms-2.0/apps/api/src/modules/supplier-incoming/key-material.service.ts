@@ -43,7 +43,11 @@ export class KeyMaterialService {
       await assertAdminAccess(tx, actor, organizationId, KEY_READ);
       const filters: Prisma.Sql[] = [];
       if (query.materialCode) filters.push(Prisma.sql`material_code = ${query.materialCode.trim()}`);
+      if (query.materialName?.trim()) filters.push(Prisma.sql`strpos(lower(facts->>'materialName'), lower(${query.materialName.trim()})) > 0`);
       if (resource === checkResource && query.status) filters.push(Prisma.sql`status = ${query.status}`);
+      if (resource !== requirementResource && query.conclusion) filters.push(Prisma.sql`facts->>'conclusion' = ${query.conclusion}`);
+      const fields = resource === checkResource ? ['inspectedOn', 'mesInspectionCode'] as const : resource === solderResource ? ['testedOn', 'batch'] as const : [];
+      for (const field of fields) if (query[field]?.trim()) filters.push(Prisma.sql`facts->>${field}::text = ${query[field]!.trim()}`);
       const { rows, ...page } = await factPage<MaterialSnapshot>(tx, resource, organizationId, query, filters);
       return { ...page, items: rows.map(row => this.serialize(resource, row)) };
     });

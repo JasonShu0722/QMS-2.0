@@ -43,6 +43,7 @@ beforeEach(() => {
     if (path.includes('/capabilities')) return { stages: ['REGISTRATION', 'ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION', 'CLOSURE'], canIssue: false };
     if (path.includes('/candidates')) return { items: [{ assignmentId: 'assignment', userId: 'user', fullName: '实际工程师', username: 'qe', positionName: '项目质量', departmentName: '质量' }] };
     if (path.includes('/customers')) return [];
+    if (path.startsWith(base + '/product-categories')) return { items: ['BMS'] };
     if (path.includes('/import/preview')) return preview;
     if (path.includes('/import/commit')) return { ...preview, created: 1 };
     if (path.split('?')[0] === `${base}/component-options`) return { exactMatch: true, items: [{ code: 'C001', name: '测试组件', projectCode: 'P001', stage: 'NEW_PRODUCT' }] };
@@ -72,6 +73,43 @@ it('loads the first ledger page without eagerly loading customer or engineer pic
   expect(screen.queryByText('重试候选人员与客户')).not.toBeInTheDocument();
 });
 
+it('shares complaint type between column filters and shortcut views and queries the displayed fields', async () => {
+  const view = show();
+  await findDescription();
+  const currentQuery = () => new URL(vi.mocked(apiRequest).mock.calls.filter(([path, init]) => path.startsWith(base + '?') && !init?.method).at(-1)![0], 'http://localhost').searchParams;
+  fireEvent.click(within(view.container).getByRole('button', { name: '零公里' }));
+  await waitFor(() => expect(currentQuery().get('complaintType')).toBe('ZERO_KM'));
+  fireEvent.click(await screen.findByRole('button', { name: '按客诉类型筛选' }));
+  const type = await screen.findByLabelText('筛选客诉类型');
+  expect(type).toHaveValue('ZERO_KM');
+  fireEvent.change(type, { target: { value: 'AFTER_SALES' } });
+  fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+  await waitFor(() => expect(currentQuery().get('complaintType')).toBe('AFTER_SALES'));
+  expect(screen.getByRole('button', { name: '售后' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(await screen.findByRole('button', { name: '按客诉类型筛选' }));
+  fireEvent.click(await screen.findByRole('button', { name: '清空筛选' }));
+  fireEvent.click(await screen.findByRole('button', { name: '应用筛选' }));
+  await waitFor(() => expect(currentQuery().has('complaintType')).toBe(false));
+  expect(screen.getByRole('button', { name: '全部' })).toHaveAttribute('aria-pressed', 'true');
+}, 60_000);
+
+it('submits displayed product-category and description filters through the same filter panel', async () => {
+  show();
+  await findDescription();
+  const currentQuery = () => new URL(vi.mocked(apiRequest).mock.calls.filter(([path, init]) => path.startsWith(base + '?') && !init?.method).at(-1)![0], 'http://localhost').searchParams;
+  fireEvent.click(await screen.findByRole('button', { name: '按问题描述筛选' }));
+  fireEvent.change(await screen.findByLabelText('筛选问题描述'), { target: { value: '故障' } });
+  fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+  await waitFor(() => expect(currentQuery().get('defectDescription')).toBe('故障'));
+  fireEvent.click(await screen.findByRole('button', { name: '按产品类型筛选' }));
+  const category = await screen.findByLabelText('筛选产品类型');
+  await waitFor(() => { expect(category).toBeVisible(); expect(category).toBeEnabled(); });
+  fireEvent.change(category, { target: { value: 'BMS' } });
+  fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+  await waitFor(() => expect(currentQuery().get('productCategory')).toBe('BMS'));
+  expect(currentQuery().get('defectDescription')).toBe('故障');
+}, 60_000);
+
 it('places only the RMA number immediately after selection in the complaint ledger', async () => {
   const view = show();
   await findDescription();
@@ -81,6 +119,33 @@ it('places only the RMA number immediately after selection in the complaint ledg
   expect(headers[1]).toHaveTextContent('客诉单号');
   expect(headers[2]).toHaveTextContent('发生日期');
   expect(headers.some(header => header.textContent?.includes('FA 单号'))).toBe(false);
+});
+
+it('renders only the grade letters in separate semantic colors', async () => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  const levels = ['S', 'A', 'B', 'C'] as const;
+  vi.mocked(apiRequest).mockImplementation((path, init) => path.startsWith(base + '?') ? Promise.resolve({
+    items: levels.map((severity, index) => ({ ...item, id: item.id.slice(0, -1) + index, severity })), total: 4,
+  }) : read(path, init));
+  show();
+  for (const [index, color] of ['error', 'warning', 'processing', 'default'].entries()) {
+    expect(await screen.findByText(levels[index]!, { exact: true })).toHaveClass(color === 'default' ? 'ant-tag-default' : 'ant-tag-' + color);
+  }
+});
+
+it('clears the stored complaint grade with an explicit null', async () => {
+  const record = { ...item, severity: 'B' as const };
+  showContent(<CustomerLedgerEditor record={record} onDenied={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} refreshDetail={async () => record} />);
+  const select = await screen.findByLabelText('严重度');
+  fireEvent.mouseDown(select);
+  await selectDropdownOption('B类 · 一般功能/外观问题');
+  const clear = select.closest('.ant-select')?.querySelector<HTMLElement>('.ant-select-clear');
+  expect(clear).toBeInTheDocument();
+  fireEvent.mouseDown(clear!);
+  fireEvent.click(clear!);
+  fireEvent.click(screen.getByLabelText('保存台账'));
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  expect(JSON.parse(String(writes()[0]?.[1]?.body))).toMatchObject({ severity: null, fields: {} });
 });
 
 it('saves the FA switch inline and restores the same FA number when re-enabled', async () => {
@@ -314,7 +379,7 @@ it('shows the compact registration columns and the separate old-part section in 
   show();
   const description = await findDescription();
   expect(screen.getAllByRole('columnheader').map(header => header.getAttribute('aria-label') ?? header.textContent)).toEqual([
-    '选择', '客诉单号', '发生日期', '客户名称', '产品类型', '项目号', '问题描述', '客诉类型', '项目状态', '追溯信息', '不良数量', '责任类型',
+    '选择', '客诉单号', '发生日期', '客户名称', '产品类型', '项目号', '问题描述', '严重度', '客诉类型', '项目状态', '追溯信息', '不良数量', '责任类型',
   ]);
   expect(screen.getByText('停产')).toBeVisible();
   expect(screen.getByRole('button', { name: item.complaintNumber })).toBeVisible();
@@ -823,6 +888,7 @@ it.each(['archived', 'legacy'] as const)('retains archived %s read/history but e
   showContent(detailContent(record));
   await waitFor(() => expect(screen.queryByLabelText('正在读取来源附件')).not.toBeInTheDocument());
   expect(screen.getByRole('region', { name: '客诉详情' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '更新记录' }));
   expect(screen.getByText('暂无更新记录')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: '基本信息' })).toBeVisible();
   for (const name of ['编辑登记', '维护收件', '恢复跟进', '关闭台账']) expect(screen.queryByLabelText(name)).not.toBeInTheDocument();

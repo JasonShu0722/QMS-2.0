@@ -50,6 +50,7 @@ const sortFields: ProblemSort['sortBy'][] = ['createdAt', 'updatedAt', 'dueAt', 
 const allColumns: ColumnKey[] = ['reportNumber', 'title', 'domainCode', 'problemType', 'status', 'severity', 'responsibleParty', 'ownerId', 'dueAt', 'updatedAt'];
 const boardColumns = [...allColumns, 'processStage'] satisfies LayoutKey[];
 const boardHeaderFilters: Partial<Record<LayoutKey, ProblemBoardField>> = {
+  reportNumber: 'reportNumber', title: 'title',
   domainCode: 'domainCode', problemType: 'problemType', status: 'status', severity: 'severity', responsibleParty: 'responsibleSectionName', ownerId: 'ownerName', dueAt: 'dueAt',
 };
 const processColumns = ['reportNumber', 'title', 'processStage', 'severity', 'responsibleParty', 'ownerId', 'dueAt', 'updatedAt'] satisfies LayoutKey[];

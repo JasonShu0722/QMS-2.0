@@ -107,7 +107,8 @@ export class ProblemQueryService {
     const pattern = searchPattern(query.search);
     if (pattern) conditions.push(Prisma.sql`(p.report_number ILIKE ${pattern} OR board.title ILIKE ${pattern} OR board.description ILIKE ${pattern})`);
     if (filters) {
-      const filterColumns = { domainCode: Prisma.sql`p.domain_code`, problemType: Prisma.sql`p.problem_type`, status: Prisma.sql`p.status::text`,
+      const filterColumns = { reportNumber: Prisma.sql`p.report_number`, title: Prisma.sql`COALESCE(board.title, p.report_number)`,
+        domainCode: Prisma.sql`p.domain_code`, problemType: Prisma.sql`p.problem_type`, status: Prisma.sql`p.status::text`,
         severity: Prisma.sql`p.severity`, responsibleSectionName: Prisma.sql`board."sectionName"`,
         ownerName: Prisma.sql`CASE WHEN board.title IS NULL THEN ${indexedOwnerName} ELSE board."ownerName" END`, dueAt: Prisma.sql`p.due_at` };
       conditions.push(Prisma.sql`(${Prisma.join(filters.items.map(item => followupCondition(filterColumns[item.field], item)), filters.logic === 'ANY' ? ' OR ' : ' AND ')})`);
@@ -117,7 +118,7 @@ export class ProblemQueryService {
     if (query.overdueAt) conditions.push(Prisma.sql`p.due_at < ${new Date(query.overdueAt)} AND p.closed_at IS NULL AND p.archived_at IS NULL AND p.status NOT IN ('CLOSED', 'ARCHIVED')`);
     return this.prisma.$transaction(async (tx) => {
       await assertWorkflowFeature(tx, actor, organizationId, 'problem-index:read');
-      const joins = pattern || filters?.items.some(item => item.field === 'responsibleSectionName' || item.field === 'ownerName')
+      const joins = pattern || filters?.items.some(item => item.field === 'responsibleSectionName' || item.field === 'ownerName' || item.field === 'title')
         ? this.registry.boardFacts(actor, organizationId) : Prisma.empty;
       const result = await readPage<BoardRow>(tx, Prisma.sql`SELECT ${columns}, ${indexedOwnerName} AS "indexedOwnerName"
         FROM problem_indexes p LEFT JOIN users indexed_owner ON indexed_owner.organization_id = p.organization_id AND indexed_owner.id = p.owner_id

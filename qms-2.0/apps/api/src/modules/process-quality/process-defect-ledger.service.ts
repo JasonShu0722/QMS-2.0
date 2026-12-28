@@ -89,13 +89,15 @@ export interface ProcessDefectMaterialInput {
   materialName?: string | null;
   supplierOrganizationId?: string | null;
   supplierProfileId?: string | null;
+  manufacturer?: string | null;
   materialBatch?: string | null;
   sqeUserId?: string | null;
   notes?: string | null;
 }
 
-export interface ProcessDefectMaterial extends Omit<Required<ProcessDefectMaterialInput>, 'id'> {
+export interface ProcessDefectMaterial extends Omit<Required<ProcessDefectMaterialInput>, 'id' | 'manufacturer'> {
   id: string;
+  manufacturer?: string | null;
   organizationId: string;
   defectId: string;
   position: number;
@@ -405,8 +407,8 @@ export function normalizeProcessDefectFacts(input: ProcessDefectInput, mode: 'MA
   return facts;
 }
 
-const materialFields = ['id', 'materialCode', 'materialName', 'supplierOrganizationId', 'supplierProfileId', 'materialBatch', 'sqeUserId', 'notes'] as const;
-const materialUpdateFields = ['materialCode', 'materialName', 'supplierOrganizationId', 'supplierProfileId', 'materialBatch', 'sqeUserId', 'notes'] as const;
+const materialFields = ['id', 'materialCode', 'materialName', 'supplierOrganizationId', 'supplierProfileId', 'manufacturer', 'materialBatch', 'sqeUserId', 'notes'] as const;
+const materialUpdateFields = ['materialCode', 'materialName', 'supplierOrganizationId', 'supplierProfileId', 'manufacturer', 'materialBatch', 'sqeUserId', 'notes'] as const;
 const registrationUpdateFields = ['defectTypeCode', 'description', 'defectQuantity', 'occurredAt', 'factoryCode', 'shift', 'batchCode', 'workOrderCode',
   'operationCode', 'operationName', 'lineCode', 'lineName', 'projectCode', 'productCode', 'traceCode', 'externalRecordKey', 'analysisProgress', 'responsibilityCategory'] as const;
 const boardUpdateFields = ['analysisProgress', 'responsibilityCategory', 'dispositionPlan', 'dispositionProgress', 'dispositionCompletedAt'] as const;
@@ -418,6 +420,7 @@ export function normalizeProcessDefectMaterials(items: ProcessDefectMaterialInpu
     const row = {
       ...(item.id === undefined ? {} : { id: uuid(item.id) }), materialCode: optional(item.materialCode, 100), materialName: optional(item.materialName, 200),
       supplierOrganizationId: item.supplierOrganizationId == null ? null : uuid(item.supplierOrganizationId), supplierProfileId: item.supplierProfileId == null ? null : uuid(item.supplierProfileId),
+      ...(item.manufacturer === undefined ? {} : { manufacturer: optional(item.manufacturer, 240) }),
       materialBatch: optional(item.materialBatch, 100), sqeUserId: item.sqeUserId == null ? null : uuid(item.sqeUserId), notes: optional(item.notes, 2000),
     };
     return row;
@@ -441,7 +444,7 @@ export function processMaterialIdentityChanged(previous: ProcessDefectMaterialIn
 }
 
 const materialColumns = Prisma.sql`id, organization_id AS "organizationId", defect_id AS "defectId", position, material_code AS "materialCode", material_name AS "materialName",
-  supplier_organization_id AS "supplierOrganizationId", supplier_profile_id AS "supplierProfileId", material_batch AS "materialBatch", sqe_user_id AS "sqeUserId", notes,
+  supplier_organization_id AS "supplierOrganizationId", supplier_profile_id AS "supplierProfileId", manufacturer AS "storedManufacturer", material_batch AS "materialBatch", sqe_user_id AS "sqeUserId", notes,
   verification, verification_notes AS "verificationNotes", verified_by_id AS "verifiedById", verified_at AS "verifiedAt"`;
 
 @Injectable()
@@ -1019,12 +1022,46 @@ export class ProcessDefectLedgerService {
     const [material] = materials;
     const references = material ? await this.suppliers?.ledgerProfileReferences(tx, organizationId, [material]) ?? [] : [];
     const supplier = references.length === 1 ? references[0] : undefined;
+    return this.materialAnalysisSourceFacts(record, materialId, material, supplier);
+  }
+
+  async materialAnalysisFactsMany(tx: AdminTransaction, actor: AdminActor, refs: readonly { id: string; materialId?: string }[]) {
+    const organizationId = this.scope(actor);
+    await assertActiveAuthentication(tx, actor, 'SHARE');
+    await assertAdminAccess(tx, actor, organizationId, 'process-quality:defects:read');
+    const ids = [...new Set(refs.map(ref => uuid(ref.id)))];
+    const materialIds = [...new Set(refs.flatMap(ref => ref.materialId ? [uuid(ref.materialId)] : []))];
+    const records = await tx.processDefect.findMany({ where: { id: { in: ids }, organizationId, archivedAt: null } });
+    const materials = ids.length && materialIds.length ? await this.materialRows(tx, Prisma.sql`organization_id = ${organizationId}::uuid AND defect_id IN (${Prisma.join(ids.map(id => Prisma.sql`${id}::uuid`))}) AND id IN (${Prisma.join(materialIds.map(id => Prisma.sql`${id}::uuid`))})`) : [];
+    const suppliers = await this.suppliers?.ledgerProfileReferences(tx, organizationId, materials) ?? [];
+    const suppliersById = new Map(suppliers.map(supplier => [supplier.id, supplier]));
+    const suppliersByOrg = new Map<string, { id: string; displayName: string } | null>();
+    for (const supplier of suppliers) {
+      const id = supplier.supplierOrganizationId;
+      if (id) suppliersByOrg.set(id, suppliersByOrg.has(id) ? null : supplier);
+    }
+    const recordById = new Map(records.map(record => [record.id, record]));
+    const materialById = new Map(materials.map(material => [material.id, material]));
+    return new Map(refs.flatMap(ref => {
+      const record = recordById.get(uuid(ref.id));
+      if (!record) return [];
+      const candidate = ref.materialId ? materialById.get(uuid(ref.materialId)) : undefined;
+      const material = candidate?.defectId === record.id ? candidate : undefined;
+      const supplier = material?.supplierProfileId ? suppliersById.get(material.supplierProfileId)
+        : material?.supplierOrganizationId ? suppliersByOrg.get(material.supplierOrganizationId) ?? undefined : undefined;
+      return [[['PROCESS', ref.id, ref.materialId ?? ''].join(':'), this.materialAnalysisSourceFacts(record, ref.materialId, material, supplier)] as const];
+    }));
+  }
+
+  private materialAnalysisSourceFacts(record: ProcessDefect, materialId?: string, material?: ProcessDefectMaterialInput, supplier?: { id: string; displayName: string }) {
     return {
       version: record.version, eligible: materialId === undefined ? record.responsibilityCategory === 'MATERIAL' : !!material,
       sourceLabel: record.externalRecordKey ?? record.id,
       analysisProgress: record.analysisProgress,
       analysisRevision: record.analysisRevision,
       materialCode: material?.materialCode ?? null, materialName: material?.materialName ?? null,
+      materialAvailable: !materialId || !!material,
+      manufacturer: material?.manufacturer,
       materialBatch: material?.materialBatch ?? null, supplierId: supplier?.id ?? null,
       supplierName: supplier?.displayName ?? null, responsibleSqeId: material?.sqeUserId ?? null,
       defectDescription: record.description, traceCode: record.traceCode, productCode: record.productCode,
@@ -1150,7 +1187,7 @@ export class ProcessDefectLedgerService {
 
   private editableMaterial(item: ProcessDefectMaterial): ProcessDefectMaterialInput {
     return { id: item.id, materialCode: item.materialCode, materialName: item.materialName, supplierOrganizationId: item.supplierOrganizationId,
-      supplierProfileId: item.supplierProfileId, materialBatch: item.materialBatch, sqeUserId: item.sqeUserId, notes: item.notes };
+      supplierProfileId: item.supplierProfileId, manufacturer: item.manufacturer, materialBatch: item.materialBatch, sqeUserId: item.sqeUserId, notes: item.notes };
   }
 
   private materialInput(input: Partial<ProcessDefectInput>, previous: ProcessDefectMaterial[]) {
@@ -1196,9 +1233,10 @@ export class ProcessDefectLedgerService {
     return items.map(item => ({ ...item, verificationHistory: entries.filter(entry => entry.materialItemId === item.id) }));
   }
 
-  private materialRows(tx: AdminTransaction, scope: Prisma.Sql) {
-    return tx.$queryRaw<Omit<ProcessDefectMaterial, 'verificationHistory'>[]>`SELECT ${materialColumns} FROM process_defect_material_items
+  private async materialRows(tx: AdminTransaction, scope: Prisma.Sql): Promise<Omit<ProcessDefectMaterial, 'verificationHistory'>[]> {
+    const rows = await tx.$queryRaw<(Omit<ProcessDefectMaterial, 'verificationHistory' | 'manufacturer'> & { storedManufacturer: string | null })[]>`SELECT ${materialColumns} FROM process_defect_material_items
       WHERE ${scope} AND removed_at IS NULL ORDER BY position, id`;
+    return rows.map(({ storedManufacturer, ...item }) => storedManufacturer === null ? item : { ...item, manufacturer: storedManufacturer || null });
   }
 
   private materialVerificationHistory(tx: AdminTransaction, scope: Prisma.Sql) {
@@ -1234,6 +1272,7 @@ export class ProcessDefectLedgerService {
     let canReadMaterialMaster: boolean | undefined;
     for (const [index, item] of items.entries()) {
       const old = item.id ? previous.find(row => row.id === item.id) : undefined;
+      const storedManufacturer = item.manufacturer === undefined ? null : item.manufacturer ?? '';
       if (this.materialMaster && item.materialCode && item.materialCode !== old?.materialCode && !item.materialName) {
         canReadMaterialMaster ??= (await adminPermissions(tx, actor.id, record.organizationId)).includes('material-master:read');
         if (canReadMaterialMaster) {
@@ -1249,15 +1288,15 @@ export class ProcessDefectLedgerService {
         const resetReview = processMaterialIdentityChanged(old!, item)
           ? Prisma.sql`verification = 'UNREVIEWED', verification_notes = NULL, verified_by_id = NULL, verified_at = NULL,` : Prisma.empty;
         await tx.$executeRaw(Prisma.sql`UPDATE process_defect_material_items SET position = ${position}, material_code = ${item.materialCode}, material_name = ${item.materialName},
-          supplier_organization_id = ${item.supplierOrganizationId}::uuid, supplier_profile_id = ${item.supplierProfileId}::uuid, material_batch = ${item.materialBatch},
+          supplier_organization_id = ${item.supplierOrganizationId}::uuid, supplier_profile_id = ${item.supplierProfileId}::uuid, manufacturer = ${storedManufacturer}, material_batch = ${item.materialBatch},
           sqe_user_id = ${item.sqeUserId}::uuid, notes = ${item.notes}, ${resetReview} updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP
           WHERE id = ${item.id}::uuid AND organization_id = ${record.organizationId}::uuid AND defect_id = ${record.id}::uuid AND removed_at IS NULL`);
       } else {
         updateFields.add('materialAdded');
         const position = patch ? nextPosition++ : index;
-        await tx.$executeRaw`INSERT INTO process_defect_material_items (id, organization_id, defect_id, position, material_code, material_name, supplier_organization_id, supplier_profile_id, material_batch, sqe_user_id, notes, created_by_id, updated_by_id)
+        await tx.$executeRaw`INSERT INTO process_defect_material_items (id, organization_id, defect_id, position, material_code, material_name, supplier_organization_id, supplier_profile_id, manufacturer, material_batch, sqe_user_id, notes, created_by_id, updated_by_id)
           VALUES (${randomUUID()}::uuid, ${record.organizationId}::uuid, ${record.id}::uuid, ${position}, ${item.materialCode}, ${item.materialName}, ${item.supplierOrganizationId}::uuid,
-            ${item.supplierProfileId}::uuid, ${item.materialBatch}, ${item.sqeUserId}::uuid, ${item.notes}, ${actor.id}::uuid, ${actor.id}::uuid)`;
+            ${item.supplierProfileId}::uuid, ${storedManufacturer}, ${item.materialBatch}, ${item.sqeUserId}::uuid, ${item.notes}, ${actor.id}::uuid, ${actor.id}::uuid)`;
       }
     }
     return [...updateFields];

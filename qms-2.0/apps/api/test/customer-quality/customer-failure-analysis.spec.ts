@@ -1,6 +1,13 @@
-import { complaintFailureAnalysisNumber, customerLedgerHistoryContent, customerLedgerHistoryContents } from '../../src/modules/customer-quality/customer-failure-analysis.js';
+import { complaintFailureAnalysisNumber, customerLedgerHistoryContent, customerLedgerHistoryContents, customerFailureMaterialManufacturer } from '../../src/modules/customer-quality/customer-failure-analysis.js';
 
 describe('customer failure analysis projection', () => {
+  it('keeps prior manufacturer maintenance when omitted and stores explicit clears', () => {
+    expect(customerFailureMaterialManufacturer({}, {})).toEqual({});
+    expect(customerFailureMaterialManufacturer({}, { manufacturer: '原厂甲' })).toEqual({ manufacturer: '原厂甲' });
+    expect(customerFailureMaterialManufacturer({ manufacturer: ' 原厂乙 ' }, {})).toEqual({ manufacturer: '原厂乙' });
+    expect(customerFailureMaterialManufacturer({ manufacturer: null }, { manufacturer: '原厂甲' })).toEqual({ manufacturer: null });
+    expect(customerFailureMaterialManufacturer({ manufacturer: ' ' }, {})).toEqual({ manufacturer: null });
+  });
   it('retains the original year and sequence and ignores old internal numbers', () => {
     expect(complaintFailureAnalysisNumber('ZX-RMA-20260037')).toBe('ZX-FA-20260037');
     expect(complaintFailureAnalysisNumber('CQ-123')).toBeNull();
