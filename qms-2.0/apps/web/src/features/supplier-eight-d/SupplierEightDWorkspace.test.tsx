@@ -19,6 +19,7 @@ const report: Report = {
   supplierProblemId: 'supplier-1', problemId: 'problem-1', organizationId: 'org-1', instanceId: 'instance-1', workflowVersionId: 'flow-1',
   title: '供应商正式整改', reportNumber: 'SQ-001', severity: 'HIGH', status: 'PROCESSING', rowVersion: 4, contentVersion: 6, instanceVersion: 2,
   sqeUserId: 'sqe-1', sqeAssignmentId: 'assignment-1', responsibleSectionDepartmentId: 'section-1',
+  sqeName: '供应商质量工程师', responsibleSectionName: '供应商质量室',
   submittedRevisionId: null, approvedRevisionId: null, analysisDueAt: null, analysisCompletedAt: null, submissionDueAt: null, submittedAt: null,
   closureDueAt: null, closedAt: null, releasedToSupplierAt: null, closure: null, allowedActions: ['read', 'save', 'team-options', 'analysis-complete', 'submit'],
   document: { description: '供应商实际问题', okFileIds: [], ngFileIds: [], temporaryMeasures: [], containment: [], optionalAffectedContainment: [], analysisProcess: '', analysisFileIds: [], occurrenceCause: '', escapeCause: '', systemCause: '', correctiveActions: [], horizontalDeployment: [], standardization: [], closureSummary: '' },
@@ -99,7 +100,7 @@ beforeEach(() => {
       return json(current);
     }
     if (path.includes('/revisions?')) return json({ items: [...new Set([current.submittedRevisionId, current.approvedRevisionId].filter(Boolean))].map((id, index) => ({ id, revision: index + 1, createdAt: '2026-10-28T00:00:00Z', approved: id === current.approvedRevisionId })), nextBefore: null });
-    if (path.includes('deadline-extensions') || path.includes('/rounds') || path.endsWith('/approval-history')) return json([]);
+    if (path.includes('deadline-extensions') || path.includes('/rounds') || path.includes('/flow-records')) return json([]);
     return json(current);
   });
   vi.stubGlobal('fetch', fetcher);
@@ -171,22 +172,27 @@ it.each([false, true])('shows authorized approval history and preserves the curr
   current.status = 'IN_REVIEW'; current.allowedActions = ['read', 'report'];
   const timestamp = '2026-10-28T00:00:00Z';
   const activeRound: NonNullable<Report['closure']> = { id: 'round-3', problemId: 'problem-1', instanceId: 'instance-1', workflowVersionId: 'flow-1', contentVersion: 6, roundNumber: 3, version: 1, status: 'PENDING', createdAt: timestamp, updatedAt: timestamp, duties: [{ id: 'duty-3', duty: 'PROFESSIONAL', userId: 'sqe-1', status: 'PENDING', version: 1, decidedBy: null, comment: null, decidedAt: null }] };
-  const previousRound = { ...activeRound, id: 'round-2', contentVersion: 5, roundNumber: 2, status: 'RETURNED', duties: [{ ...activeRound.duties[0], id: 'duty-2', status: 'RETURNED', userDisplayName: '内部审核人', comment: '历史轮次审核意见', decidedAt: timestamp }] };
   current.closure = portal ? { ...activeRound, duties: [] } : activeRound;
-  const internalHistory = '/api/v1/workflow-closure/problems/problem-1/rounds';
-  const portalHistory = '/api/v1/supplier-portal/eight-d/supplier-1/approval-history';
+  const internalHistory = '/api/v1/supplier-quality/eight-d/supplier-1/flow-records';
+  const portalHistory = '/api/v1/supplier-portal/eight-d/supplier-1/flow-records';
   const original = fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (path: string, init: RequestInit = {}) => {
-    if (path === internalHistory || path === portalHistory) return json([activeRound, previousRound]);
+    if (path === internalHistory || path === portalHistory) return json([{ occurredAt: timestamp,
+      content: path === internalHistory ? '历史轮次审核意见' : '审核退回', person: path === internalHistory ? '内部审核人' : '审核方' }]);
     return original(path, init);
   });
   mount(portal); await screen.findByDisplayValue('供应商实际问题');
   expect(screen.getByDisplayValue('供应商实际问题')).toBeDisabled();
-  expect(screen.queryByRole('heading', { name: '审批历史' })).not.toBeInTheDocument();
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '责任与计划' }));
+  const plans = await visibleDialog('责任与计划');
+  if (portal) expect(plans.queryByText('供应商质量工程师')).not.toBeInTheDocument();
+  else expect(plans.getByText('供应商质量工程师')).toBeVisible();
+  expect(plans.queryByText('sqe-1')).not.toBeInTheDocument();
+  fireEvent.click(plans.getByRole('button', { name: '关闭' }));
   expect(fetcher.mock.calls.map(([path]) => path)).not.toContain(portal ? portalHistory : internalHistory);
   const log = await openFlowLog();
-  expect(await log.findByRole('heading', { name: '轮次 3 待处理' })).toBeVisible();
-  expect(log.getByRole('heading', { name: '轮次 2 已退回' })).toBeVisible();
+  expect((await log.findAllByRole('columnheader')).map(header => header.textContent)).toEqual(['时间', '更新内容', '更新人']);
+  expect(log.queryByRole('button', { name: '打开关闭职责待办' })).not.toBeInTheDocument();
   expect(log.queryByText(/内容版本 5/)).not.toBeInTheDocument();
   const requestedPaths = fetcher.mock.calls.map(([path]) => path);
   expect(requestedPaths).toContain(portal ? portalHistory : internalHistory);
@@ -201,31 +207,24 @@ it.each([false, true])('shows authorized approval history and preserves the curr
   expect(writes).toHaveLength(0);
 });
 
-it.each([false, true])('preserves the draft only when optional internal approval history is denied (portal=%s)', async portal => {
+it.each([false, true])('clears the draft when the business history reports denied access (portal=%s)', async portal => {
   const original = fetcher.getMockImplementation()!;
   const denied = vi.fn();
   fetcher.mockImplementation(async (path: string, init: RequestInit = {}) => {
-    if (path.endsWith('/rounds') || path.endsWith('/approval-history')) return json({ code: 'FEATURE_PERMISSION_DENIED', message: 'denied' }, 403);
+    if (path.endsWith('/flow-records')) return json({ code: 'FEATURE_PERMISSION_DENIED', message: 'denied' }, 403);
     return original(path, init);
   });
   mount(portal, 'supplier-1', denied); await screen.findByDisplayValue('供应商实际问题');
   fireEvent.change(screen.getByLabelText('D2 问题描述'), { target: { value: '未保存正文' } });
   fireEvent.click(workspaceHeader().getByRole('button', { name: '流程日志' }));
-  if (portal) {
-    await waitFor(() => expect(denied).toHaveBeenCalledOnce());
-    expect(screen.queryByDisplayValue('未保存正文')).not.toBeInTheDocument();
-  } else {
-    await waitFor(() => expect(screen.getByText('审批历史加载失败')).toBeVisible());
-    expect(screen.getByLabelText('D2 问题描述')).toHaveValue('未保存正文');
-    expect(denied).not.toHaveBeenCalled();
-    expect(fetcher.mock.calls.filter(([path]) => path === '/api/v1/supplier-quality/eight-d/supplier-1')).toHaveLength(2);
-  }
+  await waitFor(() => expect(denied).toHaveBeenCalledOnce());
+  expect(screen.queryByDisplayValue('未保存正文')).not.toBeInTheDocument();
 });
 
 it('clears supplier portal content when its live approval history reports lost disclosure', async () => {
   const original = fetcher.getMockImplementation()!;
   const denied = vi.fn();
-  fetcher.mockImplementation((path: string, init: RequestInit = {}) => path.endsWith('/approval-history')
+  fetcher.mockImplementation((path: string, init: RequestInit = {}) => path.endsWith('/flow-records')
     ? json({ code: 'SUPPLIER_RECORD_NOT_FOUND', message: 'not found' }, 404) : original(path, init));
   mount(true, 'supplier-1', denied);
   fireEvent.change(await screen.findByDisplayValue('供应商实际问题'), { target: { value: '未保存正文' } });
@@ -887,17 +886,16 @@ it('checks the actual portal account type before dispatching and does not impers
   await screen.findByText(/敏感内容已清除/); expect(writes).toHaveLength(0);
 });
 
-it('clears the whole workspace and aborts sensitive requests when the shared closure inbox loses access', async () => {
+it('clears the whole workspace and aborts sensitive requests when workflow history loses access', async () => {
   const original = fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (path: string, init: RequestInit = {}) => {
-    if (path.startsWith('/api/v1/tasks/closure?')) return json({ code: 'FEATURE_PERMISSION_DENIED', message: 'denied' }, 403);
-    if (path.startsWith('/api/v1/notifications/closure?')) return json({ items: [], total: 0 });
+    if (path.endsWith('/flow-records')) return json({ code: 'FEATURE_PERMISSION_DENIED', message: 'denied' }, 403);
     return original(path, init);
   });
   const denied = vi.fn(); mount(false, 'supplier-1', denied); await screen.findByDisplayValue('供应商实际问题');
   const signal = fetcher.mock.calls.find(([path]) => path === '/api/v1/supplier-quality/eight-d/supplier-1')![1].signal as AbortSignal;
   expect(screen.queryByRole('button', { name: '打开关闭职责待办' })).not.toBeInTheDocument();
-  fireEvent.click((await openFlowLog()).getByRole('button', { name: '打开关闭职责待办' }));
+  fireEvent.click(workspaceHeader().getByRole('button', { name: '流程日志' }));
   await screen.findByText(/敏感内容已清除/);
   expect(screen.queryByDisplayValue('供应商实际问题')).not.toBeInTheDocument();
   expect(denied).toHaveBeenCalledTimes(1); expect(signal.aborted).toBe(true);
@@ -920,7 +918,7 @@ it('preserves optional rows as optional instead of inserting suggested containme
   expect(writes[0].body).toMatchObject({ document: { containment: [], optionalAffectedContainment: [], okFileIds: [], ngFileIds: [], analysisFileIds: [], systemCause: '' } });
 });
 
-it.each(['PROFESSIONAL', 'JOINT'] as const)('reuses the real closure inbox with explicit %s duty decisions', async kind => {
+it.each(['PROFESSIONAL', 'JOINT'] as const)('keeps %s duty decisions separate from workflow history', async kind => {
   const duties: components['schemas']['WorkflowClosureRoundDto']['duties'] = (kind === 'JOINT' ? ['SECTION_MANAGER', 'MINISTER'] as const : ['PROFESSIONAL'] as const).map((duty, index) => ({ id: `duty-${index}`, duty, userId: 'sqe-1', status: 'PENDING', version: 1, decidedBy: null, comment: null, decidedAt: null }));
   const round: components['schemas']['WorkflowClosureRoundDto'] = { id: 'round-1', problemId: 'problem-1', instanceId: 'instance-1', workflowVersionId: 'flow-1', contentVersion: 6, roundNumber: 1, version: 3, status: 'PENDING', createdAt: '', updatedAt: '', duties };
   current.closure = round; current.status = 'IN_REVIEW'; current.allowedActions = ['read'];
@@ -935,18 +933,8 @@ it.each(['PROFESSIONAL', 'JOINT'] as const)('reuses the real closure inbox with 
   });
   mount(); await screen.findByDisplayValue('供应商实际问题');
   const log = await openFlowLog();
-  fireEvent.click(log.getByRole('button', { name: '打开关闭职责待办' }));
-  const inbox = within((await log.findByText('关闭职责待办', { selector: 'h4' })).closest('section')!);
-  const review = (await inbox.findByText('审核关闭职责', { selector: 'button span' })).closest('button')!;
-  expect(review).toHaveAccessibleName('审核关闭职责');
-  await waitFor(() => expect(review).toBeEnabled());
-  fireEvent.click(review);
-  const dialog = await visibleDialog('关闭职责审核');
-  await dialog.findByText('固定内容版本：6');
-  fireEvent.change(dialog.getByLabelText('审核意见'), { target: { value: '核对完整受控版本后同意' } });
-  const submit = dialog.getByText('提交审核', { selector: 'button span' }).closest('button')!;
-  if (kind === 'JOINT') { expect(submit).toBeDisabled(); fireEvent.click(dialog.getByLabelText('我确认同时审核科室经理与部长两份职责')); }
-  expect(submit).toBeEnabled();
-  fireEvent.click(submit); await waitFor(() => expect(writes).toHaveLength(1));
-  expect(writes[0].body).toEqual({ expectedRoundVersion: 3, duties: duties.map(item => item.duty), decision: 'APPROVE', comment: '核对完整受控版本后同意' });
+  await log.findByRole('table', { name: '流程记录' });
+  expect(log.queryByRole('button', { name: '打开关闭职责待办' })).not.toBeInTheDocument();
+  expect(fetcher.mock.calls.some(([path]) => String(path).startsWith('/api/v1/tasks/closure?'))).toBe(false);
+  expect(writes).toHaveLength(0);
 }, 35_000);

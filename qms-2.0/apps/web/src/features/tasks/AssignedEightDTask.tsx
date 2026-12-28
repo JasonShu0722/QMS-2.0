@@ -40,7 +40,7 @@ function AssignmentGate({ taskKey, problemId, domain }: Props) {
     {assigned && <AssignedEditorBoundary verifying={!data}>
       {assigned.kind === 'EXTENSION' ? <ProcessEightDTaskInbox key={JSON.stringify([assigned.id, assigned.userId, assigned.extensionRequestId, assigned.extensionRequestVersion])}
         domain={`${domain}-quality`} assignedReview={{ path, task: assigned }} onDenied={setDenied} />
-        : <ProcessEightDWorkspace key={JSON.stringify([assigned.id, assigned.userId, assigned.workflowVersionId, assigned.rowVersion, assigned.contentVersion, assigned.instanceVersion])} problemId={assigned.problemId} domain={domain} title={assigned.reportNumber} fromAssignedTask
+        : <ProcessEightDWorkspace key={JSON.stringify([assigned.id, assigned.userId, assigned.workflowVersionId, assigned.rowVersion, assigned.contentVersion, assigned.instanceVersion])} problemId={assigned.problemId} domain={domain} title={assigned.reportNumber}
           renderSourcePicker={props => <InternalEightDSourcePicker {...props} />} onAccessDenied={setDenied} />}
     </AssignedEditorBoundary>}
   </>;

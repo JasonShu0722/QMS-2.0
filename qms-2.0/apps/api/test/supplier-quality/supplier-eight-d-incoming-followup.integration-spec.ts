@@ -75,6 +75,8 @@ describe('incoming supplier 8D follow-up', () => {
     const issueAutomatic = () => fixture.db.$transaction(tx => core.issueFromIncoming(tx, { ...input, materialCategory: 'ELECTRONIC', materialCode: 'AUTO-CAP' }));
     const automatic = await issueAutomatic();
     expect(await issueAutomatic()).toEqual(automatic);
+    await fixture.db.user.update({ where: { id: fixture.sqe.actor.id }, data: { fullName: '来料跟进甲' } });
+    await fixture.db.user.update({ where: { id: fixture.outsider.actor.id }, data: { fullName: '专业审核乙' } });
     expect(await fixture.db.supplierQualityProblem.findUniqueOrThrow({ where: { id: automatic.id } })).toMatchObject({
       createdById: null, internalResponderId: fixture.sqe.actor.id, releasedToSupplierAt: null,
     });
@@ -89,6 +91,7 @@ describe('incoming supplier 8D follow-up', () => {
     expect(await tasks.listAssignedToMe(fixture.manager.actor)).not.toContainEqual(expect.objectContaining({ supplierProblemId: automatic.id }));
     const prefix = `supplier-quality/eight-d/${automatic.id}`;
     const automaticReport = (await fixture.http(fixture.sqe.cookie, 'get', prefix).expect(200)).body;
+    expect(automaticReport).toMatchObject({ sqeName: '来料跟进甲', professionalReviewerName: '专业审核乙', responsibleSectionName: 'Section', collaboratorNames: [] });
     const extensionPath = `${prefix}/deadline-extensions`;
     const newDueAt = '2099-12-10T15:59:59.999Z';
     const extension = (await fixture.http(fixture.sqe.cookie, 'post', extensionPath, { ...fixture.version(automaticReport),
@@ -101,6 +104,11 @@ describe('incoming supplier 8D follow-up', () => {
     expect(await tasks.listAssignedToMe(fixture.sqe.actor)).not.toContainEqual(expect.objectContaining({ requestId: extension.id }));
     await fixture.http(fixture.outsider.cookie, 'post', `${extensionPath}/${extension.id}/decide`, decision).expect(200);
     expect((await fixture.http(fixture.sqe.cookie, 'get', prefix).expect(200)).body.analysisDueAt).toBe(newDueAt);
+    expect((await fixture.http(fixture.sqe.cookie, 'get', prefix + '/flow-records').expect(200)).body).toEqual([
+      { occurredAt: expect.any(String), person: '专业审核乙', content: '分析期限 · 延期已通过' },
+      { occurredAt: expect.any(String), person: '来料跟进甲', content: '分析期限 · 申请延期：需要补充分析证据' },
+      { occurredAt: expect.any(String), person: '系统', content: '自动发起来料 8D' },
+    ]);
   }, 30_000);
 
   it('filters and pages real incoming reports using the current stage deadline', async () => {
@@ -237,6 +245,8 @@ describe('incoming supplier 8D follow-up', () => {
     await fixture.http(cookie, 'get', `${prefix}/deadline-extensions?organizationId=${organizationId}`).expect(200);
     await fixture.http(cookie, 'get', `${prefix}/approval-history?organizationId=${organizationId}`).expect(200, []);
     await fixture.http(cookie, 'get', `${prefix}/approval-history?organizationId=${home.id}`).expect(404);
+    await fixture.http(cookie, 'get', `${prefix}/flow-records?organizationId=${organizationId}`).expect(200);
+    await fixture.http(cookie, 'get', `${prefix}/flow-records?organizationId=${home.id}`).expect(404);
     await fixture.http(cookie, 'get', `${prefix}/revisions?organizationId=${organizationId}`).expect(200);
     await fixture.http(cookie, 'get', `${prefix}/report?view=CURRENT&organizationId=${organizationId}`).expect(200);
     await fixture.http(cookie, 'put', `${prefix}?organizationId=${organizationId}`, { ...fixture.version(report), document: supplierEightDDocument() }).expect(404);

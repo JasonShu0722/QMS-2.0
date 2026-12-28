@@ -61,13 +61,18 @@ function customerEightDNumberClassification({ stage, complaintType }: Prisma.Inp
   return prefix && suffix ? `${prefix}${suffix}` as const : null;
 }
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
-const flowTransitions: Record<string, string> = { START: '发起制程 8D', SUBMIT: '提交关闭审核', RETURN: '退回处理', CLOSE: '关闭制程 8D', UPGRADE: '升级为制程 8D' };
+const flowTransitions: Readonly<Record<string, string>> = { SUBMIT: '提交关闭审核', RETURN: '退回处理' };
+const additionalFlowEvents = {
+  ANALYSIS_COMPLETE: '确认分析完成', COLLABORATORS: '维护协作者', REASSIGN: '调整责任安排', DEADLINES: '设置办理期限',
+  ADMINISTRATIVELY_RECONFIGURED: '重新配置责任安排', ADMINISTRATIVELY_INVALIDATED: '责任配置失效',
+} as const;
 const riskLabels: Readonly<Record<string, string>> = { LOW: '低风险', MEDIUM: '中风险', HIGH: '高风险', CRITICAL: '重大风险' };
 const deadlineLabels: Record<WorkflowDeadlineStage, string> = { ANALYSIS: '分析', SUBMISSION: '完整提交', CLOSURE: '关闭' };
 const deadlineFlowActions: Record<string, string> = { REQUESTED: '申请延期', LEADER_SKIPPED_SAME_PERSON: '同人跳过管理审核',
   'LEADER_PENDING:QUALITY_PENDING': '管理审核通过', 'QUALITY_PENDING:APPROVED': '专业审核通过，延期生效',
   'LEADER_PENDING:RETURNED': '管理审核退回', 'QUALITY_PENDING:RETURNED': '专业审核退回',
   'LEADER_PENDING:CANCELLED': '取消延期申请', 'QUALITY_PENDING:CANCELLED': '取消延期申请' };
+const flowDeadlineDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 @Injectable()
 export class ProcessEightDService {
@@ -345,11 +350,17 @@ export class ProcessEightDService {
       await this.authorizeRead(tx, actor, record);
       const organizationId = record.problem.organizationId;
       const transitions = await this.runtime.readTransitionProjection(tx, organizationId, problemId);
-      const rounds = await this.rounds.readHistoryProjection(tx, organizationId, problemId);
-      const extensions = await this.extensions.readProjection(tx, organizationId, problemId);
+      const isProcess = this.domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS;
+      const canReadDetails = isProcess || (actor.organizationId === organizationId
+        && await this.feature(tx, organizationId, actor.id, 'workflow:act'));
+      if (!isProcess && canReadDetails) await this.rounds.assertActor(tx, actor);
+      const rounds = canReadDetails ? await this.rounds.readHistoryProjection(tx, organizationId, problemId) : [];
+      const extensions = canReadDetails ? await this.extensions.readProjection(tx, organizationId, problemId) : [];
+      const domainName = this.domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS ? '制程' : this.domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER ? '客诉' : '新品';
       const riskAction = this.auditEvent('RISK'), sourceAction = this.auditEvent('SOURCES');
+      const additionalActions = new Map(Object.entries(additionalFlowEvents).map(([action, label]) => [this.auditEvent(action), label]));
       const changes = await this.audit.readSuccessfulResourceEvents(tx, {
-        organizationId, resourceId: problemId, resourceType: this.auditType('Report'), action: [riskAction, sourceAction],
+        organizationId, resourceId: problemId, resourceType: this.auditType('Report'), action: [riskAction, sourceAction, ...additionalActions.keys()],
       });
       const historyIds = [...new Set(changes.flatMap(change => {
         const { sourceHistoryIds } = jsonObject(change.metadata);
@@ -373,6 +384,8 @@ export class ProcessEightDService {
       for (const change of changes) {
         const { previousSeverity, severity, addedSourceIds, removedSourceIds, sourceHistoryIds, status } = jsonObject(change.metadata);
         const details: string[] = [];
+        const businessLabel = additionalActions.get(change.action);
+        if (businessLabel) details.push(businessLabel);
         if (change.action === riskAction && typeof previousSeverity === 'string' && typeof severity === 'string'
           && previousSeverity !== severity && Object.hasOwn(riskLabels, previousSeverity) && Object.hasOwn(riskLabels, severity)) {
           details.push(`调整风险：${riskLabels[previousSeverity]} → ${riskLabels[severity]}`);
@@ -393,46 +406,57 @@ export class ProcessEightDService {
       }
       const returnsWithRound = new Set(rounds.flatMap(round => {
         const hasDecision = round.duties.some(duty => duty.status !== 'APPROVED' && duty.decidedAt && duty.decidedBy);
-        return round.status === 'CANCELLED' || (round.status === 'RETURNED' && hasDecision)
+        const endedBy = jsonObject(round.context).endedBy;
+        return round.status === 'CANCELLED' || (round.status === 'RETURNED' && (hasDecision || typeof endedBy === 'string' && isUUID(endedBy)))
           ? [`${round.instanceId}:${round.context.instanceVersion + 1}`] : [];
       }));
       for (const transition of transitions) {
         if (transition.action === 'RETURN' && returnsWithRound.has(`${transition.instanceId}:${transition.instanceVersion}`)) continue;
-        const content = flowTransitions[transition.action];
+        const content = transition.action === 'START' ? `发起${domainName} 8D` : transition.action === 'CLOSE' ? `关闭${domainName} 8D`
+          : transition.action === 'UPGRADE' ? `升级为${domainName} 8D` : Object.hasOwn(flowTransitions, transition.action) ? flowTransitions[transition.action] : undefined;
         if (content) events.push({ occurredAt: transition.occurredAt.toISOString(), userId: transition.actorUserId,
           order: ['START', 'SUBMIT', 'UPGRADE'].includes(transition.action) ? 0 : 3, content });
       }
       for (const round of rounds.reverse()) {
+        const context = jsonObject(round.context);
+        const hasReturnDecision = round.duties.some(duty => duty.status !== 'APPROVED' && duty.decidedAt && duty.decidedBy);
         for (const duty of round.duties) {
           if (!duty.decidedAt || !duty.decidedBy) continue;
           const label = duty.duty === 'PROFESSIONAL' ? '专业审核' : '管理审核';
           events.push({ occurredAt: duty.decidedAt, userId: duty.decidedBy, order: 2,
             content: `${label}${duty.status === 'APPROVED' ? '通过' : '退回'}${duty.comment ? `：${duty.comment}` : ''}` });
         }
+        if (round.status === 'RETURNED' && !hasReturnDecision && typeof context.endedBy === 'string' && isUUID(context.endedBy)) {
+          const reason = typeof context.endReason === 'string' ? context.endReason.trim() : '';
+          events.push({ occurredAt: round.updatedAt, userId: context.endedBy, order: 2,
+            content: reason ? `退回审核：${reason}` : '退回审核' });
+        }
         if (round.status === 'CANCELLED') {
-          const context = jsonObject(round.context);
           events.push({ occurredAt: round.updatedAt, userId: typeof context.endedBy === 'string' ? context.endedBy : null, order: 2,
             content: context.endReason === 'SOURCE_CHANGED' ? '审核人或职责配置已变更，取消本轮关闭审核' : '取消本轮关闭审核' });
         }
         if (round.status === 'APPROVED' && round.context.closedAfterManagementSkip === true) {
-          events.push({ occurredAt: round.updatedAt, userId: null, order: 3, content: '跳过管理审核后自动关闭制程 8D' });
+          events.push({ occurredAt: round.updatedAt, userId: null, order: 3, content: `跳过管理审核后自动关闭${domainName} 8D` });
         }
       }
       for (const extension of extensions) {
         for (const entry of extension.history) {
           const action = deadlineFlowActions[entry.action];
           if (!action) continue;
-          const detail = entry.action === 'REQUESTED' ? `至 ${extension.requestedDueAt}：${entry.comment}`
+          const date = new Date(extension.requestedDueAt);
+          const detail = entry.action === 'REQUESTED' ? `${Number.isFinite(date.getTime()) ? '至 ' + flowDeadlineDate.format(date) : ''}${entry.comment ? '：' + entry.comment : ''}`
             : entry.action.endsWith('CANCELLED') || entry.action === 'LEADER_SKIPPED_SAME_PERSON' || !entry.comment ? '' : `：${entry.comment}`;
           events.push({ occurredAt: entry.at, userId: entry.userId, order: 2, content: `${deadlineLabels[extension.stage]}期限：${action}${detail}` });
         }
       }
       const ids = [...new Set(events.flatMap(event => event.userId ? [event.userId] : []))];
-      const people = await tx.user.findMany({ where: { organizationId, id: { in: ids } }, select: { id: true, fullName: true, username: true } });
-      const names = new Map(people.map(person => [person.id, person.fullName?.trim() || '******']));
+      const people = await tx.user.findMany({ where: { organizationId, id: { in: ids } }, select: { id: true, fullName: true } });
+      const names = new Map(people.map(person => [person.id, person.fullName?.trim() || (isProcess ? '******' : '历史操作人')]));
+      await this.authorizeRead(tx, actor, record);
+      if (!isProcess && canReadDetails) await this.rounds.assertActor(tx, actor);
       return [...events.map(({ occurredAt, content, userId, order }) => ({ occurredAt, content, order, person: userId ? names.get(userId) ?? '历史操作人' : '系统' })),
         ...rounds.flatMap(round => (round.context.flowRecords ?? []).map(record => ({ ...record, order: 1 })))]
-        .sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.order - right.order)
+        .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt) || right.order - left.order)
         .map(({ occurredAt, person, content }) => ({ occurredAt, person, content }));
     });
   }
@@ -1145,10 +1169,10 @@ export class ProcessEightDService {
     return { problemId: problem.id, reportNumber: problem.reportNumber, organizationId: problem.organizationId, instanceId: instance.id, workflowVersionId: instance.workflowVersionId,
       instanceVersion: instance.version, problemVersion: problem.version, version: report.version, contentVersion: report.contentVersion,
       status: report.closedRevisionId ? 'CLOSED' : isClosureReviewNode(record.node) ? 'IN_REVIEW' : 'PROCESSING', severity: problem.severity,
-      ...(this.domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS ? { ...await this.reportNames(tx, record), currentNodeName: record.node.name } : {}),
+      ...await this.reportNames(tx, record), currentNodeName: record.node.name,
       ownerUserId: problem.ownerId!, professionalUserId: report.professionalUserId, responsibleSectionDepartmentId: report.responsibleSectionDepartmentId,
       collaboratorUserIds: record.collaboratorUserIds, document: report.document, analysisCompletedAt: iso(report.analysisCompletedAt), analysisDueAt: iso(report.analysisDueAt),
-      submissionDueAt: iso(report.submissionDueAt), closureDueAt: iso(report.closureDueAt), submittedAt: iso(report.submittedAt), closedRevisionId: report.closedRevisionId,
+      submissionDueAt: iso(report.submissionDueAt), closureDueAt: iso(report.closureDueAt), submittedAt: iso(report.submittedAt), closedAt: iso(problem.closedAt), closedRevisionId: report.closedRevisionId,
       sources: sources.map(s => ({ defectId: s.sourceId, sourceVersion: s.sourceVersion, snapshot: s.sourceSnapshot, primary: s.sourceId === problem.sourceId })),
       revisions: (await this.revisions(tx, record)).map(r => ({ id: r.id, contentVersion: r.contentVersion, recordedAt: r.recordedAt.toISOString() })),
       allowedActions, ...(issues ? { submissionIssues: issues } : {}) };
@@ -1160,7 +1184,7 @@ export class ProcessEightDService {
       WHERE organization_id = ${record.problem.organizationId}::uuid AND problem_id = ${record.problem.id}::uuid ORDER BY recorded_at, id`;
     return { ...await this.contentSnapshot(tx, record), problem: json(record.problem), instance: json(record.instance),
       ...(this.domain === INTERNAL_EIGHT_D_DOMAINS.CUSTOMER && record.report.issueTitle ? { issueTitle: record.report.issueTitle } : {}),
-      ...(this.domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS ? await this.reportNames(tx, record) : {}),
+      ...(this.domain === INTERNAL_EIGHT_D_DOMAINS.PROCESS ? await this.reportNames(tx, record, true) : {}),
       deadlines: { analysisDueAt: iso(record.report.analysisDueAt), submissionDueAt: iso(record.report.submissionDueAt), closureDueAt: iso(record.report.closureDueAt) },
       analysisCompletedAt: iso(record.report.analysisCompletedAt), submittedAt: iso(record.report.submittedAt),
       sourceConfirmations: json(sourceConfirmations), approvalRounds: json(await this.rounds.readHistoryProjection(tx, record.problem.organizationId, record.problem.id)),
@@ -1175,13 +1199,19 @@ export class ProcessEightDService {
       sources: sources.map(s => ({ sourceDomain: s.sourceDomain, sourceType: s.sourceType, sourceId: s.sourceId, sourceVersion: s.sourceVersion, sourceSnapshot: s.sourceSnapshot })) };
   }
 
-  private async reportNames(tx: Prisma.TransactionClient, record: ProcessEightDRecord) {
+  private async reportNames(tx: Prisma.TransactionClient, record: ProcessEightDRecord, snapshot = false) {
     const organizationId = record.problem.organizationId;
-    const [owner, section] = await Promise.all([
-      record.problem.ownerId ? tx.user.findFirst({ where: { id: record.problem.ownerId, organizationId }, select: { fullName: true, username: true } }) : null,
+    const { ownerId } = record.problem;
+    const { professionalUserId } = record.report;
+    const ids = [...new Set((snapshot ? [ownerId] : [ownerId, professionalUserId, ...record.collaboratorUserIds]).filter((id): id is string => !!id))];
+    const [people, section] = await Promise.all([
+      tx.user.findMany({ where: { id: { in: ids }, organizationId }, select: { id: true, fullName: true } }),
       tx.department.findFirst({ where: { id: record.report.responsibleSectionDepartmentId, organizationId }, select: { name: true } }),
     ]);
-    return { ownerName: owner ? owner.fullName?.trim() || '******' : null, responsibleSectionName: section?.name ?? null };
+    const names = new Map(people.map(person => [person.id, person.fullName?.trim() || null]));
+    if (snapshot) return { ownerName: ownerId && names.has(ownerId) ? names.get(ownerId) || '******' : null, responsibleSectionName: section?.name ?? null };
+    return { ownerName: ownerId ? names.get(ownerId) ?? null : null, responsibleSectionName: section?.name ?? null,
+      professionalReviewerName: names.get(professionalUserId) ?? null, collaboratorNames: record.collaboratorUserIds.map(id => names.get(id) ?? null) };
   }
 
   private async contextFromRecord(tx: Prisma.TransactionClient, record: ProcessEightDRecord): Promise<WorkflowClosureContext> {

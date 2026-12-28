@@ -3239,6 +3239,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-quality/eight-d/{id}/flow-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerEightDController_flowRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-quality/eight-d/{id}/team-options": {
         parameters: {
             query?: never;
@@ -4407,6 +4423,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplier-quality/eight-d/{id}/flow-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierEightDController_flowRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supplier-quality/eight-d/{id}/approval-history": {
         parameters: {
             query?: never;
@@ -4528,6 +4560,22 @@ export interface paths {
         };
         get: operations["SupplierPortalEightDController_read"];
         put: operations["SupplierPortalEightDController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-portal/eight-d/{id}/flow-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierPortalEightDController_flowRecords"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -7088,6 +7136,22 @@ export interface paths {
         };
         get: operations["NewProductEightDController_read"];
         put: operations["NewProductEightDController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/new-product-quality/eight-d/{id}/flow-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NewProductEightDController_flowRecords"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -14051,6 +14115,8 @@ export interface components {
             severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
             ownerName?: string | null;
             responsibleSectionName?: string | null;
+            professionalReviewerName?: string | null;
+            collaboratorNames?: (string | null)[];
             currentNodeName?: string;
             /** Format: uuid */
             ownerUserId: string;
@@ -14070,12 +14136,20 @@ export interface components {
             closureDueAt: string | null;
             /** Format: date-time */
             submittedAt: string | null;
+            /** Format: date-time */
+            closedAt?: string | null;
             /** Format: uuid */
             closedRevisionId: string | null;
             allowedActions: string[];
             submissionIssues?: components["schemas"]["ProcessEightDSubmissionIssueDto"][];
             revisions: components["schemas"]["ProcessEightDRevisionSummaryDto"][];
             sources: components["schemas"]["InternalEightDHttpSourceSnapshotDto"][];
+        };
+        ProcessEightDFlowRecordDto: {
+            /** Format: date-time */
+            occurredAt: string;
+            person: string;
+            content: string;
         };
         EightDTeamOptionDto: {
             /** Format: uuid */
@@ -15435,15 +15509,19 @@ export interface components {
             instanceVersion: number;
             /** Format: uuid */
             sqeUserId: string;
+            sqeName?: string | null;
             /** Format: uuid */
             sqeAssignmentId: string;
             incomingSources?: components["schemas"]["ProcessEightDReportSourceDto"][];
             analysisSources?: components["schemas"]["SupplierEightDAnalysisSourceDto"][];
             collaboratorUserIds?: string[];
+            collaboratorNames?: string[];
             /** Format: uuid */
             professionalUserId?: string;
+            professionalReviewerName?: string | null;
             /** Format: uuid */
             responsibleSectionDepartmentId: string;
+            responsibleSectionName?: string | null;
             document: components["schemas"]["ProcessEightDDocumentDto"];
             /** Format: uuid */
             submittedRevisionId: string | null;
@@ -16983,6 +17061,8 @@ export interface components {
             severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
             ownerName?: string | null;
             responsibleSectionName?: string | null;
+            professionalReviewerName?: string | null;
+            collaboratorNames?: (string | null)[];
             currentNodeName?: string;
             /** Format: uuid */
             ownerUserId: string;
@@ -17002,18 +17082,14 @@ export interface components {
             closureDueAt: string | null;
             /** Format: date-time */
             submittedAt: string | null;
+            /** Format: date-time */
+            closedAt?: string | null;
             /** Format: uuid */
             closedRevisionId: string | null;
             allowedActions: string[];
             submissionIssues?: components["schemas"]["ProcessEightDSubmissionIssueDto"][];
             sources: components["schemas"]["ProcessEightDSourceSnapshotDto"][];
             revisions: components["schemas"]["ProcessEightDRevisionSummaryDto"][];
-        };
-        ProcessEightDFlowRecordDto: {
-            /** Format: date-time */
-            occurredAt: string;
-            person: string;
-            content: string;
         };
         SaveProcessEightDDto: {
             /** Format: uuid */
@@ -18260,6 +18336,8 @@ export interface components {
             severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
             ownerName?: string | null;
             responsibleSectionName?: string | null;
+            professionalReviewerName?: string | null;
+            collaboratorNames?: (string | null)[];
             currentNodeName?: string;
             /** Format: uuid */
             ownerUserId: string;
@@ -18279,6 +18357,8 @@ export interface components {
             closureDueAt: string | null;
             /** Format: date-time */
             submittedAt: string | null;
+            /** Format: date-time */
+            closedAt?: string | null;
             /** Format: uuid */
             closedRevisionId: string | null;
             allowedActions: string[];
@@ -30020,6 +30100,37 @@ export interface operations {
             };
         };
     };
+    CustomerEightDController_flowRecords: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessEightDFlowRecordDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     CustomerEightDController_teamOptions: {
         parameters: {
             query?: {
@@ -32891,6 +33002,37 @@ export interface operations {
             };
         };
     };
+    SupplierEightDController_flowRecords: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessEightDFlowRecordDto"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     SupplierEightDController_approvalHistory: {
         parameters: {
             query?: {
@@ -33192,6 +33334,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupplierEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    SupplierPortalEightDController_flowRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessEightDFlowRecordDto"][];
                 };
             };
             default: {
@@ -39801,6 +39972,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NewProductEightDReportDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    NewProductEightDController_flowRecords: {
+        parameters: {
+            query?: {
+                organizationId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessEightDFlowRecordDto"][];
                 };
             };
             default: {

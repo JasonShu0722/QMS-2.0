@@ -492,7 +492,8 @@ describe('process 8D real domain transactions with managed workflow configuratio
     const cause = records.findIndex(record => fallback ? record.content === '管理审核通过：完成改派后的审核' : /原分管任职已失效.*跳过管理审核/.test(record.content));
     const closure = records.findIndex(record => record.content === (fallback ? '关闭制程 8D' : '跳过管理审核后自动关闭制程 8D'));
     expect(cause).toBeGreaterThanOrEqual(0);
-    expect(closure).toBeGreaterThan(cause);
+    expect(closure).toBeGreaterThanOrEqual(0);
+    expect(closure).toBeLessThan(cause);
   }, 120_000);
 
   it('records professional and management decisions separately when both duties belong to one reviewer', async () => {
@@ -1547,7 +1548,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
     expect((await rounds.readProjection(prisma, f.organization.id, id))!.duties).toEqual(signed.duties);
     expect((await f.read(id)).contentVersion).toBe(before.contentVersion);
     expect(await service.flowRecords(f.owner.actor, id)).toEqual(expect.arrayContaining([
-      { occurredAt: expect.any(String), person: '******', content: `关闭期限：申请延期至 ${requestedDueAt}：Keep the original deadline until both actual approvals` },
+      { occurredAt: expect.any(String), person: '******', content: '关闭期限：申请延期至 2027-01-15：Keep the original deadline until both actual approvals' },
       { occurredAt: expect.any(String), person: '******', content: expect.stringContaining('关闭期限：管理审核通过') },
       { occurredAt: expect.any(String), person: '******', content: expect.stringContaining('关闭期限：专业审核通过，延期生效') },
     ]));

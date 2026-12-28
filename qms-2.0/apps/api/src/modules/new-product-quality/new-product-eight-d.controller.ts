@@ -8,7 +8,7 @@ import { RequireAccess } from '../authorization/access.decorator.js';
 import { NewProductEightDService } from './new-product-eight-d.service.js';
 import { EightDTeamOptionsDto, InternalEightDTeamOptionsQueryDto } from '../process-quality/process-eight-d-document-team.dto.js';
 import { ProcessEightDSubmissionIssueDto } from '../process-quality/process-eight-d-document.dto.js';
-import { ProcessEightDClosureCheckDto } from '../process-quality/process-eight-d.dto.js';
+import { ProcessEightDClosureCheckDto, ProcessEightDFlowRecordDto } from '../process-quality/process-eight-d.dto.js';
 import { NewProductEightDIssueResultDto, IssueNewProductEightDDto, NewProductEightDActivationDto, NewProductEightDAnalysisCompleteDto, NewProductEightDAssignmentOptionsDto, NewProductEightDAssignmentOptionsQueryDto, NewProductEightDBindingDto, NewProductEightDBindingResultDto,
   NewProductEightDCollaboratorsDto, NewProductEightDDeadlinesDto, NewProductEightDReportDto, NewProductEightDRiskDto, NewProductEightDScopeDto,
   NewProductEightDSourcesDto, NewProductEightDSourcePreviewDto, NewProductEightDSourcePreviewInputDto, NewProductEightDVersionDto, ReassignNewProductEightDDto, SaveNewProductEightDDto } from './new-product-eight-d.dto.js';
@@ -60,6 +60,10 @@ export class NewProductEightDController {
   @Get(':id') @ApiOkResponse({ type: NewProductEightDReportDto })
   @RequireAccess({ featurePermission: 'new-product-quality:issues:read', organizationScope: queryScope })
   read(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Query() _query: NewProductEightDScopeDto) { return this.service.read(actor(request), id); }
+
+  @Get(':id/flow-records') @ApiOkResponse({ type: [ProcessEightDFlowRecordDto] })
+  @RequireAccess({ featurePermission: 'new-product-quality:issues:read', organizationScope: queryScope })
+  flowRecords(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Query() _query: NewProductEightDScopeDto) { return this.service.core.flowRecords(actor(request), id); }
 
   @Get(':id/team-options') @ApiOkResponse({ type: EightDTeamOptionsDto })
   @RequireAccess({ featurePermission: 'new-product-quality:issues:read', organizationScope: queryScope })

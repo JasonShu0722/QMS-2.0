@@ -72,10 +72,11 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
   const eightDDomain = processEightD ? 'process'
     : workspace?.problem.domainCode === 'customer-quality' && workspace.domain?.summary.domainUiKey === 'customer-eight-d' ? 'customer'
     : workspace?.problem.domainCode === 'new-product-quality' && workspace.domain?.summary.domainUiKey === 'new-product-eight-d' ? 'new-product' : undefined;
+  const isEightD = !!eightDDomain || supplierEightD;
   const choose = (value?: string) => setParams(problemScope(workspace?.problem.organizationId ?? organizationId, value), { state: followupState });
   const problemTitle = workspace?.problem.summary.title?.trim() || undefined;
   const instanceSelector = workspace && <label>{t('流程实例')} <select aria-label={t('流程实例')} value={selected?.id ?? ''} onChange={(event) => { const id = event.target.value; requestLeave(() => choose(id)); }}>
-    {!workspace.instances.length ? <option value={selected?.id ?? ''}>{selected?.id ?? t('暂无流程实例')}</option> : workspace.instances.map((instance) => <option key={instance.id} value={instance.id}>{instance.current ? t('当前实例') : t('历史实例')} · {new Date(instance.createdAt).toLocaleString(locale)} · {instance.id}</option>)}
+    {!workspace.instances.length ? <option value={selected?.id ?? ''}>{isEightD ? t('暂无流程实例') : selected?.id ?? t('暂无流程实例')}</option> : workspace.instances.map((instance) => <option key={instance.id} value={instance.id}>{instance.current ? t('当前实例') : t('历史实例')} · {new Date(instance.createdAt).toLocaleString(locale)}{isEightD ? null : <> · {instance.id}</>}</option>)}
   </select></label>;
   const customerReturnLink = workspace && <Link to={{ pathname: '/app/customer-quality/problems', search: customerReturnScope === 'primary' ? '' : problemScope(workspace.problem.organizationId).toString() }}>{locale === 'en-US' ? 'Back to complaint follow-up' : '返回客诉问题跟进'}</Link>;
   if (state.loading && !workspace && !denied) return <main className="problem-workspace"><EightDWorkspaceLoading /></main>;
@@ -100,7 +101,7 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
       <Tabs className="problem-tabs" aria-label={t('问题视图')} activeKey={tab} destroyOnHidden onChange={(key) => requestLeave(() => { setTab(key); setUpgrading(false); })} items={[
         { key: 'overview', label: t('问题概览'), children: tab === 'overview' ? <>
         <p>{workspace.domain?.summary.description ?? t('领域数据不可用')}</p>
-        {selected ? <p>{t('固定流程版本')}：<code>{selected.workflowVersionId}</code> · {t('实例版本')} {selected.version}</p> : null}
+        {selected && !isEightD ? <p>{t('固定流程版本')}：<code>{selected.workflowVersionId}</code> · {t('实例版本')} {selected.version}</p> : null}
         {workspace.capabilities.projectionPending ? <Alert type="info" title={t('任务正在同步，请稍后刷新。')} /> : null}
         {current && !eightDDomain && !supplierEightD && workspace.actions.some((action) => action.actionKey === 'platform.upgrade') ? <Button disabled={!workspace.actions.some((action) => action.actionKey === 'platform.upgrade' && action.enabled)} onClick={() => setUpgrading(true)}>{t('升级预览')}</Button> : null}
         {upgrading ? <ProblemUpgradePanel problemId={problemId} organizationId={workspace.problem.organizationId} onClose={() => requestLeave(() => setUpgrading(false), true)} onSuccess={() => { setUpgrading(false); choose(); state.refresh(); }} /> : null}
@@ -119,8 +120,8 @@ function Workspace({ problemId, organizationId, instanceId }: { problemId: strin
           </aside>
         </div>
         </> : null },
-        { key: 'report', label: t('报告预览'), children: tab === 'report' ? <ProblemReportPanel problemId={problemId} organizationId={workspace.problem.organizationId} instanceId={selected?.id} onDenied={revoke} /> : null },
-        { key: 'audit', label: t('追溯'), children: tab === 'audit' ? <ProblemAuditPanel problemId={problemId} organizationId={workspace.problem.organizationId} /> : null },
+        { key: 'report', label: t('报告预览'), children: tab === 'report' ? <ProblemReportPanel problemId={problemId} organizationId={workspace.problem.organizationId} instanceId={selected?.id} onDenied={revoke} eightD={isEightD} /> : null },
+        { key: 'audit', label: t(isEightD ? '流程日志' : '追溯'), children: tab === 'audit' ? <ProblemAuditPanel problemId={problemId} organizationId={workspace.problem.organizationId} eightD={isEightD} /> : null },
       ]} />
     </> : null}
   </main>;

@@ -8,7 +8,7 @@ import { RequireAccess } from '../authorization/access.decorator.js';
 import { CustomerEightDService } from './customer-eight-d.service.js';
 import { EightDTeamOptionsDto, InternalEightDTeamOptionsQueryDto } from '../process-quality/process-eight-d-document-team.dto.js';
 import { ProcessEightDSubmissionIssueDto } from '../process-quality/process-eight-d-document.dto.js';
-import { ProcessEightDClosureCheckDto } from '../process-quality/process-eight-d.dto.js';
+import { ProcessEightDClosureCheckDto, ProcessEightDFlowRecordDto } from '../process-quality/process-eight-d.dto.js';
 import { CustomerEightDIssueResultDto, IssueCustomerEightDDto, CustomerEightDAnalysisCompleteDto, CustomerEightDAssignmentOptionsDto, CustomerEightDAssignmentOptionsQueryDto,
   CustomerEightDCollaboratorsDto, CustomerEightDDeadlinesDto, CustomerEightDReportDto, CustomerEightDRiskDto, CustomerEightDScopeDto,
   CustomerEightDSourcesDto, CustomerEightDSourcePreviewDto, CustomerEightDSourcePreviewInputDto, CustomerEightDVersionDto, ReassignCustomerEightDDto, SaveCustomerEightDDto } from './customer-eight-d.dto.js';
@@ -44,6 +44,10 @@ export class CustomerEightDController {
   @Get(':id') @ApiOkResponse({ type: CustomerEightDReportDto })
   @RequireAccess({ featurePermission: 'customer-quality:issues:read', organizationScope: queryScope })
   read(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Query() _query: CustomerEightDScopeDto) { return this.service.read(actor(request), id); }
+
+  @Get(':id/flow-records') @ApiOkResponse({ type: [ProcessEightDFlowRecordDto] })
+  @RequireAccess({ featurePermission: 'customer-quality:issues:read', organizationScope: queryScope })
+  flowRecords(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Query() _query: CustomerEightDScopeDto) { return this.service.core.flowRecords(actor(request), id); }
 
   @Get(':id/team-options') @ApiOkResponse({ type: EightDTeamOptionsDto })
   @RequireAccess({ featurePermission: 'customer-quality:issues:read', organizationScope: queryScope })

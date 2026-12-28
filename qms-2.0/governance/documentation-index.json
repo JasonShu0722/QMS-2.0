@@ -414,7 +414,7 @@
         "owner": "QMS 工程维护者（Codex）",
         "reviewedOn": "2026-12-26",
         "maxAgeDays": 90,
-        "reason": "V0.0.119 复核原单关联、客诉严重度、更新记录及台账列筛选。",
+        "reason": "V0.0.120 复核五类 8D 责任展示、流程履历及业务可读性回归。",
         "sources": [
           {
             "path": "../docs/superpowers/specs/2026-10-09-qms-navigation-and-feedback-design.md",
@@ -430,7 +430,7 @@
           },
           {
             "path": "../docs/superpowers/specs/2026-09-21-qms-frontend-design-standard.md",
-            "sha256": "9693581a1b828a7c29f6feb1ac2f7ef7a1da5f8c9e8d6b5a752f5fb95cf96815"
+            "sha256": "f02d299ab77c4944665f6a6f3ca400a22620438779b4d25ab652cb7224411ab0"
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",

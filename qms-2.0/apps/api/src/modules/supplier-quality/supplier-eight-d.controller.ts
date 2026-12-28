@@ -6,7 +6,7 @@ import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guar
 import { RequireAccess } from '../authorization/access.decorator.js';
 import { EightDTeamOptionsDto, EightDTeamOptionsQueryDto } from '../process-quality/process-eight-d-document-team.dto.js';
 import { ProcessEightDSubmissionIssueDto } from '../process-quality/process-eight-d-document.dto.js';
-import { ProcessEightDClosureCheckDto } from '../process-quality/process-eight-d.dto.js';
+import { ProcessEightDClosureCheckDto, ProcessEightDFlowRecordDto } from '../process-quality/process-eight-d.dto.js';
 import { WorkflowClosureRoundDto } from '../workflow/workflow-closure-round.dto.js';
 import { IssueSupplierEightDDto, SaveSupplierEightDDto, SupplierEightDAnalysisCompleteDto, SupplierEightDCollaboratorsDto, SupplierEightDDeadlinesDto, SupplierEightDReportDto, SupplierEightDVersionDto, SupplierPortalEightDApprovalRoundDto } from './supplier-eight-d.dto.js';
 import { SupplierEightDService } from './supplier-eight-d.service.js';
@@ -33,6 +33,12 @@ export class SupplierEightDController {
   @Get(':id') @ApiOkResponse({ type: SupplierEightDReportDto })
   @RequireAccess({ featurePermission: 'supplier-quality:issues:read', organizationScope: supplierEightDReadScope })
   read(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() _query: SupplierEightDReadScopeDto) { return this.service.read(actor(request), id); }
+
+  @Get(':id/flow-records') @Header('Cache-Control', 'no-store') @ApiOkResponse({ type: [ProcessEightDFlowRecordDto] })
+  @RequireAccess({ featurePermission: 'supplier-quality:issues:read', organizationScope: supplierEightDReadScope })
+  flowRecords(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() _query: SupplierEightDReadScopeDto) {
+    return this.service.flowRecords(actor(request), id, 'INTERNAL');
+  }
 
   @Get(':id/approval-history') @Header('Cache-Control', 'no-store') @ApiOkResponse({ type: [WorkflowClosureRoundDto] })
   @RequireAccess({ featurePermission: 'workflow:act', organizationScope: supplierEightDReadScope })
@@ -96,6 +102,12 @@ export class SupplierPortalEightDController {
   @Get(':id') @ApiOkResponse({ type: SupplierEightDReportDto })
   @RequireAccess({ featurePermission: 'supplier-quality:responses:read', organizationScope: { source: 'session', optional: true } })
   read(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.service.read(actor(request), id); }
+
+  @Get(':id/flow-records') @Header('Cache-Control', 'no-store') @ApiOkResponse({ type: [ProcessEightDFlowRecordDto] })
+  @RequireAccess({ featurePermission: 'supplier-quality:responses:read', organizationScope: { source: 'session', optional: true } })
+  flowRecords(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.flowRecords(actor(request), id, 'SUPPLIER');
+  }
 
   @Get(':id/approval-history') @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: [SupplierPortalEightDApprovalRoundDto] })

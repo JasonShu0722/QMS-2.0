@@ -37,6 +37,37 @@ it('boots both real domain runtimes and protects their public read, report and t
   } finally { await app.close(); }
 });
 
+it.each([['customer-quality', '客诉'], ['new-product-quality', '新品']] as const)(
+  'projects responsibility names and readable history in %s', async (domain, label) => {
+    const app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+    app.useGlobalFilters(new GlobalExceptionFilter());
+    try {
+      await app.init();
+      const fixture = await domainFixture(app, domain);
+      const { prisma, owner, professional, manager, section, service } = fixture;
+      await prisma.user.update({ where: { id: owner.user.id }, data: { fullName: '跟进负责人' } });
+      await prisma.user.update({ where: { id: professional.user.id }, data: { fullName: '专业审核人' } });
+      await prisma.user.update({ where: { id: manager.user.id }, data: { fullName: null } });
+      const id = await fixture.issue([fixture.chainSource]);
+      await service.collaborators(owner.actor, id, { expectedVersion: (await fixture.read(id)).version, userIds: [manager.user.id] }, randomUUID(), randomUUID());
+      const sessions = app.get(SessionService);
+      const cookie = async (userId: string) => 'qms_session=' + await sessions.create(userId, prisma, { reauthenticated: true, mfaVerified: true });
+      const path = '/api/v1/' + domain + '/eight-d/' + id;
+      const ownerCookie = await cookie(owner.user.id);
+      const report = await request(app.getHttpServer()).get(path).set('Cookie', ownerCookie).expect(200);
+      expect(report.body).toMatchObject({ ownerName: '跟进负责人', professionalReviewerName: '专业审核人', responsibleSectionName: section.name, collaboratorNames: [null], closedAt: null });
+      const historyPath = path + '/flow-records';
+      await request(app.getHttpServer()).get(historyPath).expect(401);
+      await request(app.getHttpServer()).get(historyPath).set('Cookie', await cookie(fixture.ungranted.user.id)).expect(403);
+      const history = await request(app.getHttpServer()).get(historyPath).set('Cookie', ownerCookie).expect(200);
+      expect(history.body).toEqual([
+        { occurredAt: expect.any(String), person: '跟进负责人', content: '维护协作者' },
+        { occurredAt: expect.any(String), person: '专业审核人', content: '发起' + label + ' 8D' },
+      ]);
+    } finally { await app.close(); }
+  }, 120_000);
+
 it('lists ordinary direct customer collaborators consistently with writes without widening section duties', async () => {
   const app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication();
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

@@ -15,6 +15,7 @@ const document: components['schemas']['ProcessEightDDocumentDto'] = {
 const initial = {
   problemId: 'p1', reportNumber: '8D-001', organizationId: 'org1', instanceId: 'i1', workflowVersionId: 'w1', instanceVersion: 3, problemVersion: 2,
   version: 7, contentVersion: 4, status: 'PROCESSING', severity: 'MEDIUM', ownerUserId: 'owner', professionalUserId: 'reviewer', responsibleSectionDepartmentId: 'section',
+  ownerName: '张负责人', professionalReviewerName: '李审核', responsibleSectionName: '客户质量室', collaboratorNames: [],
   collaboratorUserIds: [], document, analysisCompletedAt: null, analysisDueAt: null, submissionDueAt: null, closureDueAt: null, submittedAt: null, closedRevisionId: null,
   allowedActions: ['read', 'save', 'sources', 'reassign', 'request-extension', 'risk', 'submit'],
   sources: [{ sourceId: 'source1', primary: true, snapshot: { description: 'Source fact' } as components['schemas']['CustomerEightDReportDto']['sources'][number]['snapshot'], sourceVersion: 2 }], revisions: [],
@@ -60,6 +61,7 @@ beforeEach(() => {
       const body = JSON.parse(String(init.body)); current = { ...current, version: current.version + 1, ...(body.document ? { document: body.document } : {}) };
       return response(current);
     }
+    if (path.includes('/flow-records?')) return response([{ occurredAt: '2026-12-26T01:05:04Z', person: '张负责人', content: '发起 8D' }]);
     if (path.includes('/rounds')) return response([]);
     if (path.includes('/assignment-options')) return response({ departments: [], users: [], departmentTotal: 0, userTotal: 0 });
     if (path.includes('/tasks?')) return response({ items: [], total: 0 });
@@ -84,17 +86,35 @@ it.each(cases)('%s reads and saves only its fixed endpoint', async (domain, api,
   expect(fetcher.mock.calls.some(([path]) => String(path).includes('/process-quality/'))).toBe(false);
 });
 
-it.each(cases)('%s preserves the draft when only optional history is denied', async (domain, api) => {
+it.each(cases)('%s shows business names and only the standard flow history', async (domain, api) => {
+  mount(domain);
+  await screen.findByDisplayValue(document.description);
+  fireEvent.click(screen.getByRole('button', { name: '责任与计划' }));
+  const plans = within(await screen.findByRole('dialog', { name: '责任与计划' }));
+  await waitFor(() => expect(plans.getByText('张负责人')).toBeVisible());
+  expect(plans.getByText('李审核')).toBeVisible();
+  expect(plans.getByText('客户质量室')).toBeVisible();
+  fireEvent.click(plans.getByRole('button', { name: '关闭' }));
+  fireEvent.click(screen.getByRole('button', { name: '流程日志' }));
+  const history = within(await screen.findByRole('dialog', { name: '流程日志' }));
+  await waitFor(() => expect(history.getByText('发起 8D')).toBeVisible());
+  expect(history.getAllByRole('columnheader').map(node => node.textContent)).toEqual(['时间', '更新内容', '更新人']);
+  expect(history.getByText('2026-12-26')).toBeVisible();
+  expect(history.getByText('张负责人')).toBeVisible();
+  expect(history.queryByText(/审计轨迹|期限与延期历史|并行审核|打开关闭职责待办/)).not.toBeInTheDocument();
+  expect(fetcher.mock.calls.some(([path]) => String(path).includes(`/api/v1/${api}/eight-d/p1/flow-records?`))).toBe(true);
+});
+
+it.each(cases)('%s clears the workspace when its business history access is denied', async (domain) => {
   const original = fetcher.getMockImplementation()!;
   fetcher.mockImplementation((path: string, init: RequestInit = {}) =>
-    path.endsWith('/requests') || path.includes('/audit-trail?') || path.endsWith('/rounds')
+    path.includes('/flow-records?')
       ? response({ code: 'FEATURE_PERMISSION_DENIED', message: 'denied' }, 403) : original(path, init));
   mount(domain);
   fireEvent.change(await screen.findByDisplayValue(document.description), { target: { value: '未保存的问题描述' } });
   fireEvent.click(screen.getByRole('button', { name: '流程日志' }));
-  await waitFor(() => expect(screen.getByText('部分轨迹加载失败，请刷新')).toBeVisible());
-  expect(screen.getByDisplayValue('未保存的问题描述')).toBeInTheDocument();
-  expect(fetcher.mock.calls.filter(([path]) => path.startsWith(`/api/v1/${api}/eight-d/p1?`)).length).toBeGreaterThan(1);
+  await screen.findByText(/当前会话失效或无权访问/);
+  expect(screen.queryByDisplayValue('未保存的问题描述')).not.toBeInTheDocument();
 });
 
 it('shows the saved customer source facts in the editing workspace without a live source request', async () => {
