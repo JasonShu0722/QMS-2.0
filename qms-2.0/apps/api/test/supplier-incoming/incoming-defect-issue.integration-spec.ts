@@ -80,6 +80,9 @@ describe('incoming formal issue', () => {
       defectDescription: 'Incoming inspection found damage', defectQuantity: 2, severity: 'HIGH',
       responsibleSqeId: sqe.actor.id, reportReplyDueOn: '2027-01-30',
     }).expect(201)).body;
+    expect((await http(sqe.cookie, 'get', 'supplier-incoming/defects?materialName=fixture&defectDescription=damage&defectQuantity=2&pageSize=1').expect(200)).body)
+      .toMatchObject({ total: 1, items: [{ id: draft.id }] });
+    expect((await http(sqe.cookie, 'get', 'supplier-incoming/defects?defectDescription=fixture').expect(200)).body).toMatchObject({ total: 0 });
     const submitted = (await http(sqe.cookie, 'put', `supplier-incoming/defects/${draft.id}/submit`, { expectedVersion: draft.version }).expect(200)).body;
     await db.$executeRaw`INSERT INTO problem_workflow_configuration_revisions (organization_id, scope, version, stages, updated_by_id)
       VALUES (${fixture.f.org.id}::uuid, 'INCOMING_EIGHT_D', 1, '{"ISSUE":[]}'::jsonb, ${sqe.actor.id}::uuid)`;
@@ -147,6 +150,8 @@ describe('incoming formal issue', () => {
     const inspection = (await http(sqe.cookie, 'put', `supplier-incoming/inspections/${inspectionDraft.id}/complete`, {
       expectedVersion: inspectionDraft.version, conclusion: 'NG',
     }).expect(200)).body;
+    expect((await http(sqe.cookie, 'get', 'supplier-incoming/inspections?materialName=inspection&incomingBatch=LINKED-BATCH&conclusion=NG&pageSize=1').expect(200)).body)
+      .toMatchObject({ total: 1, items: [{ id: inspection.id }] });
     await http(sqe.cookie, 'post', 'supplier-incoming/key-material-requirements', {
       materialCode, requirements: [{ kind: 'APPEARANCE', parameters: 'Check for damage' }],
     }).expect(201);

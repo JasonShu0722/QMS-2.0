@@ -38,6 +38,3 @@
 .material-analysis-editor-wide { grid-column: 1 / -1; }
 .material-analysis-attachments { display: grid; gap: 8px; }
 .material-analysis-editor-actions { margin-block-start: 8px; }
-.material-analysis-history { table-layout: fixed; }
-.material-analysis-history th:first-child { width: 24%; }
-.material-analysis-history th:last-child { width: 20%; }

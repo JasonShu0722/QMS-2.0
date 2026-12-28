@@ -13,8 +13,8 @@ type MaterialInput = components['schemas']['CustomerFailureMaterialWriteDto'];
 type Target = { draft: MaterialInput; removing?: boolean; version: number };
 
 function input(material: Material): MaterialInput {
-  const { id, materialCode, supplierProfileId, failurePosition, notes } = material;
-  return { id, materialCode, supplierProfileId: supplierProfileId ?? null, failurePosition: failurePosition ?? null, notes: notes ?? null };
+  const { id, materialCode, supplierProfileId, manufacturer, failurePosition, notes } = material;
+  return { id, materialCode, supplierProfileId: supplierProfileId ?? null, manufacturer, failurePosition: failurePosition ?? null, notes: notes ?? null };
 }
 
 export function CustomerFailureMaterials({ record, organizationId, canEdit, canLaunch, onDenied, onSaved, refreshDetail }: {
@@ -73,7 +73,14 @@ export function CustomerFailureMaterials({ record, organizationId, canEdit, canL
 
   return <>
     {materials.map(material => <FailureMaterialRow key={material.id}
-      summary={<span>{[material.materialCode, material.materialName, material.supplierName, material.failurePosition, material.notes].filter(Boolean).join(' · ')}</span>}
+      separateActions summary={<dl className="qms-failure-material-row__facts">
+        <div><dt>物料编码</dt><dd>{material.materialCode}</dd></div>
+        <div><dt>物料名称</dt><dd>{material.materialName || '—'}</dd></div>
+        <div><dt>供应商</dt><dd>{material.supplierName || '—'}</dd></div>
+        <div><dt>原厂</dt><dd>{material.manufacturer || '—'}</dd></div>
+        <div><dt>失效位号</dt><dd>{material.failurePosition || '—'}</dd></div>
+        {material.notes && <div className="qms-failure-material-row__wide"><dt>备注</dt><dd>{material.notes}</dd></div>}
+      </dl>}
       actions={<>
         {canEdit && <><Button size="small" disabled={!!target} aria-label={'编辑物料 ' + material.materialCode} onClick={() => open(material)}>编辑</Button>
           <Button size="small" disabled={!!target} aria-label={'移除物料 ' + material.materialCode} onClick={() => open(material, true)}>移除</Button></>}
@@ -99,6 +106,7 @@ export function CustomerFailureMaterials({ record, organizationId, canEdit, canL
             placeholder="检索编码或供应商名称" disabled={frozen} onChange={supplierProfileId => change({ supplierProfileId })} onDenied={onDenied} />
           {target.draft.supplierProfileId && <Button disabled={frozen} aria-label="清除供应商" onClick={() => change({ supplierProfileId: null })}>清除</Button>}
         </Space.Compact></div>
+        <label>原厂<Input maxLength={240} value={target.draft.manufacturer ?? ''} onChange={event => change({ manufacturer: event.target.value || null })} /></label>
         <label>失效位号<Input maxLength={200} value={target.draft.failurePosition ?? ''} onChange={event => change({ failurePosition: event.target.value || null })} /></label>
         <label className="customer-ledger-form-wide">备注<Input.TextArea maxLength={2000} rows={3} value={target.draft.notes ?? ''} onChange={event => change({ notes: event.target.value || null })} /></label>
       </fieldset>}

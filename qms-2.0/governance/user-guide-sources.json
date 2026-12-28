@@ -25,12 +25,12 @@
   },
   "process-defect-ledger": {
     "reviewedOn": "2026-12-25",
-    "reason": "#287 对照新建抽屉、附件暂存和重试。现有截图展示详情核对，入口与字段未变。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮保留制程登记与原单入口，新增的失效物料录入与解析见精调计划。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。",
+    "reason": "#287 对照新建抽屉、附件暂存和重试。现有截图展示详情核对，入口与字段未变。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮保留制程登记与原单入口，新增的失效物料录入与解析见精调计划。 #311 补充供应商和原厂独立维护。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
-      "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "aaf10f2b94615e1000600c6e0900b6777b02d587d63c9122825c41e149236e5d",
-      "apps/api/src/modules/process-quality/process-defect-ledger.service.ts": "e50340c9227fd68d58278b22e95e2e64ba7d56dfb0c23840766fc0b2ed739372",
+      "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "75e9a724bfd14f54561f898c87124ea656a98fceb572b770c438eca13f2977e9",
+      "apps/api/src/modules/process-quality/process-defect-ledger.service.ts": "a5f32a25dce49e8766c09d5fe189f306208197c58b665de442462eff58241126",
       "apps/web/src/features/attachments/AttachmentCameraDialog.tsx": "3815da1725437b7832c552c7557dec7df347cb339d149a833d30012eb1063713",
       "apps/web/src/features/attachments/useAttachmentStaging.ts": "acbde225daf2256d3b4e640a3f2b5a29a24a518f9d7e95d2e29e149c16d8ea11",
       "apps/web/src/features/process-quality/ProcessTraceScanner.tsx": "e2940228b814ca2b36ba68c35d99248ef0814bf7e1c538674cbd32933ee01347",
@@ -48,25 +48,25 @@
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
-      "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "e1f5eb5e50bb03f87af57e4aedae82d0c52e18525172b9d9dccd55c6413980d1",
+      "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "8f81e46dee23a5ff08784cc6d0772666bee63f01338c1824cbc032513b20d7d7",
       "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "23d908c96248bff2b028a2b3cab968d7638b56ad2ebab7b69bcec47c5fd860b4",
-      "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "aaf10f2b94615e1000600c6e0900b6777b02d587d63c9122825c41e149236e5d",
+      "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "75e9a724bfd14f54561f898c87124ea656a98fceb572b770c438eca13f2977e9",
       "apps/web/src/features/process-quality/ProcessEightDIssueDrawer.tsx": "b062f9258dd29248d3b3fe91361b94caad60bb86038a5488b87b845997bd2d86",
       "apps/api/src/modules/process-quality/process-eight-d.service.ts": "6998002666c9ac6ede2e02149d25d564c1f932ee0cda781810afe2c8c58d2dae"
     }
   },
   "customer-ledger": {
     "reviewedOn": "2026-12-26",
-    "reason": "#286 对照两类登记、相机及追溯码操作，更新登记弹窗的本地浏览器截图。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮保留客诉登记与原单入口，解析按钮调整见精调计划。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 #309 同步客诉解析的批量停用与原 FA 恢复路径。登记截图仍用于指示字段位置。",
+    "reason": "#286 对照两类登记、相机及追溯码操作，更新登记弹窗的本地浏览器截图。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮保留客诉登记与原单入口，解析按钮调整见精调计划。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 #309 同步客诉解析的批量停用与原 FA 恢复路径。登记截图仍用于指示字段位置。 #311 补充严重度、筛选、更新记录和失效物料。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
-      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "91ec05c74edb54de9e6fd4ec410711aa9ad0e0fb4aa04b402f8c334bfbbda451",
-      "apps/api/src/modules/customer-quality/customer-complaint-ledger.service.ts": "0cd61a62f5e717676662114c5a6047a0a78904c53755be8fc8ed85335e158b20",
+      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "6ab964cac3c5c17bc07948829e1887deb42ada98dcdfefa1eedb471213d2b6aa",
+      "apps/api/src/modules/customer-quality/customer-complaint-ledger.service.ts": "aca25defa2238b632fcd230557ed2a147fd2be8c2201c96a23079ef3c91db97a",
       "apps/web/src/features/attachments/AttachmentCameraDialog.tsx": "3815da1725437b7832c552c7557dec7df347cb339d149a833d30012eb1063713",
       "apps/web/src/features/attachments/useAttachmentStaging.ts": "acbde225daf2256d3b4e640a3f2b5a29a24a518f9d7e95d2e29e149c16d8ea11",
       "apps/web/src/features/process-quality/ProcessTraceScanner.tsx": "e2940228b814ca2b36ba68c35d99248ef0814bf7e1c538674cbd32933ee01347",
-      "apps/web/src/features/customer-quality/customer-ledger-editor.tsx": "f95deca57d8cd223f631c43cfc332c048e8b4cd5170cd3f2d0863cfdaa99e625",
+      "apps/web/src/features/customer-quality/customer-ledger-editor.tsx": "abe310a0d317b125fcf365f11c9e8f24e44bb1f7653c04567e8b09a5fb419f29",
       "apps/web/src/features/imports/LedgerTemplate.tsx": "55de0a0d19728c8e8d2822e2bb6d210e12c54d3816590d686478dc9685ce0d28",
       "apps/web/src/features/imports/ledger-sheet.ts": "fec7d3262dbcee23483921a5539a8b8810ccd617e59baebd6ab2cc7cec0ba2f8",
       "apps/web/src/features/customer-quality/customer-ledger-import-panel.tsx": "3b34d07c0c14dc90b990737486d1b98ba74da76b8d722ef2f761d916da2cb177",
@@ -79,9 +79,9 @@
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
-      "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "e1f5eb5e50bb03f87af57e4aedae82d0c52e18525172b9d9dccd55c6413980d1",
+      "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "8f81e46dee23a5ff08784cc6d0772666bee63f01338c1824cbc032513b20d7d7",
       "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "23d908c96248bff2b028a2b3cab968d7638b56ad2ebab7b69bcec47c5fd860b4",
-      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "91ec05c74edb54de9e6fd4ec410711aa9ad0e0fb4aa04b402f8c334bfbbda451",
+      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "6ab964cac3c5c17bc07948829e1887deb42ada98dcdfefa1eedb471213d2b6aa",
       "apps/api/src/modules/customer-quality/customer-eight-d.service.ts": "0621016f3d8c9c94855a16e87b8f5ef0d2151ea01ffbb74fa994e143458d72da"
     }
   }

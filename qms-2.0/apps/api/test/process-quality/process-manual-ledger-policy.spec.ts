@@ -40,4 +40,19 @@ describe('manual process ledger normalization', () => {
     expect(items[0]).toMatchObject({ materialCode: 'M1', materialBatch: 'B1', sqeUserId: null });
     for (const input of [[null], [{ verification: 'CONFIRMED_DEFECT' }], [{ materialCode: 123 }], [{ sqeUserId: 'free text' }]]) expect(() => ledger.normalizeProcessDefectMaterials(input as never)).toThrow();
   });
+
+  it('keeps unmaintained manufacturer distinct from a clear on the identified material row', () => {
+    const materialId = '12345678-1234-4123-8123-123456789abc';
+    const [unmaintained, filled, cleared, blank] = ledger.normalizeProcessDefectMaterials([
+      { materialCode: 'A' },
+      { id: materialId, materialCode: 'B', manufacturer: ' 原厂甲 ' },
+      { materialCode: 'C', manufacturer: null },
+      { materialCode: 'D', manufacturer: '   ' },
+    ]);
+    expect(unmaintained).not.toHaveProperty('manufacturer');
+    expect(filled).toMatchObject({ id: materialId, materialCode: 'B', manufacturer: '原厂甲' });
+    expect(cleared).toHaveProperty('manufacturer', null);
+    expect(blank).toHaveProperty('manufacturer', null);
+    expect(ledger.normalizeProcessDefectMaterials([{ manufacturer: null }])).toEqual([]);
+  });
 });

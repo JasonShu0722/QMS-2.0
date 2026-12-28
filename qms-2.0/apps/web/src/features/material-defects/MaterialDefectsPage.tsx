@@ -135,28 +135,28 @@ function MaterialDefectTable({ view, organizationId }: { view: MaterialDefectVie
   const columns = (header: (name: string) => ReactNode): TableColumnsType<LedgerRow | Problem> => {
     const materialColumns: TableColumnsType<LedgerRow | Problem> = [
       { key: 'material', title: header('materialCode'), width: 175, ellipsis: true, render: (_, row) => <MaterialValues materials={row.materials} field="materialCode" /> },
-      { key: 'materialName', title: '物料名称', width: 185, align: 'left', ellipsis: true, render: (_, row) => <MaterialValues materials={row.materials} field="materialName" /> },
+      { key: 'materialName', title: header('materialName'), width: 185, align: 'left', ellipsis: true, render: (_, row) => <MaterialValues materials={row.materials} field="materialName" /> },
     ];
     if (view === 'ledger') return [
       { key: 'source', title: header('source'), width: 125, render: (_, row) => !('sources' in row) && <Tag>{typeLabels[row.source]}</Tag> },
       { key: 'problemDate', title: header('problemDate'), width: 130, sorter: true, sortOrder, render: (_, row) => !('sources' in row) && <span title={row.source === 'INCOMING' ? '来料登记日期' : '问题发生日期'}>{formatDate(row.problemDate)}</span> },
-      { key: 'description', title: '不良描述', width: 255, align: 'left', ellipsis: true, render: (_, row) => !('sources' in row) && <button className="process-quality-detail-link" type="button" title={row.description ?? ''} onClick={() => open(row)}>{row.description || '查看不良详情'}</button> },
+      { key: 'description', title: header('description'), width: 255, align: 'left', ellipsis: true, render: (_, row) => !('sources' in row) && <button className="process-quality-detail-link" type="button" title={row.description ?? ''} onClick={() => open(row)}>{row.description || '查看不良详情'}</button> },
       ...materialColumns,
       { key: 'quantity', title: header('defectQuantity'), width: 120, render: (_, row) => !('sources' in row) && (row.defectQuantity ?? '—') },
       { key: 'batch', title: header('materialBatch'), width: 150, render: (_, row) => selectedValue(row.materials, value => value.materialBatch ?? '—') },
       { key: 'supplier', title: header('supplierName'), width: 180, render: (_, row) => selectedValue(row.materials, supplierTitle) },
       { key: 'sqe', title: header('sqeName'), width: 135, render: (_, row) => selectedValue(row.materials, value => value.sqeName ?? '未指派') },
-      { key: 'verification', title: '复核状态', width: 120, render: (_, row) => selectedValue(row.materials, verificationTitle) },
+      { key: 'verification', title: header('verification'), width: 120, render: (_, row) => selectedValue(row.materials, verificationTitle) },
       { key: 'status', title: header('status'), width: 125, render: (_, row) => !('sources' in row) && <Tag>{ledgerStatuses[row.status]}</Tag> },
       { key: 'eightD', title: '关联 8D', width: 150, render: (_, row) => !('sources' in row) && <Space wrap>{row.eightDs.length ? row.eightDs.map(problem => <Link key={problem.id} to={problemPath(problem, organizationId)}>{problem.reportNumber}</Link>) : '—'}</Space> },
-      { key: 'trace', title: '追溯码', width: 150, render: (_, row) => !('sources' in row) && (row.traceCode ?? '—') },
-      { key: 'analysisCompletedOn', title: '分析完成日期', width: 150, render: (_, row) => !('sources' in row) && formatDate(row.analysisCompletedOn) },
-      { key: 'severity', title: '严重度', width: 110, render: (_, row) => row.severity ? severities[row.severity as keyof typeof severities] ?? row.severity : '—' },
+      { key: 'trace', title: header('traceCode'), width: 150, render: (_, row) => !('sources' in row) && (row.traceCode ?? '—') },
+      { key: 'analysisCompletedOn', title: header('analysisCompletedOn'), width: 150, render: (_, row) => !('sources' in row) && formatDate(row.analysisCompletedOn) },
+      { key: 'severity', title: header('severity'), width: 110, render: (_, row) => row.severity ? severities[row.severity as keyof typeof severities] ?? row.severity : '—' },
       { key: 'updatedAt', title: '最近更新', width: 125, render: (_, row) => formatDate(row.updatedAt) },
     ];
     return [
-      { key: 'reportNumber', title: '8D 编号', width: 170, render: (_, row) => 'sources' in row && <Button type="link" onClick={() => open(row)}>{row.reportNumber}</Button> },
-      { key: 'title', title: '问题标题', width: 240, align: 'left', ellipsis: true, render: (_, row) => 'sources' in row && <button type="button" className="process-quality-detail-link" onClick={() => open(row)} title={row.title}>{row.title}</button> },
+      { key: 'reportNumber', title: header('reportNumber'), width: 170, render: (_, row) => 'sources' in row && <Button type="link" onClick={() => open(row)}>{row.reportNumber}</Button> },
+      { key: 'title', title: header('title'), width: 240, align: 'left', ellipsis: true, render: (_, row) => 'sources' in row && <button type="button" className="process-quality-detail-link" onClick={() => open(row)} title={row.title}>{row.title}</button> },
       { key: 'source', title: header('source'), width: 242, render: (_, row) => 'sources' in row && [...new Set(row.sources.map(source => source.source))].map(source => <Tag key={source}>{typeLabels[source]}</Tag>) },
       ...materialColumns,
       { key: 'supplier', title: header('supplierName'), width: 170, render: (_, row) => selectedValue(row.materials, supplierTitle) },

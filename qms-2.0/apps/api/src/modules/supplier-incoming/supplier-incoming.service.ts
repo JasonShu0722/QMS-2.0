@@ -61,6 +61,9 @@ export class SupplierIncomingService {
       const filters = [Prisma.sql`owner_organization_id = ${organizationId}::uuid AND deleted_at IS NULL`];
       if (query.profileId) filters.push(Prisma.sql`profile_id = ${query.profileId}::uuid`);
       if (query.materialCode) filters.push(Prisma.sql`material_code = ${query.materialCode.trim()}`);
+      if (query.materialName?.trim()) filters.push(Prisma.sql`strpos(lower(source_snapshot->>'materialName'), lower(${query.materialName.trim()})) > 0`);
+      if (query.incomingBatch?.trim()) filters.push(Prisma.sql`incoming_batch = ${query.incomingBatch.trim()}`);
+      if (query.conclusion) filters.push(Prisma.sql`conclusion = ${query.conclusion}`);
       if (query.status) filters.push(Prisma.sql`status = ${query.status}`);
       const where = Prisma.join(filters, ' AND ');
       const rows = await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM supplier_incoming_inspections WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`);

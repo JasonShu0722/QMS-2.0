@@ -125,6 +125,12 @@ describe('IQC NG to supplier problem draft', () => {
     const check = (await write('post', 'key-material-checks', { materialCode }).expect(201)).body;
     const tested = (await write('post', 'solderability-records', { ...solder, materialCode }).expect(201)).body;
     expect([requirement.materialName, check.materialName, tested.materialName]).toEqual([materialName, materialName, materialName]);
+    const solderList = () => request(app.getHttpServer()).get('/api/v1/supplier-incoming/solderability-records').set('Cookie', cookie);
+    const matching = await solderList().query({ testedOn: solder.testedOn, materialName }).expect(200);
+    expect(matching.body.items.map((item: { id: string }) => item.id)).toContain(tested.id);
+    const unmatched = await solderList().query({ testedOn: '2026-12-08', materialName }).expect(200);
+    expect(unmatched.body.total).toBe(0);
+    await solderList().query({ testedOn: 'invalid' }).expect(400);
 
     await prisma.materialMaster.delete({ where: { organizationId_materialCode: { organizationId: owner, materialCode } } });
     await write('post', 'key-material-checks', { materialCode }).expect(409);
@@ -313,6 +319,10 @@ describe('IQC NG to supplier problem draft', () => {
     const check = (await write('post', 'key-material-checks', { materialCode, profileId }).expect(201)).body;
     const checkPath = `key-material-checks/${check.id}`;
     await write('put', checkPath, { expectedVersion: 1, inspectedOn: '2026-12-07', mesInspectionCode: 'MES-B247', barcode: 'B247', expectedBarcode: 'WRONG', conclusion: 'NG' }).expect(200);
+    const checkList = () => request(app.getHttpServer()).get('/api/v1/supplier-incoming/key-material-checks').set('Cookie', cookie);
+    const matchingDate = await checkList().query({ inspectedOn: '2026-12-07', mesInspectionCode: 'MES-B247' }).expect(200);
+    expect(matchingDate.body.items.map((item: { id: string }) => item.id)).toContain(check.id);
+    await checkList().query({ inspectedOn: 'invalid' }).expect(400);
     expect((await write('put', `${checkPath}/submit`, { expectedVersion: 2 }).expect(200)).body).toMatchObject({ status: 'AWAITING_ASSIGNMENT', barcodeStatus: 'MISMATCH', missingEvidence: ['APPEARANCE', 'DYNE'] });
     await write('put', `key-material-requirements/${requirement.id}`, { materialCode, expectedVersion: 1, requirements: [{ kind: 'ROUGHNESS', parameters: 'Ra' }] }).expect(200);
     await write('put', `${checkPath}/assign`, { expectedVersion: 3, responsibleSqeId: actorId }).expect(200);

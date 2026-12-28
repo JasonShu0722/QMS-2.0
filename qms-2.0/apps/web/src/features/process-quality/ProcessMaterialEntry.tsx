@@ -12,7 +12,7 @@ type Material = components['schemas']['ProcessDefectMaterialInputDto'];
 type MaterialMasterPage = components['schemas']['MaterialMasterPageDto'];
 type Supplier = components['schemas']['SupplierProfileDto'];
 type SupplierPage = components['schemas']['SupplierProfilePageDto'];
-type EntryFields = Pick<Material, 'materialCode' | 'materialName' | 'materialBatch' | 'supplierProfileId' | 'supplierOrganizationId'>;
+type EntryFields = Pick<Material, 'materialCode' | 'materialName' | 'materialBatch' | 'supplierProfileId' | 'supplierOrganizationId' | 'manufacturer'>;
 type SupplierPicker = { search: string; items: Supplier[]; nextPage?: number; loading?: boolean; error?: string };
 
 async function findMaterial(code: string, organizationId: string | undefined, signal: AbortSignal) {
@@ -311,6 +311,10 @@ export function ProcessMaterialEntry({ number, value, suppliers, canReadSupplier
     </Form.Item>
     <Form.Item label={`物料批次 ${number}`} htmlFor={`${fieldId}-batch`}>
       <Input id={`${fieldId}-batch`} value={value?.materialBatch ?? ''} maxLength={100} disabled={disabled || scanPending} onChange={event => { setScanWarning(''); onChange({ materialBatch: event.target.value }); }} />
+    </Form.Item>
+    <Form.Item label={`原厂 ${number}`} htmlFor={`${fieldId}-manufacturer`}>
+      <Input id={`${fieldId}-manufacturer`} value={value?.manufacturer ?? ''} maxLength={240} disabled={disabled || scanPending}
+        onChange={event => onChange({ manufacturer: event.target.value || null })} />
     </Form.Item>
     </div>
     {scanning && !disabled && canReadSuppliers ? <ProcessTraceScanner purpose="material-batch" onScan={scan} onClose={() => setScanning(false)} /> : null}

@@ -69,6 +69,9 @@ export class AttachIncomingPhotoDto extends IncomingScopeDto {
 export class IncomingQueryDto extends IncomingScopeDto {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() profileId?: string;
   @ApiPropertyOptional({ maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) materialCode?: string;
+  @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) materialName?: string;
+  @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) incomingBatch?: string;
+  @ApiPropertyOptional({ enum: ['PENDING', 'PASS', 'NG'] }) @IsOptional() @IsIn(['PENDING', 'PASS', 'NG']) conclusion?: string;
   @ApiPropertyOptional({ enum: ['DRAFT', 'COMPLETED', 'CORRECTED'] }) @IsOptional() @IsIn(['DRAFT', 'COMPLETED', 'CORRECTED']) status?: string;
   @ApiPropertyOptional({ default: 1, minimum: 1, maximum: 1000000 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000000) page = 1;
   @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 20;

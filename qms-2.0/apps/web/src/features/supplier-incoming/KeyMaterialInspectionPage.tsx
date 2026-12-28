@@ -62,7 +62,10 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
   const detail = useIncomingRead<Check | Requirement | Solder>(recordId ? incomingUrl(`${path}/${recordId}`, organizationId) : undefined);
   const record = snapshot?.id === recordId ? snapshot : detail.data;
   const allowed = !isIncomingDenied(read.error) && !isIncomingDenied(detail.error);
-  const fields: IncomingFilter<Query>[] = [{ key: 'materialCode', label: '物料编码' }, ...(view === 'checks' ? [{ key: 'status' as const, label: '核对进度', options: statusLabels }] : [])];
+  const fields: IncomingFilter<Query>[] = [{ key: 'materialCode', label: '物料编码' }, { key: 'materialName', label: '物料名称' }];
+  if (view === 'checks') fields.push({ key: 'status', label: '核对进度', options: statusLabels }, { key: 'inspectedOn', label: '检验日期', date: true }, { key: 'mesInspectionCode', label: 'MES 检验单编码' });
+  if (view === 'solderability') fields.push({ key: 'testedOn', label: '测试日期', date: true }, { key: 'batch', label: '批次' });
+  if (view !== 'requirements') fields.push({ key: 'conclusion', label: '结论', options: conclusionLabels });
   function select(nextId?: string, nextView = view) {
     const next = new URLSearchParams(query);
     next.delete('inspectionId');
@@ -71,6 +74,7 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
     if (nextView === 'checks') next.delete('view'); else next.set('view', nextView);
     setSnapshot(undefined);
     setCreate(false);
+    if (nextView !== view) { setFilter(new URLSearchParams()); read.resetPage(); }
     setQuery(next, { replace: true });
   }
   function saved(value: Check | Requirement | Solder) {
@@ -104,17 +108,17 @@ function KeyMaterialLedger({ view, organizationId, inspectionId, recordId }: { v
         </> : null}</Space>}
         columns={[
           { key: 'materialCode', title: header('materialCode'), width: 160, render: (_, row) => <button type="button" className="process-quality-detail-link" onClick={() => requestLeave(() => select(row.id))}>{row.materialCode}</button> },
-          { key: 'materialName', title: '物料名称', dataIndex: 'materialName', width: 160, render: name => name || '—' },
+          { key: 'materialName', title: header('materialName'), dataIndex: 'materialName', width: 160, render: name => name || '—' },
           ...(view === 'checks' ? [
-            { key: 'date', title: '检验日期', dataIndex: 'inspectedOn', width: 120 },
-            { key: 'mes', title: 'MES 检验单编码', dataIndex: 'mesInspectionCode', width: 180 },
+            { key: 'date', title: header('inspectedOn'), dataIndex: 'inspectedOn', width: 120 },
+            { key: 'mes', title: header('mesInspectionCode'), dataIndex: 'mesInspectionCode', width: 180 },
             { key: 'barcode', title: '条码校核', width: 125, render: (_: unknown, row: Check | Requirement | Solder) => 'barcodeStatus' in row ? <Tag color={row.barcodeStatus === 'MISMATCH' ? 'red' : undefined}>{barcodeLabels[row.barcodeStatus as keyof typeof barcodeLabels]}</Tag> : null },
             { key: 'evidence', title: '证据完整性', width: 190, render: (_: unknown, row: Check | Requirement | Solder) => 'missingEvidence' in row ? evidenceSummary(row) : null },
             { key: 'status', title: header('status'), width: 120, render: (_: unknown, row: Check | Requirement | Solder) => 'status' in row ? <Tag>{statusLabels[row.status]}</Tag> : null },
           ] : view === 'requirements' ? [{ key: 'requirements', title: '适用检查项', width: 300, render: (_: unknown, row: Check | Requirement | Solder) => 'requirements' in row ? row.requirements.map(item => kindLabels[item.kind]).join('、') : null }] : [
-            { key: 'testedOn', title: '测试日期', dataIndex: 'testedOn', width: 140 }, { key: 'batch', title: '批次', dataIndex: 'batch', width: 180 },
+            { key: 'testedOn', title: header('testedOn'), dataIndex: 'testedOn', width: 140 }, { key: 'batch', title: header('batch'), dataIndex: 'batch', width: 180 },
           ]),
-          ...(view !== 'requirements' ? [{ key: 'result', title: '结论', width: 100, render: (_: unknown, row: Check | Requirement | Solder) => 'conclusion' in row && row.conclusion ? <Tag color={row.conclusion === 'NG' ? 'red' : 'green'}>{conclusionLabels[row.conclusion]}</Tag> : '—' }] : []),
+          ...(view !== 'requirements' ? [{ key: 'result', title: header('conclusion'), width: 100, render: (_: unknown, row: Check | Requirement | Solder) => 'conclusion' in row && row.conclusion ? <Tag color={row.conclusion === 'NG' ? 'red' : 'green'}>{conclusionLabels[row.conclusion]}</Tag> : '—' }] : []),
           { key: 'version', title: '版本', dataIndex: 'version', width: 80 },
         ]} />}
     </IncomingFilters>

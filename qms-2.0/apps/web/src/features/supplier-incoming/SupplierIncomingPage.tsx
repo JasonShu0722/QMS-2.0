@@ -24,7 +24,11 @@ type MutationBody = CreateInput | CompleteInput | CorrectInput | { fileId: strin
 
 const basePath = '/api/v1/supplier-incoming/inspections';
 const statusLabels: Record<InspectionStatus, string> = { DRAFT: '草稿', COMPLETED: '已完成', CORRECTED: '已更正' };
-const inspectionFilters: IncomingFilter<InspectionQuery>[] = [{ key: 'materialCode', label: '物料编码' }, { key: 'status', label: '状态', options: statusLabels }];
+const inspectionFilters: IncomingFilter<InspectionQuery>[] = [
+  { key: 'profileId', label: '供应商', reference: 'profiles' }, { key: 'materialCode', label: '物料编码' },
+  { key: 'materialName', label: '物料名称' }, { key: 'incomingBatch', label: '来料批次' },
+  { key: 'conclusion', label: '结论', options: { PENDING: '未完成', PASS: 'PASS', NG: 'NG' } }, { key: 'status', label: '状态', options: statusLabels },
+];
 
 function isDenied(cause: unknown) {
   return cause instanceof ApiError && (cause.status === 403 || cause.code === 'FEATURE_PERMISSION_DENIED' || cause.code === 'ORGANIZATION_SCOPE_DENIED');
@@ -90,10 +94,10 @@ function InspectionLedger({ initialId, organizationId, clearInitial }: { initial
         empty={filters.size ? '没有匹配的检验记录' : '暂无来料检验记录'} actionBar={<Space wrap>{control}
           <Button disabled={batch.locked} onClick={() => { batch.clear(); read.reload(); }} loading={read.loading}>刷新</Button><Button type="primary" disabled={batch.locked} onClick={() => setCreateOpen(true)}>新建检验草稿</Button>
         </Space>} columns={[
-        { key: 'supplierName', title: '供应商', width: 180, dataIndex: 'supplierName', render: (value: string, row) => <button className="process-quality-detail-link" type="button" onClick={() => requestLeave(() => setSelectedId(row.id))}>{value || row.supplierBusinessCode}</button> },
-        { key: 'materialCode', title: header('materialCode'), width: 150, dataIndex: 'materialCode', ellipsis: true }, { key: 'materialName', title: '物料名称', width: 160, dataIndex: 'materialName', ellipsis: true, render: name => name || '—' }, { key: 'incomingBatch', title: '来料批次', width: 140, dataIndex: 'incomingBatch', ellipsis: true },
+        { key: 'supplierName', title: header('profileId'), width: 180, dataIndex: 'supplierName', render: (value: string, row) => <button className="process-quality-detail-link" type="button" onClick={() => requestLeave(() => setSelectedId(row.id))}>{value || row.supplierBusinessCode}</button> },
+        { key: 'materialCode', title: header('materialCode'), width: 150, dataIndex: 'materialCode', ellipsis: true }, { key: 'materialName', title: header('materialName'), width: 160, dataIndex: 'materialName', ellipsis: true, render: name => name || '—' }, { key: 'incomingBatch', title: header('incomingBatch'), width: 140, dataIndex: 'incomingBatch', ellipsis: true },
         { title: '收货 / 抽检', key: 'quantity', render: (_: unknown, row) => `${row.receivedQuantity} / ${row.sampledQuantity}` },
-        { key: 'conclusion', title: '结论', width: 96, dataIndex: 'conclusion', render: (value: Inspection['conclusion']) => value === 'PENDING' ? '未完成' : value }, { key: 'status', title: header('status'), width: 100, dataIndex: 'status', render: statusTag },
+        { key: 'conclusion', title: header('conclusion'), width: 96, dataIndex: 'conclusion', render: (value: Inspection['conclusion']) => value === 'PENDING' ? '未完成' : value }, { key: 'status', title: header('status'), width: 100, dataIndex: 'status', render: statusTag },
         { key: 'updatedAt', title: '更新时间', width: 165, dataIndex: 'updatedAt', render: (value: string) => new Date(value).toLocaleString('zh-CN') },
       ]} />}
       </IncomingFilters>

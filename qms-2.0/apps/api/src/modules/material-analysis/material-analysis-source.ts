@@ -16,9 +16,11 @@ export interface MaterialAnalysisSourceFacts {
   sourceLabel: string;
   materialCode: string | null;
   materialName: string | null;
+  materialAvailable?: boolean;
   materialBatch: string | null;
   supplierId: string | null;
   supplierName: string | null;
+  manufacturer?: string | null;
   responsibleSqeId: string | null;
   defectDescription: string | null;
   traceCode?: string | null;
@@ -27,9 +29,12 @@ export interface MaterialAnalysisSourceFacts {
 
 export interface MaterialAnalysisSourceAccess {
   read(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef, lock: boolean): Promise<MaterialAnalysisSourceFacts | null>;
+  readMany(tx: AdminTransaction, actor: AdminActor, refs: readonly MaterialAnalysisSourceRef[]): Promise<Map<string, MaterialAnalysisSourceFacts>>;
   canConfirm?(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef): Promise<boolean>;
   confirm(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef, expectedVersion: number, conclusion?: string): Promise<void>;
 }
+
+export const materialAnalysisSourceKey = ({ domain, id, materialId }: MaterialAnalysisSourceRef) => [domain, id, materialId ?? ''].join(':');
 
 export const MATERIAL_ANALYSIS_SOURCE_ACCESS = Symbol('MATERIAL_ANALYSIS_SOURCE_ACCESS');
 

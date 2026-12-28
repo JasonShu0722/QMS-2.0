@@ -5,16 +5,15 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
+import { DetailUpdateHistory } from '../../ui/DetailUpdateHistory';
 import { CustomerComplaintFacts } from './CustomerComplaintFacts';
 import { CustomerLedgerEditor } from './customer-ledger-editor';
 import { CustomerLedgerSourceAttachments } from './customer-ledger-source-attachments';
 import { CustomerLedgerHandoff } from './customer-ledger-handoff';
 import { CustomerLedgerMaintenance, maintenanceTitles, responsibilityLabel, type LedgerCapabilities, type MaintenanceStage } from './customer-ledger-maintenance';
-import { analysisStatusLabel, customerAnalysisPath, followUpEngineerLabel, LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, scopedLedger, type LedgerConflict, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
+import { analysisStatusLabel, customerAnalysisPath, followUpEngineerLabel, LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, LedgerSeverityLabel, scopedLedger, type LedgerConflict, type LedgerCandidate, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
 import { useCustomerLedgerWrite } from './customer-ledger-write';
 import './customer-ledger-detail.css';
-
-const historyTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai' });
 
 function ledgerHistoryContent(entry: LedgerDetail['history'][number]) {
   if (entry.content) return entry.content;
@@ -144,6 +143,7 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
     <DetailSection title="基本信息">
       <dl className="process-quality-registration-fields">
         <div><dt>客诉单号</dt><dd>{record.complaintNumber}</dd></div>
+        <div><dt>严重度</dt><dd><LedgerSeverityLabel value={record.severity} full /></dd></div>
         <div><dt>是否启动客诉解析</dt><dd><Switch aria-label="是否启动客诉解析" checked={record.faOpen === true}
           loading={faWriter.busy || refreshing && !action} disabled={!canToggleFa || writer.busy || faWriter.uncertain || sourcePending}
           onChange={faOpen => requestLeave(() => { void saveFa({ expectedVersion: record.version, faOpen }); })} /></dd></div>
@@ -193,16 +193,9 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
         <div className="customer-ledger-detail-wide"><dt>调查结论 / 关闭结果</dt><dd className="customer-ledger-raw">{record.closureNote ?? '未填写'}</dd></div>
       </dl>
     </DetailSection>
-    <section className="process-quality-detail-section" aria-label="客诉更新记录">
-      <Typography.Title level={5}>更新记录</Typography.Title>
-      <table className="process-quality-update-records" aria-label="更新记录">
-        <thead><tr><th scope="col">时间</th><th scope="col">更新内容</th><th scope="col">更新人</th></tr></thead>
-        <tbody>{record.history.some(entry => entry.content !== '') ? record.history.filter(entry => entry.content !== '').map(entry => <tr key={entry.id}>
-          <td><time dateTime={entry.createdAt}>{Number.isFinite(Date.parse(entry.createdAt)) ? historyTime.format(new Date(entry.createdAt)) : '—'}</time></td>
-          <td>{ledgerHistoryContent(entry)}</td><td>{entry.actorName ?? '—'}</td>
-        </tr>) : <tr><td colSpan={3}>暂无更新记录</td></tr>}</tbody>
-      </table>
-    </section>
+    <DetailUpdateHistory key={record.id} label="客诉更新记录" entries={record.history.filter(entry => entry.content !== '').map(entry => ({
+      id: entry.id, occurredAt: entry.createdAt, content: ledgerHistoryContent(entry), actorName: entry.actorName,
+    }))} />
     {editing && !archived ? <CustomerLedgerEditor record={record} organizationId={organizationId} customers={customers} canInvestigate={corresponding} sourcePending={sourcePending} canDispatch={() => live.current.canEdit && !sourcePendingRef.current} onDenied={onDenied} onSaved={value => { setEditing(false); onSaved(value); }} onClose={() => setEditing(false)} refreshDetail={refreshDetail} /> : null}
     {maintenanceStage ? <CustomerLedgerMaintenance key={maintenanceStage} record={record} stage={maintenanceStage} organizationId={organizationId} allowed={maintenanceAllowed}
       pending={false} canDispatch={() => live.current.maintenanceAllowed}

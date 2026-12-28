@@ -2,6 +2,11 @@ export function complaintFailureAnalysisNumber(complaintNumber: string): string 
   return /^ZX-RMA-\d{8}$/.test(complaintNumber) ? complaintNumber.replace('ZX-RMA-', 'ZX-FA-') : null;
 }
 
+export function customerFailureMaterialManufacturer(input: { manufacturer?: string | null }, previous?: { manufacturer?: string | null }) {
+  const manufacturer = input.manufacturer === undefined ? previous?.manufacturer : input.manufacturer?.trim() || null;
+  return manufacturer === undefined ? {} : { manufacturer };
+}
+
 const operationLabels: Record<string, string> = {
   FA_REGISTERED: '登记客诉解析', FA_CLOSED: '关闭客诉解析', FA_REOPENED: '重新开启客诉解析',
   ANALYSIS: '更新客诉解析', RESPONSIBILITY: '更新责任判定', DISPOSITION: '更新旧件处置',
@@ -103,6 +108,11 @@ export function customerLedgerHistoryContent(eventType: string, raw: unknown) {
       : key === 'analysisStatus' ? Object.hasOwn(analysisStatuses, field) ? analysisStatuses[field] : undefined : historyText(field);
     return value ? [label + '：' + value] : [];
   });
+  if (Object.hasOwn(event, 'severity') && (event.severity === null || typeof event.severity === 'string' && /^[SABC]$/.test(event.severity))) {
+    const previous = typeof event.previousSeverity === 'string' && /^[SABC]$/.test(event.previousSeverity) ? event.previousSeverity : '未分级';
+    const next = event.severity ?? '未分级';
+    fields.push('严重度：' + (event.operation === 'REGISTRATION' ? next : previous + ' → ' + next));
+  }
   if (event.operation === 'UPDATE' || event.operation === 'SUPPLEMENT' || event.operation === 'REGISTRATION') fields.push(...registrationChanges(event));
   if (Array.isArray(event.materials)) fields.push('失效物料明细：' + event.materials.length + ' 条');
   if (typeof event.faNumber === 'string' && /^ZX-FA-\d{8}$/.test(event.faNumber)) fields.unshift(event.faNumber);

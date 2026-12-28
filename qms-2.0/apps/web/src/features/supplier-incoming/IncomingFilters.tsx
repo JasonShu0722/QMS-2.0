@@ -6,7 +6,7 @@ import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSe
 import { incomingUrl } from './incomingRoutes';
 import '../process-quality/process-quality.css';
 
-export type IncomingFilter<Query> = { key: Extract<keyof Query, string>; label: string; options?: Record<string, string>; date?: boolean; reference?: 'profiles' | 'sqes' | 'reviewers' };
+export type IncomingFilter<Query> = { key: Extract<keyof Query, string>; label: string; options?: Record<string, string>; date?: boolean; number?: boolean; reference?: 'profiles' | 'sqes' | 'reviewers' };
 
 export function referencePath(kind: operations['IncomingDefectIssueController_references']['parameters']['query']['kind'], organizationId?: string) {
   return incomingUrl('/api/v1/supplier-incoming/reference-options', organizationId, new URLSearchParams({ kind }));
@@ -47,7 +47,7 @@ export function IncomingFilters<Query>({ fields, organizationId, applied, onAppl
         {field.options ? <Select getPopupContainer={element => element.parentElement ?? element} value={draft.get(field.key) ?? undefined} allowClear onChange={value => setValue(field.key, value)} options={Object.entries(field.options).map(([value, label]) => ({ value, label }))} />
           : field.date ? <Input type="date" value={draft.get(field.key) ?? ''} onChange={event => setValue(field.key, event.target.value)} />
             : field.reference ? <Space.Compact block><SupplierReferenceSelect value={draft.get(field.key) ?? undefined} onChange={value => setValue(field.key, value)} path={referencePath(field.reference, organizationId)} />{draft.has(field.key) ? <Button onClick={() => setValue(field.key)}>清除</Button> : null}</Space.Compact>
-              : <Input value={draft.get(field.key) ?? ''} maxLength={160} onChange={event => setValue(field.key, event.target.value)} />}
+              : <Input type={field.number ? 'number' : 'text'} min={field.number ? 0 : undefined} max={field.number ? 2147483647 : undefined} step={field.number ? 1 : undefined} value={draft.get(field.key) ?? ''} maxLength={160} onChange={event => setValue(field.key, event.target.value)} />}
       </label>)}
     </div>
     <Space><Button onClick={() => setDraft(current => { const next = new URLSearchParams(current); visibleFields.forEach(field => next.delete(field.key)); return next; })}>清空</Button>

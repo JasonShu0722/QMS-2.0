@@ -23,3 +23,26 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+
+.qms-failure-material-row__header--stacked {
+  display: grid;
+}
+
+.qms-failure-material-row__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 6px 12px;
+  margin: 0;
+}
+
+.qms-failure-material-row__facts dt {
+  color: var(--qms-muted);
+}
+
+.qms-failure-material-row__facts dd {
+  margin: 0;
+}
+
+.qms-failure-material-row__wide {
+  grid-column: 1 / -1;
+}

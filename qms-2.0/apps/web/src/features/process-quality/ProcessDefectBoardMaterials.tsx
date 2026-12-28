@@ -15,7 +15,7 @@ type SqePage = components['schemas']['ProcessMaterialSqePageDto'];
 export type Supplier = components['schemas']['SupplierProfileDto'];
 export type MaterialDrafts = Record<string, Pick<Fields, 'materials' | 'reviews' | 'removedMaterialIds'>>;
 const comparedFields = {
-  materialCode: '物料编码', materialName: '物料名称', supplierProfileId: '供应商名称', materialBatch: '物料批次', sqeUserId: '责任 SQE', notes: '物料说明',
+  materialCode: '物料编码', materialName: '物料名称', supplierProfileId: '供应商名称', manufacturer: '原厂', materialBatch: '物料批次', sqeUserId: '责任 SQE', notes: '物料说明',
 } as const satisfies Partial<Record<keyof Material, string>>;
 type ComparedField = keyof typeof comparedFields;
 type MaterialDifference = { field: ComparedField; label: string; before: string; after: string };
@@ -32,7 +32,8 @@ const reviewOptions = Object.entries(verificationLabels).filter(([value]) => val
 function changedMaterial(material?: Material, original?: MaterialView): Material | undefined {
   const patch: Material = Object.fromEntries(Object.entries(material ?? {}).flatMap(([field, raw]) => {
     const value = raw?.trim() || null;
-    return value === (original?.[field as keyof Material] ?? null) ? [] : [[field, value]];
+    const before = original?.[field as keyof Material];
+    return value === (field === 'manufacturer' ? before : before ?? null) ? [] : [[field, value]];
   }));
   return Object.keys(patch).length ? { ...patch, id: original?.id } : undefined;
 }

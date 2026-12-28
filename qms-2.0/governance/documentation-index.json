@@ -414,7 +414,7 @@
         "owner": "QMS 工程维护者（Codex）",
         "reviewedOn": "2026-12-26",
         "maxAgeDays": 90,
-        "reason": "V0.0.118 复核排序三态、筛选焦点与来源、详情更新记录和客诉解析批量停用。",
+        "reason": "V0.0.119 复核原单关联、客诉严重度、更新记录及台账列筛选。",
         "sources": [
           {
             "path": "../docs/superpowers/specs/2026-10-09-qms-navigation-and-feedback-design.md",
@@ -430,7 +430,7 @@
           },
           {
             "path": "../docs/superpowers/specs/2026-09-21-qms-frontend-design-standard.md",
-            "sha256": "f4dbd5d00189ba138abb54069aee0a8ce9fd3a95628fd8cc972d54bb72ea3e85"
+            "sha256": "9693581a1b828a7c29f6feb1ac2f7ef7a1da5f8c9e8d6b5a752f5fb95cf96815"
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
@@ -646,7 +646,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "91ec05c74edb54de9e6fd4ec410711aa9ad0e0fb4aa04b402f8c334bfbbda451"
+            "sha256": "6ab964cac3c5c17bc07948829e1887deb42ada98dcdfefa1eedb471213d2b6aa"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
@@ -658,7 +658,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-detail.tsx",
-            "sha256": "9bc7c58bbaa3ae4a2c1a8134487139f53d61aed8858ba5f5404814fbcc957939"
+            "sha256": "ea713ef2656cda31675131c8f75c64e2b755e344c4f948a264f0a53ad29b8df5"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-write.ts",
@@ -666,7 +666,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-editor.tsx",
-            "sha256": "f95deca57d8cd223f631c43cfc332c048e8b4cd5170cd3f2d0863cfdaa99e625"
+            "sha256": "abe310a0d317b125fcf365f11c9e8f24e44bb1f7653c04567e8b09a5fb419f29"
           },
           {
             "path": "../docs/superpowers/specs/2026-10-29-qms-management-console-design.md",
@@ -830,11 +830,11 @@
           },
           {
             "path": "apps/web/src/features/supplier-incoming/IncomingDefectLedgerPage.tsx",
-            "sha256": "0de9dc2ee03f4f73d55b902b71185c4d48fa9091c047c13187d1060c84fbdea1"
+            "sha256": "346f49958073130250fff1246bf0465b392f4f6efd6a34fefb775ed446f32a55"
           },
           {
             "path": "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx",
-            "sha256": "aaf10f2b94615e1000600c6e0900b6777b02d587d63c9122825c41e149236e5d"
+            "sha256": "75e9a724bfd14f54561f898c87124ea656a98fceb572b770c438eca13f2977e9"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-import-panel.tsx",

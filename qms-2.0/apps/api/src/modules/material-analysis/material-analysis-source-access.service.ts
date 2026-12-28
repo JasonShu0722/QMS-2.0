@@ -7,7 +7,7 @@ import { CustomerComplaintLedgerService } from '../customer-quality/customer-com
 import { ProcessDefectLedgerService } from '../process-quality/process-defect-ledger.service.js';
 import { IncomingDefectService } from '../supplier-incoming/incoming-defect.service.js';
 import { analysisError } from './material-analysis-policy.js';
-import type { MaterialAnalysisSourceAccess, MaterialAnalysisSourceFacts, MaterialAnalysisSourceRef } from './material-analysis-source.js';
+import { materialAnalysisSourceKey, type MaterialAnalysisSourceAccess, type MaterialAnalysisSourceFacts, type MaterialAnalysisSourceRef } from './material-analysis-source.js';
 
 @Injectable()
 export class MaterialAnalysisSourceAccessService implements MaterialAnalysisSourceAccess {
@@ -27,6 +27,48 @@ export class MaterialAnalysisSourceAccessService implements MaterialAnalysisSour
       organizationId, sourceDomain: ref.domain, sourceId: ref.id,
     } } });
     return { ...source.facts, analysisCompleted: !!previous && isDeepStrictEqual(previous.basis, source.basis) };
+  }
+
+  async readMany(tx: AdminTransaction, actor: AdminActor, refs: readonly MaterialAnalysisSourceRef[]) {
+    const unique = [...new Map(refs.map(ref => [materialAnalysisSourceKey(ref), ref])).values()];
+    const result = new Map<string, MaterialAnalysisSourceFacts>();
+    for (const domain of ['PROCESS', 'CUSTOMER', 'INCOMING'] as const) {
+      const selected = unique.filter(ref => ref.domain === domain);
+      if (!selected.length) continue;
+      try {
+        if (domain === 'INCOMING') {
+          for (const ref of selected) {
+            try {
+              const facts = await this.read(tx, actor, ref, false);
+              if (facts) result.set(materialAnalysisSourceKey(ref), facts);
+            } catch (error) {
+              if (!(error instanceof HttpException) || error.getStatus() !== 404) throw error;
+            }
+          }
+          continue;
+        }
+        if (domain === 'CUSTOMER') {
+          for (const [key, facts] of await this.customer.materialAnalysisFactsMany(tx, actor, selected)) result.set(key, facts);
+          continue;
+        }
+        const process = await this.process.materialAnalysisFactsMany(tx, actor, selected);
+        const organizationId = actor.scopeOrganizationId ?? actor.organizationId;
+        const completions = await tx.materialAnalysisSourceCompletion.findMany({ where: {
+          organizationId, sourceDomain: 'PROCESS', sourceId: { in: [...new Set(selected.map(ref => ref.id))] },
+        } });
+        const completionById = new Map(completions.map(entry => [entry.sourceId, entry.basis]));
+        for (const ref of selected) {
+          const key = materialAnalysisSourceKey(ref);
+          const source = process.get(key);
+          if (!source) continue;
+          const { analysisProgress, analysisRevision, ...facts } = source;
+          result.set(key, { ...facts, analysisCompleted: isDeepStrictEqual(completionById.get(ref.id), { analysisProgress, analysisRevision }) });
+        }
+      } catch (error) {
+        if (!(error instanceof HttpException) || error.getStatus() !== 403) throw error;
+      }
+    }
+    return result;
   }
 
   async confirm(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef, expectedVersion: number, rawConclusion?: string): Promise<void> {

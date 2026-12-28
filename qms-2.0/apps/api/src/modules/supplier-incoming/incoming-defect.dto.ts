@@ -71,6 +71,9 @@ export class IncomingPageQueryDto extends IncomingScopeDto {
 
 export class IncomingDefectQueryDto extends IncomingPageQueryDto {
   @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) search?: string;
+  @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) materialName?: string;
+  @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) defectDescription?: string;
+  @ApiPropertyOptional({ minimum: 0, maximum: 2147483647 }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(2147483647) defectQuantity?: number;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() profileId?: string;
   @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) oaNumber?: string;
   @ApiPropertyOptional({ maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) materialCode?: string;

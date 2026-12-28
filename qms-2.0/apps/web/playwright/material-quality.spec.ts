@@ -210,6 +210,16 @@ test('the complaint switch controls visibility while preserving the original FA 
   await expect(rma.getByRole('region', { name: '基本信息' })).toContainText('是否启动客诉解析');
   await expect(rma.getByRole('region', { name: '旧件物流跟进' })).toContainText('收件日期');
   await saveSwitch(true);
+  const historyToggle = rma.getByRole('button', { name: '更新记录', exact: true });
+  await expect(historyToggle).toHaveAttribute('aria-expanded', 'false');
+  await historyToggle.click();
+  const history = rma.getByRole('table', { name: '更新记录' });
+  const updateDate = history.locator('time').first();
+  await expect(updateDate).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+  await updateDate.hover();
+  await expect(page.getByRole('tooltip').filter({ hasText: /^\d{2}:\d{2}:\d{2}$/ })).toBeVisible();
+  await historyToggle.click();
+  await expect(history).toBeHidden();
   const headers = page.locator('thead tr').first().getByRole('columnheader');
   await expect(headers.nth(1)).toHaveText('客诉单号');
   await expect(page.getByRole('columnheader', { name: 'FA 单号' })).toHaveCount(0);

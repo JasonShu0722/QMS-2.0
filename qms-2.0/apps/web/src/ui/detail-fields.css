@@ -71,3 +71,24 @@
   height: var(--qms-detail-row-min-height);
   vertical-align: middle;
 }
+
+.qms-detail-history > h5.ant-typography { margin: 0; }
+.qms-detail-history > div:not([hidden]) { margin-block-start: 6px; }
+.qms-detail-history__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  inline-size: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.qms-detail-history__toggle[aria-expanded='true'] > svg { transform: rotate(90deg); }
+.qms-detail-history__table { table-layout: fixed; }
+.qms-detail-history__date { width: clamp(100px, 20%, 136px); }
+.qms-detail-history__actor { width: clamp(76px, 20%, 152px); }
+.qms-detail-history__table time { white-space: nowrap; }
