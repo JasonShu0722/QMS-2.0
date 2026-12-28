@@ -784,8 +784,8 @@ export class CustomerComplaintLedgerService {
         ${query.customerId ? Prisma.sql`AND c.customer_id = ${query.customerId}::uuid` : Prisma.empty}
         ${query.componentCode ? Prisma.sql`AND COALESCE(c.ledger_normalized->>'componentCode',c.product_code) = ${query.componentCode}` : Prisma.empty}
         ${ledgerDateRange(Prisma.sql`c.ledger_normalized->>'occurredOn'`, query.occurredFrom, query.occurredTo)}
-        ${query.productCategory?.trim() ? Prisma.sql`AND EXISTS (SELECT 1 FROM component_project_mappings category
-          WHERE category.organization_id = c.organization_id AND category.component_code = ${component} AND category.product_category = ${query.productCategory.trim()})` : Prisma.empty}
+        ${query.productCategory?.trim() ? Prisma.sql`AND EXISTS (SELECT 1 FROM (${this.components.productCategoryReadModel(organizationId)}) mapping
+          WHERE mapping."componentCode" = ${component} AND mapping.category = ${query.productCategory.trim()})` : Prisma.empty}
         ${query.search ? Prisma.sql`AND (strpos(lower(COALESCE(c.ledger_raw::text,'') || ' ' || COALESCE(c.defect_description,'') || ' ' || c.complaint_number || ' ' || COALESCE(c.product_code,'')),lower(${query.search})) > 0
           OR (c.ledger_maintenance ? 'faOpen' AND strpos(lower(replace(c.complaint_number, 'ZX-RMA-', 'ZX-FA-')),lower(${query.search})) > 0)
           OR EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(c.ledger_maintenance->'materials', '[]'::jsonb)) AS material(value) WHERE strpos(lower(material.value->>'materialCode'),lower(${query.search})) > 0)
@@ -841,10 +841,10 @@ export class CustomerComplaintLedgerService {
   productCategories(actor: AdminActor) {
     return this.prisma.$transaction(async tx => {
       const organizationId = await this.authorize(tx, actor);
-      const categories = await tx.$queryRaw<{ category: string }[]>`SELECT DISTINCT mapping.product_category AS category
-        FROM component_project_mappings mapping WHERE mapping.organization_id = ${organizationId}::uuid AND mapping.product_category IS NOT NULL
-        AND EXISTS (SELECT 1 FROM customer_quality_complaints c WHERE c.organization_id = mapping.organization_id AND c.deleted_at IS NULL
-          AND COALESCE(c.ledger_normalized->>'componentCode', c.product_code) = mapping.component_code)
+      const categories = await tx.$queryRaw<{ category: string }[]>`SELECT DISTINCT mapping.category
+        FROM (${this.components.productCategoryReadModel(organizationId)}) mapping
+        WHERE EXISTS (SELECT 1 FROM customer_quality_complaints c WHERE c.organization_id = ${organizationId}::uuid AND c.deleted_at IS NULL
+          AND COALESCE(c.ledger_normalized->>'componentCode', c.product_code) = mapping."componentCode")
         ORDER BY category`;
       return { items: categories.map(({ category }) => category) };
     }, { isolationLevel: 'ReadCommitted' });

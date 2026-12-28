@@ -280,6 +280,11 @@ export class ComponentProjectService {
     return new Map(projects.map(project => [project.code, project]));
   }
 
+  productCategoryReadModel(organizationId: string): Prisma.Sql {
+    return Prisma.sql`SELECT component_code AS "componentCode", product_category AS category
+      FROM component_project_mappings WHERE organization_id = ${organizationId}::uuid AND product_category IS NOT NULL`;
+  }
+
   async registerPendingForDomain(transaction: AdminTransaction, actor: AdminActor, organizationId: string, componentCode: string, traceId: string) {
     await this.internalScope(transaction, actor, organizationId);
     const query = await this.input(ResolveComponentProjectQueryDto, { componentCode });
