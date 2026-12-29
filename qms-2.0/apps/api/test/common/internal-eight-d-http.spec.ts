@@ -276,7 +276,9 @@ describe.each(domains)('$name eight-d HTTP boundary', domain => {
     try {
       const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
       const base = `/api/v1/${domain.path}/eight-d`;
-      expect(Object.keys(document.paths)).toHaveLength(domain.name === 'Customer' ? 13 : 15);
+      expect(Object.keys(document.paths)).toHaveLength(domain.name === 'Customer' ? 14 : 16);
+      const history = document.paths[`${base}/{id}/flow-records`]!.get!;
+      expect(history.responses['200']).toMatchObject({ content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/ProcessEightDFlowRecordDto' } } } } });
       expect(Object.keys(document.paths).every(path => path.startsWith(`/api/v1/${domain.path}/eight-d`))).toBe(true);
       const team = document.paths[`/api/v1/${domain.path}/eight-d/{id}/team-options`]!.get!;
       expect(team.responses['200']).toMatchObject({ content: { 'application/json': { schema: { $ref: '#/components/schemas/EightDTeamOptionsDto' } } } });

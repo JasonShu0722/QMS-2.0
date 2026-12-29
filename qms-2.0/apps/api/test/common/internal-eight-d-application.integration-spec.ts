@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { ValidationPipe } from '@nestjs/common';
 import { GlobalExceptionFilter } from '../../src/common/contracts/global-exception.filter.js';
 import { SessionService } from '../../src/modules/identity/session.service.js';
-import { domainFixture } from './internal-eight-d-domains.fixture.js';
+import { completeDocument, domainFixture } from './internal-eight-d-domains.fixture.js';
 
 if (process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || !isDisposableLoopbackPostgres(process.env.DATABASE_URL)) {
   throw new Error('Internal domain application validation requires disposable loopback PostgreSQL.');
@@ -65,6 +65,21 @@ it.each([['customer-quality', '客诉'], ['new-product-quality', '新品']] as c
         { occurredAt: expect.any(String), person: '跟进负责人', content: '维护协作者' },
         { occurredAt: expect.any(String), person: '专业审核人', content: '发起' + label + ' 8D' },
       ]);
+      const skippedIssue = await service.issue({ ...professional.actor }, { ...fixture.input([fixture.extra]), ownerUserId: manager.user.id }, randomUUID(), randomUUID());
+      const skippedId = String(skippedIssue.problem.id);
+      let current = await service.read(manager.actor, skippedId);
+      current = await service.save(manager.actor, skippedId, { expectedVersion: current.version, document: completeDocument(domain) }, randomUUID(), randomUUID());
+      current = await service.analysisComplete(manager.actor, skippedId,
+        { expectedVersion: current.version, submissionDueAt: new Date('2026-11-10T00:00:00Z') }, randomUUID(), randomUUID());
+      await service.submit(manager.actor, skippedId, { expectedVersion: current.version }, randomUUID(), randomUUID());
+      const skippedPath = '/api/v1/' + domain + '/eight-d/' + skippedId + '/flow-records';
+      const skipped = await request(app.getHttpServer()).get(skippedPath).set('Cookie', ownerCookie).expect(200);
+      expect(skipped.body).toContainEqual({ occurredAt: expect.any(String), person: '系统', content: '责任人与管理审核人为同一人，跳过该审核职责' });
+      const onlyRead = await prisma.permission.findUniqueOrThrow({ where: { code: domain + ':issues:read' } });
+      const readRole = await prisma.role.create({ data: { organizationId: fixture.org.id, code: randomUUID(), name: '只读岗位', permissions: { create: { permissionId: onlyRead.id } } } });
+      await prisma.userRole.create({ data: { organizationId: fixture.org.id, userId: fixture.ungranted.user.id, roleId: readRole.id } });
+      const redacted = await request(app.getHttpServer()).get(skippedPath).set('Cookie', await cookie(fixture.ungranted.user.id)).expect(200);
+      expect(redacted.body).not.toContainEqual(expect.objectContaining({ content: '责任人与管理审核人为同一人，跳过该审核职责' }));
     } finally { await app.close(); }
   }, 120_000);
 

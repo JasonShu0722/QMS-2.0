@@ -27,6 +27,7 @@ const internal: components['schemas']['ProcessEightDReportDto'] = {
 const supplier: components['schemas']['SupplierEightDReportDto'] = {
   ...identifiers, ...dates, supplierProblemId: 'supplier-1', rowVersion: 7, title: '来料焊接缺陷', status: 'PENDING', severity: 'HIGH',
   sqeUserId: 'sqe-id', sqeAssignmentId: 'assignment-id', responsibleSectionDepartmentId: 'supplier-section-id', document,
+  sqeName: '供应商质量工程师', responsibleSectionName: '供应商质量室',
   submittedRevisionId: null, approvedRevisionId: null, closedAt: null, releasedToSupplierAt: null, closure: null, allowedActions: ['read'],
 };
 
@@ -87,8 +88,9 @@ it.each(['process', 'customer', 'new-product'] as const)('shows a compact, read-
   const dialog = await showPlans();
   if (domain === 'process') expect(within(dialog).getByText(internal.currentNodeName!)).toBeVisible();
   else expect(within(dialog).queryByText(internal.currentNodeName!)).toBeNull();
-  expect(within(dialog).getByText(domain === 'process' ? internal.ownerName! : internal.ownerUserId)).toBeVisible();
-  expect(within(dialog).getByText(domain === 'process' ? internal.responsibleSectionName! : internal.responsibleSectionDepartmentId!)).toBeVisible();
+  expect(within(dialog).getByText(internal.ownerName!)).toBeVisible();
+  expect(within(dialog).getByText(internal.responsibleSectionName!)).toBeVisible();
+  expect(dialog).not.toHaveTextContent(/owner-id|section-id|reviewer-id/);
   const analysis = within(dialog).getByRole('row', { name: /分析/ });
   expect(within(analysis).getAllByRole('cell').map(cell => cell.textContent)).toEqual([dates.analysisDueAt, dates.analysisCompletedAt]);
   expect(within(dialog).getByText(dates.closureDueAt)).toBeVisible();
@@ -106,8 +108,15 @@ it.each([false, true])('uses the same header and plans for supplier workspace (p
   expect(header.getByText('审批中')).toBeVisible();
   expect(screen.queryByText(supplier.sqeUserId)).toBeNull();
   const dialog = within(await showPlans());
-  expect(dialog.getByText(supplier.sqeUserId)).toBeVisible();
-  expect(dialog.getByText(supplier.responsibleSectionDepartmentId)).toBeVisible();
+  if (portal) {
+    expect(dialog.queryByText(supplier.sqeName!)).not.toBeInTheDocument();
+    expect(dialog.queryByText(supplier.responsibleSectionName!)).not.toBeInTheDocument();
+  } else {
+    expect(dialog.getByText(supplier.sqeName!)).toBeVisible();
+    expect(dialog.getByText(supplier.responsibleSectionName!)).toBeVisible();
+  }
+  expect(dialog.queryByText(supplier.sqeUserId)).not.toBeInTheDocument();
+  expect(dialog.queryByText(supplier.responsibleSectionDepartmentId)).not.toBeInTheDocument();
   expect(dialog.queryByText(supplier.sqeAssignmentId)).toBeNull();
   expect(dialog.getByRole('row', { name: /关闭/ })).toHaveTextContent(dates.closureDueAt);
   expect(screen.queryByRole('button', { name: '设置期限' })).toBeNull();

@@ -11,6 +11,9 @@ const actions: Readonly<Record<string, string>> = {
   WORKFLOW_ACTION_COMPLETED: '办理流程节点', WORKFLOW_UPGRADED: '升级流程', TASK_CLAIMED: '认领任务',
   TASK_RELEASED: '释放任务', TASK_RECLAIMED: '重新认领任务', TASK_RETRIED: '重试任务',
   ATTACHMENT_UPLOAD_COMPLETED: '上传附件', ATTACHMENT_DELETED: '删除附件',
+  PROCESS_EIGHT_D_CLOSED: '关闭制程 8D', CUSTOMER_EIGHT_D_CLOSED: '关闭客诉 8D',
+  NEW_PRODUCT_EIGHT_D_CLOSED: '关闭新品 8D', SUPPLIER_EIGHT_D_CLOSED: '关闭供应商 8D',
+  SUPPLIER_RESPONSE_SUBMITTED: '提交供应商回复',
 };
 
 export function ProblemAuditPanel({ problemId, organizationId, eightD }: { problemId: string; organizationId: string; eightD?: boolean }) {

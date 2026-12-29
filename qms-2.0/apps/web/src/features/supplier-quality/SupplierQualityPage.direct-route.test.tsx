@@ -65,7 +65,7 @@ it('uses the target organization on cross-organization reads and clears the work
   const detail = `${base}/${id}`;
   const requests = api(({ path }) => {
     if (path === `${detail}?${query}`) return json({ ...report, organizationId, allowedActions: ['read', 'report', 'deadline-extensions'] });
-    if (path === `${detail}/approval-history?${query}`) return json([]);
+    if (path === `${detail}/flow-records?${query}`) return json([]);
     if (path === `${detail}/deadline-extensions?${query}`) return json([]);
     if (path === `${detail}/revisions?pageSize=20&${query}`) return json({ items: [], nextBefore: null });
     if (path === `${detail}/report?view=CURRENT&${query}`) return json({ code: 'FEATURE_PERMISSION_DENIED' }, 403);
@@ -75,7 +75,7 @@ it('uses the target organization on cross-organization reads and clears the work
   expect(await screen.findByDisplayValue('受控整改机密正文')).toBeDisabled();
   expect(screen.getByText('当前组织仅可查看。')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '流程日志' }));
-  await waitFor(() => expect(screen.getByText('暂无审批轮次')).toBeVisible());
+  await waitFor(() => expect(screen.getByText('暂无更新记录')).toBeVisible());
   fireEvent.click(screen.getByRole('button', { name: '关闭' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '流程日志' })).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole('button', { name: '更多' }));
@@ -145,7 +145,7 @@ it('reads the authorized portal parent and clears all facts when controlled disc
     severity: 'HIGH', responseForm: 'EIGHT_D', replyMode: 'SUPPLIER', stage: 'ISSUED', canEditFacts: false, canEditResponse: false,
     controlledEightD: true, responseDraft: {}, updatedAt: '2026-10-28T00:00:00Z',
   }) : path === `/api/v1/supplier-portal/eight-d/${id}` ? json({ ...report, allowedActions: ['read'] })
-    : path === `/api/v1/supplier-portal/eight-d/${id}/approval-history` ? json({ code: 'SUPPLIER_RECORD_NOT_FOUND' }, 404) : undefined);
+    : path === `/api/v1/supplier-portal/eight-d/${id}/flow-records` ? json({ code: 'SUPPLIER_RECORD_NOT_FOUND' }, 404) : undefined);
   mount(`/supplier/corrections/problems/${id}`, true);
   expect(await screen.findByDisplayValue('受控整改机密正文')).toBeDisabled();
   expect(screen.getByText('门户原问题')).toBeVisible();

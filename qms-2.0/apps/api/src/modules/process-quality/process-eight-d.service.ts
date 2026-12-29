@@ -420,6 +420,10 @@ export class ProcessEightDService {
       for (const round of rounds.reverse()) {
         const context = jsonObject(round.context);
         const hasReturnDecision = round.duties.some(duty => duty.status !== 'APPROVED' && duty.decidedAt && duty.decidedBy);
+        if (!isProcess && round.duties.some(duty => duty.status === 'SKIPPED_SAME_PERSON')) {
+          events.push({ occurredAt: round.createdAt, userId: null, order: 2,
+            content: '责任人与管理审核人为同一人，跳过该审核职责' });
+        }
         for (const duty of round.duties) {
           if (!duty.decidedAt || !duty.decidedBy) continue;
           const label = duty.duty === 'PROFESSIONAL' ? '专业审核' : '管理审核';
