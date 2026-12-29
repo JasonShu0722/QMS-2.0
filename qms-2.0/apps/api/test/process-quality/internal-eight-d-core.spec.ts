@@ -135,6 +135,7 @@ describe('bounded shared internal 8D core (unit only)', () => {
     const responsibleSection = { id: randomUUID(), organizationId: actor.organizationId, name: '制程质量科' };
     Object.assign(tx, {
       domainSourceIssueLink: { findMany: async () => [source] },
+      user: { findMany: async () => [] },
       department: { findFirst: async ({ where }: { where: { id: string; organizationId: string } }) =>
         where.id === responsibleSection.id && where.organizationId === responsibleSection.organizationId ? { name: responsibleSection.name } : null },
     });

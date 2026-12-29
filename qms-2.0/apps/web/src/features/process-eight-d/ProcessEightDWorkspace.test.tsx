@@ -86,6 +86,7 @@ beforeEach(() => {
     if (path.includes('/assignment-options')) return response({ departments: [{ id: 'section-1', code: 'S1', name: '科室一' }], users: [{ id: 'owner-2', username: 'user2', fullName: '候选负责人' }], departmentTotal: 1, userTotal: 1, page: 1, pageSize: 20 });
     if (path.includes('/defects?')) return response({ items: [], total: 0, page: 1, pageSize: 20 });
     if (path.includes('/audit-trail')) return response({ items: [], nextCursor: null, domainRevisionTrailAvailable: true });
+    if (path.includes('/flow-records?')) return response([]);
     return response(current);
   });
   vi.stubGlobal('fetch', fetcher);
@@ -144,7 +145,7 @@ it.each(['8D-001', ' 8D-001 '])('renders only one report number when the process
   expect(header.getAllByText('8D-001')).toHaveLength(1);
 });
 
-it('shows the process record with time, person and content without requesting audit access', async () => {
+it('shows the process record in the standard three columns without requesting audit access', async () => {
   const occurredAt = '2026-11-26T02:00:00.000Z';
   intercept(path => path.endsWith('/flow-records?organizationId=org-1') ? response([
     { occurredAt, person: '系统', content: '原分管任职已失效，改派直属上级主负责人' },
@@ -153,11 +154,11 @@ it('shows the process record with time, person and content without requesting au
   mount();
   fireEvent.click(await screen.findByRole('button', { name: '流程日志' }));
   const table = within(await screen.findByRole('table', { name: '流程记录' }));
-  expect(table.getAllByRole('columnheader').map(header => header.textContent)).toEqual(['时间', '人员', '内容']);
+  expect(table.getAllByRole('columnheader').map(header => header.textContent)).toEqual(['时间', '更新内容', '更新人']);
   const fallback = await table.findByRole('row', { name: /原分管任职已失效，改派直属上级主负责人/ });
   await waitFor(() => expect(within(fallback).getByText('系统')).toBeVisible());
   expect(fallback.querySelector('time')).toHaveAttribute('datetime', occurredAt);
-  expect(table.getByRole('row', { name: /质量负责人.*管理审核通过/ })).toBeVisible();
+  expect(table.getByRole('row', { name: /管理审核通过.*质量负责人/ })).toBeVisible();
   expect(fetcher.mock.calls.some(([path]) => String(path).includes('/audit-trail'))).toBe(false);
 });
 
@@ -1009,15 +1010,14 @@ it('posts analysis completion with an explicitly chosen complete-submission plan
   expect(writes[0].body).toEqual({ organizationId: 'org-1', expectedVersion: 7, submissionDueAt: new Date('2026-11-03T09:30').toISOString() });
 });
 
-it('opens the existing closure inbox and never submits review decisions through the 8D form', async () => {
+it('keeps closure inbox operations out of workflow history', async () => {
   intercept(path => path.includes('/tasks/closure?') || path.includes('/notifications/closure?') ? response({ items: [], total: 0 }) : undefined);
   mount(); await screen.findByDisplayValue('真实过程问题');
   fireEvent.click(screen.getByRole('button', { name: '流程日志' }));
   const history = within(await screen.findByRole('dialog', { name: '流程日志' }));
-  fireEvent.click(history.getByRole('button', { name: '打开关闭职责待办' }));
-  const inbox = within(await screen.findByRole('dialog', { name: '关闭职责待办' }));
-  await inbox.findByText('暂无关闭职责待办');
-  expect(fetcher.mock.calls.some(([url]) => String(url).includes('/api/v1/tasks/closure?'))).toBe(true);
+  await history.findByRole('table', { name: '流程记录' });
+  expect(history.queryByRole('button', { name: '打开关闭职责待办' })).not.toBeInTheDocument();
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes('/api/v1/tasks/closure?'))).toBe(false);
   expect(writes).toHaveLength(0);
 });
 

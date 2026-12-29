@@ -44,6 +44,35 @@ describe('supplier 8D actual domain lifecycle / HTTP / PostgreSQL', () => {
     return (await f.http(person.cookie, 'post', `${path}/submit`, f.version(current)).expect(201)).body;
   }
 
+  it('serves readable responsibility and history within the authorized internal and portal scopes', async () => {
+    const f = await supplierEightDFixture(app);
+    await f.db.user.update({ where: { id: f.sqe.actor.id }, data: { fullName: '质量跟进甲' } });
+    await f.db.department.update({ where: { id: f.f.section.id }, data: { name: '供应商质量科' } });
+    expect(await f.read()).toMatchObject({ sqeName: '质量跟进甲', responsibleSectionName: '供应商质量科' });
+    const internalPath = f.prefix + '/flow-records', portalPath = f.portal + '/flow-records';
+    expect((await f.http(f.sqe.cookie, 'get', internalPath).expect(200)).body).toEqual([
+      { occurredAt: expect.any(String), person: '质量跟进甲', content: '发起供应商 8D' },
+    ]);
+    await f.http(f.vendor.cookie, 'get', portalPath).expect(404);
+    const submitted = await submit(f);
+    expect(submitted.closure).not.toBeNull();
+    await f.decide(f.sqe, submitted.closure, ['PROFESSIONAL'], 'RETURN').then(response => expect(response.status).toBe(200));
+    const internal = (await f.http(f.sqe.cookie, 'get', internalPath).expect(200)).body;
+    expect(internal).toEqual(expect.arrayContaining([
+      expect.objectContaining({ content: '提交关闭审核' }),
+      expect.objectContaining({ content: '审核退回：Actual duty verified', person: '质量跟进甲' }),
+    ]));
+    const times = internal.map((entry: { occurredAt: string }) => entry.occurredAt);
+    expect(times).toEqual([...times].sort().reverse());
+    await f.http(f.otherVendor.cookie, 'get', portalPath).expect(404);
+    const portalReport = (await f.http(f.vendor.cookie, 'get', f.portal).expect(200)).body;
+    expect(portalReport).not.toHaveProperty('sqeName');
+    expect(portalReport).not.toHaveProperty('responsibleSectionName');
+    const portal = (await f.http(f.vendor.cookie, 'get', portalPath).expect(200)).body;
+    expect(portal).toEqual(expect.arrayContaining([expect.objectContaining({ content: '审核退回', person: '审核人员' })]));
+    expect(JSON.stringify(portal)).not.toMatch(/质量跟进甲|Actual duty verified|供应商质量科/);
+  }, 30_000);
+
   it('isolates portal team options to the released company and keeps directory access separate from report reading', async () => {
     const f = await supplierEightDFixture(app);
     const path = `${f.portal}/team-options`, internalPath = `${f.prefix}/team-options`;

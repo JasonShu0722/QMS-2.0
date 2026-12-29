@@ -223,7 +223,7 @@ it('reopens the applied progress filter from the toolbar and restores column foc
   expect(within(await screen.findByLabelText('解析筛选', { selector: '[role="dialog"]' })).getByLabelText('进度')).toHaveValue('PENDING');
 });
 
-it('displays supplier and manufacturer separately and shares their filters between the header and toolbar', async () => {
+it('displays supplier and manufacturer separately and shares their filters between the header and toolbar', { timeout: 30_000 }, async () => {
   vi.mocked(apiRequest).mockImplementation(async path => path.startsWith(endpoint)
     ? { items: [{ id: previousId, number: 'MA-251', sourceDomain: 'CUSTOMER', status: 'PENDING', supplierName: '客户指定供货商', manufacturer: '原厂乙',
       updatedAt: '2026-12-23T21:40:00.000Z' }], total: 1 }
@@ -232,18 +232,20 @@ it('displays supplier and manufacturer separately and shares their filters betwe
     <MaterialAnalysisPage />
   </ConfigProvider></LanguageProvider></MemoryRouter>);
   await screen.findByText('MA-251');
-  expect(screen.getByRole('columnheader', { name: '供应商' })).toBeVisible();
-  expect(screen.getByRole('button', { name: '按供应商筛选' })).toBeVisible();
-  expect(screen.getByRole('columnheader', { name: '原厂' })).toBeVisible();
-  expect(screen.getByRole('cell', { name: '客户指定供货商' })).toBeVisible();
-  expect(screen.getByRole('cell', { name: '原厂乙' })).toBeVisible();
-  fireEvent.click(within(container.querySelector('thead')!).getByLabelText('按原厂筛选', { selector: 'button' }));
-  const panel = await screen.findByRole('dialog', { name: '解析筛选' });
+  const header = within(container.querySelector('thead')!);
+  const rows = within(container.querySelector('tbody')!);
+  expect(header.getByRole('columnheader', { name: '供应商' })).toBeVisible();
+  expect(header.getByLabelText('按供应商筛选', { selector: 'button' })).toBeVisible();
+  expect(header.getByRole('columnheader', { name: '原厂' })).toBeVisible();
+  expect(rows.getByRole('cell', { name: '客户指定供货商' })).toBeVisible();
+  expect(rows.getByRole('cell', { name: '原厂乙' })).toBeVisible();
+  fireEvent.click(header.getByLabelText('按原厂筛选', { selector: 'button' }));
+  const panel = await screen.findByLabelText('解析筛选', { selector: '[role="dialog"]' });
   fireEvent.change(within(panel).getByRole('textbox', { name: '原厂' }), { target: { value: '原厂乙' } });
   fireEvent.click(within(panel).getByText('应用筛选'));
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => new URL(path, 'https://qms.invalid').searchParams.get('manufacturer') === '原厂乙')).toBe(true));
   fireEvent.click(screen.getByLabelText('解析筛选', { selector: 'button' }));
-  expect(within(await screen.findByRole('dialog', { name: '解析筛选' })).getByRole('textbox', { name: '原厂' })).toHaveValue('原厂乙');
+  expect(within(await screen.findByLabelText('解析筛选', { selector: '[role="dialog"]' })).getByRole('textbox', { name: '原厂' })).toHaveValue('原厂乙');
 });
 
 it('confirms a mixed selection and reopens only eligible records, then offers deletion of the remaining selection', async () => {

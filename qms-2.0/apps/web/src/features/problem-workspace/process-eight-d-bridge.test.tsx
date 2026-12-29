@@ -61,6 +61,20 @@ it('bridges PROCESS_DEFECT using the actual domainUiKey, suppressing legacy clai
   expect(screen.queryByRole('button', { name: '释放任务' })).not.toBeInTheDocument();
   expect(screen.queryByRole('combobox', { name: '流程实例' })).not.toBeInTheDocument();
 });
+it('renders authorized closure records in historical 8D without technical audit values', async () => {
+  workspace = fixture('PROCESS_DEFECT', 'process-quality', false);
+  fetcher.mockImplementation(async (path: string) => response(path.includes('/audit-trail?') ? {
+    items: [{ id: 'event-1', action: 'PROCESS_EIGHT_D_CLOSED', outcome: 'SUCCESS', resourceType: 'ProcessEightDRevision',
+      resourceId: 'internal-revision-id', actorUserId: 'internal-user-id', actorName: '制程审核员', createdAt: '2026-12-28T01:30:00Z',
+      resourceVersion: 3, reasonCode: 'INTERNAL_REASON' }], nextCursor: null, domainRevisionTrailAvailable: true,
+  } : workspace));
+  mount();
+  fireEvent.click(await screen.findByRole('tab', { name: '流程日志' }));
+  const table = await screen.findByRole('table', { name: '流程记录' });
+  expect(table).toHaveTextContent('关闭制程 8D');
+  expect(table).toHaveTextContent('制程审核员');
+  expect(table).not.toHaveTextContent(/PROCESS_EIGHT_D_CLOSED|SUCCESS|internal-revision-id|INTERNAL_REASON/);
+});
 it('opens the scoped pre-upgrade instance from the 8D workspace after protecting the draft', async () => {
   workspace.instances = [
     { ...workspace.selectedInstance!, id: 'original', current: false, createdAt: '2026-10-24T10:00:00Z' },

@@ -137,6 +137,8 @@ export class ProcessEightDReportDto {
   @ApiProperty({ enum: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] }) severity!: string;
   @ApiPropertyOptional({ type: String, nullable: true }) ownerName?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) responsibleSectionName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) professionalReviewerName?: string | null;
+  @ApiPropertyOptional({ type: 'array', items: { type: 'string', nullable: true } }) collaboratorNames?: (string | null)[];
   @ApiPropertyOptional() currentNodeName?: string;
   @ApiProperty({ format: 'uuid' }) ownerUserId!: string;
   @ApiProperty({ format: 'uuid' }) professionalUserId!: string;
@@ -148,6 +150,7 @@ export class ProcessEightDReportDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) submissionDueAt!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) closureDueAt!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) submittedAt!: string | null;
+  @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true }) closedAt?: string | null;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) closedRevisionId!: string | null;
   @ApiProperty({ type: [String] }) allowedActions!: string[];
   @ApiPropertyOptional({ type: [ProcessEightDSubmissionIssueDto] }) submissionIssues?: ProcessEightDSubmissionIssueDto[];

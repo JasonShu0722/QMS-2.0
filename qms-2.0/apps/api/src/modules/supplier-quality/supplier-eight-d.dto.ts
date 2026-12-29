@@ -58,12 +58,16 @@ export class SupplierEightDReportDto {
   @ApiProperty() contentVersion!: number;
   @ApiProperty() instanceVersion!: number;
   @ApiProperty({ format: 'uuid' }) sqeUserId!: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) sqeName?: string | null;
   @ApiProperty({ format: 'uuid' }) sqeAssignmentId!: string;
   @ApiPropertyOptional({ type: [ProcessEightDReportSourceDto] }) incomingSources?: ProcessEightDReportSourceDto[];
   @ApiPropertyOptional({ type: [SupplierEightDAnalysisSourceDto] }) analysisSources?: SupplierEightDAnalysisSourceDto[];
   @ApiPropertyOptional({ type: [String] }) collaboratorUserIds?: string[];
+  @ApiPropertyOptional({ type: [String] }) collaboratorNames?: string[];
   @ApiPropertyOptional({ format: 'uuid' }) professionalUserId?: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) professionalReviewerName?: string | null;
   @ApiProperty({ format: 'uuid' }) responsibleSectionDepartmentId!: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) responsibleSectionName?: string | null;
   @ApiProperty({ type: ProcessEightDDocumentDto }) document!: ProcessEightDDocumentDto;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) submittedRevisionId!: string | null;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) approvedRevisionId!: string | null;

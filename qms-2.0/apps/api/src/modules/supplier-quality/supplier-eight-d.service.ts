@@ -30,6 +30,7 @@ import { WorkflowRuntimeService } from '../workflow/workflow-runtime.service.js'
 import { createWorkflowStart, persistWorkflowMutation } from '../workflow/workflow-start.js';
 import { analysisCompletionIssues, analysisPlan, completedD7EvidenceIssues, completedD7EvidenceRows, documentFileIds, emptyProcessEightDDocument, normalizeProcessEightDDocument, ProcessEightDDocumentError, submissionIssues } from '../process-quality/process-eight-d-document.js';
 import type { EightDTeamOptionsQueryDto } from '../process-quality/process-eight-d-document-team.dto.js';
+import type { ProcessEightDFlowRecordDto } from '../process-quality/process-eight-d.dto.js';
 import { eightDError as fail, eightDRequestDigest } from '../process-quality/process-eight-d-policy.js';
 import { SupplierWorkflowBindingService } from './supplier-workflow-binding.service.js';
 import { WorkflowClosureTemplateService } from '../workflow/workflow-closure-template.service.js';
@@ -49,6 +50,21 @@ const columns = Prisma.sql`supplier_problem_id AS "supplierProblemId", organizat
   incoming_source_id AS "incomingSourceId", professional_user_id AS "professionalUserId", collaborator_user_ids AS "collaboratorUserIds"`;
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+const readableName = (value: string | null | undefined) => value?.trim() && !isUUID(value.trim()) ? value.trim() : null;
+const flowActions = {
+  SUPPLIER_EIGHT_D_ISSUE: '发起供应商 8D', SUPPLIER_EIGHT_D_INCOMING_AUTO_ISSUE: '自动发起来料 8D',
+  SUPPLIER_EIGHT_D_INCOMING_MANUAL_ISSUE: '发起来料 8D', SUPPLIER_EIGHT_D_ANALYSIS_COMPLETE: '确认分析完成',
+  SUPPLIER_EIGHT_D_SUBMIT: '提交关闭审核', SUPPLIER_EIGHT_D_RETURN: '退回处理', SUPPLIER_EIGHT_D_CLOSED: '关闭 8D',
+  SUPPLIER_EIGHT_D_DEADLINES: '设置办理期限', SUPPLIER_EIGHT_D_COLLABORATOR_ADDED: '新增协作者',
+  SUPPLIER_EIGHT_D_COLLABORATOR_REMOVED: '移除协作者', SUPPLIER_EIGHT_D_RECONFIGURED: '调整责任配置',
+} as const;
+const deadlineActions = {
+  SUPPLIER_EIGHT_D_DEADLINE_REQUESTED: '申请延期', SUPPLIER_EIGHT_D_DEADLINE_MANAGER_PENDING: 'SQE 审核通过，待管理审核',
+  SUPPLIER_EIGHT_D_DEADLINE_APPROVED: '延期已通过', SUPPLIER_EIGHT_D_DEADLINE_RETURNED: '延期已退回',
+  SUPPLIER_EIGHT_D_DEADLINE_CANCELLED: '取消延期申请', SUPPLIER_EIGHT_D_DEADLINE_ADMINISTRATIVELY_CANCELLED: '取消延期申请',
+} as const;
+const deadlineStages: Record<SupplierDeadlineStage, string> = { ANALYSIS: '分析期限', SUBMISSION: '完整提交期限', CLOSURE: '关闭期限' };
+type SupplierFlowEvent = { occurredAt: string; userId?: string | null; person?: string; content: string };
 type Receipt = { supplierProblemId: string; action: string; digest: string; response: Prisma.JsonValue };
 type IncomingFollowupRow = IncomingIssueReceipt & {
   version: number;
@@ -299,6 +315,86 @@ export class SupplierEightDService {
         duties: round.duties.map(duty => ({ id: duty.id, duty: duty.duty, status: duty.status, decidedAt: duty.decidedAt })),
       }));
     });
+  }
+
+  async flowRecords(actor: SupplierEightDActor, id: string, audience: 'INTERNAL' | 'SUPPLIER'): Promise<ProcessEightDFlowRecordDto[]> {
+    if (actor.accountType !== audience) fail('SUPPLIER_RECORD_NOT_FOUND', 404);
+    return this.transaction(async tx => {
+      const record = await this.lockRecord(tx, actor, id, true);
+      await this.authorizeRead(tx, actor, record);
+      const { organizationId, incomingSourceId } = record.control;
+      const portal = audience === 'SUPPLIER';
+      const showRoundDetails = !portal && await this.can(() => this.authorize(tx, actor, organizationId, 'workflow:act'));
+      const events: SupplierFlowEvent[] = [];
+      if (!portal) {
+        const changes = await this.audit.readSuccessfulResourceEvents(tx, {
+          organizationId, resourceId: id, resourceType: 'SupplierEightD', action: Object.keys(flowActions),
+        });
+        const releases = await this.audit.readSuccessfulResourceEvents(tx, {
+          organizationId, resourceId: id, resourceType: 'SupplierQualityProblem', action: 'SUPPLIER_EIGHT_D_RELEASED',
+        });
+        for (const change of changes) {
+          if (showRoundDetails && change.action === 'SUPPLIER_EIGHT_D_RETURN') continue;
+          events.push({ occurredAt: change.createdAt.toISOString(), userId: change.actorUserId, content: flowActions[change.action as keyof typeof flowActions] });
+        }
+        for (const release of releases) events.push({ occurredAt: release.createdAt.toISOString(), userId: release.actorUserId, content: '向供应商发布 8D' });
+        const deadlines = await tx.$queryRaw<{ id: string; stage: SupplierDeadlineStage; reason: string }[]>`SELECT id, stage, reason FROM supplier_eight_d_deadline_requests
+          WHERE organization_id = ${organizationId}::uuid AND supplier_problem_id = ${id}::uuid`;
+        for (const deadline of deadlines) {
+          const changes = await this.audit.readSuccessfulResourceEvents(tx, { organizationId, resourceId: deadline.id,
+            resourceType: 'SupplierEightDDeadline', action: Object.keys(deadlineActions) });
+          for (const change of changes) {
+            const detail = change.action === 'SUPPLIER_EIGHT_D_DEADLINE_REQUESTED' && deadline.reason.trim() ? `：${deadline.reason}` : '';
+            events.push({ occurredAt: change.createdAt.toISOString(), userId: change.actorUserId,
+              content: `${deadlineStages[deadline.stage] ?? '办理期限'} · ${deadlineActions[change.action as keyof typeof deadlineActions]}${detail}` });
+          }
+        }
+      }
+      if (portal || showRoundDetails) {
+        const rounds = await this.rounds.readHistoryProjection(tx, organizationId, record.problem.id);
+        for (const round of rounds) {
+          if (portal) events.push({ occurredAt: round.createdAt, person: '供应商', content: '提交关闭审核' });
+          for (const duty of round.duties) {
+            if (!duty.decidedAt || duty.status !== 'APPROVED' && duty.status !== 'SKIPPED_SAME_PERSON') continue;
+            const label = this.flowDutyLabel(duty.duty, !!incomingSourceId);
+            const decision = duty.status === 'APPROVED' ? '通过' : '同人跳过';
+            const comment = !portal && duty.comment ? `：${duty.comment}` : '';
+            events.push({ occurredAt: duty.decidedAt, person: portal ? label : undefined, userId: portal ? undefined : duty.decidedBy,
+              content: `${label}${decision}${comment}` });
+          }
+          if (round.status === 'RETURNED') {
+            const { endedBy, endReason } = jsonObject(round.context);
+            events.push({ occurredAt: round.updatedAt, userId: !portal && typeof endedBy === 'string' && isUUID(endedBy) ? endedBy : undefined,
+              person: portal ? '审核人员' : undefined,
+              content: !portal && typeof endReason === 'string' && endReason.trim() ? '审核退回：' + endReason : '审核退回' });
+          }
+          if (round.status === 'CANCELLED') events.push({ occurredAt: round.updatedAt, person: '系统', content: '取消本轮关闭审核' });
+          if (portal && round.status === 'APPROVED') events.push({ occurredAt: round.updatedAt, person: '审核人员', content: '本轮关闭审核通过' });
+        }
+      }
+      const names = portal ? new Map<string, string | null>() : await this.flowActorNames(tx, record, events);
+      await this.authorizeRead(tx, actor, record);
+      if (showRoundDetails) await this.authorize(tx, actor, organizationId, 'workflow:act');
+      return events.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)).map(event => ({
+        occurredAt: event.occurredAt, content: event.content, person: event.person ?? (event.userId ? names.get(event.userId) ?? '未记录' : '系统'),
+      }));
+    });
+  }
+
+  private flowDutyLabel(duty: string, incoming: boolean) {
+    if (duty === 'PROFESSIONAL') return incoming ? '专业审核' : 'SQE 审核';
+    if (duty === 'SECTION_MANAGER') return '科室经理审核';
+    if (duty === 'MINISTER') return '分管部长审核';
+    return '审核';
+  }
+
+  private async flowActorNames(tx: Prisma.TransactionClient, record: SupplierEightDRecord, events: SupplierFlowEvent[]) {
+    const ids = [...new Set(events.flatMap(event => event.userId ? [event.userId] : []))];
+    const users = ids.length ? await tx.user.findMany({ where: { id: { in: ids }, OR: [
+      { organizationId: record.control.organizationId, accountType: 'INTERNAL' },
+      ...(record.supplier.supplierOrganizationId ? [{ organizationId: record.supplier.supplierOrganizationId, accountType: 'SUPPLIER' as const }] : []),
+    ] }, select: { id: true, fullName: true } }) : [];
+    return new Map(users.map(user => [user.id, readableName(user.fullName)]));
   }
 
   async teamOptions(actor: SupplierEightDActor, id: string, query: EightDTeamOptionsQueryDto) {
@@ -1319,6 +1415,7 @@ export class SupplierEightDService {
   private async model(tx: Prisma.TransactionClient, actor: SupplierEightDActor, record: SupplierEightDRecord): Promise<SupplierEightDReportDto> {
     const c = record.control, round = await this.rounds.readProjection(tx, c.organizationId, record.problem.id);
     const submitted = c.submittedRevisionId ? await tx.supplierResponseRevision.findFirst({ where: { id: c.submittedRevisionId, problemId: record.supplier.id }, select: { createdAt: true } }) : null;
+    const names = actor.accountType === 'INTERNAL' ? await this.responsibilityNames(tx, c) : {};
     const actions = ['read', 'deadline-extensions'];
     if (actor.accountType === 'SUPPLIER' || await this.can(async () => this.authorize(tx, actor, c.organizationId, 'supplier-quality:issues:report'))) actions.push('report');
     if ((actor.accountType === 'SUPPLIER' || actor.organizationId === c.organizationId) && !record.problem.archivedAt && record.problem.status !== 'ARCHIVED') {
@@ -1347,6 +1444,7 @@ export class SupplierEightDService {
       workflowVersionId: record.instance.workflowVersionId, reportNumber: record.problem.reportNumber, title: record.supplier.title, severity: record.problem.severity,
       status: record.problem.status, rowVersion: c.rowVersion, contentVersion: record.supplier.version, instanceVersion: record.instance.version,
       sqeUserId: c.sqeUserId, sqeAssignmentId: c.sqeAssignmentId, responsibleSectionDepartmentId: c.responsibleSectionDepartmentId, document,
+      ...names,
       ...(c.incomingSourceId && actor.accountType === 'INTERNAL' ? { collaboratorUserIds: c.collaboratorUserIds, professionalUserId: c.professionalUserId!,
         incomingSources: await readIncomingReportSources(tx, c.organizationId, record.supplier.id) } : {}),
       ...(!c.incomingSourceId && actor.accountType === 'INTERNAL' ? {
@@ -1358,6 +1456,17 @@ export class SupplierEightDService {
       closure: round ? { id: round.id, problemId: round.problemId, instanceId: round.instanceId, workflowVersionId: round.workflowVersionId, contentVersion: round.contentVersion,
         roundNumber: round.roundNumber, status: round.status, version: round.version, createdAt: round.createdAt, updatedAt: round.updatedAt,
         duties: round.duties.map(({ id, duty, status, userId, decidedBy, comment, decidedAt, version }) => ({ id, duty, status, userId, decidedBy, comment, decidedAt, version })) } : null };
+  }
+
+  private async responsibilityNames(tx: Prisma.TransactionClient, control: SupplierEightDControl) {
+    const { organizationId, sqeUserId, professionalUserId, collaboratorUserIds, responsibleSectionDepartmentId } = control;
+    const ids = [...new Set([sqeUserId, ...(professionalUserId ? [professionalUserId] : []), ...collaboratorUserIds])];
+    const users = await tx.user.findMany({ where: { organizationId, id: { in: ids }, accountType: 'INTERNAL' }, select: { id: true, fullName: true } });
+    const section = await tx.department.findFirst({ where: { organizationId, id: responsibleSectionDepartmentId }, select: { name: true } });
+    const names = new Map(users.map(user => [user.id, readableName(user.fullName)]));
+    return { sqeName: names.get(sqeUserId) ?? null, responsibleSectionName: readableName(section?.name),
+      ...(control.incomingSourceId ? { professionalReviewerName: professionalUserId ? names.get(professionalUserId) ?? null : null,
+        collaboratorNames: collaboratorUserIds.map(id => names.get(id) ?? '名称未记录') } : {}) };
   }
 
   private async can(work: () => Promise<void>) { try { await work(); return true; } catch (e) { if (e instanceof HttpException && [401, 403, 404].includes(e.getStatus())) return false; throw e; } }

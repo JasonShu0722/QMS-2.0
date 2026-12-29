@@ -9,9 +9,9 @@ import { EightDActionDialog, type EightDAction } from './EightDActionDialog';
 import { EightDControlledReport } from './EightDControlledReport';
 import { EightDProblemInput, useEightDProblemFacts } from './EightDProblemInput';
 import { EightDEvidenceScopeContext } from './EightDEvidenceScope';
-import { EightDClosureInbox, EightDHistory, EightDRounds, ProcessEightDFlowRecords } from './EightDHistory';
+import { businessName, EightDFlowHistory } from '../internal-eight-d/EightDFlowHistory';
 import { useEightDReceipt } from './useEightDReceipt';
-import { aborted, eightDFieldLocation, eightDPath, extensionPath, isFeaturePermissionDenied, roundPath, useEightDStyle, useEightDText, type EightDDocument, type EightDFields, type EightDRead, type EightDReport, type EightDWriteBody } from './eight-d';
+import { aborted, eightDFieldLocation, eightDPath, useEightDStyle, useEightDText, type EightDDocument, type EightDFields, type EightDRead, type EightDReport, type EightDWriteBody } from './eight-d';
 import styles from './eight-d.module.css';
 import { EightDWorkflowActions } from '../internal-eight-d/EightDWorkflowActions';
 import { EightDWorkspaceHeader } from '../internal-eight-d/EightDWorkspaceHeader';
@@ -25,7 +25,7 @@ export type { InternalEightDDomain } from '../internal-eight-d/domain';
 export type { InternalEightDSourcePickerProps, RenderInternalEightDSourcePicker } from '../internal-eight-d/source-picker';
 
 type Attempt = { path: string; method: 'POST' | 'PUT'; body: EightDWriteBody; key: string };
-type WorkspaceProps = { problemId: string; domain?: InternalEightDDomain; title?: string; back?: ReactNode; renderSourcePicker?: RenderInternalEightDSourcePicker; onRefresh?: () => void; onAccessDenied?: (cause: unknown) => void; fromAssignedTask?: boolean };
+type WorkspaceProps = { problemId: string; domain?: InternalEightDDomain; title?: string; back?: ReactNode; renderSourcePicker?: RenderInternalEightDSourcePicker; onRefresh?: () => void; onAccessDenied?: (cause: unknown) => void };
 const analysisSourceKinds = {
   process: { sourceDomain: 'process-quality', sourceType: 'process-defect' },
   customer: { sourceDomain: 'customer-quality', sourceType: 'customer-complaint' },
@@ -41,7 +41,7 @@ export function ProcessEightDWorkspace({ problemId, domain = 'process', ...props
   return <Workspace key={JSON.stringify([domain, problemId, session, organizationId])} problemId={problemId} domain={domain} session={session} organizationId={organizationId} initialView={view} {...props} />;
 }
 
-function Workspace({ problemId, domain = 'process', title, back, renderSourcePicker, session, organizationId, initialView, onRefresh, onAccessDenied, fromAssignedTask }: WorkspaceProps & { session?: string; organizationId?: string; initialView: string }) {
+function Workspace({ problemId, domain = 'process', title, back, renderSourcePicker, session, organizationId, initialView, onRefresh, onAccessDenied }: WorkspaceProps & { session?: string; organizationId?: string; initialView: string }) {
   const config = eightDDomain(domain);
   const text = useEightDText();
   const css = useEightDStyle();
@@ -112,11 +112,9 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
       signal.throwIfAborted();
       return value;
     } catch (cause) {
-      const optionalHistory = path === roundPath(problemId) || domain !== 'process' &&
-        (path === extensionPath(problemId) || path.split('?')[0] === `/api/v1/problems/${encodeURIComponent(problemId)}/audit-trail`);
       const refusedCheck = path === `${eightDPath(problemId, domain)}/closure-check` && cause instanceof ApiError && cause.status === 403;
       if (current() && !signal.aborted) {
-        if (refusedCheck || optionalHistory && isFeaturePermissionDenied(cause)) {
+        if (refusedCheck) {
           try {
             const saved = await apiRequest<EightDReport>(readPath, { signal }, { replayAfterReauthentication: false });
             if (!signal.aborted && (saved.problemId !== problemId || organizationId && saved.organizationId !== organizationId)) {
@@ -256,7 +254,7 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
     type={primary ? 'primary' : 'default'} disabled={locked || !!action && actionVisible} loading={busy}
     onClick={() => void write(eightDPath(problemId, domain), 'PUT', { organizationId: report.organizationId, expectedVersion: report.version, document: draft })}
   >{text('保存草稿', 'Save draft')}</Button>;
-  const responsibilityName = (name?: string | null, id?: string | null) => name?.trim() || (id ? text('名称未记录', 'Name unavailable') : text('未配置', 'Not configured'));
+  const responsibilityName = (name?: string | null, id?: string | null) => businessName(name) || (id ? text('名称未记录', 'Name unavailable') : text('未配置', 'Not configured'));
   const refreshChecks = async () => {
     if (!report || !draft || locked || !can('save')) return;
     checkRequest.current?.abort();
@@ -280,17 +278,17 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
       plans={report && {
         details: [
           ...(isProcess ? [[text('当前环节', 'Current step'), report.currentNodeName || text('未配置', 'Not configured')] as [string, string]] : []),
-          [text('负责人', 'Owner'), isProcess ? responsibilityName(report.ownerName, report.ownerUserId) : report.ownerUserId],
-          [text('责任科室', 'Responsible section'), isProcess ? responsibilityName(report.responsibleSectionName, report.responsibleSectionDepartmentId) : report.responsibleSectionDepartmentId],
-          ...(!isProcess ? [
-            [text('专业审核人', 'Professional reviewer'), report.professionalUserId],
-            [text('协作者', 'Collaborators'), report.collaboratorUserIds.join(', ')],
-          ] satisfies [string, string | null][] : []),
+          [text('负责人', 'Owner'), responsibilityName(report.ownerName, report.ownerUserId)],
+          [text('责任科室', 'Responsible section'), responsibilityName(report.responsibleSectionName, report.responsibleSectionDepartmentId)],
+          [text('专业审核人', 'Professional reviewer'), responsibilityName(report.professionalReviewerName, report.professionalUserId)],
+          [text('协作者', 'Collaborators'), report.collaboratorUserIds.length
+            ? report.collaboratorUserIds.map((id, index) => responsibilityName(report.collaboratorNames?.[index], id)).join(text('、', ', '))
+            : text('未配置', 'Not configured')],
         ],
         dates: [
           [text('分析', 'Analysis'), report.analysisDueAt, report.analysisCompletedAt],
           [text('完整提交', 'Complete submission'), report.submissionDueAt, report.submittedAt],
-          [text('关闭', 'Closure'), report.closureDueAt, null],
+          [text('关闭', 'Closure'), report.closureDueAt, report.closedAt ?? null],
         ],
       }}
       actions={<>
@@ -333,12 +331,9 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
           onChange={change => { if (!writing.current && !attempt.current && can('save')) { checkRequest.current?.abort(); setDraft(current => current ? change(current) : current); setDirty(true); setReceipt(false); } }}
         /></EightDChapterViewport> : null },
         { key: 'report', label: text('报告', 'Report'), children: tab === 'report' ? <EightDControlledReport domain={domain} report={report} read={read} download={download} /> : null },
-        ...(standardWorkspace ? [] : [{ key: 'history', label: text('轨迹', 'History'), children: tab === 'history' ? <EightDHistory report={report} read={read} /> : null }]),
       ]} />
       {flowLogOpen && <Modal open title={text('流程日志', 'Workflow log')} width={860} footer={null} onCancel={() => setFlowLogOpen(false)}>
-        {isProcess ? <ProcessEightDFlowRecords report={report} read={read} /> : <EightDHistory report={report} read={read} />}
-        {!fromAssignedTask && (isProcess ? <EightDClosureInbox blocked={locked || dirty || !!action} onClosed={() => void load()} />
-          : <EightDRounds problemId={problemId} read={read} revision={report.version} blocked={locked || dirty || !!action} onInboxClosed={() => void load()} />)}
+        <EightDFlowHistory key={report.version} endpoint={`${eightDPath(problemId, domain)}/flow-records?${new URLSearchParams({ organizationId: report.organizationId })}`} read={read} />
       </Modal>}
       {action && <EightDActionDialog domain={domain} renderSourcePicker={renderSourcePicker} key={action} open={actionVisible} afterClose={focusField} action={action} report={report} read={read} write={write} frozen={!!pending || conflict || loading} busy={busy} recovery={recovery} onClose={close} onDirty={onModalDirty} />}
     </>}

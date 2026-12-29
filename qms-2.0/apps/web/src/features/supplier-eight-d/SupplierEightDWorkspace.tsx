@@ -15,8 +15,7 @@ import { EightDWorkspaceHeader } from '../internal-eight-d/EightDWorkspaceHeader
 import { EightDWorkspaceLoading } from '../internal-eight-d/EightDWorkspaceLoading';
 import { EightDOperationReceipt } from '../internal-eight-d/EightDOperationReceipt';
 import { EightDChapterViewport } from '../internal-eight-d/EightDChapterViewport';
-import { aborted, eightDFieldLocation, isFeaturePermissionDenied, roundPath, useEightDStyle, useEightDText, type EightDRead } from '../process-eight-d/eight-d';
-import { ClosureTaskInbox } from '../tasks/ClosureTaskInbox';
+import { aborted, eightDFieldLocation, useEightDStyle, useEightDText, type EightDRead } from '../process-eight-d/eight-d';
 import { useCustomerLedgerWrite } from '../customer-quality/customer-ledger-write';
 import { isSupplierRecordAccessDenied, supplierEightDPath, type SupplierCommand, type SupplierReport, type SupplierWriteBody } from './supplier-eight-d';
 import { MaterialAnalysisRelated } from '../material-analysis/MaterialAnalysisRelated';
@@ -24,12 +23,12 @@ import { SupplierDisclosure } from './SupplierDisclosure';
 import { SupplierDeadlines } from './SupplierDeadlines';
 import { IncomingSourceFacts, SupplierControlledReport } from './SupplierControlledReport';
 import { SupplierDisclosedAttachments } from './SupplierDisclosedAttachments';
-import { SupplierWorkflowLog } from './SupplierWorkflowLog';
+import { businessName, EightDFlowHistory } from '../internal-eight-d/EightDFlowHistory';
 import styles from './supplier-eight-d.module.css';
 
 type View = 'workspace' | 'report';
 type Deadline = components['schemas']['SupplierEightDDeadlineResultDto'];
-const scopedReadSuffixes = new Set(['', '/approval-history', '/revisions', '/report', '/report/pdf', '/deadline-extensions']);
+const scopedReadSuffixes = new Set(['', '/flow-records', '/revisions', '/report', '/report/pdf', '/deadline-extensions']);
 
 function SupplierCollaborators({ report, base, blocked, read, command, onDirty }: {
   report: SupplierReport; base: string; blocked: boolean; read: EightDRead; command: SupplierCommand; onDirty: (dirty: boolean) => void;
@@ -105,7 +104,6 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
   const [action, setAction] = useState<string | undefined>(() => assignedRequest ? 'extensions' : undefined);
   const [date, setDate] = useState('');
   const [closureDate, setClosureDate] = useState('');
-  const [inbox, setInbox] = useState(false);
   const [flowLogOpen, setFlowLogOpen] = useState(false);
   const [plansOpen, setPlansOpen] = useState(false);
   const [tab, setTab] = useState<View>('workspace');
@@ -134,7 +132,7 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
     revoked.current = true; lifetime.current.abort(); sequence.current++;
     updateTabTitle('问题处理', useWorkTabsStore.getState().authorizationGeneration);
     clearWrite.current(); frozen.current = undefined; completion.current = undefined; identity.current = undefined;
-    setReport(undefined); setDraft(undefined); setDirty(false); setFormDirty(false); setAction(undefined); setInbox(false);
+    setReport(undefined); setDraft(undefined); setDirty(false); setFormDirty(false); setAction(undefined); setFlowLogOpen(false);
     setTab('workspace'); setFlowLogOpen(false); setRefreshedChecks(undefined);
     setDate(''); setClosureDate(''); setFields({}); setError(''); setReceipt(false); setBusy(false); setLoading(false);
     panels.current.clear(); setEvidencePending(0); deniedCallback.current?.(cause);
@@ -178,8 +176,7 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
     } catch (cause) {
       const activeReport = identity.current;
       const refusedCheck = path === `${base}/closure-check` && cause instanceof ApiError && cause.status === 403;
-      const refusedHistory = !portal && !scopedReadOnly && activeReport && (path === roundPath(activeReport.problemId) || path === `${base}/approval-history`) && isFeaturePermissionDenied(cause);
-      if (!signal.aborted && activeReport && (refusedCheck || refusedHistory)) {
+      if (!signal.aborted && activeReport && refusedCheck) {
         try {
           const saved = await apiRequest<SupplierReport>(detailPath, { signal }, { replayAfterReauthentication: false });
           if (!signal.aborted && (saved.supplierProblemId !== supplierProblemId || saved.problemId !== activeReport.problemId || saved.organizationId !== activeReport.organizationId)) {
@@ -189,7 +186,7 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
       } else if (!signal.aborted) revoke(cause);
       throw cause;
     }
-  }, [assigned, assignedRequest, base, current, detailPath, organizationId, portal, revoke, scopedReadOnly, supplierProblemId]);
+  }, [assigned, assignedRequest, base, current, detailPath, organizationId, revoke, scopedReadOnly, supplierProblemId]);
   const writer = useCustomerLedgerWrite(revoke, portal ? 'SUPPLIER' : 'INTERNAL');
   const pending = writer.uncertain;
   clearWrite.current = writer.discard;
@@ -349,9 +346,12 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
       title={report?.title.trim() || report?.reportNumber || text('供应商8D', 'Supplier 8D')}
       report={report} plansOpen={plansOpen} onPlansOpenChange={setPlansOpen}
       plans={report && {
-        details: [
-          ['SQE', report.sqeUserId],
-          [text('责任科室', 'Responsible section'), report.responsibleSectionDepartmentId],
+        details: portal ? [] : [
+          ['SQE', businessName(report.sqeName) || text('名称未记录', 'Name unavailable')],
+          [text('责任科室', 'Responsible section'), businessName(report.responsibleSectionName) || text('名称未记录', 'Name unavailable')],
+          ...(report.professionalUserId ? [[text('专业审核人', 'Professional reviewer'), businessName(report.professionalReviewerName) || text('名称未记录', 'Name unavailable')]] satisfies [string, string][] : []),
+          ...(report.collaboratorUserIds?.length ? [[text('协作者', 'Collaborators'), report.collaboratorUserIds.map((_, index) =>
+            businessName(report.collaboratorNames?.[index]) || text('名称未记录', 'Name unavailable')).join(text('、', ', '))]] satisfies [string, string][] : []),
         ],
         dates: [
           [text('分析', 'Analysis'), report.analysisDueAt, report.analysisCompletedAt],
@@ -412,10 +412,8 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
         ) : null },
         ...(can('report') ? [{ key: 'report', label: portal ? text('报告预览', 'Report preview') : text('报告', 'Report'), disabled: tab !== 'report' && (locked || !!action || evidencePending > 0), children: tab === 'report' ? <div className={styles.reportPanel} tabIndex={0} role="region" aria-label={text('报告正文与版本', 'Report content and versions')}><SupplierControlledReport report={report} base={base} portal={portal} read={read} /></div> : null }] : []),
       ]} />
-      {flowLogOpen && <Modal open title={text('流程日志', 'Workflow log')} width={860} footer={null} onCancel={() => leave(() => { setFlowLogOpen(false); setInbox(false); }, inbox)}>
-      <SupplierWorkflowLog key={`${report.rowVersion}:${report.instanceVersion}`} report={report} base={base} portal={portal} scoped={!!organizationId} read={read} />
-      {!portal && !scopedReadOnly && <Button disabled={locked || dirty || !!action || evidencePending > 0} onClick={() => setInbox(true)}>{text('打开关闭职责待办', 'Open closure duty inbox')}</Button>}
-      {!portal && inbox && <section className={styles.section}><Button onClick={() => leave(() => { setInbox(false); void load(); }, true)}>{text('关闭职责待办并刷新', 'Close duty inbox and refresh')}</Button><ClosureTaskInbox onDenied={revoke} /></section>}
+      {flowLogOpen && <Modal open title={text('流程日志', 'Workflow log')} width={860} footer={null} onCancel={() => setFlowLogOpen(false)}>
+        <EightDFlowHistory key={`${report.rowVersion}:${report.instanceVersion}`} endpoint={`${base}/flow-records`} read={read} />
       </Modal>}
     </>}
   </section></EightDEvidenceScopeContext.Provider>;
