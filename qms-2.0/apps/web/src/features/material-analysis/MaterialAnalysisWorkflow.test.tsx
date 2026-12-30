@@ -436,3 +436,33 @@ it('clamps an out-of-range page after reopening using the new result total', asy
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.startsWith(endpoint + '?')).at(-1)?.[0]).toContain('page=2'));
   expect(await screen.findByText('MA-PAGE-SECOND', undefined, { timeout: 5000 })).toBeVisible();
 });
+
+it('uses supplier profile read access for basic edits without incoming grants', async () => {
+  const profiles = '/api/v1/supplier-quality/profiles';
+  const detail = { id: previousId, organizationId, number: 'MA-PR', version: 3, sourceVersion: 5, sourceDomain: 'PROCESS', status: 'PENDING', materialCode: 'PART-1',
+    canEditBasic: true, canEditSupplier: true, supplierId: sourceId, supplierName: '原供应商', allowedActions: [],
+    updatedAt: '2026-12-23T21:40:00.000Z', photoFileIds: [], recordFileIds: [], reportFileIds: [], events: [] };
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path.startsWith(endpoint + '/' + previousId)) return detail;
+    if (path.startsWith(endpoint + '?')) return { items: [detail], total: 1 };
+    if (path.startsWith(profiles + '/' + sourceId + '?')) return { id: sourceId, businessCode: 'S01', displayName: '原供应商' };
+    if (path.startsWith(profiles + '/' + engineerId + '?')) return { id: engineerId, businessCode: 'S02', displayName: '新供应商' };
+    if (path.startsWith(profiles + '?')) return { items: [{ id: engineerId, businessCode: 'S02', displayName: '新供应商' }], total: 1 };
+    if (path.includes('supplier-incoming')) throw new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403);
+    return { organizationId, permissions: ['material-analysis:requests:read', 'supplier-quality:profiles:read'] };
+  });
+  render(<MemoryRouter initialEntries={['/app/material-analysis?id=' + previousId + '&organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
+    <MaterialAnalysisPage />
+  </ConfigProvider></LanguageProvider></MemoryRouter>);
+  fireEvent.click(await screen.findByText('编辑基本信息'));
+  const selected = await screen.findByText('S01 · 原供应商');
+  fireEvent.mouseDown(selected);
+  fireEvent.click(await screen.findByText('S02 · 新供应商', { selector: '.ant-select-item-option-content' }));
+  const editor = within(screen.getByRole('dialog', { name: '编辑基本信息' }));
+  fireEvent.click(editor.getByRole('button', { name: '保 存' }));
+  await waitFor(() => expect(screen.getByText(/原供应商 → S02 · 新供应商/)).toBeVisible());
+  const paths = vi.mocked(apiRequest).mock.calls.map(([path]) => path);
+  expect(paths.some(path => path.includes('supplier-incoming/reference-options'))).toBe(false);
+  expect(paths).toContain(profiles + '/' + sourceId + '?organizationId=' + organizationId);
+  expect(paths.some(path => path.startsWith(profiles + '?organizationId=' + organizationId + '&page=1&pageSize=20'))).toBe(true);
+});

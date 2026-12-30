@@ -111,8 +111,7 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
   const [batchFeedback, setBatchFeedback] = useState<{ success: number; failed: string[]; error?: string; skipped?: number }>();
   const grants = useIncomingGrants(organizationId, true, true);
   const canReadSupplier = grants.has('supplier-quality:profiles:read');
-  const canPickSupplier = canReadSupplier && ['supplier-incoming:defects:read', 'supplier-incoming:key-materials:read', 'supplier-incoming:inspections:read'].some(grants.has);
-  const canFilter = (key: string) => key === 'supplierId' ? canPickSupplier : key !== 'supplierName' || canReadSupplier;
+  const canFilter = (key: string) => (key !== 'supplierId' && key !== 'supplierName') || canReadSupplier;
   const applied = new URLSearchParams(Object.entries({ ...filters, view, search }).filter(([key, value]) => value && canFilter(key)));
   const ledger = useIncomingLedger<Row>('material-analysis', materialAnalysisApi, organizationId, applied, true);
   const visibleRows = ledger.data?.items ?? [];
@@ -257,7 +256,7 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
   function filterValue(key: FilterKey, label: string) {
     if (key === 'supplierId') return <Space.Compact block className="material-analysis-filter-reference">
       <ConfigProvider getPopupContainer={localPopup}>
-        <SupplierReferenceSelect id="analysis-supplier" placeholder="搜索供应商名称或编码" path={incomingUrl('/api/v1/supplier-incoming/reference-options', organizationId, new URLSearchParams({ kind: 'profiles' }))}
+        <SupplierReferenceSelect id="analysis-supplier" placeholder="搜索供应商名称或编码" profiles path={incomingUrl('/api/v1/supplier-quality/profiles', organizationId)}
           value={draft.supplierId || undefined} onChange={value => filter('supplierId', value)} />
       </ConfigProvider>
       {draft.supplierId && <Button onClick={() => filter('supplierId')}>清除</Button>}
@@ -610,7 +609,7 @@ function MaterialBasicEditor({ record, onCancel, onSaved }: { record: Detail; on
     </Space> : <Form layout="vertical" disabled={mutation.busy} className="material-analysis-editor">
       {field('materialCode')}{!incoming && field('materialName',process ? 200 : 240)}{field('materialBatch',record.sourceDomain === 'CUSTOMER' ? 200 : 100)}
       {record.canEditSupplier && <Form.Item label="供应商"><Space.Compact block><SupplierReferenceSelect value={draft.supplierId || undefined} placeholder="搜索供应商"
-        path={incomingUrl('/api/v1/supplier-incoming/reference-options',record.organizationId,new URLSearchParams({kind:'profiles'}))}
+        profiles path={incomingUrl('/api/v1/supplier-quality/profiles', record.organizationId)}
         onChange={value => setDraft({ ...draft, supplierId: value })} onSelectOption={option => setSupplier(option.label)} />
         <Button onClick={() => { setDraft({ ...draft,supplierId:null }); setSupplier(''); }}>清空</Button></Space.Compact></Form.Item>}
       {!incoming && <>{field('manufacturer',240)}{field('pcbaNumber',200)}{field('failurePosition',process ? 100 : 200)}
