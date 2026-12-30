@@ -476,3 +476,30 @@ it('confirms only the linked material and preserves edits on return', async () =
   fireEvent.click(button('确认同步'));
   await waitFor(() => expect(payload()).toMatchObject({ confirmMaterialSync: true, sources: [{ fields: { materials: [{ id: 'material-one', materialBatch: 'B2' }] } }] }));
 });
+
+it('confirms an existing batch material without visible analysis references using the preflight versions', async () => {
+  const read = vi.fn(async (id: string) => id === record.id ? { ...record, version: 6 } : { ...other, version: 8 });
+  readBatchDetail = read;
+  const dialog = mountSharedMaterialDialog([record, other]);
+  let attempts = 0;
+  writeMaintenance = async () => {
+    if (!attempts++) throw new ApiError({ code: 'MATERIAL_SYNC_CONFIRM_REQUIRED', message: '' }, 409);
+    return { items: [] };
+  };
+  await fillSharedMaterial(dialog, 'B2');
+  fireEvent.click(dialog.getByText('保存维护', { selector: 'button span' }));
+  const conflict = within(await dialog.findByLabelText('物料冲突确认'));
+  fireEvent.click(conflict.getByLabelText('覆盖', { selector: 'input' }));
+  fireEvent.click(dialog.getByText('确认保存', { selector: 'button span' }));
+  const sync = within(await dialog.findByLabelText('同步物料解析'));
+  expect(sync.getByText('B1')).toBeVisible();
+  expect(sync.getByText('B2')).toBeVisible();
+  const first = payload();
+  expect(first.sources).toMatchObject([{ defectId: record.id, expectedVersion: 6, fields: { materials: [{ id: 'material-one', materialBatch: 'B2' }] } },
+    { defectId: other.id, expectedVersion: 8, fields: { materials: [{ materialCode: 'MAT-1', materialBatch: 'B2' }] } }]);
+  fireEvent.click(await dialog.findByText('确认同步', { selector: 'button span' }));
+  await waitFor(() => expect(attempts).toBe(2));
+  const calls = vi.mocked(apiRequest).mock.calls.filter(([path]) => path === maintenance);
+  expect(JSON.parse(String(calls[1][1]?.body))).toEqual({ ...first, confirmMaterialSync: true });
+  expect(read).toHaveBeenCalledTimes(2);
+});

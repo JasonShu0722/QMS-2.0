@@ -62,7 +62,7 @@ export function ProcessDefectBoardDialog({ board, records, materialId, materialE
   const [sharedDraft, setSharedDraft] = useState<SharedMaterialDraft>();
   const [sqes, setSqes] = useState<SharedMaterialDraft['sqes']>([]);
   const [preflight, setPreflight] = useState<MaterialPreflight>();
-  const [sync, setSync] = useState<Request>();
+  const [sync, setSync] = useState<{ body: Request; records: SyncRecord[] }>();
   const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [error, setError] = useState<unknown>();
@@ -119,9 +119,12 @@ export function ProcessDefectBoardDialog({ board, records, materialId, materialE
     setError(undefined);
     setNotice(undefined);
     const signal = writer.signal();
+    let targets: SyncRecord[] = preflight?.records ?? records;
+    let body: Request = { organizationId, board, sources };
     try {
-      let changes = sources;
-      if (sharedMaterials && sharedDraft && !resolving && !writer.uncertain) {
+      if (confirmed && sync) {
+        body = { ...sync.body, confirmMaterialSync: true };
+      } else if (sharedMaterials && sharedDraft && !resolving && !writer.uncertain) {
         setChecking(true);
         let latest: Awaited<ReturnType<typeof readBatchDetails>>;
         try {
@@ -141,21 +144,21 @@ export function ProcessDefectBoardDialog({ board, records, materialId, materialE
           setPreflight({ records: latest, drafts, conflicts, choices: {} });
           return;
         }
-        changes = buildSources(latest, drafts, [], {}, true);
+        targets = latest;
+        body = { organizationId, board, sources: buildSources(latest, drafts, [], {}, true) };
       }
-      const body: Request = confirmed && sync ? { ...sync, confirmMaterialSync: true } : { organizationId, board, sources: changes };
-      if (!confirmed && !writer.uncertain && changes.some(source => {
-        const row: SyncRecord | undefined = (preflight?.records ?? records).find(item => item.id === source.defectId);
+      if (!confirmed && !writer.uncertain && body.sources.some(source => {
+        const row = targets.find(item => item.id === source.defectId);
         return source.fields.materials?.some(item => item.id && row?.analysisReferences?.some(ref => ref.materialId === item.id));
       })) {
-        setSync(body);
+        setSync({ body, records: targets });
         return;
       }
       const result = await writer.write<Result>('/api/v1/process-quality/defects/bulk-maintenance', body, 'PATCH');
       if (!signal.aborted) onSaved(result, availableSuppliers);
     } catch (cause) {
       if (!signal.aborted) {
-        if (cause instanceof ApiError && cause.code === 'MATERIAL_SYNC_CONFIRM_REQUIRED' && !confirmed) setSync({ organizationId, board, sources });
+        if (cause instanceof ApiError && cause.code === 'MATERIAL_SYNC_CONFIRM_REQUIRED' && !confirmed) setSync({ body, records: targets });
         else { setSync(undefined); setError(cause); }
       }
     } finally { submitting.current = false; }
@@ -190,8 +193,8 @@ export function ProcessDefectBoardDialog({ board, records, materialId, materialE
     {writer.uncertain ? <Alert type="warning" title="维护结果未知，可使用原请求重试。" /> : null}
     {sync && <section className="process-material-conflicts" aria-label="同步物料解析">
       <Alert type="warning" showIcon title="以下变更将同步至关联物料解析" />
-      {sync.sources.flatMap(source => {
-        const row: SyncRecord | undefined = (preflight?.records ?? records).find(item => item.id === source.defectId);
+      {sync.body.sources.flatMap(source => {
+        const row = sync.records.find(item => item.id === source.defectId);
         return source.fields.materials?.map(item => {
           const original = row?.materials.find(material => material.id === item.id);
           if (!original || !row) return null;
