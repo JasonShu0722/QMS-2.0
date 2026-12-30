@@ -1435,6 +1435,13 @@ it.each(['changed', 'unresolved', 'unchanged', 'empty'] as const)('F1QUALITY2P2 
   expect(JSON.parse(String(writes()[1]?.[1]?.body)).rows[0]).toMatchObject({ action: 'SUPPLEMENT', targetId: id, customerId: selected || null, fields: { customerName: '来源原文', quantity: '2' } });
 });
 
+async function findRetryButton(label: string) {
+  const button = (await screen.findByText(label, { selector: 'button > span' })).closest('button')!;
+  expect(button).toHaveAccessibleName(label);
+  expect(button).toBeVisible();
+  return button;
+}
+
 it.each([['candidates', '工程师'], ['customers', '客户']] as const)('retries a failed on-demand %s lookup without replacing the detail or reloading successful resources', async (resource, label) => {
   let failed = false;
   const previous = vi.mocked(apiRequest).getMockImplementation()!;
@@ -1446,7 +1453,7 @@ it.each([['candidates', '工程师'], ['customers', '客户']] as const)('retrie
   show();
   fireEvent.click(await findDescription());
   const detail = await screen.findByRole('region', { name: '客诉详情' });
-  const retry = await screen.findByRole('button', { name: `重试${label}选项` });
+  const retry = await findRetryButton(`重试${label}选项`);
   const sibling = resource === 'customers' ? 'candidates' : 'customers';
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.endsWith(`/${sibling}`))).toHaveLength(1));
   if (resource === 'candidates') expect(screen.queryByLabelText('编辑登记')).not.toBeInTheDocument();
@@ -1454,7 +1461,7 @@ it.each([['candidates', '工程师'], ['customers', '客户']] as const)('retrie
   fireEvent.click(retry);
   expect(await screen.findByLabelText('编辑登记')).toBeVisible();
   expect(screen.getByLabelText('关闭台账')).toBeVisible();
-  await waitFor(() => expect(screen.queryByRole('button', { name: `重试${label}选项` })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText(`重试${label}选项`, { selector: 'button > span' })).not.toBeInTheDocument());
   expect(screen.getByRole('region', { name: '客诉详情' })).toBe(detail);
   expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.endsWith(`/${resource}`))).toHaveLength(2);
   expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.endsWith(`/${sibling}`))).toHaveLength(1);
@@ -1476,7 +1483,7 @@ it.each([401, 403])('clears ledger and detail when an on-demand lookup retry ret
   show();
   fireEvent.click(await findDescription());
   expect(await screen.findByRole('region', { name: '客诉详情' })).toBeVisible();
-  fireEvent.click(await screen.findByRole('button', { name: '重试工程师选项' }));
+  fireEvent.click(await findRetryButton('重试工程师选项'));
   expect(await screen.findByText(/访问已失效/)).toBeVisible();
   expect(screen.queryByRole('dialog', { name: '客诉详情' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '真实故障' })).not.toBeInTheDocument();
@@ -1500,7 +1507,7 @@ it('aborts an on-demand lookup retry on scope change and ignores its late denial
   });
   show();
   fireEvent.click(await findDescription());
-  fireEvent.click(await screen.findByRole('button', { name: '重试工程师选项' }));
+  fireEvent.click(await findRetryButton('重试工程师选项'));
   await waitFor(() => expect(reject).toBeDefined());
   vi.mocked(getSession).mockResolvedValue({ userId: 'other', organizationId: org, accountType: 'INTERNAL', landingPath: '/app/workbench' });
   act(() => useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:other`));
@@ -1508,7 +1515,7 @@ it('aborts an on-demand lookup retry on scope change and ignores its late denial
   expect(signal?.aborted).toBe(true);
   await act(async () => { reject(new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403)); });
   expect(screen.queryByText(/访问已失效/)).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '真实故障' })).toBeVisible();
+  expect(await findDescription()).toBeVisible();
 });
 
 it('lets the corresponding QE edit investigation while FOLLOWING without requiring or forcing closure', async () => {

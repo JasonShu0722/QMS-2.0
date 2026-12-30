@@ -31,7 +31,7 @@ it('opens the formal same-source entry without replacing stages or historical is
   expect(await screen.findByText('暂无已纳入来源')).toBeVisible();
   expect(screen.getByText('设计验证')).toBeVisible();
   await act(async () => { fireEvent.click(screen.getByText('纳入过程事实', { selector: 'button span' })); });
-  await waitFor(() => expect(screen.getByText(/当前项目：NP-2026-001；当前组件线索：EDRIVE-X/)).toBeVisible());
+  await waitFor(() => expect(screen.getByText('当前项目 NP-2026-001 · 组件 EDRIVE-X')).toBeVisible());
   expect(screen.getByLabelText('候选项目代码')).toHaveValue('NP-2026-001');
 });
 

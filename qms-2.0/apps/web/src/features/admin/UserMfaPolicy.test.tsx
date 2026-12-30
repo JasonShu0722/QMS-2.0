@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import baseUserEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -22,7 +22,7 @@ async function confirmSave() {
   const confirm = (await screen.findByText('确认保存', { selector: 'button > span' })).closest('button')!;
   await waitFor(() => expect(confirm).toBeVisible());
   expect(confirm).toHaveAccessibleName('确认保存');
-  fireEvent.click(confirm);
+  await act(async () => { fireEvent.click(confirm); });
 }
 async function openPolicy() {
   await openUserManagement('账号安全');
