@@ -420,6 +420,19 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     await ledger.bulkMaintain(engineer, { stage: 'CLOSURE', note: 'Checked', items: [{ id: record.id, expectedVersion: record.version }] }, randomUUID(), randomUUID());
     await expect(ledger.detail(engineer, record.id)).resolves.toMatchObject({ status: 'CLOSED', qualityEngineerId: engineer.id, qualityEngineerAssignmentId: assignmentId });
   });
+  it('uses a departmental appointment for a quality engineer with an older direct appointment', async () => {
+    const target = await person([LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write, LEDGER_PERMISSIONS.project]);
+    const direct = await prisma.position.create({ data: { organizationId, code: randomUUID(), name: '组织直属岗', departmentId: null } });
+    await prisma.userPosition.create({ data: { organizationId, userId: target.id, positionId: direct.id, startedAt: new Date('2025-01-01') } });
+    const position = await prisma.userPosition.findUniqueOrThrow({ where: { id: assignmentId } });
+    const valid = await prisma.userPosition.create({ data: { organizationId, userId: target.id, positionId: position.positionId, startedAt: new Date('2026-01-01') } });
+    const candidates = await ledger.candidates(registrar, new CustomerLedgerListDto());
+    expect(candidates.items.filter(item => item.userId === target.id)).toEqual([
+      expect.objectContaining({ assignmentId: valid.id, departmentName: 'Quality', projectQualified: true }),
+    ]);
+    const created = await ledger.create(registrar, { ...registration({ componentCode }), qualityEngineerId: target.id }, randomUUID(), randomUUID());
+    expect(created).toMatchObject({ qualityEngineerAssignmentId: valid.id, qualityEngineerId: target.id });
+  });
   it('defaults registrations by project stage and revalidates eligible manual candidates', async () => {
     const projectPosition = await prisma.userPosition.findUniqueOrThrow({ where: { id: assignmentId } });
     const customerEngineerActor = await person([LEDGER_PERMISSIONS.read, LEDGER_PERMISSIONS.write]);

@@ -37,12 +37,14 @@ export async function businessPeople(tx: AdminTransaction, organizationId: strin
   query: Pick<BusinessPersonQueryDto, 'search' | 'userId' | 'offset' | 'limit'> = {}): Promise<BusinessPersonPageDto> {
   await lockProblemWorkflow(tx, organizationId, 'BUSINESS_PEOPLE', true);
   const allowed = (await readProblemWorkflowRevision(tx, organizationId, 'BUSINESS_PEOPLE')).stages[role] ?? [];
-  const effective = { ...effectivePositionAssignmentWhere(), organizationId };
+  const effective = { ...effectivePositionAssignmentWhere(), organizationId,
+    ...(role === 'QUALITY_ENGINEER' ? { AND: { position: { departmentId: { not: null } } } } : {}) };
+  const requiredPosition = allowed.length || role === 'QUALITY_ENGINEER';
   const term = query.search?.trim();
   const match = { contains: term?.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const };
   const where = { organizationId, id: query.userId, accountType: 'INTERNAL' as const, status: 'ACTIVE' as const,
     deletedAt: null, configurationRequired: false, mustChangePassword: false,
-    ...(allowed.length ? { positions: { some: { ...effective, positionId: { in: allowed } } } } : {}),
+    ...(requiredPosition ? { positions: { some: { ...effective, ...(allowed.length ? { positionId: { in: allowed } } : {}) } } } : {}),
     ...(term ? { OR: [{ fullName: match }, { positions: { some: { AND: [effective, { position: { department: { name: match } } }] } } }] } : {}) };
   const people = await tx.user.findMany({ where, orderBy: [{ fullName: 'asc' }, { id: 'asc' }], skip: query.offset ?? 0, take: query.limit ?? 20,
     select: { id: true, fullName: true, positions: { where: effective, orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
