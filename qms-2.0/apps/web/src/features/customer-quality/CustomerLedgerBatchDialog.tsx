@@ -11,9 +11,9 @@ export type CustomerBatchStage = MaintenanceStage | 'CLOSURE' | 'DELETE';
 type BulkMaintenance = components['schemas']['CustomerLedgerBulkMaintenanceDto'];
 type DeleteResult = components['schemas']['CustomerLedgerDeleteResultDto'];
 const clearableFields = {
-  ANALYSIS: [['analysisUserId', '分析人员'], ['analysisCompletedOn', '分析完成日期'], ['materialCode', '失效物料'], ['supplierProfileId', '供应商'], ['analysisNotes', '分析内容']],
+  ANALYSIS: [['analysisUserId', '分析人员'], ['analysisCompletedOn', '分析完成日期'], ['materialCode', '失效物料'], ['supplierProfileId', '供应商'], ['analysisNotes', '分析内容'], ['dispositionNote', '旧件处置意见']],
   RESPONSIBILITY: [['responsibilityCategory', '责任类型']],
-  DISPOSITION: [['dispositionNote', '处置记录']],
+  DISPOSITION: [['dispositionPlan', '旧件处置方案']],
 } as const;
 
 export function CustomerLedgerBatchDialog({ stage, records, single, organizationId, allowed, onClose, onDenied, onRefresh, onSaved }: {

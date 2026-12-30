@@ -65,13 +65,24 @@ class CustomerLedgerWriteDto extends CustomerLedgerScopeDto {
   @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() customerId?: string | null;
   @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() registerPendingComponent?: boolean;
 }
-export class CustomerLedgerCreateDto extends CustomerLedgerWriteDto {
+export const customerProgresses = ['RETURNING', 'FOLLOW_UP', 'ANALYSING', 'COMPLETED', 'CLOSED'] as const;
+export type CustomerProgress = (typeof customerProgresses)[number];
+class CustomerRegistrationDto extends CustomerLedgerWriteDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() analysisUserId?: string | null;
+  @ApiPropertyOptional({ type: String, maxLength: 10, nullable: true }) @IsOptional() @IsString() @MaxLength(10) analysisDueOn?: string | null;
+  @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() confirmStop?: boolean;
+  @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() returnRequired?: boolean;
+  @ApiPropertyOptional({ type: String, maxLength: 200, nullable: true }) @IsOptional() @IsString() @MaxLength(200) courierNumber?: string | null;
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() followerUserId?: string | null;
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() qualityEngineerId?: string | null;
+}
+export class CustomerLedgerCreateDto extends CustomerRegistrationDto {
   @ApiPropertyOptional({ enum: customerLedgerSeverities, type: String, nullable: true })
   @IsOptional() @IsIn(customerLedgerSeverities) severity?: CustomerLedgerSeverity | null;
   @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() faOpen?: boolean;
   @ApiPropertyOptional({ format: 'uuid', type: String, nullable: true, description: 'Eligible manual assignment. Omit for automatic assignment.' }) @ValidateIf((_o, v) => v !== undefined && v !== null) @IsUUID() qualityEngineerAssignmentId?: string | null;
 }
-export class CustomerLedgerUpdateDto extends CustomerLedgerWriteDto {
+export class CustomerLedgerUpdateDto extends CustomerRegistrationDto {
   @ApiPropertyOptional({ enum: customerLedgerSeverities, type: String, nullable: true })
   @IsOptional() @IsIn(customerLedgerSeverities) severity?: CustomerLedgerSeverity | null;
   @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() faOpen?: boolean;
@@ -80,7 +91,8 @@ export class CustomerLedgerUpdateDto extends CustomerLedgerWriteDto {
 }
 export class CustomerLedgerReassignDto extends CustomerLedgerScopeDto {
   @ApiProperty({ minimum: 1, maximum: 2147483647 }) @IsInt() @Min(1) @Max(2147483647) expectedVersion!: number;
-  @ApiProperty({ format: 'uuid' }) @IsUUID() qualityEngineerAssignmentId!: string;
+  @ApiPropertyOptional({ format: 'uuid' }) @ValidateIf((o, value) => !o.qualityEngineerId || value !== undefined) @IsUUID() qualityEngineerAssignmentId?: string;
+  @ApiPropertyOptional({ format: 'uuid' }) @ValidateIf((o, value) => !o.qualityEngineerAssignmentId || value !== undefined) @IsUUID() qualityEngineerId?: string;
   @ApiProperty({ minLength: 1, maxLength: 10000 }) @IsString() @MaxLength(10000)
   @ValidateBy({ name: 'nonblankReason', validator: { validate: (value: unknown) => typeof value === 'string' && value.trim().length > 0 && !value.includes('\u0000') } }) reason!: string;
 }
@@ -102,11 +114,17 @@ export class CustomerLedgerNoteDto extends CustomerLedgerScopeDto {
   @ApiProperty({ maxLength: 10000 }) @IsString() @MaxLength(10000) note!: string;
 }
 export class CustomerLedgerReceivingDto extends CustomerLedgerScopeDto {
+  @ApiPropertyOptional({ type: String, maxLength: 10, nullable: true }) @IsOptional() @IsString() @MaxLength(10) returnedOn?: string | null;
+  @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() returnRequired?: boolean;
+
   @ApiProperty({ minimum: 1, maximum: 2147483647 }) @IsInt() @Min(1) @Max(2147483647) expectedVersion!: number;
   @ApiPropertyOptional({ maxLength: 200, type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(200) courierNumber?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, format: 'date' }) @IsOptional() @IsString() @MaxLength(10) receivedOn?: string | null;
 }
 export class CustomerLedgerListDto extends CustomerLedgerScopeDto {
+  @ApiPropertyOptional({ enum: customerProgresses }) @IsOptional() @IsIn(customerProgresses) progress?: CustomerProgress;
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() followerUserId?: string | null;
+
   @ApiPropertyOptional({ default: 1 }) @Type(() => Number) @IsInt() @Min(1) @Max(2147483647) page = 1;
   @ApiPropertyOptional({ default: 20, maximum: 100 }) @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 20;
   @ApiPropertyOptional({ enum: ['ZERO_KM', 'AFTER_SALES'] }) @IsOptional() @IsIn(['ZERO_KM', 'AFTER_SALES']) complaintType?: string;
@@ -179,6 +197,14 @@ export class CustomerLedgerNormalizedDto {
   @ApiProperty({ type: String, nullable: true }) investigation!: string | null;
 }
 export class CustomerLedgerItemDto {
+  @ApiPropertyOptional({ enum: customerProgresses }) progress?: CustomerProgress;
+  @ApiPropertyOptional({ type: Boolean }) returnRequired?: boolean;
+  @ApiPropertyOptional({ type: Boolean }) hasAnalysisContent?: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true }) followerUserName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) qualityEngineerName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) closedByName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, format: 'uuid' }) followerUserId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, format: 'uuid' }) analysisUserId?: string | null;
   @ApiPropertyOptional({ enum: customerLedgerSeverities, type: String, nullable: true }) severity?: CustomerLedgerSeverity | null;
   @ApiPropertyOptional({ type: String, enum: customerResponsibilityCategories, nullable: true }) responsibilityCategory?: CustomerResponsibilityCategory | null;
   @ApiProperty({ format: 'uuid' }) id!: string;
@@ -288,7 +314,13 @@ export class CustomerLedgerEventDto {
   @ApiPropertyOptional() content?: string;
   @ApiPropertyOptional() actorName?: string;
 }
+export class CustomerAnalysisReferenceDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() number!: string;
+  @ApiProperty({ format: 'uuid' }) materialId!: string;
+}
 export class CustomerLedgerDetailDto extends CustomerLedgerItemDto {
+  @ApiPropertyOptional({ type: [CustomerAnalysisReferenceDto] }) analysisReferences?: CustomerAnalysisReferenceDto[];
   @ApiPropertyOptional({ type: CustomerLedgerMaintenanceDto }) maintenance?: CustomerLedgerMaintenanceDto;
   @ApiProperty({ type: [CustomerLedgerEventDto] }) history!: CustomerLedgerEventDto[];
 }

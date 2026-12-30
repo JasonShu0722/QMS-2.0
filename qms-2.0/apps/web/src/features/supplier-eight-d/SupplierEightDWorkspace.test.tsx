@@ -145,7 +145,7 @@ it('manages incoming report collaborators with the shared personnel picker', asy
   const form = actionForm();
   fireEvent.click(form.getByRole('button', { name: '添加协作者' }));
   const picker = await visibleDialog('选择团队成员');
-  fireEvent.click(await picker.findByRole('button', { name: /选择 · helper/ }));
+  fireEvent.click(await picker.findByRole('button', { name: '选择 李工' }));
   expect(form.getByText('李工', { exact: false, selector: 'li' })).toBeVisible();
   fireEvent.click(form.getByRole('button', { name: '保存协作者' }));
   await waitFor(() => expect(writes).toContainEqual(expect.objectContaining({ path: '/api/v1/supplier-quality/eight-d/supplier-1/collaborators',

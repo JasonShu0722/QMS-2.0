@@ -19,9 +19,9 @@ const mappingResponse = vi.fn();
 const readOptions = vi.fn<(kind: 'component' | 'project', search: string, signal?: AbortSignal | null) => Promise<MasterOptions>>();
 const writes = () => vi.mocked(apiRequest).mock.calls.filter(([, init]) => init?.method);
 
-async function mount() {
+async function mount(canToggleAnalysis = false) {
   const props = { organizationId: org, onDenied: vi.fn(), onSaved: vi.fn(), onClose: vi.fn(), refreshDetail: async () => undefined };
-  const view = render(<CustomerLedgerEditor {...props} customers={[customer, { ...customer, id: 'inactive', name: '停用客户', active: false }]} />);
+  const view = render(<CustomerLedgerEditor canToggleAnalysis={canToggleAnalysis} {...props} customers={[customer, { ...customer, id: 'inactive', name: '停用客户', active: false }]} />);
   await waitFor(() => expect(view.getByRole('dialog')).toBeVisible(), { timeout: 4000 });
   return { ...view, props };
 }
@@ -71,6 +71,19 @@ beforeEach(() => {
     if (init?.method) return { id: 'saved', version: 1 };
     throw new Error(`Unexpected API: ${path}`);
   });
+});
+
+it('shows return by default and requires FAE and due date when analysis is enabled', async () => {
+  await mount(true);
+  expect(screen.getByRole('switch', { name: '是否涉及退件' })).toBeChecked();
+  expect(screen.getByLabelText('快递单号')).toBeVisible();
+  fireEvent.click(screen.getByRole('switch', { name: '是否涉及退件' }));
+  expect(screen.queryByLabelText('快递单号')).toBeNull();
+  fireEvent.click(screen.getByRole('switch', { name: '是否启动客诉解析' }));
+  expect(screen.getByLabelText('要求完成日期')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '登记' }));
+  expect(await screen.findByText('请选择 FAE 解析人员并填写要求完成日期')).toBeVisible();
+  expect(writes()).toHaveLength(0);
 });
 
 it('requires the five registration facts for after-sales and keeps all date inputs inside their pickers', async () => {
@@ -145,7 +158,7 @@ it.each(['NEW_PRODUCT', 'MASS_PRODUCTION', 'DISCONTINUED'] as const)('shows the 
   fireEvent.click(screen.getByRole('button', { name: '登记' }));
   await waitFor(() => expect(writes()).toHaveLength(1));
   expect(JSON.parse(String(writes()[0][1]?.body))).toMatchObject({ organizationId: org, customerId: customer.id,
-    qualityEngineerAssignmentId: override.assignmentId,
+    qualityEngineerId: override.userId,
     fields: { complaintType: 'ZERO_KM', componentCode: mapped.code, occurredOn: '2026-12-01', barcodes: ['TR-1', 'TR-2'] } });
 });
 
@@ -157,7 +170,7 @@ it('adds a missing component with an explicit selection and optionally chooses a
   search('项目号', 'PRJ');
   await choose(/现有项目/);
   await fillRequiredFacts();
-  expect(screen.getByText('搜索工程师姓名')).toBeVisible();
+  expect(screen.getByRole('combobox', { name: '质量工程师' }).closest('.ant-select')).toHaveTextContent('搜索姓名或部门');
   fireEvent.click(screen.getByRole('button', { name: '登记' }));
   await waitFor(() => expect(writes()).toHaveLength(1));
   expect(JSON.parse(String(writes()[0][1]?.body))).toMatchObject({ organizationId: org, registerPendingComponent: true, fields: { complaintType: 'ZERO_KM', componentCode: 'NEW-42', projectCode: project.code } });

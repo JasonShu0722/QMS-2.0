@@ -47,8 +47,8 @@ function customerSources(organizationId: string, readProfiles: boolean): Prisma.
     readProfiles ? Prisma.sql`COALESCE(profile.display_name, complaint.ledger_maintenance ->> 'supplierName')` : Prisma.sql`NULL::text`,
     readProfiles ? Prisma.sql`profile.business_code` : Prisma.sql`NULL::text`, Prisma.sql`NULL::uuid`, Prisma.sql`NULL::text`, Prisma.sql`NULL::text`);
   const detail = material(Prisma.sql`entry.value ->> 'id'`, Prisma.sql`entry.value ->> 'materialCode'`, Prisma.sql`entry.value ->> 'materialName'`,
-    Prisma.sql`NULL::text`, readProfiles ? Prisma.sql`COALESCE(entry_profile.display_name, entry.value ->> 'supplierName')` : Prisma.sql`NULL::text`,
-    readProfiles ? Prisma.sql`entry_profile.business_code` : Prisma.sql`NULL::text`, Prisma.sql`NULL::uuid`, Prisma.sql`NULL::text`, Prisma.sql`NULL::text`);
+    Prisma.sql`entry.value ->> 'materialBatch'`, readProfiles ? Prisma.sql`COALESCE(entry_profile.display_name, entry.value ->> 'supplierName')` : Prisma.sql`NULL::text`,
+    readProfiles ? Prisma.sql`entry_profile.business_code` : Prisma.sql`NULL::text`, Prisma.sql`sqe.id`, Prisma.sql`NULLIF(BTRIM(sqe.full_name), '')`, Prisma.sql`NULL::text`);
   return Prisma.sql`SELECT complaint.id, 'CUSTOMER'::text AS source, 'customer-quality'::text AS source_domain, 'customer-complaint'::text AS source_type,
     complaint.complaint_number AS source_number, complaint.version,
     NULLIF(complaint.ledger_normalized ->> 'occurredOn', '') AS problem_date,
@@ -61,6 +61,8 @@ function customerSources(organizationId: string, readProfiles: boolean): Prisma.
     CASE WHEN jsonb_typeof(complaint.ledger_maintenance -> 'materials') = 'array' THEN COALESCE((
       SELECT jsonb_agg(${detail} ORDER BY entry.position)
       FROM jsonb_array_elements(complaint.ledger_maintenance -> 'materials') WITH ORDINALITY AS entry(value, position)
+      LEFT JOIN users sqe ON sqe.organization_id = complaint.organization_id AND sqe.id::text = entry.value ->> 'responsibleSqeId'
+        AND sqe.status = 'ACTIVE' AND sqe.deleted_at IS NULL
       ${readProfiles ? Prisma.sql`LEFT JOIN supplier_business_profiles entry_profile ON entry_profile.owner_organization_id = complaint.organization_id
         AND entry_profile.id::text = entry.value ->> 'supplierProfileId'` : Prisma.empty}
     ), '[]'::jsonb)

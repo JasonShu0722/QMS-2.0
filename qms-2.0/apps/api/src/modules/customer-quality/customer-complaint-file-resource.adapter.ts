@@ -1,7 +1,7 @@
 import { Injectable, Optional, type OnModuleInit } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { FileResourceAccess, type FileActor, type FileResourceAccessAdapter, type FileResourceAction, type FileResourceGrant, type FileResourceRef } from '../file-management/file-resource-access.js';
+import { FileResourceAccess, type FileResourceChange, type FileActor, type FileResourceAccessAdapter, type FileResourceAction, type FileResourceGrant, type FileResourceRef } from '../file-management/file-resource-access.js';
 import { assertWorkflowFeature } from '../workflow/workflow-access-policy.js';
 import { workflowError } from '../workflow/workflow-runtime-policy.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
@@ -16,6 +16,10 @@ export class CustomerComplaintFileResourceAdapter implements FileResourceAccessA
   constructor(private readonly resources: FileResourceAccess, @Optional() private readonly ledger?: CustomerComplaintLedgerService) {}
 
   onModuleInit(): void { this.resources.register(this); }
+
+  async recordChange(tx: Prisma.TransactionClient, change: FileResourceChange) {
+    await this.ledger?.recordAttachment(tx, change);
+  }
 
   async authorizeAndLock(tx: Prisma.TransactionClient, actor: FileActor, resource: FileResourceRef, action: FileResourceAction): Promise<FileResourceGrant> {
     if (resource.resourceType !== this.resourceType || !isUUID(resource.resourceId) || actor.accountType !== 'INTERNAL') workflowError('FILE_RESOURCE_DENIED', 403);
@@ -49,6 +53,10 @@ export class CustomerComplaintFailureAnalysisFileAdapter implements FileResource
   constructor(private readonly resources: FileResourceAccess, private readonly ledger: CustomerComplaintLedgerService) {}
 
   onModuleInit() { this.resources.register(this); }
+
+  async recordChange(tx: Prisma.TransactionClient, change: FileResourceChange) {
+    await this.ledger?.recordAttachment(tx, change);
+  }
 
   async authorizeAndLock(tx: Prisma.TransactionClient, actor: FileActor, resource: FileResourceRef, action: FileResourceAction): Promise<FileResourceGrant> {
     if (resource.resourceType !== this.resourceType || !isUUID(resource.resourceId) || actor.accountType !== 'INTERNAL') workflowError('FILE_RESOURCE_DENIED', 403);

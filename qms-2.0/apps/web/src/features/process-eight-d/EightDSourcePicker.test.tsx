@@ -4,6 +4,12 @@ import type { components } from '@qms/contracts';
 import { LanguageProvider } from '../../i18n/Language';
 import { EightDSourcePicker } from './EightDSourcePicker';
 
+it('never labels a missing description with the source identifier', () => {
+  const report = { organizationId: 'org', problemId: 'problem', version: 1, sources: [{ defectId: 'private-id', primary: true, snapshot: {} }] } as unknown as components['schemas']['ProcessEightDReportDto'];
+  render(<LanguageProvider><EightDSourcePicker report={report} read={vi.fn()} disabled={false} onChange={vi.fn()} /></LanguageProvider>);
+  expect(screen.getByRole('radio', { name: '主来源 来源描述未记录' })).toBeChecked();
+});
+
 it('searches only on submission and keeps selected process sources without version labels', async () => {
   const report = { organizationId: 'org', problemId: 'problem', version: 1, sources: [{ defectId: 'current', primary: true, snapshot: { description: '既有来源' } }] } as unknown as components['schemas']['ProcessEightDReportDto'];
   const read = vi.fn().mockResolvedValueOnce({ items: [{ id: 'candidate', description: '台账划伤', traceCode: 'TRACE-1', version: 6 }], total: 21 })

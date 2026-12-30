@@ -125,10 +125,11 @@ export function useLedgerStickyLayout(rootRef: RefObject<HTMLDivElement | null>,
         if (body.getAttribute('tabindex') !== '0') body.tabIndex = 0;
       } else if (body?.hasAttribute('tabindex')) body.removeAttribute('tabindex');
       if (horizontalScroll) {
-        const overflowing = horizontalOverflow > 0;
+        const overflowing = body !== null && body.clientWidth > 0 && horizontalOverflow > 0;
         horizontalScroll.hidden = !overflowing;
         root.toggleAttribute('data-ledger-horizontal-overflow', overflowing);
         if (overflowing) {
+          horizontalScroll.style.setProperty('--qms-ledger-thumb-width', `${100 * body.clientWidth / body.scrollWidth}%`);
           if (horizontalScroll.max !== String(horizontalOverflow)) horizontalScroll.max = String(horizontalOverflow);
           syncHorizontalScroll();
           positionHorizontalScroll();
@@ -189,5 +190,5 @@ export function useLedgerStickyLayout(rootRef: RefObject<HTMLDivElement | null>,
       root.style.removeProperty('--qms-ledger-header-top');
       root.style.removeProperty('--qms-ledger-stack-height');
     };
-  }, [rootRef, enabled, hasActionBar, showHeader]);
+  }, [rootRef, enabled, hasActionBar, showHeader, pinnedHorizontalScroll]);
 }

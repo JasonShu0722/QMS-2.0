@@ -1,5 +1,6 @@
 import { Prisma } from '../../generated/prisma/client.js';
 import { assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
+import { lockProblemWorkflow, readProblemWorkflowRevision } from '../../common/problem-workflow/problem-workflow-access.js';
 import { effectivePositionAssignmentWhere } from '../../common/security/effective-role-grants.js';
 import type { MaterialMasterService } from '../material-master/material-master.service.js';
 import type { AuditLogService } from '../audit-log/audit-log.service.js';
@@ -92,13 +93,20 @@ export async function factPage<F extends object>(tx: AdminTransaction, resource:
   return { rows, page: query.page, pageSize: query.pageSize, total: Number(count) };
 }
 
-export async function snapshotFact(tx: AdminTransaction, resource: FactResource, row: FactRow<object>, actor: AdminActor, snapshot: object) {
+export async function snapshotFact(tx: AdminTransaction, resource: BatchResource, row: Pick<FactRow, 'id' | 'owner_organization_id' | 'version'>, actor: AdminActor, snapshot: object) {
   await tx.$executeRaw`INSERT INTO supplier_incoming_fact_revisions (resource_type, resource_id, owner_organization_id, version, snapshot, actor_id)
     VALUES (${resource}, ${row.id}::uuid, ${row.owner_organization_id}::uuid, ${row.version}, ${JSON.stringify(snapshot)}::jsonb, ${actor.id}::uuid)`;
 }
 
 export function factIdentity(row: FactRow<object>) {
   return { id: row.id, organizationId: row.owner_organization_id, version: row.version, createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString() };
+}
+
+export async function incomingSqeAssignment(tx: AdminTransaction, organizationId: string): Promise<Prisma.UserPositionWhereInput> {
+  await lockProblemWorkflow(tx, organizationId, 'BUSINESS_PEOPLE', true);
+  const configured = (await readProblemWorkflowRevision(tx, organizationId, 'BUSINESS_PEOPLE')).stages.SQE ?? [];
+  return { organizationId, ...(configured.length ? { positionId: { in: configured } } : {}),
+    AND: [effectivePositionAssignmentWhere(), { position: { departmentId: { not: null } } }] };
 }
 
 export async function assertReviewer(tx: AdminTransaction, organizationId: string, userId: string) {

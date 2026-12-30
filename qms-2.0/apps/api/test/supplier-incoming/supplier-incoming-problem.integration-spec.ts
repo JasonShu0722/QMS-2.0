@@ -203,6 +203,10 @@ describe('IQC NG to supplier problem draft', () => {
     await write('put', `defects/${fact.id}`, { expectedVersion: 1, defectQuantity: 3 }).expect(409);
     const revised = await write('put', `defects/${fact.id}`, { expectedVersion: 2, defectQuantity: 3 }).expect(200);
     expect(revised.body).toMatchObject({ status: 'SUBMITTED', version: 3, defectQuantity: 3, source: fact.source });
+    const history = (await request(app.getHttpServer()).get(api + '/defects/' + fact.id).set('Cookie', cookie).expect(200)).body.updateRecords;
+    expect(history).toHaveLength(3);
+    expect(history[0].content).toContain('实际不良数量');
+    expect(history[1].content).toContain('状态：草稿 → 已提交');
     const page = await request(app.getHttpServer()).get(`${api}/defects`).query({ oaNumber: 'OA-B247' }).set('Cookie', cookie).expect(200);
     expect(page.body).toMatchObject({ total: 1, items: [{ id: fact.id }] });
     expect(await prisma.outboxEvent.count({ where: { aggregateId: fact.id } })).toBe(0);
@@ -218,6 +222,10 @@ describe('IQC NG to supplier problem draft', () => {
     const inspection = (await write('put', `inspections/${draft.id}/complete`, { expectedVersion: draft.version + 1, conclusion: 'NG' }).expect(200)).body;
     const defect = (await write('post', 'defects', { source: { type: 'IQC', id: inspection.id, version: inspection.version } }).expect(201)).body;
     expect(defect.source.evidenceFileIds).toEqual([recorded]);
+    const inspectionDetail = (await request(app.getHttpServer()).get(api + '/inspections/' + inspection.id).set('Cookie', cookie).expect(200)).body;
+    expect(inspectionDetail.updateRecords[0].content).toContain('检验结论：待判定 → 不合格');
+    expect(inspectionDetail.updateRecords[1].attachments).toEqual([{ added: true, name: expect.any(String), fileId: recorded }]);
+    expect(JSON.stringify(inspectionDetail.updateRecords)).not.toContain(unused);
     await write('post', 'inspections/bulk-delete', { items: [{ id: inspection.id, expectedVersion: inspection.version }] }).expect(201);
     await request(app.getHttpServer()).get(`${api}/inspections/${inspection.id}`).set('Cookie', cookie).expect(404);
     expect((await request(app.getHttpServer()).get(`${api}/defects/${defect.id}`).set('Cookie', cookie).expect(200)).body.source).toEqual(defect.source);
@@ -289,6 +297,8 @@ describe('IQC NG to supplier problem draft', () => {
     const refreshed = (await write('put', `${path}/source-refresh`, command, cookie, key).expect(200)).body;
     expect(refreshed).toMatchObject({ version: 3, defectDescription: '来料不良', source: { id: sourceId, version: 2, snapshot: { correction_reason: '复测确认' } } });
     expect((await write('put', `${path}/source-refresh`, command, cookie, key).expect(200)).body).toEqual(refreshed);
+    const inspectionHistory = (await request(app.getHttpServer()).get(api + '/inspections/' + sourceId).set('Cookie', cookie).expect(200)).body.updateRecords;
+    expect(inspectionHistory[0].content).toContain('更正原因：复测确认');
     const [original] = await prisma.$queryRaw<{ snapshot: object }[]>`SELECT snapshot FROM supplier_incoming_fact_revisions
       WHERE resource_type = 'supplier-incoming-defect' AND resource_id = ${created.id}::uuid AND version = 2`;
     expect(original.snapshot).toEqual(submitted);

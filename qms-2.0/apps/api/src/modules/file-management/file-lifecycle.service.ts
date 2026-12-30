@@ -151,6 +151,21 @@ export class FileLifecycleService {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
+  async readHistoryFiles(tx: Prisma.TransactionClient, actor: FileActor, resource: FileResourceRef, ids: string[]) {
+    const records = new Map<string, { originalName: string; downloadable: boolean }>();
+    if (!ids.length) return records;
+    const grant = await this.access(tx, actor, resource, 'read');
+    const readable = grant.readableFileIds && new Set(grant.readableFileIds);
+    const allowed = [...new Set(ids.filter(id => isUUID(id) && (!readable || readable.has(id))))];
+    const files = await tx.fileObject.findMany({ where: {
+      organizationId: grant.organizationId, resourceType: resource.resourceType, resourceId: resource.resourceId, id: { in: allowed },
+    } });
+    const current = await this.resources.authorizeAndLock(tx, actor, resource, 'read');
+    this.assertSameGrant(grant, current, 'read');
+    for (const file of files) records.set(file.id, { originalName: file.originalName, downloadable: !file.deletedAt && this.isAvailable(file) });
+    return records;
+  }
+
   async readEvidence(tx: Prisma.TransactionClient, actor: FileActor, groups: { resource: FileResourceRef; fileIds: string[] }[]): Promise<FileEvidenceDto[]> {
     const ids = groups.flatMap((group) => group.fileIds);
     const resourceKey = (resource: FileResourceRef) => `${resource.resourceType}:${resource.resourceId}`;
@@ -395,6 +410,6 @@ export class FileLifecycleService {
 
   private recordResourceChange(tx: Prisma.TransactionClient, actor: FileActor, file: FileObject, action: 'added' | 'removed', traceId: string) {
     return this.resources.recordChange(tx, { resource: { resourceType: file.resourceType!, resourceId: file.resourceId! }, organizationId: file.organizationId,
-      actorUserId: actor.id, action, traceId });
+      actorUserId: actor.id, action, traceId, file: { id: file.id, originalName: file.originalName } });
   }
 }

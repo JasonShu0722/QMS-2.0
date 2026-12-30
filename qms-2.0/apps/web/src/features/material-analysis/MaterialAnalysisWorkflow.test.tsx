@@ -44,6 +44,7 @@ it('allows requesting another analysis without entering additional facts', async
   const create = screen.getByRole('button', { name: '再次发起物料解析' });
   await waitFor(() => expect(create).toBeEnabled());
   fireEvent.click(create);
+  fireEvent.click(await screen.findByRole('button', { name: '确认发起' }));
   await waitFor(() => {
     const request = vi.mocked(apiRequest).mock.calls.find(([path]) => path === endpoint)?.[1];
     expect(request?.method).toBe('POST');
@@ -72,6 +73,7 @@ it('creates a pending analysis from a saved customer material without supplier o
     expect(create).not.toHaveClass('ant-btn-loading');
   });
   fireEvent.click(create);
+  fireEvent.click(await screen.findByRole('button', { name: '确认发起' }));
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path, options]) => path === endpoint && options?.method === 'POST')).toBe(true));
   const request = vi.mocked(apiRequest).mock.calls.find(([path, options]) => path === endpoint && options?.method === 'POST');
   expect(JSON.parse(String(request?.[1]?.body))).toEqual({ sourceDomain: 'CUSTOMER', sourceId, materialId: previousId, organizationId, sourceVersion: 3 });
@@ -104,6 +106,7 @@ it('submits only the selected process material directly from its row', async () 
     expect(create).not.toHaveClass('ant-btn-loading');
   });
   fireEvent.click(create);
+  fireEvent.click(await screen.findByRole('button', { name: '确认发起' }));
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path, options]) => path === endpoint &&
     options?.method === 'POST' && JSON.parse(String(options.body)).materialId === 'second')).toBe(true));
   await waitFor(() => expect(screen.getByLabelText('解析跳转目标')).toHaveTextContent(/\/app\/material-analysis\?.*id=next-analysis/));
@@ -141,18 +144,18 @@ it('directly assigns a pending analysis and renders known and unknown history in
     events: [{ id: 'event1', action: 'CREATE', createdAt: '2026-12-23T21:40:00.000Z', actorName: '登记人员' }, { id: 'event2', action: 'NEW_ACTION', createdAt: '2026-12-23T21:41:00.000Z' }] };
   vi.mocked(apiRequest).mockImplementation(async (path, options) => {
     if (path.startsWith(endpoint + '/' + previousId)) return options?.method === 'PATCH' ? { ...detail, assigneeUserId: 'sqe' } : detail;
-    if (path.startsWith(endpoint + '/assignees?')) return [{ id: engineerId, name: '跟进人员甲' }];
+    if (path.includes('business-people/candidates')) return {items: [{ userId: engineerId, name: '跟进人员甲', departments: [] }], total: 1};
     if (path.startsWith(endpoint + '?')) return { items: [detail], total: 1 };
     return { organizationId, permissions: ['material-analysis:requests:read', 'material-analysis:requests:assign'] };
   });
   render(<MemoryRouter initialEntries={['/app/material-analysis?id=' + previousId + '&organizationId=' + organizationId]}><LanguageProvider><ConfigProvider theme={{ token: { motion: false } }}>
     <MaterialAnalysisPage />
   </ConfigProvider></LanguageProvider></MemoryRouter>);
-  const updateToggle = await screen.findByRole('button', { name: '更新记录' });
+  const updateToggle = await screen.findByText('更新记录', { selector: 'button' });
   expect(updateToggle).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByRole('table', { name: '更新记录' })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('更新记录', {selector:'table'})).not.toBeInTheDocument();
   fireEvent.click(updateToggle);
-  const history = await screen.findByRole('table', { name: '更新记录' });
+  const history = await screen.findByLabelText('更新记录', {selector:'table'});
   expect(within(history).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['时间', '更新内容', '更新人']);
   const [, latest, first] = within(history).getAllByRole('row');
   expect(latest).toHaveTextContent('未知操作');
@@ -163,8 +166,8 @@ it('directly assigns a pending analysis and renders known and unknown history in
   expect(screen.queryByText(/NEW_ACTION|CREATE/)).not.toBeInTheDocument();
   expect(screen.getByText('FCT 不良')).toHaveAttribute('href', expect.stringContaining('defectId=' + sourceId));
   expect(screen.queryByText(/^认\s*领$|^受\s*理$/)).not.toBeInTheDocument();
-  fireEvent.click(await screen.findByText('配置跟进工程师', { selector: 'button span' }));
-  fireEvent.mouseDown(await screen.findByLabelText('跟进工程师', { selector: 'input' }));
+  fireEvent.click(await screen.findByText('配置责任 SQE', { selector: 'button span' }));
+  fireEvent.mouseDown(await screen.findByLabelText('责任 SQE', { selector: 'input' }));
   fireEvent.click(await screen.findByText('跟进人员甲'));
   fireEvent.click(screen.getByText(/^保\s*存$/, { selector: 'button span' }));
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(endpoint + '/' + previousId, expect.objectContaining({ method: 'PATCH',
@@ -184,9 +187,9 @@ it.each([true, false])('edits the request for the current actor with follow-up p
   </ConfigProvider></LanguageProvider></MemoryRouter>);
   const editor = await screen.findByText(handler ? '维护解析进度' : '补充资料', { selector: 'button span' });
   const detailRegion = within(document.querySelector<HTMLElement>('.material-analysis-detail')!);
-  expect(detailRegion.queryByLabelText('工况')).not.toBeInTheDocument();
+  expect(detailRegion.queryByLabelText('补充信息')).not.toBeInTheDocument();
   fireEvent.click(editor);
-  fireEvent.change(detailRegion.getByLabelText('工况'), { target: { value: '振动中' } });
+  fireEvent.change(detailRegion.getByLabelText('补充信息'), { target: { value: '振动中' } });
   if (handler) {
     fireEvent.mouseDown(detailRegion.getByLabelText('解析进度', { selector: 'input' }));
     fireEvent.click(await screen.findByText('解析中'));
@@ -208,10 +211,9 @@ it('reopens the applied progress filter from the toolbar and restores column foc
   </ConfigProvider></LanguageProvider></MemoryRouter>);
   await screen.findByText('MA-241');
   expect(screen.getByText('已逾期')).toBeVisible();
-  expect(screen.getByRole('columnheader', { name: '类型' })).toBeVisible();
-  expect(screen.getByRole('columnheader', { name: '物料编码' })).toBeVisible();
-  expect(screen.getByRole('columnheader', { name: '物料名称' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: '按供应商筛选' })).not.toBeInTheDocument();
+  const headers = within(container.querySelector('thead')!);
+  for (const name of ['类型', '物料编码', '物料名称']) expect(headers.getByText(name).closest('th')).toBeVisible();
+  expect(headers.queryByLabelText('按供应商筛选', { selector: 'button' })).not.toBeInTheDocument();
   const trigger = within(container.querySelector('thead')!).getByLabelText('按解析进度筛选', { selector: 'button' });
   fireEvent.click(trigger);
   const panel = await screen.findByLabelText('解析筛选', { selector: '[role="dialog"]' });

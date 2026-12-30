@@ -118,7 +118,7 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
   const people = {
     leader: { id: randomUUID(), roleId: randomUUID(), cookie: '', sessionId: '', permissions: ['process-quality:defects:read', 'process-quality:defects:write'] },
     pqc: { id: randomUUID(), roleId: randomUUID(), cookie: '', sessionId: '', permissions: ['process-quality:defects:read', 'process-quality:defects:write', 'process-quality:defects:close'] },
-    sqe: { id: randomUUID(), roleId: randomUUID(), cookie: '', sessionId: '', permissions: ['process-quality:defects:read', 'process-quality:materials:review'] },
+    sqe: { id: randomUUID(), roleId: randomUUID(), cookie: '', sessionId: '', permissions: ['process-quality:defects:read'] },
     otherSqe: { id: randomUUID(), roleId: randomUUID(), cookie: '', sessionId: '', permissions: ['process-quality:defects:read', 'process-quality:materials:review'] },
   };
   let profileId: string;
@@ -180,6 +180,64 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
   function maintain(who: keyof typeof people, board: string, sources: { defectId: string; expectedVersion: number; fields: object; compareOnly?: boolean }[], key?: string) {
     return send(who, 'patch', 'defects/bulk-maintenance', { organizationId, board, sources }, key);
   }
+
+  it('aligns existing active SQEs by organization, source and material without rewriting historical people', async () => {
+    const sql = readFileSync(new URL('../../prisma/migrations/20261230161500_align_material_sqe/migration.sql', import.meta.url), 'utf8');
+    const defect = await create({ materials: [people.sqe.id, people.sqe.id, people.leader.id, null, null].map((sqeUserId, index) => ({
+      materialCode: 'ALIGN-' + index, sqeUserId,
+    })) });
+    const ids = defect.materials.map(material => material.id);
+    const rollback = new Error('rollback SQE alignment fixture');
+    await expect(prisma.$transaction(async tx => {
+      for (const code of ['material-analysis:requests:read', 'material-analysis:requests:handle']) {
+        const permission = await tx.permission.findUniqueOrThrow({ where: { code } });
+        await tx.rolePermission.createMany({ data: [people.sqe, people.otherSqe].map(({ roleId }) => ({ roleId, permissionId: permission.id })) });
+      }
+      await tx.user.update({ where: { id: people.otherSqe.id }, data: { fullName: '来料工程师' } });
+      await tx.$executeRaw`UPDATE process_defect_material_items SET verification = 'NEGOTIATED', verified_by_id = ${people.sqe.id}::uuid,
+        verified_at = now() WHERE id = ${ids[0]}::uuid`;
+      const createComplaint = () => tx.customerQualityComplaint.create({ data: { organizationId, complaintNumber: randomUUID(),
+        createdById: people.leader.id, updatedById: people.leader.id, ledgerStatus: 'FOLLOWING' } });
+      const complaint = await createComplaint();
+      const deletedComplaint = await createComplaint();
+      const materials = [{ id: ids[1], notes: '保留' }, { id: ids[0], materialCode: '客户物料' }];
+      await tx.$executeRaw`UPDATE customer_quality_complaints SET ledger_maintenance = ${JSON.stringify({ materials, faOpen: true })}::jsonb
+        WHERE id IN (${complaint.id}::uuid, ${deletedComplaint.id}::uuid)`;
+      await tx.$executeRaw`UPDATE customer_quality_complaints SET deleted_at = now() WHERE id = ${deletedComplaint.id}::uuid`;
+      const analysis = (index: number, assigneeUserId: string | null, overrides: { sourceDomain?: string; sourceId?: string;
+        status?: string; organizationId?: string; deletedAt?: Date } = {}) => tx.materialAnalysis.create({ data: {
+        organizationId, number: randomUUID(), sourceDomain: 'PROCESS', sourceId: defect.id, materialObjectId: ids[index]!, sourceVersion: 1,
+        sourceSnapshot: { original: true }, materialCode: 'PART', submittedById: people.leader.id, assigneeUserId, status: 'PENDING', ...overrides,
+      } });
+      const conflict = await analysis(0, people.otherSqe.id, { status: 'IN_ANALYSIS' });
+      const fallback = await analysis(1, null);
+      const denied = await analysis(2, null);
+      const finished = await analysis(0, people.sqe.id, { status: 'REJECTED' });
+      const foreign = await analysis(3, people.sqe.id, { organizationId: otherOrganizationId });
+      const deleted = await analysis(4, people.sqe.id, { deletedAt: new Date() });
+      await analysis(0, people.otherSqe.id, { sourceDomain: 'CUSTOMER', sourceId: complaint.id });
+      const deletedSource = await analysis(0, people.otherSqe.id, { sourceDomain: 'CUSTOMER', sourceId: deletedComplaint.id });
+      await tx.$executeRawUnsafe(sql);
+      await tx.$executeRawUnsafe(sql);
+      const current = (id: string) => tx.materialAnalysis.findUniqueOrThrow({ where: { id } });
+      expect(await current(conflict.id)).toMatchObject({ version: 2, sourceSnapshot: { original: true }, assigneeUserId: people.otherSqe.id,
+        details: { sqeAlignment: { sourceSqeId: people.sqe.id, assigneeUserId: people.otherSqe.id, resolvedSqeId: people.otherSqe.id } } });
+      expect(await current(fallback.id)).toMatchObject({ version: 2, assigneeUserId: people.sqe.id });
+      for (const row of [denied, finished, foreign, deleted, deletedSource]) expect(await current(row.id)).toEqual(row);
+      expect(await tx.$queryRaw`SELECT version, ledger_maintenance FROM customer_quality_complaints WHERE id = ${deletedComplaint.id}::uuid`)
+        .toEqual([{ version: deletedComplaint.version, ledger_maintenance: { faOpen: true, materials } }]);
+      const rows = await tx.$queryRaw<{ sqe_user_id: string | null; verified_by_id: string | null }[]>`SELECT sqe_user_id, verified_by_id
+        FROM process_defect_material_items WHERE defect_id = ${defect.id}::uuid ORDER BY position`;
+      expect(rows.map(row => row.sqe_user_id)).toEqual([people.otherSqe.id, people.sqe.id, people.leader.id, null, null]);
+      expect(rows[0]?.verified_by_id).toBe(people.sqe.id);
+      expect(await tx.processDefect.findUniqueOrThrow({ where: { id: defect.id } })).toMatchObject({ version: defect.version + 1 });
+      expect(await tx.$queryRaw`SELECT version, ledger_maintenance FROM customer_quality_complaints WHERE id = ${complaint.id}::uuid`)
+        .toEqual([{ version: 2, ledger_maintenance: { faOpen: true, materials: [materials[0], {
+          ...materials[1], responsibleSqeId: people.otherSqe.id, responsibleSqeName: '来料工程师',
+        }] } }]);
+      throw rollback;
+    })).rejects.toBe(rollback);
+  });
 
   it('loads a lighter ledger page without changing filters, versions or detail history', async () => {
     const batchCode = `SUMMARY-${randomUUID()}`;
@@ -348,9 +406,9 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
     await maintain('leader', 'ANALYSIS', sources.map(source => ({ ...source, expectedVersion: source.expectedVersion + 1 }))).expect(200);
     await send('leader', 'put', `defects/${manual.id}`, { expectedVersion: manual.version + 2, description: '修订不良事实' }).expect(200);
 
-    const analysis = { id: expect.any(String), occurredAt: expect.any(String), content: '更新分析进度', actorName: '制程测试员' };
+    const analysis = { id: expect.any(String), occurredAt: expect.any(String), summary: '更新分析进度', content: '分析进度  — → 已完成工序排查', actorName: '制程测试员' };
     expect((await read(manual.id).expect(200)).body.updateRecords).toEqual([
-      { id: expect.any(String), occurredAt: expect.any(String), content: '更新不良描述', actorName: '制程测试员' }, analysis,
+      { id: expect.any(String), occurredAt: expect.any(String), summary: '更新不良描述', content: expect.stringContaining(' → 修订不良事实'), actorName: '制程测试员' }, analysis,
     ]);
     expect((await read(imported.id).expect(200)).body.updateRecords).toEqual([analysis]);
   });
@@ -538,6 +596,8 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
     const record = await create({ responsibilityCategory: 'PROCESS', materials: [{ materialCode: 'M-A', supplierProfileId: profileId, sqeUserId: people.sqe.id }, { materialCode: 'M-B', supplierProfileId: profileId, sqeUserId: people.otherSqe.id }] });
     const materialId = record.materials[0]!.id;
     const path = `defects/${record.id}/materials/${materialId}/verification`;
+    const assigned = () => ledger.listAssignedMaterialReviews({ ...actor(), id: people.sqe.id, sessionId: people.sqe.sessionId });
+    expect((await assigned()).filter(item => item.defectId === record.id)).toEqual([{ id: materialId, defectId: record.id, materialCode: 'M-A' }]);
     const taskCount = await prisma.workflowTask.count({ where: { organizationId } });
     const outboxCount = await prisma.outboxEvent.count({ where: { payload: { path: ['organizationId'], equals: organizationId } } });
     const notificationCount = await prisma.notification.count({ where: { organizationId } });
@@ -555,18 +615,35 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
       expectedVersion += 1;
     }
     expect(current.materials[0]?.verificationHistory).toHaveLength(4);
+    expect((await assigned()).some(item => item.defectId === record.id)).toBe(false);
     expect(await prisma.workflowTask.count({ where: { organizationId } })).toBe(taskCount);
     expect(await prisma.outboxEvent.count({ where: { payload: { path: ['organizationId'], equals: organizationId } } })).toBe(outboxCount);
     expect(await prisma.notification.count({ where: { organizationId } })).toBe(notificationCount);
     const removed = (await send('leader', 'put', `defects/${record.id}`, { expectedVersion, materials: [editable(current.materials[1]!)] }).expect(200)).body;
     expect(removed.materialVerificationHistory).toHaveLength(4);
     expect(removed.materialVerificationHistory[0].materialSnapshot).toMatchObject({ id: materialId, materialCode: 'M-A', sqeUserId: people.sqe.id });
-    const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'process-quality:materials:review' } });
+    const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'process-quality:defects:read' } });
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: people.sqe.roleId, permissionId: permission.id } } });
     await send('sqe', 'put', path, { expectedVersion: expectedVersion - 1, verification: 'RETURN_ANALYSIS', verificationNotes: 'SQE RETURN_ANALYSIS' }, lastKey).expect(403);
     const options = await request(app.getHttpServer()).get('/api/v1/process-quality/defects/material-sqes').set('Cookie', people.leader.cookie).expect(200);
-    expect(options.body.items.some((item: { id: string }) => item.id === people.sqe.id)).toBe(false);
+    expect(options.body.items.some((item: { id: string }) => item.id === people.sqe.id)).toBe(true);
     await prisma.rolePermission.create({ data: { roleId: people.sqe.roleId, permissionId: permission.id } });
+  });
+
+  it('keeps PCBA confirmation on the edited line and resets it after trace changes', async () => {
+    const record = await create();
+    await prisma.processDefect.update({ where: { id: record.id }, data: { operationSector: '装配', traceCode: 'ASSEMBLY-1' } });
+    const apply = async (expectedVersion: number, materials: object[]) => (await maintain('leader', 'RESPONSIBILITY', [{ defectId: record.id, expectedVersion, fields: { materials } }]).expect(200)).body.items[0] as ProcessDefectDto;
+    const added = await apply(record.version, [{ materialCode: 'PART', failureLocation: 'R1' }, { materialCode: 'PART', failureQuantity: 3 }]);
+    expect(added.materials).toMatchObject([{ pcbaNumber: 'ASSEMBLY-1', failureQuantity: 1, failureLocation: 'R1' }, { pcbaNumber: 'ASSEMBLY-1', failureQuantity: 3 }]);
+    const verified = await apply(added.version, [{ id: added.materials[0]!.id, pcbaConfirmed: true }]);
+    expect(verified.materials).toMatchObject([{ pcbaConfirmed: true }, { pcbaConfirmed: false }]);
+    const updated = await apply(verified.version, [{ id: added.materials[0]!.id, notes: '工况' }]);
+    expect(updated.materials[0]).toMatchObject({ pcbaConfirmed: true, verification: 'UNREVIEWED' });
+    const changed = await send('leader', 'put', 'defects/' + record.id, { expectedVersion: updated.version, traceCode: 'ASSEMBLY-2' }).expect(200);
+    expect(changed.body.materials[0]).toMatchObject({ pcbaNumber: 'ASSEMBLY-1', pcbaConfirmed: false });
+    const detail = (await read(record.id).expect(200)).body;
+    expect(detail.updateRecords[0].content).toContain('已核对 → 未核对');
   });
 
   it('accepts an uppercase materialId URL and keeps review history and audit idempotent', async () => {
@@ -705,7 +782,7 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
     expect(known.materialVerificationHistory[1].materialSnapshot).toMatchObject({ materialCode: 'M-B', materialName: null });
   });
 
-  it('lists marker-only internal material reviewers consistently with assignment eligibility and removes revoked candidates', async () => {
+  it('offers eligible internal SQEs without requiring administrator or review grants and excludes disabled staff', async () => {
     const search = `marker-sqe-${randomUUID()}`;
     const marker = await prisma.permission.findUniqueOrThrow({ where: { code: 'platform:admin' } });
     const candidates = await Promise.all([
@@ -725,6 +802,8 @@ describe('N3 manual process ledger: real PostgreSQL and protected HTTP', () => {
       const record = await create({ materials: [{ materialCode: 'MARKER-CANDIDATE', supplierProfileId: profileId, sqeUserId: candidates[0]!.user.id }] });
       expect(record.materials[0]!.sqeUserId).toBe(candidates[0]!.user.id);
       await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: candidates[0]!.role.id, permissionId: marker.id } } });
+      expect(await ledger.materialSqes(actor(), { page: 1, pageSize: 1, search })).toMatchObject({ total: 1 });
+      await prisma.user.update({ where: { id: candidates[0]!.user.id }, data: { status: 'DISABLED' } });
       expect(await ledger.materialSqes(actor(), { page: 1, pageSize: 1, search })).toMatchObject({ items: [], total: 0 });
       await send('leader', 'post', 'defects', { occurredAt: '2026-11-16T00:30:00Z', factoryCode: 'FACTORY_1', productCode: 'N3-PRODUCT', traceCode: randomUUID(), description: '撤销权限校验', materials: [{ materialCode: 'REVOKED-MARKER', supplierProfileId: profileId, sqeUserId: candidates[0]!.user.id }] }).expect(400);
     } finally {

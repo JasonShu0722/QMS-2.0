@@ -25,6 +25,7 @@ const kinds = {
   NEW_PRODUCT_EIGHT_D: ['新品8D', 'New product 8D'],
   SUPPLIER_EIGHT_D: ['供应商8D', 'Supplier 8D'],
   KEY_MATERIAL_REVIEW: ['重点物料核对', 'Key material review'],
+  PROCESS_MATERIAL_REVIEW: ['制程物料复核', 'Process material review'],
   MATERIAL_ANALYSIS: ['物料解析', 'Material analysis'],
   CLOSURE: ['关闭审核', 'Closure review'],
   WORKFLOW: ['通用流程', 'Workflow'],
@@ -33,6 +34,7 @@ const kinds = {
 const statuses = { PENDING: '待处理', IN_PROGRESS: '处理中', OVERDUE: '已逾期', FAILED: '失败' } satisfies Record<Task['status'], string>;
 const stages: Partial<Record<string, [string, string]>> = {
   KEY_MATERIAL_REVIEW: ['待核对', 'Awaiting review'],
+  PROCESS_MATERIAL_REVIEW: ['待复核', 'Awaiting review'],
   MATERIAL_ANALYSIS_PENDING: ['待解析', 'Awaiting analysis'],
   MATERIAL_ANALYSIS_HANDLE: ['解析中', 'In analysis'],
   ANALYSIS: ['分析计划', 'Analysis plan'], SUBMISSION: ['完整提交计划', 'Submission plan'], CLOSURE: ['关闭计划', 'Closure plan'],

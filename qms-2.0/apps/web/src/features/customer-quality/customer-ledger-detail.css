@@ -1,3 +1,6 @@
+.customer-material { min-width: 0; border: 1px solid var(--qms-border); border-radius: 6px; }
+.customer-material > summary { padding: 8px 12px; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.customer-material > summary:focus-visible { outline: 2px solid var(--qms-accent); outline-offset: 2px; }
 .customer-ledger-detail {
   --qms-detail-label-width: min(9em, 46%);
 }

@@ -1,3 +1,4 @@
+import { PcbaCheck } from '../process-quality/ProcessPcba';
 import type { components } from '@qms/contracts';
 import { Alert, Button, ConfigProvider, Drawer, Form, Input, InputNumber, Modal, Popover, Select, Space, Spin, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -9,6 +10,7 @@ import { LedgerRefreshAction } from '../../ui/ledger';
 import { DetailUpdateHistory } from '../../ui/DetailUpdateHistory';
 import { ledgerSelectionColumn } from '../../ui/ledger/SelectionColumn';
 import { LedgerFilterCondition, LedgerFilterHeader, LedgerFilterPanel, LedgerFilterPopover } from '../../ui/ledger/FilterPopover';
+import { BusinessPersonSelect } from '../../ui/BusinessPersonSelect';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { sessionSignalVersion, subscribeSessionSignals } from '../auth/session-invalidation';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
@@ -47,7 +49,7 @@ const filterFields = [
   ['number', '解析编号', '包含'], ['sourceLabel', '来源编号', '包含'], ['materialCode', '物料编码', '包含'],
   ['materialName', '物料名称', '包含'], ['materialBatch', '物料批次', '包含'],
   ['sourceDomain', '类型', '等于'], ['supplierName', '供应商', '包含'], ['supplierId', '供应商档案', '等于'],
-  ['manufacturer', '原厂', '包含'], ['manufacturerPresence', '原厂填写状态', '等于'], ['assigneeName', '跟进工程师', '包含'], ['status', '进度', '等于'],
+  ['manufacturer', '原厂', '包含'], ['manufacturerPresence', '原厂填写状态', '等于'], ['assigneeName', '责任 SQE', '包含'], ['status', '进度', '等于'],
   ['logistics', '样品', '等于'], ['dueFrom', '计划完成起始日', '不早于'], ['dueTo', '计划完成结束日', '不晚于'],
   ['completedFrom', '实际完成起始日', '不早于'], ['completedTo', '实际完成结束日', '不晚于'],
   ['updatedFrom', '最近更新起始日', '不早于'], ['updatedTo', '最近更新结束日', '不晚于'],
@@ -316,7 +318,7 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
     description={batchFeedback.failed.length ? <>{!!batchFeedback.skipped && <p>{batchResult}</p>}<ul>{batchFeedback.failed.map(failure => <li key={failure}>{failure}</li>)}</ul></> : undefined} /> : null;
   return <>
     {!batchTarget && batchFeedbackView}
-    <div ref={ledgerRegion}><IncomingTable<Row> read={ledger} ledgerId="material-analysis" organizationId={organization} requiredColumnKeys={['number']} insertNewColumnsBefore={[[ 'materialName', 'materialBatch', true ], ['manufacturer', 'assigneeName', true]]}
+    <div ref={ledgerRegion}><IncomingTable<Row> read={ledger} ledgerId="material-analysis" organizationId={organization} requiredColumnKeys={['number']} insertNewColumnsBefore={[[ 'materialName', 'materialBatch', true ], ['manufacturer', 'assigneeName', true], ['assigneeName', 'analysisUserName', true]]}
       empty={applied.size ? '没有符合条件的解析单' : '暂无解析单'}
       toolbarContent={<Space wrap>
         <Select aria-label="解析视图" options={views} value={view} onChange={value => requestLeave(() => { setView(value); ledger.resetPage(); })} />
@@ -336,7 +338,8 @@ function MaterialAnalysisLedger({ scope }: { scope: ReturnType<typeof useIncomin
         { key: 'materialBatch', ...filterHeader('materialBatch', '物料批次'), width: 125, render: (_, row) => row.materialBatch || '—', ellipsis: true },
         { key: 'supplierName', ...filterHeader('supplierName', '供应商'), width: 185, render: (_, row) => row.supplierName || '—', ellipsis: true },
         { key: 'manufacturer', ...filterHeader('manufacturer', '原厂'), width: 155, render: (_, row) => row.manufacturer || '—', ellipsis: true },
-        { key: 'assigneeName', ...filterHeader('assigneeName', '跟进工程师'), width: 145, render: (_, row) => row.assigneeName ?? (row.assigneeUserId ? '姓名不可用' : '未指派') },
+        { key: 'analysisUserName', title: 'FAE 解析人员', width: 148, render: (_, row) => row.analysisUserName || '—' },
+        { key: 'assigneeName', ...filterHeader('assigneeName', '责任 SQE'), width: 145, render: (_, row) => row.assigneeName ?? (row.assigneeUserId ? '姓名不可用' : '未指派') },
         { key: 'status', ...filterHeader('status', '进度'), width: 118, render: (_, row) => <Tag color={row.overdue ? 'error' : undefined}>{materialAnalysisStatusLabel(row.status)}</Tag> },
         { key: 'dueOn', ...filterHeader('dueOn', '计划完成日期'), width: 155, render: (_, row) => <Space wrap>{row.dueOn ?? '—'}{row.overdue && <Tag color="error">已逾期</Tag>}</Space> },
         { key: 'completedAt', ...filterHeader('completedAt', '实际完成日期'), width: 145, render: (_, row) => row.completedAt ? incomingCalendarLabel(row.completedAt) : '—' },
@@ -380,6 +383,7 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
   const [editing, setEditing] = useState(false);
   const [evidenceRevision, setEvidenceRevision] = useState(0);
   const [dirty, setDirty] = useState(false);
+  const [editingBasic, setEditingBasic] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [confirming, setConfirming] = useState<RecordAction>();
   const [reason, setReason] = useState('');
@@ -414,12 +418,20 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
     const handling = action === 'START' || action === 'UPDATE' || action === 'COMPLETE';
     const editing = handling || action === 'SUPPLEMENT';
     const payload: Command = { organizationId: record.organizationId, action, expectedVersion: record.version, reason: fields.reason,
-      ...(editing ? { sampleQuantity: fields.sampleQuantity ?? null, operatingCondition: fields.operatingCondition, ...(record.manufacturerFromSource ? {} : { manufacturer: fields.manufacturer }), ...fileIds } : {}),
+      ...(editing ? { sampleQuantity: fields.sampleQuantity ?? null, ...((fields.operatingCondition?.trim() || '') !== (record.operatingCondition || '') ? { operatingCondition: fields.operatingCondition } : {}), ...(record.sourceDomain === 'INCOMING' && !record.manufacturerFromSource ? { manufacturer: fields.manufacturer } : {}), ...fileIds } : {}),
       ...(handling ? { dueOn: fields.dueOn || undefined, plan: fields.plan, shippedOn: fields.shippedOn || null, trackingNumber: fields.trackingNumber,
         receivedOn: fields.receivedOn || null, expectedResponseOn: fields.expectedResponseOn || null, interimSummary: fields.interimSummary } : {}),
       ...(action === 'COMPLETE' ? { conclusion: fields.conclusion, conclusionSummary: fields.conclusionSummary, noReportReason: fields.noReportReason } : {}),
-      ...(action === 'ASSIGN' ? { assigneeUserId: fields.assigneeUserId } : {}),
+      ...(action === 'ASSIGN' ? { assigneeUserId: fields.assigneeUserId, ...(record.sourceVersion ? { sourceVersion: record.sourceVersion, confirmMaterialSync: true } : {}) } : {}),
     };
+    if (editing && record.sourceVersion && fields.operatingCondition !== undefined && record.sourceDomain !== 'INCOMING' &&
+        (fields.operatingCondition?.trim() || '') !== (record.operatingCondition || '')) {
+      payload.sourceVersion = record.sourceVersion;
+      payload.confirmMaterialSync = true;
+      const confirm = await new Promise<boolean>(resolve => Modal.confirm({ title: '同步补充信息到原单？', content: record.sourceLabel,
+        okText: '确认同步', cancelText: '返回修改', onOk: () => resolve(true), onCancel: () => resolve(false) }));
+      if (!confirm) return;
+    }
     await mutation.run<Detail>(materialAnalysisApi + '/' + record.id, 'PATCH', payload, () => { setDirty(false); setAssigning(false); setEditing(false); setConfirming(undefined); onChanged(action); });
   }
   const closeEditor = () => requestLeave(() => {
@@ -437,19 +449,25 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
   return <div className="process-quality-detail-sections material-analysis-detail">
     {record.sourceChanged && <Alert showIcon type="warning" title="部分原台账关联信息不可用，缺失部分显示申请时的记录" />}
     {!assigning && !confirming && <IncomingError error={mutation.error} />}
-    <AnalysisSection title="基本信息" actions={record.allowedActions.includes('ASSIGN') ? <Button size="small" disabled={busy || editing} onClick={() => setAssigning(true)}>配置跟进工程师</Button> : undefined}>
+    {editingBasic && <MaterialBasicEditor record={record} onCancel={() => setEditingBasic(false)} onSaved={() => { setEditingBasic(false); onChanged('UPDATE'); }} />}
+    <AnalysisSection title="基本信息" actions={<Space wrap>
+      {record.canEditBasic && <Button size="small" disabled={busy || editing || assigning} onClick={() => setEditingBasic(true)}>编辑基本信息</Button>}
+      {record.allowedActions.includes('ASSIGN') ? <Button size="small" disabled={busy || editing} onClick={() => setAssigning(true)}>配置责任 SQE</Button> : null}</Space>}>
       <dl className="qms-detail-fields">
-        <AnalysisFact label="原单" wide>{record.sourceId && sourceLocation ? <Link to={incomingUrl(sourceLocation[0], record.organizationId, new URLSearchParams({ [sourceLocation[1]]: record.sourceId }))}>{record.sourceLabel ?? ('查看' + sourceName + '原单')}</Link> : '—'}</AnalysisFact>
+        <AnalysisFact label="原单" wide>{record.sourceId && sourceLocation ? <Link to={incomingUrl(sourceLocation[0], record.organizationId, new URLSearchParams({ [sourceLocation[1]]: record.sourceId, ...(record.materialId ? { materialId: record.materialId } : {}) }))}>{record.sourceLabel ?? ('查看' + sourceName + '原单')}</Link> : '—'}</AnalysisFact>
         <AnalysisFact label="类型"><Tag>{sourceTypes[record.sourceDomain] ?? '未知类型'}</Tag></AnalysisFact>
-        <AnalysisFact label="跟进工程师">{record.assigneeName ?? (record.assigneeUserId ? '姓名不可用' : '未指派')}</AnalysisFact>
+        <AnalysisFact label="责任 SQE">{record.assigneeName ?? (record.assigneeUserId ? '姓名不可用' : '未指派')}</AnalysisFact>
+        {record.sourceDomain === 'CUSTOMER' && <AnalysisFact label="FAE 解析人员">{record.analysisUserName || '—'}</AnalysisFact>}
+        {record.sourceDomain !== 'INCOMING' && <><AnalysisFact label="PCBA 编号">{record.pcbaNumber}</AnalysisFact>
+          <AnalysisFact label="失效位号">{record.failurePosition}</AnalysisFact><AnalysisFact label="失效数量">{record.failureQuantity}</AnalysisFact></>}
         <AnalysisFact label="物料编码">{record.materialCode}</AnalysisFact>
         <AnalysisFact label="物料名称">{record.materialName}</AnalysisFact>
         <AnalysisFact label="物料批次">{record.materialBatch}</AnalysisFact>
         <AnalysisFact label="供应商">{record.supplierName}</AnalysisFact>
-        {(!editable || record.manufacturerFromSource) && <AnalysisFact label="原厂">{record.manufacturer}</AnalysisFact>}
+        {(!editable || record.manufacturerFromSource || record.sourceDomain !== 'INCOMING') && <AnalysisFact label="原厂">{record.manufacturer}</AnalysisFact>}
         {!editable && <>
           <AnalysisFact label="样品数量">{record.sampleQuantity}</AnalysisFact>
-          <AnalysisFact label="工况" wide>{record.operatingCondition}</AnalysisFact>
+          <AnalysisFact label="补充信息" wide>{record.operatingCondition}</AnalysisFact>
         </>}
         <AnalysisFact label="失效描述" wide>{record.defectDescription || '—'}</AnalysisFact>
       </dl>
@@ -474,8 +492,8 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
       </dl>
       {editable && <Form<EditFields> form={form} className="material-analysis-editor" layout="vertical" initialValues={{ ...record, progress: record.status }} onValuesChange={() => setDirty(true)} disabled={busy}>
         <Form.Item name="sampleQuantity" label="样品数量"><InputNumber min={1} max={2147483647} precision={0} /></Form.Item>
-        {!record.manufacturerFromSource && <Form.Item name="manufacturer" label="原厂"><Input maxLength={240} /></Form.Item>}
-        <Form.Item name="operatingCondition" className="material-analysis-editor-wide" label="工况"><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
+        {record.sourceDomain === 'INCOMING' && !record.manufacturerFromSource && <Form.Item name="manufacturer" label="原厂"><Input maxLength={240} /></Form.Item>}
+        <Form.Item name="operatingCondition" className="material-analysis-editor-wide" label="补充信息"><Input.TextArea placeholder="如失效工况、单板用量、应用环境等" rows={2} maxLength={2000} /></Form.Item>
         {canUpdate && <>
         {(canStart || canComplete) && <Form.Item name="progress" label="解析进度">
           <Select options={[record.status, ...(canStart ? ['IN_ANALYSIS'] : []), ...(canComplete ? ['COMPLETED'] : [])].map(value => ({ value, label: materialAnalysisStatusLabel(value) }))} />
@@ -510,7 +528,11 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
     </AnalysisSection>
     <DetailUpdateHistory entries={[...record.events].sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.version - left.version).map(event => ({
       id: event.id, occurredAt: event.createdAt, actorName: event.actorName,
-      content: <>{materialAnalysisEventLabel(event.action)}{event.previousStatus && event.status && event.previousStatus !== event.status && <div>{materialAnalysisStatusLabel(event.previousStatus)} → {materialAnalysisStatusLabel(event.status)}</div>}
+      summary: event.synchronized && event.action === 'UPDATE' ? '更新基本信息并同步至原单' : materialAnalysisEventLabel(event.action),
+      content: <>{event.synchronized && record.sourceId && <div><Link to={incomingUrl(sourceLocation[0], record.organizationId,
+          new URLSearchParams({ [sourceLocation[1]]: record.sourceId, ...(record.materialId ? { materialId: record.materialId } : {}) }))}>{record.sourceLabel || '查看原单'}</Link></div>}
+        {event.files?.map((file, index) => <div key={index}>{file.label}　{file.fileId ? <AttachmentPanel variant="standard" resource={{ resourceType: file.resourceType, resourceId: record.id }} fileIds={[file.fileId]} readOnly /> : file.fileName}</div>)}
+        {event.details?.map((line, index) => <div key={index}>{line}</div>)}{event.previousStatus && event.status && event.previousStatus !== event.status && <div>{materialAnalysisStatusLabel(event.previousStatus)} → {materialAnalysisStatusLabel(event.status)}</div>}
         {event.reason && <div className="material-analysis-history-reason">{event.reason}</div>}</>,
     }))} />
     {assigning && <MaterialAnalysisAssignment record={record} busy={busy} error={mutation.error} onClose={() => setAssigning(false)} onAssign={assigneeUserId => void submit('ASSIGN', { assigneeUserId })} />}
@@ -527,23 +549,74 @@ function MaterialAnalysisDetail({ record, onChanged }: { record: Detail; onChang
   </div>;
 }
 
-function MaterialAnalysisAssignment({ record, busy, error, onClose, onAssign }: { record: Detail; busy: boolean; error: unknown; onClose: () => void; onAssign: (id: string) => void }) {
-  const [assignee, setAssignee] = useState<string>();
-  const [search, setSearch] = useState('');
-  const query = new URLSearchParams(search ? { search } : undefined);
-  const candidates = useIncomingRead<Schemas['MaterialAnalysisAssigneeDto'][]>(incomingUrl(materialAnalysisApi + '/assignees', record.organizationId, query), true);
-  const [chosen, setChosen] = useState<Schemas['MaterialAnalysisAssigneeDto']>();
-  useUnsavedChanges(!!assignee);
-  const options = [...new Map([...(chosen ? [chosen] : []), ...(candidates.data ?? [])].map(candidate => [candidate.id, candidate])).values()]
-    .map(candidate => ({ value: candidate.id, label: candidate.name }));
-  return <Modal open title="配置跟进工程师" okText="保存" cancelText="取消" confirmLoading={busy} closable={!busy} mask={{ closable: !busy }}
-    okButtonProps={{ disabled: !assignee || assignee === record.assigneeUserId }} onCancel={() => { if (!busy) onClose(); }} onOk={() => { if (assignee) onAssign(assignee); }}>
+function MaterialAnalysisAssignment({ record, busy, error, onClose, onAssign }: { record: Detail; busy: boolean; error: unknown; onClose: () => void; onAssign: (id: string | null) => void }) {
+  const [assignee, setAssignee] = useState<string | null>(record.assigneeUserId);
+  const [name, setName] = useState(record.assigneeName);
+  useUnsavedChanges(assignee !== record.assigneeUserId);
+  return <Modal open title="配置责任 SQE" okText="保存" cancelText="取消" confirmLoading={busy} closable={!busy} mask={{ closable: !busy }}
+    okButtonProps={{ disabled: assignee === record.assigneeUserId }} onCancel={() => { if (!busy) onClose(); }} onOk={() => { onAssign(assignee); }}>
     <IncomingError error={error} />
-    <IncomingError error={candidates.error} retry={candidates.reload} />
-    <Form layout="vertical"><Form.Item label="跟进工程师" htmlFor="material-analysis-follow-up-engineer">
-      <Select id="material-analysis-follow-up-engineer" value={assignee} disabled={busy} options={options} loading={candidates.loading}
-        placeholder="搜索工程师姓名" showSearch={{ filterOption: false, onSearch: value => setSearch(value.trim().slice(0, 100)) }}
-        onChange={value => { setAssignee(value); setChosen(candidates.data?.find(candidate => candidate.id === value) ?? chosen); setSearch(''); }} />
+    <Form layout="vertical"><Form.Item label="责任 SQE" htmlFor="analysis-sqe">
+      <BusinessPersonSelect id="analysis-sqe" role="SQE" organizationId={record.organizationId} value={assignee}
+        displayName={name} disabled={busy} onChange={(id, person) => { setAssignee(id); setName(person?.name ?? null); }} />
     </Form.Item></Form>
+    {record.sourceVersion && <p>保存后同步更新{record.sourceLabel}的责任 SQE，{record.assigneeName ?? '未指派'} → {name ?? '未指派'}。未完成的复核和解析待办随之调整。</p>}
+  </Modal>;
+}
+
+type BasicFields = Schemas['AnalysisSharedFieldsDto'];
+function MaterialBasicEditor({ record, onCancel, onSaved }: { record: Detail; onCancel: () => void; onSaved: () => void }) {
+  const mutation = useIncomingMutation();
+  const initial: BasicFields = { materialCode: record.materialCode ?? undefined, materialName: record.materialName,
+    materialBatch: record.materialBatch, supplierId: record.supplierId, manufacturer: record.manufacturer,
+    pcbaNumber: record.pcbaNumber, pcbaConfirmed: record.pcbaConfirmed, failureQuantity: record.failureQuantity ?? 1,
+    failurePosition: record.failurePosition, notes: record.operatingCondition };
+  const [draft, setDraft] = useState(initial);
+  const [confirming, setConfirming] = useState(false);
+  const [supplier, setSupplier] = useState('');
+  const process = record.sourceDomain === 'PROCESS';
+  const incoming = record.sourceDomain === 'INCOMING';
+  const labels: Record<keyof BasicFields, string> = { materialCode: '物料编码', materialName: '物料名称', supplierId: '供应商', manufacturer: '原厂',
+    materialBatch: '物料批次', pcbaNumber: 'PCBA 编号', failurePosition: '失效位号', failureQuantity: '失效数量', notes: '补充信息', pcbaConfirmed: '已核对编号' };
+  const changes = (Object.keys(initial) as (keyof BasicFields)[]).filter(key => (initial[key] ?? null) !== (draft[key] ?? null) || (process && key === 'pcbaConfirmed' && draft.pcbaNumber !== initial.pcbaNumber));
+  const reset = process && changes.some(k => ['materialCode','materialName','supplierId','materialBatch'].includes(k));
+  useUnsavedChanges(changes.length > 0);
+  const pcbaWarning = process && draft.pcbaNumber && !draft.pcbaConfirmed && (record.operationSector === '装配' && draft.pcbaNumber === record.traceCode
+    ? '当前带入的是装配追溯码，请修改为实际 PCBA 编号。若编号无误，可直接确认。' : record.operationSector === 'PCBA' && record.traceCode && record.traceCode !== draft.pcbaNumber ? 'PCBA 编号与制程追溯码不一致，请核对。' : '');
+  function field(key: keyof BasicFields, maxLength = 100) {
+    return <Form.Item label={labels[key]} htmlFor={'analysis-' + key}><Input id={'analysis-' + key} maxLength={maxLength} value={String(draft[key] ?? '')}
+      onChange={event => setDraft({ ...draft, [key]: event.target.value || null, ...(key === 'pcbaNumber' && process ? { pcbaConfirmed: false } : {}) })}
+      suffix={key === 'pcbaNumber' && pcbaWarning && <PcbaCheck message={pcbaWarning}
+        onConfirm={() => setDraft({ ...draft, pcbaConfirmed: true })} />} /></Form.Item>;
+  }
+  function save() {
+    if (!confirming) { setConfirming(true); return; }
+    if (!record.sourceVersion) return;
+    const payload: Schemas['MaterialBasicEditDto'] = { organizationId: record.organizationId, expectedVersion: record.version,
+      sourceVersion: record.sourceVersion, confirmMaterialSync: true, fields: Object.fromEntries(changes.map(key => [key, draft[key]])) };
+    void mutation.run<Detail>(materialAnalysisApi + '/' + record.id + '/basic', 'PATCH', payload, onSaved);
+  }
+  const display = (value: unknown) => value === true ? '是' : value === false ? '否' : String(value || '—');
+  return <Modal open title={confirming ? '确认同步到原单' : '编辑基本信息'} onOk={save} okText={confirming ? '确认同步' : '保存'}
+    cancelText={confirming ? '返回修改' : '取消'} confirmLoading={mutation.busy} mask={{ closable: false }} closable={!mutation.busy}
+    okButtonProps={{disabled: !changes.length || !draft.materialCode?.trim()}} onCancel={() => { if (!mutation.busy) { if (confirming) setConfirming(false); else onCancel(); } }}>
+    <IncomingError error={mutation.error} />
+    {confirming ? <Space orientation="vertical" style={{overflowWrap:'anywhere'}}>
+      <strong>{sourceNames[record.sourceDomain]} · {record.sourceLabel}</strong>
+      {changes.map(k => <div key={k}>{labels[k]}　{display(k === 'supplierId' ? record.supplierName : initial[k])} → {display(k === 'supplierId' ? supplier : draft[k])}</div>)}
+      {changes.includes('pcbaNumber') && record.sourceDomain === 'CUSTOMER' && record.pcbaNumber && <Alert type="warning" showIcon title={
+        (draft.pcbaNumber ? '同步更正' : '同步删除') + '原编号及全部对应引用，保留物料和解析单。涉及物料 ' + (record.affectedMaterials?.join('、') || record.materialCode) + (record.affectedNumbers?.length ? '，涉及解析单 ' + record.affectedNumbers.join('、') : '')} />}
+      {reset && <Alert type="warning" title="制程物料将重新进入未复核状态，原复核历史保留。" />}
+    </Space> : <Form layout="vertical" disabled={mutation.busy} className="material-analysis-editor">
+      {field('materialCode')}{!incoming && field('materialName',process ? 200 : 240)}{field('materialBatch',record.sourceDomain === 'CUSTOMER' ? 200 : 100)}
+      {record.canEditSupplier && <Form.Item label="供应商"><Space.Compact block><SupplierReferenceSelect value={draft.supplierId || undefined} placeholder="搜索供应商"
+        path={incomingUrl('/api/v1/supplier-incoming/reference-options',record.organizationId,new URLSearchParams({kind:'profiles'}))}
+        onChange={value => setDraft({ ...draft, supplierId: value })} onSelectOption={option => setSupplier(option.label)} />
+        <Button onClick={() => { setDraft({ ...draft,supplierId:null }); setSupplier(''); }}>清空</Button></Space.Compact></Form.Item>}
+      {!incoming && <>{field('manufacturer',240)}{field('pcbaNumber',200)}{field('failurePosition',process ? 100 : 200)}
+        <Form.Item label="失效数量"><InputNumber min={1} max={2147483647} precision={0} value={draft.failureQuantity} onChange={value => setDraft({ ...draft, failureQuantity:value ?? 1 })} /></Form.Item>
+        <Form.Item label="补充信息" className="material-analysis-editor-wide"><Input.TextArea rows={2} maxLength={2000} placeholder="如失效工况、单板用量、应用环境等" value={draft.notes ?? ''}
+          onChange={event => setDraft({ ...draft, notes:event.target.value || null })} /></Form.Item></>}
+    </Form>}
   </Modal>;
 }

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import { PROBLEM_WORKFLOW_SCOPES, type ProblemWorkflowStage } from '../../common/problem-workflow/problem-workflow-access.js';
 import { PROCESS_RESPONSIBILITY_CATEGORIES } from '../process-quality/process-defect-ledger.service.js';
 
@@ -15,6 +15,10 @@ export const customerAnalysisStatuses = ['PENDING', 'IN_PROGRESS', 'COMPLETED'] 
 export type CustomerAnalysisStatus = (typeof customerAnalysisStatuses)[number];
 
 export class CustomerFailureMaterialWriteDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() responsibleSqeId?: string | null;
+  @ApiPropertyOptional({ type: String, maxLength: 200, nullable: true }) @IsOptional() @IsString() @MaxLength(200) materialBatch?: string | null;
+  @ApiPropertyOptional({ type: String, maxLength: 200, nullable: true }) @IsOptional() @IsString() @MaxLength(200) pcbaNumber?: string | null;
+  @ApiPropertyOptional({ minimum: 1, maximum: 2147483647 }) @ValidateIf((_o, v) => v !== undefined) @IsInt() @Min(1) @Max(2147483647) failureQuantity?: number;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() id?: string;
   @ApiProperty({ maxLength: 100 }) @IsString() @MinLength(1) @MaxLength(100) materialCode!: string;
   @ApiPropertyOptional({ type: String, nullable: true, format: 'uuid' }) @IsOptional() @IsUUID() supplierProfileId?: string | null;
@@ -25,11 +29,16 @@ export class CustomerFailureMaterialWriteDto {
 
 export class CustomerFailureMaterialDto extends CustomerFailureMaterialWriteDto {
   @ApiProperty({ format: 'uuid' }) declare id: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) responsibleSqeName?: string | null;
   @ApiProperty({ type: String, nullable: true }) materialName!: string | null;
   @ApiProperty({ type: String, nullable: true }) supplierName!: string | null;
 }
 
 export class CustomerFailureAnalysisLifecycleDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() analysisUserId?: string | null;
+  @ApiPropertyOptional({ type: String, maxLength: 10, nullable: true }) @IsOptional() @IsString() @MaxLength(10) analysisDueOn?: string | null;
+  @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() confirmStop?: boolean;
+
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
   @ApiProperty({ enum: ['OPEN', 'CLOSE'] }) @IsIn(['OPEN', 'CLOSE']) action!: 'OPEN' | 'CLOSE';
   @ApiPropertyOptional({ minimum: 1, maximum: 2147483646 }) @ValidateIf((_o, value) => value !== undefined) @IsInt() @Min(1) @Max(2147483646) expectedVersion?: number;
@@ -51,6 +60,7 @@ export class CustomerLedgerMaintenanceOptionsQueryDto {
 }
 
 export class CustomerLedgerMaintenanceDto {
+  @ApiPropertyOptional({ type: [String] }) pcbaNumbers?: string[];
   @ApiPropertyOptional({ type: String, enum: customerResponsibilityCategories, nullable: true }) responsibilityCategory?: CustomerResponsibilityCategory | null;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) analysisUserId!: string | null;
   @ApiProperty({ type: String, nullable: true }) analysisUserName!: string | null;
@@ -90,9 +100,12 @@ class CustomerLedgerMaintenanceFieldsDto {
 }
 
 export class CustomerLedgerMaintenanceUpdateDto extends CustomerLedgerMaintenanceFieldsDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() followerUserId?: string | null;
+  @ApiPropertyOptional({ type: Boolean }) @ValidateIf((_o, v) => v !== undefined) @IsBoolean() confirmMaterialSync?: boolean;
+  @ApiPropertyOptional({ type: [String], maxItems: 100 }) @ValidateIf((_o, v) => v !== undefined) @IsArray() @ArrayUnique() @ArrayMaxSize(100) @IsString({ each: true }) @MaxLength(200, { each: true }) pcbaNumbers?: string[];
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() organizationId?: string;
   @ApiProperty({ minimum: 1, maximum: 2147483646 }) @IsInt() @Min(1) @Max(2147483646) expectedVersion!: number;
-  @ApiProperty({ enum: customerMaintenanceStages }) @IsIn(customerMaintenanceStages) stage!: (typeof customerMaintenanceStages)[number];
+  @ApiProperty({ enum: [...customerMaintenanceStages, 'FOLLOWER'] }) @IsIn([...customerMaintenanceStages, 'FOLLOWER']) stage!: (typeof customerMaintenanceStages)[number] | 'FOLLOWER';
   @ApiPropertyOptional({ enum: ['COMPLETED'] }) @IsIn(['COMPLETED']) @ValidateIf((_o, v) => v !== undefined) analysisStatus?: 'COMPLETED';
 }
 

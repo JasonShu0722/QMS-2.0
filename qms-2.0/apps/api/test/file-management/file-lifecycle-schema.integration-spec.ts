@@ -640,9 +640,11 @@ describe('attachment lifecycle on real PostgreSQL and object storage', () => {
       await processFiles.deleteLogically(actor, file.id, file.version, randomUUID());
       const detail = await ledger.detail(actor, defect.id);
       expect(detail.attachmentIds).toEqual([]);
-      expect(detail.updateRecords.map(({ content, actorName }) => ({ content, actorName }))).toEqual([
-        { content: '删除附件', actorName: '附件测试员' }, { content: '新增附件', actorName: '附件测试员' },
+      expect(detail.updateRecords).toMatchObject([
+        { summary: '删除附件', content: '删除附件 1 个', actorName: '附件测试员', fileName: file.originalName },
+        { summary: '新增附件', content: '新增附件 1 个', actorName: '附件测试员', fileName: file.originalName },
       ]);
+      expect(detail.updateRecords.every(record => !record.fileId)).toBe(true);
     } finally { await app.close(); }
   }, 20000);
 

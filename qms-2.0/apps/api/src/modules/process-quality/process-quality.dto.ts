@@ -89,6 +89,10 @@ export class UpdateProcessDefectTypeDto extends ProcessScopeDto {
 }
 
 export class ProcessDefectMaterialInputDto {
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) failureLocation?: string | null;
+  @ApiPropertyOptional({ minimum: 1, maximum: 2147483647, description: '新增明细时默认为 1' }) @ValidateIf((_, value) => value !== undefined) @IsInt() @Min(1) @Max(2147483647) failureQuantity?: number;
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 200 }) @IsOptional() @IsString() @MaxLength(200) pcbaNumber?: string | null;
+  @ApiPropertyOptional() @ValidateIf((_, value) => value !== undefined) @IsBoolean() pcbaConfirmed?: boolean;
   @ApiPropertyOptional({ format: 'uuid' }) @ValidateIf((_, value) => value !== undefined) @IsUUID() id?: string;
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) materialCode?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 200 }) @IsOptional() @IsString() @MaxLength(200) materialName?: string | null;
@@ -125,6 +129,7 @@ export class CreateProcessDefectDto extends ProcessScopeDto {
 }
 
 export class UpdateProcessDefectDto extends ProcessScopeDto {
+  @ApiPropertyOptional() @ValidateIf((_, value) => value !== undefined) @IsBoolean() confirmMaterialSync?: boolean;
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) @Max(2147483647) expectedVersion!: number;
   @ApiPropertyOptional({ type: String, enum: PROCESS_FACTORY_CODES }) @Allow() factoryCode?: ProcessFactoryCode;
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 64 }) @IsOptional() @IsString() @MaxLength(64) defectTypeCode?: string | null;
@@ -244,6 +249,7 @@ class ProcessDefectMaintenanceSourceDto extends ProcessDefectSelectionDto {
 }
 
 export class BulkMaintainProcessDefectsDto {
+  @ApiPropertyOptional() @ValidateIf((_, value) => value !== undefined) @IsBoolean() confirmMaterialSync?: boolean;
   @ApiProperty({ format: 'uuid' }) @IsUUID() organizationId!: string;
   @ApiProperty({ enum: PROCESS_LEDGER_BOARDS }) @IsIn(PROCESS_LEDGER_BOARDS) board!: ProcessLedgerBoard;
   @ApiProperty({ type: [ProcessDefectMaintenanceSourceDto], minItems: 1, maxItems: 100 })
@@ -325,6 +331,7 @@ export class ProcessDefectMaterialVerificationDto {
 }
 
 export class ProcessDefectMaterialDto extends ProcessDefectMaterialInputDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) sqeName?: string | null;
   @ApiProperty({ format: 'uuid' }) declare id: string;
   @ApiProperty({ format: 'uuid' }) organizationId!: string;
   @ApiProperty({ format: 'uuid' }) defectId!: string;
@@ -441,6 +448,10 @@ export class ProcessDefectDto {
 }
 
 export class ProcessDefectUpdateRecordDto {
+  @ApiPropertyOptional({ format: 'uuid' }) fileId?: string;
+  @ApiPropertyOptional() fileName?: string;
+  @ApiPropertyOptional() summary?: string;
+  @ApiPropertyOptional({ type: [String] }) analysisNumbers?: string[];
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ type: String, format: 'date-time' }) occurredAt!: string;
   @ApiProperty() content!: string;
@@ -455,7 +466,14 @@ export class ProcessDefectSupplierReferenceDto {
   @ApiProperty() version!: number;
 }
 
+export class ProcessAnalysisReferenceDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() number!: string;
+  @ApiProperty({ format: 'uuid' }) materialId!: string;
+}
+
 export class ProcessDefectDetailDto extends ProcessDefectDto {
+  @ApiPropertyOptional({ type: [ProcessAnalysisReferenceDto] }) analysisReferences?: ProcessAnalysisReferenceDto[];
   @ApiPropertyOptional({ type: [ProcessDefectSupplierReferenceDto] }) supplierReferences?: ProcessDefectSupplierReferenceDto[];
   @ApiProperty({ type: [String] }) attachmentIds!: string[];
   @ApiProperty({ type: [ProcessDefectUpdateRecordDto] }) updateRecords!: ProcessDefectUpdateRecordDto[];

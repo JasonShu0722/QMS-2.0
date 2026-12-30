@@ -413,7 +413,7 @@ function Workspace({ supplierProblemId, portal, organizationId: targetOrganizati
         ...(can('report') ? [{ key: 'report', label: portal ? text('报告预览', 'Report preview') : text('报告', 'Report'), disabled: tab !== 'report' && (locked || !!action || evidencePending > 0), children: tab === 'report' ? <div className={styles.reportPanel} tabIndex={0} role="region" aria-label={text('报告正文与版本', 'Report content and versions')}><SupplierControlledReport report={report} base={base} portal={portal} read={read} /></div> : null }] : []),
       ]} />
       {flowLogOpen && <Modal open title={text('流程日志', 'Workflow log')} width={860} footer={null} onCancel={() => setFlowLogOpen(false)}>
-        <EightDFlowHistory key={`${report.rowVersion}:${report.instanceVersion}`} endpoint={`${base}/flow-records`} read={read} />
+        <EightDFlowHistory resourceId={supplierProblemId} key={`${report.rowVersion}:${report.instanceVersion}`} endpoint={`${base}/flow-records`} read={read} />
       </Modal>}
     </>}
   </section></EightDEvidenceScopeContext.Provider>;

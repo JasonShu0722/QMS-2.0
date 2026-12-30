@@ -134,6 +134,9 @@ describe('new-product internal 8D project gates on PostgreSQL', () => {
       firstBatch: `RUN-${index}`, followUpBatchCount: 3, followUpDuration: '', verificationRecord: 'Three batches passed', verificationFileIds: [], effective: true }));
     let current = await runtime.core.read(f.owner.actor, problemId);
     await runtime.core.save(f.owner.actor, problemId, { expectedVersion: current.version, document }, randomUUID(), randomUUID());
+    expect(await runtime.core.flowRecords(f.owner.actor, problemId)).toContainEqual(expect.objectContaining({
+      content: '保存 8D 报告', details: expect.arrayContaining(['问题描述：未填写 → Measured defect', '分析过程：未填写 → Verified process']),
+    }));
     current = await runtime.core.read(f.owner.actor, problemId);
     await runtime.core.analysisComplete(f.owner.actor, problemId, { expectedVersion: current.version, submissionDueAt: new Date('2026-11-10T00:00:00Z') }, randomUUID(), randomUUID());
     current = await runtime.core.read(f.owner.actor, problemId);

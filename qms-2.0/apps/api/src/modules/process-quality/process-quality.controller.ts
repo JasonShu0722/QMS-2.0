@@ -187,7 +187,7 @@ export class ProcessQualityController {
 
   @Put('defects/:id/materials/:materialId/verification') @ApiOkResponse({ type: ProcessDefectDto })
   @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
-  @RequireAccess({ featurePermission: 'process-quality:materials:review', organizationScope: bodyScope })
+  @RequireAccess({ featurePermission: 'process-quality:defects:read', organizationScope: bodyScope })
   verifyMaterial(@Req() request: Request, @Param('id', ParseUUIDPipe) id: string, @Param('materialId', ParseUUIDPipe) materialId: string, @Body() body: VerifyProcessDefectMaterialDto, @Headers('idempotency-key') key?: string) {
     return this.service.verifyMaterial(actor(request), id, materialId, body, requestTraceId(request), key);
   }

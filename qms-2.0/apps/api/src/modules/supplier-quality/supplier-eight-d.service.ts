@@ -15,6 +15,7 @@ import { FileLifecycleService } from '../file-management/file-lifecycle.service.
 import type { FileResourceAction } from '../file-management/file-resource-access.js';
 import { OrganizationResponsibilityService } from '../organization/organization-responsibility.service.js';
 import { readOrganizationMemberOptions, resolveOrganizationMemberSnapshots } from '../organization/organization-member-directory.read-model.js';
+import { readDepartmentLabel } from '../organization/organization-runtime.read-model.js';
 import { organizationAdministrativeAffectedAssignments } from '../organization/organization-administrative-impact.read-model.js';
 import { ProblemIndexService } from '../problem-index/problem-index.service.js';
 import { PROBLEM_STATUSES } from '../problem-index/problem.types.js';
@@ -30,6 +31,7 @@ import { WorkflowRuntimeService } from '../workflow/workflow-runtime.service.js'
 import { createWorkflowStart, persistWorkflowMutation } from '../workflow/workflow-start.js';
 import { analysisCompletionIssues, analysisPlan, completedD7EvidenceIssues, completedD7EvidenceRows, documentFileIds, emptyProcessEightDDocument, normalizeProcessEightDDocument, ProcessEightDDocumentError, submissionIssues } from '../process-quality/process-eight-d-document.js';
 import type { EightDTeamOptionsQueryDto } from '../process-quality/process-eight-d-document-team.dto.js';
+import { deadlineChange, flowChanges, readFlowChanges, storeFlowChanges, type FlowProjection } from '../process-quality/eight-d-flow-changes.js';
 import type { ProcessEightDFlowRecordDto } from '../process-quality/process-eight-d.dto.js';
 import { eightDError as fail, eightDRequestDigest } from '../process-quality/process-eight-d-policy.js';
 import { SupplierWorkflowBindingService } from './supplier-workflow-binding.service.js';
@@ -52,6 +54,7 @@ const iso = (date: Date | null) => date?.toISOString() ?? null;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const readableName = (value: string | null | undefined) => value?.trim() && !isUUID(value.trim()) ? value.trim() : null;
 const flowActions = {
+  SUPPLIER_EIGHT_D_SAVE: '保存 8D 报告',
   SUPPLIER_EIGHT_D_ISSUE: '发起供应商 8D', SUPPLIER_EIGHT_D_INCOMING_AUTO_ISSUE: '自动发起来料 8D',
   SUPPLIER_EIGHT_D_INCOMING_MANUAL_ISSUE: '发起来料 8D', SUPPLIER_EIGHT_D_ANALYSIS_COMPLETE: '确认分析完成',
   SUPPLIER_EIGHT_D_SUBMIT: '提交关闭审核', SUPPLIER_EIGHT_D_RETURN: '退回处理', SUPPLIER_EIGHT_D_CLOSED: '关闭 8D',
@@ -64,7 +67,7 @@ const deadlineActions = {
   SUPPLIER_EIGHT_D_DEADLINE_CANCELLED: '取消延期申请', SUPPLIER_EIGHT_D_DEADLINE_ADMINISTRATIVELY_CANCELLED: '取消延期申请',
 } as const;
 const deadlineStages: Record<SupplierDeadlineStage, string> = { ANALYSIS: '分析期限', SUBMISSION: '完整提交期限', CLOSURE: '关闭期限' };
-type SupplierFlowEvent = { occurredAt: string; userId?: string | null; person?: string; content: string };
+type SupplierFlowEvent = FlowProjection & { occurredAt: string; userId?: string | null; person?: string; content: string };
 type Receipt = { supplierProblemId: string; action: string; digest: string; response: Prisma.JsonValue };
 type IncomingFollowupRow = IncomingIssueReceipt & {
   version: number;
@@ -326,19 +329,50 @@ export class SupplierEightDService {
       const portal = audience === 'SUPPLIER';
       const showRoundDetails = !portal && await this.can(() => this.authorize(tx, actor, organizationId, 'workflow:act'));
       const events: SupplierFlowEvent[] = [];
-      if (!portal) {
-        const changes = await this.audit.readSuccessfulResourceEvents(tx, {
-          organizationId, resourceId: id, resourceType: 'SupplierEightD', action: Object.keys(flowActions),
+      const scope = { organizationId, resourceId: id, resourceType: 'SupplierEightD' };
+      const published = portal && record.control.approvedSnapshot
+        ? normalizeProcessEightDDocument(jsonObject(record.control.approvedSnapshot).document) : this.document(record);
+      const details = await readFlowChanges(tx, { ...scope, ...(portal ? { supplierOrganizationId: actor.organizationId } : {}) },
+        documentFileIds(published), async ids => {
+          const files = new Map<string, { originalName: string; downloadable: boolean; resourceType: string }>();
+          const types = !portal && record.control.closedAt ? ['supplier-quality', 'supplier-eight-d-supplement'] : ['supplier-quality'];
+          for (const resourceType of types) {
+            const allowed = await this.files.readHistoryFiles(tx, actor, { resourceType, resourceId: id }, ids);
+            for (const [fileId, file] of allowed) files.set(fileId, { ...file, resourceType });
+          }
+          return files;
         });
+      const changes = await this.audit.readSuccessfulResourceEvents(tx, { ...scope,
+        action: portal ? ['SUPPLIER_EIGHT_D_SAVE', 'SUPPLIER_EIGHT_D_ANALYSIS_COMPLETE'] : Object.keys(flowActions) });
+      const detailsByVersion = new Map(changes.flatMap(change => {
+        const version = jsonObject(change.metadata).resourceVersion;
+        const detail = details.get(change.id);
+        return change.action.startsWith('SUPPLIER_EIGHT_D_COLLABORATOR_') && typeof version === 'number' && detail ? [[version, detail] as const] : [];
+      }));
+      const collaboratorVersions = new Set<number>();
+      for (const change of changes) {
+        let detail = details.get(change.id);
+        if (portal && (!detail || !record.supplier.releasedToSupplierAt || change.createdAt < record.supplier.releasedToSupplierAt)) continue;
+        if (showRoundDetails && change.action === 'SUPPLIER_EIGHT_D_RETURN') continue;
+        let content: string = flowActions[change.action as keyof typeof flowActions];
+        if (change.action.startsWith('SUPPLIER_EIGHT_D_COLLABORATOR_')) {
+          const version = jsonObject(change.metadata).resourceVersion;
+          if (typeof version === 'number' && detailsByVersion.has(version)) {
+            if (collaboratorVersions.has(version)) continue;
+            collaboratorVersions.add(version);
+            content = '维护协作者';
+            detail = detailsByVersion.get(version);
+          }
+        }
+        events.push({ occurredAt: change.createdAt.toISOString(), ...(portal ? { person: '供应商' } : { userId: change.actorUserId }), content, ...detail });
+      }
+      if (!portal) {
         const releases = await this.audit.readSuccessfulResourceEvents(tx, {
           organizationId, resourceId: id, resourceType: 'SupplierQualityProblem', action: 'SUPPLIER_EIGHT_D_RELEASED',
         });
-        for (const change of changes) {
-          if (showRoundDetails && change.action === 'SUPPLIER_EIGHT_D_RETURN') continue;
-          events.push({ occurredAt: change.createdAt.toISOString(), userId: change.actorUserId, content: flowActions[change.action as keyof typeof flowActions] });
-        }
         for (const release of releases) events.push({ occurredAt: release.createdAt.toISOString(), userId: release.actorUserId, content: '向供应商发布 8D' });
-        const deadlines = await tx.$queryRaw<{ id: string; stage: SupplierDeadlineStage; reason: string }[]>`SELECT id, stage, reason FROM supplier_eight_d_deadline_requests
+        const deadlines = await tx.$queryRaw<{ id: string; stage: SupplierDeadlineStage; reason: string; original: Date; requested: Date }[]>`SELECT id, stage, reason,
+          original_due_at AS original, requested_due_at AS requested FROM supplier_eight_d_deadline_requests
           WHERE organization_id = ${organizationId}::uuid AND supplier_problem_id = ${id}::uuid`;
         for (const deadline of deadlines) {
           const changes = await this.audit.readSuccessfulResourceEvents(tx, { organizationId, resourceId: deadline.id,
@@ -346,6 +380,7 @@ export class SupplierEightDService {
           for (const change of changes) {
             const detail = change.action === 'SUPPLIER_EIGHT_D_DEADLINE_REQUESTED' && deadline.reason.trim() ? `：${deadline.reason}` : '';
             events.push({ occurredAt: change.createdAt.toISOString(), userId: change.actorUserId,
+              ...(change.action === 'SUPPLIER_EIGHT_D_DEADLINE_APPROVED' ? { details: [deadlineChange(deadlineStages[deadline.stage], deadline.original, deadline.requested)] } : {}),
               content: `${deadlineStages[deadline.stage] ?? '办理期限'} · ${deadlineActions[change.action as keyof typeof deadlineActions]}${detail}` });
           }
         }
@@ -376,7 +411,8 @@ export class SupplierEightDService {
       await this.authorizeRead(tx, actor, record);
       if (showRoundDetails) await this.authorize(tx, actor, organizationId, 'workflow:act');
       return events.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)).map(event => ({
-        occurredAt: event.occurredAt, content: event.content, person: event.person ?? (event.userId ? names.get(event.userId) ?? '未记录' : '系统'),
+        occurredAt: event.occurredAt, content: event.content, ...(event.details ? { details: event.details } : {}),
+        ...(event.attachments ? { attachments: event.attachments } : {}), person: event.person ?? (event.userId ? names.get(event.userId) ?? '未记录' : '系统'),
       }));
     });
   }
@@ -754,9 +790,16 @@ export class SupplierEightDService {
         ...userIds.filter(userId => !collaboratorUserIds.includes(userId)).map(userId => ({ userId, action: 'SUPPLIER_EIGHT_D_COLLABORATOR_ADDED' })),
         ...collaboratorUserIds.filter(userId => !userIds.includes(userId)).map(userId => ({ userId, action: 'SUPPLIER_EIGHT_D_COLLABORATOR_REMOVED' })),
       ];
-      await this.audit.recordMany(changes.map(({ userId, action }) => ({ organizationId, actorUserId: actor.id, action,
-        resourceType: 'SupplierEightD', resourceId: id, outcome: 'SUCCESS', traceId,
-        metadata: { resourceVersion: record.control.rowVersion + 1, targetUserId: userId } })), tx);
+      const audits = changes.map(({ userId, action }) => ({ organizationId, actorUserId: actor.id, action,
+        resourceType: 'SupplierEightD', resourceId: id, outcome: 'SUCCESS' as const, traceId,
+        metadata: { resourceVersion: record.control.rowVersion + 1, targetUserId: userId } }));
+      const event = await this.audit.record(audits[0]!, tx);
+      if (audits.length > 1) await this.audit.recordMany(audits.slice(1), tx);
+      const document = this.document(record);
+      const previous = await this.responsibilityNames(tx, record.control);
+      const next = await this.responsibilityNames(tx, { ...record.control, collaboratorUserIds: userIds });
+      await storeFlowChanges(tx, { organizationId, resourceType: 'SupplierEightD', resourceId: id }, event,
+        flowChanges({ document, ...previous }, { document, ...next }));
     }, undefined, userIds);
   }
 
@@ -1252,11 +1295,23 @@ export class SupplierEightDService {
         id: record.problem.id, expectedVersion: record.problem.version, ownerId: assignment.userId, updatedById: actor.id, traceId });
       problemVersion = Number(updated.version);
     }
-    await this.audit.record({ organizationId: c.organizationId, actorUserId: actor.id, action: 'SUPPLIER_EIGHT_D_RECONFIGURED',
+    const event = await this.audit.record({ organizationId: c.organizationId, actorUserId: actor.id, action: 'SUPPLIER_EIGHT_D_RECONFIGURED',
       resourceType: 'SupplierEightD', resourceId: supplierProblemId, outcome: 'SUCCESS', traceId,
       metadata: { originalOrganizationId: c.organizationId, resourceVersion: c.rowVersion + 1, previousResourceVersion: c.rowVersion,
         targetUserId: replaceSqe ? assignment.userId : responderId, departmentId: assignment.departmentId,
         reasonCode: replaceSqe ? 'INVALID_SQE_RECONFIGURED' : 'INVALID_INTERNAL_RESPONDER_RECONFIGURED' } }, tx);
+    const previous = await this.responsibilityNames(tx, c);
+    const next = await this.responsibilityNames(tx, { ...c, sqeUserId: assignment.userId, responsibleSectionDepartmentId: assignment.departmentId,
+      collaboratorUserIds: c.collaboratorUserIds.filter(id => id !== assignment.userId) });
+    const document = this.document(record);
+    const changes = flowChanges({ document, ...previous, ownerName: previous.sqeName }, { document, ...next, ownerName: next.sqeName });
+    if (responderId !== record.supplier.internalResponderId) {
+      const ids = [record.supplier.internalResponderId, responderId].filter((id): id is string => !!id);
+      const people = await tx.user.findMany({ where: { id: { in: ids }, organizationId: c.organizationId, accountType: 'INTERNAL' }, select: { id: true, fullName: true } });
+      const responder = (id: string | null) => id ? readableName(people.find(person => person.id === id)?.fullName) || '姓名未记录' : '未指派';
+      changes.details.push('内部回复人：' + responder(record.supplier.internalResponderId) + ' → ' + responder(responderId));
+    }
+    await storeFlowChanges(tx, { organizationId: c.organizationId, resourceId: supplierProblemId, resourceType: 'SupplierEightD' }, event, changes);
     return { supplierProblemId, problemId: record.problem.id, reportNumber: record.problem.reportNumber, originalOrganizationId: c.organizationId, version: c.rowVersion + 1,
       problemVersion, sqeUserId: assignment.userId, sqeAssignmentId: assignment.assignmentId,
       responsibleSectionDepartmentId: assignment.departmentId, internalResponderId: responderId, status: record.problem.status };
@@ -1313,7 +1368,15 @@ export class SupplierEightDService {
       const current = await this.lockRecord(tx, actor, id);
       await this.authorizeRead(tx, actor, current);
       const response = await this.model(tx, actor, current);
-      if (action !== 'COLLABORATORS') await this.changed(tx, actor, current, action, traceId, key);
+      if (action !== 'COLLABORATORS') {
+        const event = await this.changed(tx, actor, current, action, traceId, key);
+        if (record.control.rowVersion !== current.control.rowVersion && ['SAVE', 'ANALYSIS_COMPLETE', 'DEADLINES'].includes(action)) {
+          const changes = flowChanges({ ...record.control, document: this.document(record) },
+            { ...current.control, document: this.document(current) });
+          await storeFlowChanges(tx, { organizationId: current.control.organizationId, resourceId: id, resourceType: 'SupplierEightD',
+            ...(actor.accountType === 'SUPPLIER' && !record.control.closedAt ? { supplierOrganizationId: actor.organizationId } : {}) }, event, changes);
+        }
+      }
       await this.storeReceipt(tx, actor, current, action, key, digest, response);
       return response;
     });
@@ -1462,7 +1525,7 @@ export class SupplierEightDService {
     const { organizationId, sqeUserId, professionalUserId, collaboratorUserIds, responsibleSectionDepartmentId } = control;
     const ids = [...new Set([sqeUserId, ...(professionalUserId ? [professionalUserId] : []), ...collaboratorUserIds])];
     const users = await tx.user.findMany({ where: { organizationId, id: { in: ids }, accountType: 'INTERNAL' }, select: { id: true, fullName: true } });
-    const section = await tx.department.findFirst({ where: { organizationId, id: responsibleSectionDepartmentId }, select: { name: true } });
+    const section = await readDepartmentLabel(tx, organizationId, responsibleSectionDepartmentId);
     const names = new Map(users.map(user => [user.id, readableName(user.fullName)]));
     return { sqeName: names.get(sqeUserId) ?? null, responsibleSectionName: readableName(section?.name),
       ...(control.incomingSourceId ? { professionalReviewerName: professionalUserId ? names.get(professionalUserId) ?? null : null,
@@ -1492,10 +1555,11 @@ export class SupplierEightDService {
       VALUES (${record.control.organizationId}::uuid, ${record.supplier.id}::uuid, ${actor.id}::uuid, ${actor.organizationId}::uuid, ${key}, ${action}, ${digest}, ${JSON.stringify(response)}::jsonb)`;
   }
   private async changed(tx: Prisma.TransactionClient, actor: Pick<SupplierEightDActor, 'id'>, record: SupplierEightDRecord, action: string, traceId: string, key: string) {
-    await this.audit.record({ organizationId: record.control.organizationId, actorUserId: actor.id, action: `SUPPLIER_EIGHT_D_${action}`, resourceType: 'SupplierEightD', resourceId: record.supplier.id,
+    const event = await this.audit.record({ organizationId: record.control.organizationId, actorUserId: actor.id, action: `SUPPLIER_EIGHT_D_${action}`, resourceType: 'SupplierEightD', resourceId: record.supplier.id,
       outcome: 'SUCCESS', traceId, metadata: { resourceVersion: record.control.rowVersion, contentVersion: record.supplier.version } }, tx);
     await this.outbox.enqueue({ eventKey: `supplier-eight-d:${record.supplier.id}:${action}:${createHash('sha256').update(`${actor.id}:${key}`).digest('hex')}`, eventType: 'SUPPLIER_EIGHT_D_CHANGED', aggregateType: 'SupplierEightD', aggregateId: record.supplier.id,
       payload: { schemaVersion: 1, organizationId: record.control.organizationId, supplierProblemId: record.supplier.id, problemId: record.problem.id, rowVersion: record.control.rowVersion, contentVersion: record.supplier.version, action } }, tx);
+    return event;
   }
   private local(actor: SupplierEightDActor) { if (actor.accountType !== 'INTERNAL' || actor.scopeOrganizationId && actor.scopeOrganizationId !== actor.organizationId) fail('ORGANIZATION_SCOPE_DENIED', 403); }
   private uuid(id: string) { if (typeof id !== 'string' || !isUUID(id)) fail('SUPPLIER_INPUT_INVALID', 400); }

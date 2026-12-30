@@ -58,19 +58,30 @@ it('assigns a code-only process request and isolates the initiator, engineer and
       assigneeUserId: null, dueOn: null, supplierName: null, overdue: false }) });
     if (winner.status !== 'fulfilled') throw new Error('Missing material analysis');
     const pending = winner.value;
-    const path = `material-analysis/${pending.id}`;
+    const path = 'material-analysis/' + pending.id;
+    await db.materialAnalysis.update({ where: { id: pending.id }, data: { details: { operatingCondition: 'Legacy condition', sampleQuantity: 1 } } });
+    expect((await service.detail(sqe.actor, pending.id)).operatingCondition).toBe('Legacy condition');
+    const basic = { expectedVersion: pending.version, sourceVersion: pending.sourceVersion!, fields: { materialBatch: 'LOT-A' }, confirmMaterialSync: false };
+    await http(sqe.cookie, 'patch', path + '/basic', basic).expect(409);
+    await http(outsider.cookie, 'patch', path + '/basic', { ...basic, confirmMaterialSync: true }).expect(403);
+    const basicResponse = await http(sqe.cookie, 'patch', path + '/basic', { ...basic, confirmMaterialSync: true }).expect(200);
+    expect(basicResponse.body.materialBatch).toBe('LOT-A');
+    expect(basicResponse.body.events.at(-1)).toMatchObject({ synchronized: true, details: ['物料批次　未填写 → LOT-A'] });
+    await http(sqe.cookie, 'patch', path + '/basic', { ...basic, confirmMaterialSync: true }).expect(409);
+    expect((await service.state(sqe.actor, create)).materialBatch).toBe('LOT-A');
+    Object.assign(pending, basicResponse.body);
     expect(await service.listAssignedToMe(sqe.actor)).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: pending.id })]));
     expect(await service.listAssignedToMe(outsider.actor)).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: pending.id })]));
     await http(vendor.cookie, 'get', path).expect(403);
     await http(sqe.cookie, 'patch', path, { expectedVersion: pending.version, action: 'CLAIM' }).expect(400);
     await http(sqe.cookie, 'patch', path, { expectedVersion: pending.version, action: 'ACCEPT' }).expect(400);
-    await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: pending.version, action: 'ASSIGN', assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID()))
+    await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: pending.version, action: 'ASSIGN', sourceVersion: pending.sourceVersion, confirmMaterialSync: true, assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID()))
       .rejects.toMatchObject({ response: { code: 'FEATURE_PERMISSION_DENIED' } });
     await expect(service.mutate(manager.actor, pending.id, { expectedVersion: pending.version, action: 'ASSIGN', assigneeUserId: vendor.actor.id }, randomUUID(), randomUUID()))
       .rejects.toMatchObject({ response: { code: 'MATERIAL_ANALYSIS_ASSIGNEE_INVALID' } });
     await expect(service.assignees(sqe.actor, {})).rejects.toMatchObject({ status: 403 });
     expect(await service.assignees(manager.actor, { selectedId: outsider.actor.id })).toMatchObject([{ id: outsider.actor.id }]);
-    const assigned = await service.mutate(manager.actor, pending.id, { expectedVersion: pending.version, action: 'ASSIGN', assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID());
+    const assigned = await service.mutate(manager.actor, pending.id, { expectedVersion: pending.version, action: 'ASSIGN', sourceVersion: pending.sourceVersion, confirmMaterialSync: true, assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID());
     expect(assigned).toMatchObject({ status: 'PENDING', assigneeUserId: outsider.actor.id, allowedActions: ['ASSIGN'] });
     expect(await service.listAssignedToMe(outsider.actor)).toEqual(expect.arrayContaining([expect.objectContaining({ id: pending.id, dueAt: null, status: 'PENDING' })]));
     const inbox = 'my-inbox/tasks?kind=MATERIAL_ANALYSIS';
@@ -80,7 +91,10 @@ it('assigns a code-only process request and isolates the initiator, engineer and
     await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: assigned.version, action: 'START' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
     await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: assigned.version, action: 'SUPPLEMENT', plan: 'Unauthorized plan' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
     await expect(service.mutate(outsider.actor, pending.id, { expectedVersion: assigned.version, action: 'UPDATE', assigneeUserId: sqe.actor.id }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
-    const supplemented = await service.mutate(sqe.actor, pending.id, { expectedVersion: assigned.version, action: 'SUPPLEMENT', sampleQuantity: 4, operatingCondition: 'Only after reflow' }, randomUUID(), randomUUID());
+    const extra = { expectedVersion: assigned.version, action: 'SUPPLEMENT' as const, sampleQuantity: 4, operatingCondition: 'Only after reflow', sourceVersion: assigned.sourceVersion };
+    await expect(service.mutate(sqe.actor, pending.id, extra, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'MATERIAL_SYNC_CONFIRM_REQUIRED' } });
+    const supplemented = await service.mutate(sqe.actor, pending.id, { ...extra, confirmMaterialSync: true }, randomUUID(), randomUUID());
+    expect((await process.detail(sqe.actor, defect.id)).materials[0]?.notes).toBe('Only after reflow');
     expect(supplemented).toMatchObject({ status: 'PENDING', sampleQuantity: 4, operatingCondition: 'Only after reflow', allowedActions: ['WITHDRAW', 'SUPPLEMENT'] });
     const handling = await service.mutate(outsider.actor, pending.id, { expectedVersion: supplemented.version, action: 'START', plan: 'Confirm crack origin' }, randomUUID(), randomUUID());
     expect(handling).toMatchObject({ status: 'IN_ANALYSIS', plan: 'Confirm crack origin' });
@@ -93,13 +107,14 @@ it('assigns a code-only process request and isolates the initiator, engineer and
       conclusionSummary: 'Failed to reproduce the crack', noReportReason: 'No external lab was involved' }, randomUUID(), randomUUID()))
       .rejects.toMatchObject({ response: { code: 'MATERIAL_ANALYSIS_CONCLUSION_REQUIRED' } });
     const ended = await service.mutate(outsider.actor, pending.id, { expectedVersion: handling.version, action: 'TERMINATE', reason: 'New sample needed' }, randomUUID(), randomUUID());
-    expect(ended).toMatchObject({ status: 'TERMINATED', events: [{ action: 'CREATE' }, { action: 'ASSIGN' }, { action: 'SUPPLEMENT' }, { action: 'START' }, { action: 'TERMINATE' }] });
+    expect(ended).toMatchObject({ status: 'TERMINATED', events: [{ action: 'CREATE' }, { action: 'UPDATE' }, { action: 'ASSIGN' }, { action: 'SUPPLEMENT' }, { action: 'START' }, { action: 'TERMINATE' }] });
     await expect(service.mutate(sqe.actor, pending.id, { expectedVersion: ended.version, action: 'SUPPLEMENT', manufacturer: 'Late supplement' }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
+    create.sourceVersion = (await service.state(sqe.actor, create)).sourceVersion;
     const replay = await service.create(sqe.actor, create, randomUUID(), randomUUID());
     expect(replay).toMatchObject({ previousNumber: pending.number, number: expect.stringMatching(/^ZX-MFA-\d{4}0002$/), status: 'PENDING' });
     expect(await service.list(sqe.actor, { view: 'ENDED' })).toMatchObject({ items: [{ id: pending.id }], total: 1 });
     await db.materialAnalysis.update({ where: { id: replay.id }, data: { sourceSnapshot: { sourceLabel: defect.id, defectDescription: 'Crack in production' } } });
-    await process.update(sqe.actor, defect.id, { expectedVersion: defect.version, description: 'Updated original defect description' }, randomUUID(), randomUUID());
+    await process.update(sqe.actor, defect.id, { expectedVersion: (await service.state(sqe.actor, create)).sourceVersion, description: 'Updated original defect description' }, randomUUID(), randomUUID());
     expect(await service.list(sqe.actor, { sourceLabel: defect.id })).toMatchObject({ total: 0 });
     expect(await service.list(sqe.actor, { sourceLabel: 'Crack in production', pageSize: 1 })).toMatchObject({ total: 0 });
     expect(await service.list(sqe.actor, { search: 'Updated original defect description', page: 2, pageSize: 1 })).toMatchObject({ total: 2, items: [{ sourceLabel: 'Updated original defect description' }] });
@@ -126,8 +141,20 @@ it('assigns a code-only process request and isolates the initiator, engineer and
     expect(await service.state(sqe.actor, create)).toMatchObject({ latestRequestId: pending.id, latestRequestStatus: 'IN_ANALYSIS', canCreate: false });
     expect((await http(outsider.cookie, 'get', inbox).expect(200)).body.total).toBe(1);
     const terminatedAgain = await service.mutate(outsider.actor, pending.id, { expectedVersion: reopened.version, action: 'TERMINATE', reason: 'Pause again' }, randomUUID(), randomUUID());
-    const engineerReopened = await service.mutate(outsider.actor, pending.id, { expectedVersion: terminatedAgain.version, action: 'REOPEN' }, randomUUID(), randomUUID());
-    expect(engineerReopened.status).toBe('IN_ANALYSIS');
+    const again = { expectedVersion: terminatedAgain.version, action: 'REOPEN' as const };
+    const byEngineer = await service.mutate(outsider.actor, pending.id, again, randomUUID(), randomUUID());
+    const paused = await service.mutate(outsider.actor, pending.id, { expectedVersion: byEngineer.version, action: 'TERMINATE', reason: 'Handoff' }, randomUUID(), randomUUID());
+    await process.update(sqe.actor, defect.id, { expectedVersion: paused.sourceVersion!, confirmMaterialSync: true,
+      materials: [{ id: create.materialId, materialCode, sqeUserId: sqe.actor.id, materialBatch: 'LOT-A', notes: 'Only after reflow' }] }, randomUUID(), randomUUID());
+    const restart = { ...again, expectedVersion: paused.version };
+    expect((await service.detail(outsider.actor, pending.id)).canEditBasic).toBe(false);
+    await http(outsider.cookie, 'patch', path + '/basic', { ...basic, expectedVersion: paused.version,
+      sourceVersion: (await service.state(sqe.actor, create)).sourceVersion, confirmMaterialSync: true }).expect(403);
+    await expect(service.mutate(outsider.actor, pending.id, restart, randomUUID(), randomUUID())).rejects.toMatchObject({status:403});
+    const engineerReopened = await service.mutate(sqe.actor, pending.id, restart, randomUUID(), randomUUID());
+    expect(engineerReopened).toMatchObject({ status: 'IN_ANALYSIS', assigneeUserId: sqe.actor.id });
+    expect((await http(outsider.cookie, 'get', inbox).expect(200)).body.total).toBe(0);
+    expect((await http(sqe.cookie, 'get', inbox).expect(200)).body.total).toBe(1);
     await http(outsider.cookie, 'patch', path, { expectedVersion: engineerReopened.version, action: 'DELETE' }).expect(403);
     const deletePermission = await db.permission.findUniqueOrThrow({ where: { code: 'material-analysis:requests:delete' } });
     await db.rolePermission.create({ data: { roleId: assignmentRole.id, permissionId: deletePermission.id } });

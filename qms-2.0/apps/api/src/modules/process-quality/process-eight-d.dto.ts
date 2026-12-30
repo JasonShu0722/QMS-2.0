@@ -12,7 +12,16 @@ export class ProcessEightDAssignmentOptionsQueryDto extends WorkflowClosureOptio
 }
 export class ProcessEightDAssignmentOptionsDto extends WorkflowClosureOptionsDto {}
 
+export class EightDFlowAttachmentDto {
+  @ApiProperty() name!: string;
+  @ApiProperty() added!: boolean;
+  @ApiPropertyOptional({ format: 'uuid' }) fileId?: string;
+  @ApiPropertyOptional() resourceType?: string;
+}
+
 export class ProcessEightDFlowRecordDto {
+  @ApiPropertyOptional({ type: [String] }) details?: string[];
+  @ApiPropertyOptional({ type: [EightDFlowAttachmentDto] }) attachments?: EightDFlowAttachmentDto[];
   @ApiProperty({ type: String, format: 'date-time' }) occurredAt!: string;
   @ApiProperty() person!: string;
   @ApiProperty() content!: string;

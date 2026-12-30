@@ -119,10 +119,10 @@ it('keeps the incoming automatic and reviewer settings scoped to the console tar
   expect(screen.getByText(`管理目标组织 · ${target.name}`)).toBeVisible();
 });
 
-it('shows only the six position configuration entries and loads them on demand', () => {
+it('shows only the seven position configuration entries and loads them on demand', () => {
   view();
-  expect(screen.getAllByRole('button')).toHaveLength(6);
-  for (const name of ['制程不合格台账', '制程内部 8D', '客诉台账', '客诉 8D', '来料不良台账', '来料 8D 发单']) {
+  expect(screen.getAllByRole('button')).toHaveLength(7);
+  for (const name of ['制程不合格台账', '制程内部 8D', '业务人员候选岗位', '客诉台账', '客诉 8D', '来料不良台账', '来料 8D 发单']) {
     expect(screen.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false');
   }
   expect(apiRequest).not.toHaveBeenCalled();

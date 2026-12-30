@@ -70,6 +70,18 @@ describe('material unified ledger', () => {
     expect((await http(sqe.cookie, 'get', `${ledger}?search=customer-project-77`).expect(200)).body).toMatchObject({ total: 1, items: [{ id: customer.id }] });
     expect((await http(sqe.cookie, 'get', `${eightD}?search=customer-project-77`).expect(200)).body).toMatchObject({ total: 1, items: [{ id: problem.id }] });
     expect((await http(sqe.cookie, 'get', `${eightD}?search=stale-project-77`).expect(200)).body).toMatchObject({ total: 0, items: [] });
+    await db.user.update({ where: { id: sqe.actor.id }, data: { fullName: '物料责任工程师' } });
+    const customerMaterials = [
+      { id: randomUUID(), materialCode: 'M-01', materialBatch: 'Customer-A', responsibleSqeId: sqe.actor.id },
+      { id: randomUUID(), materialCode: 'M-02', materialBatch: 'Customer-B' },
+    ];
+    await db.$executeRaw`UPDATE customer_quality_complaints SET ledger_maintenance = ledger_maintenance || ${JSON.stringify({ materials: customerMaterials })}::jsonb WHERE id = ${customer.id}::uuid`;
+    const customerBatch = (value: string) => encodeURIComponent(JSON.stringify({ logic: 'ALL', items: [
+      { field: 'materialBatch', operator: 'EQ', value }, { field: 'sqeName', operator: 'EQ', value: '物料责任工程师' },
+    ] }));
+    expect((await http(sqe.cookie, 'get', `${ledger}?filters=${customerBatch('Customer-A')}`).expect(200)).body).toMatchObject({ total: 1,
+      items: [{ id: customer.id, materials: [{ materialBatch: 'Customer-A', sqeUserId: sqe.actor.id, sqeName: '物料责任工程师' }, { materialBatch: 'Customer-B', sqeUserId: null }] }] });
+    expect((await http(sqe.cookie, 'get', `${ledger}?filters=${customerBatch('Customer-B')}`).expect(200)).body).toMatchObject({ total: 0 });
     const customerPermission = await db.permission.findUniqueOrThrow({ where: { code: 'customer-quality:complaints:read' } });
     await db.rolePermission.deleteMany({ where: { roleId: f.role.id, permissionId: customerPermission.id } });
     expect((await http(sqe.cookie, 'get', eightD).expect(200)).body).toMatchObject({ total: 1, items: [{ id: problem.id, sources: [{ id: process.id, source: 'PROCESS' }] }] });

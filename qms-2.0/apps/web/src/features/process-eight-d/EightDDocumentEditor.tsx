@@ -492,7 +492,7 @@ export function EightDDocumentEditor({ problemId, domain = 'process', portal = f
             completedValue="COMPLETED" fileIds={fileIds} resource={fileResource} read={read} onChange={(status, usableFileId) => change({ status }, usableFileId)}>
             <option value="">{text('待确认', 'Unconfirmed')}</option><option value="PENDING">{text('待处理', 'Pending')}</option>
             <option value="COMPLETED">{text('已完成', 'Completed')}</option><option value="NOT_APPLICABLE">{text('不适用', 'Not applicable')}</option>
-            {row.status && !['PENDING', 'COMPLETED', 'NOT_APPLICABLE'].includes(row.status) && <option value={row.status}>{row.status}</option>}
+            {row.status && !['PENDING', 'COMPLETED', 'NOT_APPLICABLE'].includes(row.status) && <option value={row.status}>{text('历史状态未识别', 'Unknown historical status')}</option>}
           </D7CompletionSelect>;
           const cells = [index + 1,
             savedDocumentNames.current.has(row.id) ? <span>{row.documentName}</span> : input(`${prefix} ${text('文件名称', 'Document name')}`, row.documentName, documentName => change({ documentName })),

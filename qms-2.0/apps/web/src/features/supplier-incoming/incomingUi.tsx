@@ -109,7 +109,7 @@ export function useIncomingMutation(onDenied?: () => void) {
       setBusy(false);
     }
   }
-  return { busy, error, run };
+  return { busy, error, run, clearError: () => setError(undefined) };
 }
 
 export function useIncomingLedger<RecordType>(id: string, path: string, organizationId: string | undefined, filters: URLSearchParams, handleForbiddenLocally = false) {

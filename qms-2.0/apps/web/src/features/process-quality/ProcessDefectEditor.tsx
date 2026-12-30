@@ -1,7 +1,7 @@
 import type { components } from '@qms/contracts';
-import { Alert, Button, Collapse, Descriptions, Drawer, Form, Input, InputNumber, Select, Typography } from 'antd';
+import { Alert, Button, Collapse, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Typography } from 'antd';
 import { useEffect, useId, useRef, useState } from 'react';
-import { apiRequest } from '../../api/client';
+import { apiRequest, ApiError } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { useAttachmentStaging } from '../attachments/useAttachmentStaging';
@@ -30,6 +30,7 @@ export function ProcessDefectEditor({ record, organizationId, onSaved, onClose, 
   const [dirty, setDirty] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<unknown>();
+  const [sync, setSync] = useState<Update>();
   const [invalidated, setInvalidated] = useState(false);
   const retired = useRef(false);
   const scope = useWorkTabsStore(state => state.sessionScope);
@@ -69,7 +70,7 @@ export function ProcessDefectEditor({ record, organizationId, onSaved, onClose, 
       if (current() && denied(cause)) onWriteDenied(cause);
     }
   }
-  async function save(values: Update) {
+  async function save(values: Update, confirmed = false) {
     if (submitting.current || busy || retryAttachments || !current()) return;
     submitting.current = true; setError(undefined);
     try {
@@ -89,7 +90,7 @@ export function ProcessDefectEditor({ record, organizationId, onSaved, onClose, 
       if (organizationId) body.organizationId = organizationId;
       let result: Defect;
       if (saved) {
-        const update: Update = { ...body, expectedVersion: saved.version };
+        const update: Update = { ...body, expectedVersion: saved.version, ...(confirmed ? { confirmMaterialSync: true } : {}) };
         result = await writer.write<Defect>(`/api/v1/process-quality/defects/${saved.id}`, update, 'PUT');
       } else {
         if (!values.factoryCode || !body.description || !body.occurredAt || !body.productCode || !body.traceCode || body.defectQuantity == null) return;
@@ -104,7 +105,12 @@ export function ProcessDefectEditor({ record, organizationId, onSaved, onClose, 
         form.setFieldValue('factoryCode', updated.factoryCode ?? undefined);
         if (!saved && attachments.hasFiles) await uploadAttachments(updated);
       }
-    } catch (cause) { if (current()) setError(cause); }
+    } catch (cause) {
+      if (current()) {
+        if (!confirmed && cause instanceof ApiError && cause.code === 'MATERIAL_SYNC_CONFIRM_REQUIRED') setSync(values);
+        else setError(cause);
+      }
+    }
     finally { submitting.current = false; }
   }
   const initialValues: Partial<Update> = record ? { ...record, factoryCode: record.sourceKind === 'IMS' ? undefined : record.factoryCode ?? undefined, externalRecordKey: record.externalRecordKey ?? undefined, occurredAt: record.occurredAt ? new Date(new Date(record.occurredAt).getTime() - new Date(record.occurredAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : null } : { defectQuantity: 1 };
@@ -115,6 +121,11 @@ export function ProcessDefectEditor({ record, organizationId, onSaved, onClose, 
     onClose={() => { if (!busy) requestLeave(onClose, true); }} closable={!busy} keyboard={!busy} mask={{ closable: !busy }}>
     <ProcessError cause={error} fallback="保存失败，请重试。" />
     {invalidated ? <Alert type="warning" title="会话已变化，请重新打开编辑器。" /> : null}
+    {sync && saved && <Modal open title="同步 PCBA 核对状态" okText="确认同步" cancelText="返回修改" onCancel={() => setSync(undefined)}
+      onOk={() => { setSync(undefined); void save(sync, true); }}>
+      <p>修改追溯码或工序板块后，以下失效物料和关联物料解析将重新核对 PCBA 编号。</p>
+      <ul>{saved.materials.filter(item => item.pcbaConfirmed).map(item => <li key={item.id}>{item.materialCode} · {item.pcbaNumber} · 已核对 → 未核对</li>)}</ul>
+    </Modal>}
     {writer.uncertain ? <Alert type="warning" title="保存结果未知；已锁定原请求，请使用同请求重试，避免重复登记。" /> : null}
     {retryAttachments && !busy && <Alert type="warning" showIcon title="登记已保存，部分附件未上传。请重试上传或移除未上传的附件。" />}
     <Form id={formId} form={form} layout="vertical" initialValues={initialValues} disabled={editorDisabled} onValuesChange={() => setDirty(true)} onFinish={() => void save(form.getFieldsValue(true))}>

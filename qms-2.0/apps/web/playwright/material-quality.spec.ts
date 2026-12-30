@@ -144,9 +144,10 @@ test('process failure material actions follow the selected material and submit t
   const responsibility = page.getByRole('dialog', { name: '责任判定' });
   await expect(responsibility.getByText('新增物料明细')).toHaveCount(0);
   await responsibility.getByRole('button', { name: '关闭' }).click();
-  const button = drawer.getByRole('row').filter({ hasText: materialCodes[1] }).getByRole('button', { name: '发起物料解析 ' + materialCodes[1] });
+  const button = drawer.locator('.process-material-card').filter({ hasText: materialCodes[1] }).getByRole('button', { name: '发起物料解析 ' + materialCodes[1] });
   const created = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/material-analysis' && response.request().method() === 'POST');
   await button.click();
+  await page.getByRole('button', {name: '确认发起'}).click();
   const result = await created;
   expect(result.status()).toBe(201);
   const analysis = await result.json();
@@ -154,9 +155,9 @@ test('process failure material actions follow the selected material and submit t
     assigneeUserId: null, dueOn: null, number: expect.stringMatching(/^ZX-MFA-\d{8}$/) });
   await expect(page).toHaveURL(url => url.pathname === '/app/material-analysis' && url.searchParams.get('id') === analysis.id);
   const analysisDetail = page.getByRole('dialog', { name: analysis.number });
-  await expect(analysisDetail.getByText('跟进工程师', { exact: true })).toBeVisible();
+  await expect(analysisDetail.getByText('责任 SQE', { exact: true })).toBeVisible();
   await expect(analysisDetail.getByText('待解析', { exact: true })).toBeVisible();
-  await expect(analysisDetail.getByRole('button', { name: '配置跟进工程师' })).toBeVisible();
+  await expect(analysisDetail.getByRole('button', { name: '配置责任 SQE' })).toBeVisible();
   await expect(analysisDetail.getByRole('button', { name: /^(认领|受理)$/ })).toHaveCount(0);
   await expect(analysisDetail).not.toContainText(sourceId);
 });
@@ -199,11 +200,23 @@ test('the complaint switch controls visibility while preserving the original FA 
   await page.goto('/app/customer-quality?complaintId=' + id);
   const rma = page.getByRole('dialog', { name: '客诉详情' });
   const fa = page.getByRole('dialog', { name: '客诉解析详情' });
+  let started = false;
   const saveSwitch = async (enabled: boolean) => {
     const control = rma.getByRole('region', { name: '基本信息' }).getByRole('switch', { name: '是否启动客诉解析' });
     await expect(control).toHaveAttribute('aria-checked', String(!enabled));
     const saved = page.waitForResponse(result => new URL(result.url()).pathname === '/api/v1/customer-quality/ledger/' + id && result.request().method() === 'PUT');
     await control.click();
+    const dialog = page.getByRole('dialog', { name: '启动客诉解析', exact: true });
+    if (enabled && !started) {
+      await expect(dialog).toBeVisible();
+      const start = dialog.getByRole('button', { name: /^启\s*动$/ });
+      await expect(start).toBeDisabled();
+      await dialog.getByRole('combobox', { name: 'FAE 解析人员' }).click();
+      await page.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click();
+      await dialog.getByLabel('要求完成日期', { exact: true }).fill('2026-12-31');
+      await start.click();
+      started = true;
+    } else await expect(dialog).toHaveCount(0);
     expect((await saved).ok()).toBe(true);
     await expect(control).toHaveAttribute('aria-checked', String(enabled));
   };
@@ -214,6 +227,10 @@ test('the complaint switch controls visibility while preserving the original FA 
   await expect(historyToggle).toHaveAttribute('aria-expanded', 'false');
   await historyToggle.click();
   const history = rma.getByRole('table', { name: '更新记录' });
+  const recordToggle = history.getByRole('button').first();
+  await expect(recordToggle).toHaveAttribute('aria-expanded', 'false');
+  await recordToggle.press('Enter');
+  await expect(history).toContainText('要求完成日期');
   const updateDate = history.locator('time').first();
   await expect(updateDate).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
   await updateDate.hover();
@@ -226,6 +243,9 @@ test('the complaint switch controls visibility while preserving the original FA 
   await rma.getByRole('link', { name: '查看客诉解析' }).click();
   await expect(fa.getByText(faNumber, { exact: true })).toBeVisible();
   await expect(fa.getByText('待解析', { exact: true })).toBeVisible();
+  await expect(fa.getByText('2026-12-31')).toBeVisible();
+  await expect(fa.getByText('解析优先级')).toHaveCount(0);
+  await expect(fa.getByRole('button', { name: '更新记录' })).toHaveAttribute('aria-expanded', 'false');
   await expect(fa.getByRole('button', { name: '关闭客诉解析' })).toHaveCount(0);
   await expect(headers.nth(1)).toHaveText('FA 单号');
   await expect(page.getByRole('columnheader', { name: '客诉单号' })).toHaveCount(0);

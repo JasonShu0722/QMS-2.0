@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsDefined, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
-import { IncomingBulkDeleteDto, IncomingScopeDto } from './supplier-incoming.dto.js';
+import { ArrayMaxSize, ArrayUnique, IsBoolean, IsArray, IsDefined, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IncomingBulkDeleteDto, IncomingScopeDto, IncomingUpdateRecordDto } from './supplier-incoming.dto.js';
 
 export const incomingSourceTypes = ['IQC', 'KEY_MATERIAL_CHECK'] as const;
 export const arrivalCategories = ['MASS_PRODUCTION', 'NEW_PRODUCT'] as const;
@@ -49,6 +49,7 @@ export class CreateIncomingDefectDto extends IncomingDefectFieldsDto {
 }
 
 export class UpdateIncomingDefectDto extends IncomingDefectFieldsDto {
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() confirmMaterialSync?: boolean;
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) expectedVersion!: number;
 }
 
@@ -96,7 +97,15 @@ export class IncomingDefectSourceDto extends IncomingSourceRefDto {
   @ApiProperty({ type: [String] }) evidenceFileIds!: string[];
 }
 
+export class IncomingAnalysisReferenceDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) materialId!: string;
+  @ApiProperty() number!: string;
+}
+
 export class IncomingDefectDto extends PartialType(IncomingDefectFieldsDto) {
+  @ApiPropertyOptional({ type: [IncomingUpdateRecordDto] }) updateRecords?: IncomingUpdateRecordDto[];
+  @ApiPropertyOptional({ type: [IncomingAnalysisReferenceDto] }) analysisReferences?: IncomingAnalysisReferenceDto[];
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) organizationId!: string;
   @ApiProperty({ enum: defectStatuses }) status!: typeof defectStatuses[number];

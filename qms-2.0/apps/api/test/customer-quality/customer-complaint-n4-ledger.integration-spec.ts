@@ -93,20 +93,58 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
   });
 
   it('applies ledger and FA field filters before record counts and preserves meaningful zero', async () => {
-    const record = await ledger.create(engineer, { ...registration({ defectDescription: 'FA combined filter', barcodes: ['QR-TRACE-FIRST', 'QR-TRACE-SECOND'], productionOn: '2026-11-27' }), faOpen: true }, randomUUID(), randomUUID());
-    const withAnalysis = await ledger.maintain(engineer, record.id, { stage: 'ANALYSIS', expectedVersion: record.version, analysisPriority: 'URGENT', analysisDueOn: '2026-12-27' }, randomUUID(), randomUUID());
+    const record = await ledger.create(engineer, { ...registration({ defectDescription: 'FA combined filter', barcodes: ['QR-TRACE-FIRST', 'QR-TRACE-SECOND'], productionOn: '2026-11-27' }), faOpen: true, analysisUserId: engineer.id, analysisDueOn: '2026-12-26', severity: 'A' }, randomUUID(), randomUUID());
+    const withAnalysis = await ledger.maintain(engineer, record.id, { stage: 'ANALYSIS', expectedVersion: record.version, analysisDueOn: '2026-12-27' }, randomUUID(), randomUUID());
     await ledger.receiving(engineer, record.id, { expectedVersion: withAnalysis.version, receivedOn: '2026-12-20', courierNumber: 'QMS-DELIVERY' }, randomUUID(), randomUUID());
-    const filter = { ...new CustomerFailureAnalysisListDto(), faNumber: record.faNumber!, trace: 'first / qr-trace', analysisPriority: 'URGENT', analysisDueTo: '2026-12-27',
+    const filter = { ...new CustomerFailureAnalysisListDto(), faNumber: record.faNumber!, trace: 'first / qr-trace', severity: 'A' as const, analysisDueTo: '2026-12-27',
       failureMaterialCount: 0, mileage: 0, quantity: 1, productionFrom: '2026-11-27', receivedFrom: '2026-12-20', courierNumber: 'DELIVERY' };
     await expect(ledger.list(engineer, filter, true)).resolves.toMatchObject({ total: 1, items: [{ id: record.id }] });
     await expect(ledger.list(engineer, { ...filter, failureMaterialCount: 1 }, true)).resolves.toMatchObject({ total: 0 });
     await expect(ledger.list(engineer, { ...filter, analysisDueFrom: '2026-12-29' }, true)).rejects.toMatchObject({ status: 400 });
   });
 
+  it('keeps return, analysis, follower and closure state consistent for single and batch writes', async () => {
+    await expect(ledger.create(engineer, { ...registration(), faOpen: true }, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_FAE_REQUIRED' } });
+    const record = await ledger.create(engineer, { ...registration(), returnRequired: true, courierNumber: 'RMA-01', followerUserId: registrar.id,
+      faOpen: true, analysisUserId: engineer.id, analysisDueOn: '2026-12-30' }, randomUUID(), randomUUID());
+    expect(record).toMatchObject({ progress: 'RETURNING', followerUserId: registrar.id });
+    const close = (expectedVersion: number) => ledger.close(engineer, record.id, { expectedVersion, note: '核实完成' }, randomUUID(), randomUUID());
+    await expect(close(record.version)).rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_RETURN_PENDING' } });
+    const received = await ledger.receiving(engineer, record.id, { expectedVersion: record.version, receivedOn: '2026-12-29' }, randomUUID(), randomUUID());
+    expect(received.progress).toBe('ANALYSING');
+    await expect(ledger.bulkMaintain(engineer, { items: [{ id: record.id, expectedVersion: received.version }], stage: 'CLOSURE', note: '核实完成' }, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_ANALYSIS_PENDING' } });
+    const updated = await ledger.maintain(engineer, record.id, { stage: 'ANALYSIS', expectedVersion: received.version, analysisNotes: '分析内容' }, randomUUID(), randomUUID());
+    const stop = (confirmStop: boolean) => ledger.failureAnalysisLifecycle(engineer, record.id, { action: 'CLOSE', expectedVersion: updated.version, confirmStop }, randomUUID(), randomUUID());
+    await expect(stop(false)).rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_STOP_CONFIRM_REQUIRED' } });
+    const stopped = await stop(true);
+    expect(stopped.progress).toBe('FOLLOW_UP');
+    await expect(ledger.list(engineer, { ...new CustomerLedgerListDto(), progress: 'FOLLOW_UP', complaintNumber: record.complaintNumber })).resolves.toMatchObject({ total: 1 });
+    await expect(close(stopped.version)).resolves.toMatchObject({ progress: 'CLOSED', closedByUserId: engineer.id });
+  });
+
+  it('confirms stopping historical analysis with only an uploaded analysis attachment', async () => {
+    const record = await ledger.create(engineer, { ...registration(), faOpen: true, analysisUserId: engineer.id, analysisDueOn: '2026-12-30' }, randomUUID(), randomUUID());
+    const sha256 = 'b'.repeat(64);
+    const file = await prisma.fileObject.create({ data: {
+      organizationId, objectKey: randomUUID(), originalName: 'analysis.txt', contentType: 'text/plain', sizeBytes: 12, sha256,
+      verifiedSha256: sha256, verifiedContentType: 'text/plain', verifiedSizeBytes: 12, objectVersionId: 'analysis-test-version',
+      uploadCompletedAt: new Date(), uploadExpiresAt: new Date(Date.now() + 60_000), scannedAt: new Date(), scannerEngine: 'ClamAV test',
+      scanStatus: 'CLEAN', status: 'AVAILABLE', uploadedById: engineer.id, resourceType: 'CustomerComplaintFailureAnalysis', resourceId: record.id,
+      resourceVersion: 1, retainUntil: new Date(Date.now() + 86_400_000),
+    } });
+    expect((await ledger.detail(engineer, record.id)).hasAnalysisContent).toBe(true);
+    const filter = { ...new CustomerFailureAnalysisListDto(), faNumber: record.faNumber! };
+    await expect(ledger.list(engineer, filter, true)).resolves.toMatchObject({ items: [{ id: record.id, hasAnalysisContent: true }] });
+    await expect(ledger.failureAnalysisLifecycle(engineer, record.id, { action: 'CLOSE' }, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_STOP_CONFIRM_REQUIRED' } });
+    await expect(ledger.update(engineer, record.id, { expectedVersion: record.version, fields: {}, faOpen: false }, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_STOP_CONFIRM_REQUIRED' } });
+    await prisma.fileObject.update({ where: { id: file.id }, data: { status: 'DELETED', deletedAt: new Date(), deletedById: engineer.id } });
+    await expect(ledger.failureAnalysisLifecycle(engineer, record.id, { action: 'CLOSE' }, randomUUID(), randomUUID())).resolves.toMatchObject({ faOpen: false });
+  });
+
   it('numbers RMA, creates one FA under concurrent requests, hides it on close, and restores it on reopen', async () => {
     const record = await make({ defectDescription: 'FA lifecycle fixture' });
     expect(record.complaintNumber).toMatch(/^ZX-RMA-\d{8}$/);
-    const open = () => ledger.failureAnalysisLifecycle(engineer, record.id, { action: 'OPEN' }, randomUUID(), randomUUID());
+    const open = () => ledger.failureAnalysisLifecycle(engineer, record.id, { action: 'OPEN', analysisUserId: engineer.id, analysisDueOn: '2026-12-27' }, randomUUID(), randomUUID());
     const [first, second] = await Promise.all([open(), open()]);
     const faNumber = record.complaintNumber.replace('ZX-RMA-', 'ZX-FA-');
     expect(first).toMatchObject({ faNumber, faOpen: true });
@@ -126,13 +164,13 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     await expect(results()).resolves.toMatchObject({ total: 1 });
     const { history } = await ledger.detail(engineer, record.id);
     expect(history.slice(-3).map(event => event.content)).toEqual([
-      '登记客诉解析 · ' + faNumber, '关闭客诉解析 · ' + faNumber, '重新开启客诉解析 · ' + faNumber,
+      ...['登记客诉解析', '关闭客诉解析', '重新开启客诉解析'].map(title => expect.stringContaining(title + ' · ' + faNumber)),
     ]);
   });
 
   it('keeps an authorized case link for both removed and legacy-empty material IDs', async () => {
     const record = await make({ defectDescription: 'Historical MFA source fixture' });
-    await ledger.failureAnalysisLifecycle(engineer, record.id, { action: 'OPEN' }, randomUUID(), randomUUID());
+    await ledger.failureAnalysisLifecycle(engineer, record.id, { action: 'OPEN', analysisUserId: engineer.id, analysisDueOn: '2026-12-27' }, randomUUID(), randomUUID());
     const refreshed = await ledger.detail(engineer, record.id);
     await ledger.maintain(engineer, record.id, { stage: 'ANALYSIS', expectedVersion: refreshed.version, materials: [] }, randomUUID(), randomUUID());
     for (const identity of [randomUUID(), record.id]) {
@@ -145,7 +183,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
   });
 
   it('saves the FA switch with the complaint and tracks FA progress independently of dates and visibility', async () => {
-    const input = { ...registration({ defectDescription: 'FA registration switch fixture' }), faOpen: true };
+    const input = { ...registration({ defectDescription: 'FA registration switch fixture' }), faOpen: true, analysisUserId: engineer.id, analysisDueOn: '2026-12-27' };
     const key = randomUUID();
     const record = await ledger.create(engineer, input, randomUUID(), key);
     const faNumber = record.complaintNumber.replace('ZX-RMA-', 'ZX-FA-');
@@ -153,7 +191,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     await expect(ledger.create(engineer, input, randomUUID(), key)).resolves.toMatchObject({ id: record.id, faNumber });
     const maintain = (expectedVersion: number, fields: object) => ledger.maintain(engineer, record.id, { expectedVersion, stage: 'ANALYSIS', ...fields }, randomUUID(), randomUUID());
     const update = (expectedVersion: number, faOpen: boolean) => {
-      const changes = { expectedVersion, fields: {}, faOpen };
+      const changes = { expectedVersion, fields: {}, faOpen, confirmStop: !faOpen };
       return ledger.update(engineer, record.id, changes, randomUUID(), randomUUID());
     };
     const list = (analysisStatus: 'PENDING' | 'COMPLETED' | 'IN_PROGRESS') => {
@@ -256,7 +294,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     const record = await make();
     const dispositionNote = '"\\\n'.repeat(3333) + '😀';
     const saved = await ledger.maintain(registrar, record.id,
-      { stage: 'DISPOSITION', expectedVersion: record.version, dispositionNote }, randomUUID(), randomUUID());
+      { stage: 'ANALYSIS', expectedVersion: record.version, dispositionNote }, randomUUID(), randomUUID());
     const detail = await ledger.detail(registrar, saved.id);
     expect(detail.maintenance.dispositionNote).toBe(dispositionNote);
     const parts = detail.history.map(({ note }) => {
@@ -266,7 +304,7 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     expect(parts.length).toBeGreaterThan(1);
     expect(parts.map(({ part }) => part)).toEqual(parts.map((_, index) => index + 1));
     expect(parts.every(({ changeId, parts: expected }) => changeId === parts[0]!.changeId && expected === parts.length)).toBe(true);
-    expect(JSON.parse(parts.map(({ chunk }) => chunk).join(''))).toEqual({ operation: 'DISPOSITION', dispositionNote });
+    expect(JSON.parse(parts.map(({ chunk }) => chunk).join(''))).toMatchObject({ operation: 'ANALYSIS', dispositionNote });
   });
 
   it('requires both the issue feature and a configured issue position for canIssue', async () => {
@@ -337,11 +375,11 @@ describe('N4 sole customer complaint ledger with real PostgreSQL', () => {
     const filtered = await ledger.list(engineer, Object.assign(new CustomerLedgerListDto(), { responsibilityCategory: 'NTF' }));
     expect(filtered.items.map(row => row.id)).toEqual(expect.arrayContaining(ids));
     await expect(ledger.detail(engineer, second.id)).resolves.toMatchObject({ responsibilityCategory: 'NTF', maintenance: { responsibilityCategory: 'NTF' } });
-    await maintain({ items: items(3), stage: 'DISPOSITION', dispositionNote: 'Disposition' });
+    await maintain({ items: items(3), stage: 'DISPOSITION', dispositionPlan: 'Disposition' });
     await expect(maintain({ items: items(4), stage: 'CLOSURE', note: 'Closed' }, other)).rejects.toMatchObject({ status: 403 });
     await maintain({ items: items(4), stage: 'CLOSURE', note: 'Closed' });
     const detail = await ledger.detail(engineer, first.id);
-    expect(detail).toMatchObject({ status: 'CLOSED', version: 5, maintenance: { analysisUserId: engineer.id, responsibilityCategory: 'NTF', dispositionNote: 'Disposition' } });
+    expect(detail).toMatchObject({ status: 'CLOSED', version: 5, maintenance: { analysisUserId: engineer.id, responsibilityCategory: 'NTF', dispositionPlan: 'Disposition' } });
     expect(detail.history.map(event => event.eventType)).toEqual(['PROGRESS_RECORDED', 'PROGRESS_RECORDED', 'PROGRESS_RECORDED', 'CLOSED']);
     expect(JSON.parse(detail.history[1]!.note)).toMatchObject({ responsibilityCategory: 'NTF' });
   });

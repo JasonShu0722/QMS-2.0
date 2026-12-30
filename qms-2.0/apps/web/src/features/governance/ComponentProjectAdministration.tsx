@@ -80,7 +80,7 @@ const english: Record<string, string> = {
   '岗位已停用': 'The position is disabled', '部门已停用': 'The department is disabled',
   '需要有效的内部任职': 'A valid internal appointment is required', '任职组织不一致': 'The appointment organization does not match',
   '配置状态': 'Configuration status', '全部配置状态': 'All configuration states', '待配置': 'Pending configuration', '已配置': 'Configured',
-  '姓名未填写': 'Name not provided', '部门未填写': 'Department not provided', '账号不可用': 'Account unavailable',
+  '姓名未填写': 'Name not provided', '部门未填写': 'Department not provided',
 };
 const projectStageLabels = { NEW_PRODUCT: '新品', MASS_PRODUCTION: '量产', DISCONTINUED: '停产' };
 const assignmentIssues: Record<string, string> = {
@@ -99,7 +99,7 @@ function projectLabel(project: ProjectDisplay, t: (text: string) => string) {
   return `${project.code} · ${project.name} · ${t(projectStageLabels[project.stage])}${project.status === 'DISABLED' ? ` · ${t('停用')}` : ''}`;
 }
 function assignmentLabel(assignment: Assignment, t: (text: string) => string) {
-  return personLabel(assignment, true, t('姓名未填写') === 'Name not provided' ? 'en-US' : 'zh-CN');
+  return personLabel(assignment, true, t('姓名未填写') === 'Name not provided' ? 'en-US' : 'zh-CN', true);
 }
 
 function LedgerValue({ value }: { value: string }) {

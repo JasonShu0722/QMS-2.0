@@ -4,7 +4,7 @@ import { ErrorResponse } from '../../common/contracts/error-response.js';
 import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guards/authenticated.guard.js';
 import { RequireAccess } from '../authorization/access.decorator.js';
-import { ConfirmMaterialAnalysisSourceDto, CreateMaterialAnalysisDto, MaterialAnalysisAssigneeDto, MaterialAnalysisAssigneeQueryDto, MaterialAnalysisDetailDto, MaterialAnalysisMutationDto, MaterialAnalysisPageDto, MaterialAnalysisQueryDto, MaterialAnalysisScopeDto, MaterialAnalysisSourceQueryDto, MaterialAnalysisSourceStateDto } from './material-analysis.dto.js';
+import { MaterialBasicEditDto, ConfirmMaterialAnalysisSourceDto, CreateMaterialAnalysisDto, MaterialAnalysisAssigneeDto, MaterialAnalysisAssigneeQueryDto, MaterialAnalysisDetailDto, MaterialAnalysisMutationDto, MaterialAnalysisPageDto, MaterialAnalysisQueryDto, MaterialAnalysisScopeDto, MaterialAnalysisSourceQueryDto, MaterialAnalysisSourceStateDto } from './material-analysis.dto.js';
 import { MATERIAL_ANALYSIS_PERMISSIONS } from './material-analysis-policy.js';
 import { MATERIAL_ANALYSIS_PATH } from './material-analysis-source.js';
 import { MaterialAnalysisService } from './material-analysis.service.js';
@@ -55,6 +55,12 @@ export class MaterialAnalysisController {
   @Get(':id') @RequireAccess({ featurePermission: read, organizationScope: queryScope }) @ApiOkResponse({ type: MaterialAnalysisDetailDto })
   detail(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() scope: MaterialAnalysisScopeDto) {
     return this.service.detail(actor(request), id, scope.organizationId);
+  }
+
+  @Patch(':id/basic') @RequireAccess({ featurePermission: read, organizationScope: bodyScope }) @ApiOkResponse({ type: MaterialAnalysisDetailDto })
+  @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiHeader({ name: 'x-csrf-token', required: true })
+  basic(@Req() request: AuthorizedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: MaterialBasicEditDto, @Headers('idempotency-key') key?: string) {
+    return this.service.basic(actor(request), id, body, requestTraceId(request), key);
   }
 
   @Patch(':id') @RequireAccess({ featurePermission: read, organizationScope: bodyScope }) @ApiOkResponse({ type: MaterialAnalysisDetailDto })

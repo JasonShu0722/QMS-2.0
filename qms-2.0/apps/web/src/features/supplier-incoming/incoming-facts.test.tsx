@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, apiRequest } from '../../api/client';
 import { LanguageProvider } from '../../i18n/Language';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
-import { IncomingDefectLedgerPage } from './IncomingDefectLedgerPage';
+import { DefectEditor, IncomingDefectLedgerPage } from './IncomingDefectLedgerPage';
 import { referencePath } from './IncomingFilters';
 import { KeyMaterialInspectionPage } from './KeyMaterialInspectionPage';
 import { IncomingProblemFollowupPage } from './IncomingProblemFollowupPage';
@@ -52,6 +52,81 @@ it.each(['profiles', 'sqes', 'reviewers'] as const)('uses the scoped incoming re
   expect(referencePath(kind, org)).toBe(`${api}/reference-options?kind=${kind}&organizationId=${org}`);
 });
 
+const editableDefect: components['schemas']['IncomingDefectDto'] = {
+  id, organizationId: org, version: 3, incomingBatch: 'A-10', status: 'DRAFT', disposition: 'OPEN', evidenceFileIds: [],
+  materialName: null, supplierName: null, supplierBusinessCode: null, source: null, problemId: null, legacyProblemId: null,
+  createdAt: '2026-12-29T01:00:00Z', updatedAt: '2026-12-29T01:00:00Z', submittedAt: null,
+};
+function mountDefect(record: typeof editableDefect) {
+  mount(<DefectEditor record={record} canEdit organizationId={org} close={vi.fn()} saved={vi.fn()} onDenied={vi.fn()}
+    onEmbeddedCloseLockedChange={vi.fn()} />, '/app/supplier-incoming/defects');
+}
+
+it('shows incoming update details and confirms only changes that affect linked analysis', async () => {
+  const record = { ...editableDefect,
+    analysisReferences: [{ id: org, number: 'FA-802', materialId: id }],
+    updateRecords: [{ id: '2', occurredAt: '2026-12-29T01:00:00Z', actorName: '陈工', summary: '更新来料不良', content: '来料批次：A-09 → A-10', syncNumbers: ['FA-802'] }] };
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path.includes('/defects/capabilities')) return registrationCapabilities;
+    if (path.includes('my-permissions')) return { organizationId: org, permissions: grants };
+    if (path.includes('/defects/' + id)) return record;
+    return empty;
+  });
+  mountDefect(record);
+  fireEvent.click(await screen.findByText('更新记录'));
+  fireEvent.click(screen.getByText('更新来料不良'));
+  expect(screen.getByText('来料批次：A-09 → A-10')).toBeVisible();
+  expect(screen.getByText('FA-802', { selector: 'a' })).toHaveAttribute('href', expect.stringContaining('id=' + org));
+  fireEvent.change(screen.getByLabelText('来料批次'), { target: { value: 'B-11' } });
+  fireEvent.click(screen.getByText('保存草稿'));
+  const dialog = await screen.findByRole('dialog', { name: '确认同步物料解析' });
+  expect(dialog).toHaveTextContent('FA-802');
+  expect(dialog).toHaveTextContent('来料批次：A-10 → B-11');
+  fireEvent.click(within(dialog).getByRole('button', { name: '返回修改' }));
+  expect(vi.mocked(apiRequest).mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(0);
+  expect(screen.getByLabelText('来料批次')).toHaveValue('B-11');
+  fireEvent.click(screen.getByText('保存草稿'));
+  fireEvent.click(await screen.findByText('确认同步'));
+  await waitFor(() => expect(JSON.parse(String(vi.mocked(apiRequest).mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]?.body)))
+    .toMatchObject({ expectedVersion: 3, incomingBatch: 'B-11', confirmMaterialSync: true }));
+});
+
+it('keeps unshared edits local and asks for confirmation on a hidden analysis reference without exposing it', async () => {
+  const record = { ...editableDefect, responsibleSqeId: org, analysisReferences: [] };
+  const writes: Array<Record<string, unknown>> = [];
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (path.includes('/defects/capabilities')) return registrationCapabilities;
+    if (path.includes('my-permissions')) return { organizationId: org, permissions: grants };
+    if (path.includes('/defects/' + id)) {
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body));
+        writes.push(body);
+        if (body.incomingBatch !== 'A-10' && !body.confirmMaterialSync) {
+          throw new ApiError({ code: 'MATERIAL_SYNC_CONFIRM_REQUIRED', message: 'FA-PRIVATE' }, 409);
+        }
+      }
+      return record;
+    }
+    return empty;
+  });
+  mountDefect(record);
+  fireEvent.change(await screen.findByLabelText('不良描述'), { target: { value: '刮伤' } });
+  expect(document.body).not.toHaveTextContent(org);
+  fireEvent.click(screen.getByText('保存草稿'));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).toMatchObject({ expectedVersion: 3, defectDescription: '刮伤' });
+  expect(writes[0]).not.toHaveProperty('confirmMaterialSync');
+  fireEvent.change(await screen.findByLabelText('来料批次'), { target: { value: 'C-21' } });
+  fireEvent.click(screen.getByText('保存草稿'));
+  const dialog = await screen.findByRole('dialog', { name: '确认同步物料解析' });
+  expect(dialog).toHaveTextContent('关联物料解析单');
+  expect(dialog).toHaveTextContent('来料批次：A-10 → C-21');
+  expect(document.body).not.toHaveTextContent('FA-PRIVATE');
+  expect(writes[1]).not.toHaveProperty('confirmMaterialSync');
+  fireEvent.click(within(dialog).getByRole('button', { name: '确认同步' }));
+  await waitFor(() => expect(writes[2]).toEqual({ ...writes[1], confirmMaterialSync: true }));
+});
+
 it('resolves Reel master records, keeps conflicting manual input until confirmation and saves the raw Reel', async () => {
   const reel = 'part&date&SUP-1&LOT-1&MAT-1&qty';
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
@@ -65,15 +140,15 @@ it('resolves Reel master records, keeps conflicting manual input until confirmat
   mount(<IncomingDefectLedgerPage />, `/app/supplier-incoming/defects?organizationId=${org}`);
   fireEvent.click(await screen.findByRole('button', { name: '登记来料不良' }));
   const dialog = within(screen.getByRole('dialog', { name: '登记来料不良' }));
-  const batch = dialog.getByRole('textbox', { name: '来料批次' });
+  const batch = dialog.getByLabelText('来料批次');
   fireEvent.change(batch, { target: { value: 'MANUAL' } });
   fireEvent.change(screen.getByRole('textbox', { name: 'Reel / 追溯码' }), { target: { value: reel } });
   fireEvent.click(screen.getByRole('button', { name: '识别条码' }));
   const confirm = await screen.findByRole('button', { name: '采用条码信息' });
   expect(apiRequest).toHaveBeenCalledWith(`${referencePath('profiles', org)}&businessCode=SUP-1`, expect.objectContaining({ signal: expect.anything() }));
-  expect(batch).toHaveValue('MANUAL');
+  expect(dialog.getByLabelText('来料批次')).toHaveValue('MANUAL');
   fireEvent.click(confirm);
-  expect(batch).toHaveValue('LOT-1');
+  expect(dialog.getByLabelText('来料批次')).toHaveValue('LOT-1');
   await waitFor(() => expect(screen.getByRole('textbox', { name: '物料名称' })).toHaveValue('端子'));
   fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
   await waitFor(() => expect(JSON.parse(String(vi.mocked(apiRequest).mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body))).toMatchObject({ materialCode: 'MAT-1', profileId: id, incomingBatch: 'LOT-1', reelCode: reel }));

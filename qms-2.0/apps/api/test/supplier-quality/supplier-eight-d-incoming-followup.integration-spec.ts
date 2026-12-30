@@ -105,7 +105,8 @@ describe('incoming supplier 8D follow-up', () => {
     await fixture.http(fixture.outsider.cookie, 'post', `${extensionPath}/${extension.id}/decide`, decision).expect(200);
     expect((await fixture.http(fixture.sqe.cookie, 'get', prefix).expect(200)).body.analysisDueAt).toBe(newDueAt);
     expect((await fixture.http(fixture.sqe.cookie, 'get', prefix + '/flow-records').expect(200)).body).toEqual([
-      { occurredAt: expect.any(String), person: '专业审核乙', content: '分析期限 · 延期已通过' },
+      { occurredAt: expect.any(String), person: '专业审核乙', content: '分析期限 · 延期已通过',
+        details: [expect.stringMatching(/分析期限：2099-12-09.* → 2099-12-10/)] },
       { occurredAt: expect.any(String), person: '来料跟进甲', content: '分析期限 · 申请延期：需要补充分析证据' },
       { occurredAt: expect.any(String), person: '系统', content: '自动发起来料 8D' },
     ]);

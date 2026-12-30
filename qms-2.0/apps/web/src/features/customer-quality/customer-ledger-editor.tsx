@@ -1,16 +1,18 @@
 import type { components } from '@qms/contracts';
-import { Alert, Button, DatePicker, Input, Modal, Select, Spin, Switch } from 'antd';
+import { Alert, Button, DatePicker, Input, Modal, Select, Switch } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, apiRequest } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
+import { BusinessPersonSelect } from '../../ui/BusinessPersonSelect';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { ProcessTraceScanner } from '../process-quality/ProcessTraceScanner';
 import { useAttachmentStaging } from '../attachments/useAttachmentStaging';
 import { ledgerFields, ledgerRegions, rawText, type LedgerFields } from './customer-ledger-import';
+import { CustomerEngineerSelect } from './CustomerEngineerSelect';
 import { CustomerLedgerMasterSelect } from './customer-ledger-master-select';
-import { LedgerConflicts, LedgerError, candidateLabel, ledgerBase, ledgerChanges, ledgerConflicts, ledgerMappedProject, ledgerSeverityOptions, scopedLedger, stageLabel, type LedgerConflict, type LedgerDetail, type LedgerItem, type LedgerSeverity } from './customer-ledger-ui';
+import { LedgerConflicts, LedgerError, ledgerBase, ledgerChanges, ledgerConflicts, ledgerMappedProject, ledgerSeverityOptions, scopedLedger, stageLabel, type LedgerConflict, type LedgerDetail, type LedgerItem, type LedgerSeverity } from './customer-ledger-ui';
 import { ledgerDenied, useCustomerLedgerWrite } from './customer-ledger-write';
 
 const choices: Partial<Record<keyof LedgerFields, readonly (readonly [string, string])[]>> = {
@@ -63,6 +65,12 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
   const [fields, setFields] = useState<LedgerFields>(() => editorFields(record));
   const [baseline, setBaseline] = useState(record);
   const [faOpen, setFaOpen] = useState(false);
+  const [analysisUserId, setAnalyst] = useState<string | null>(null);
+  const [analysisDueOn, setDue] = useState('');
+  const [returnRequired, setReturn] = useState(true);
+  const [courierNumber, setCourier] = useState('');
+  const [followerUserId, setFollower] = useState<string | null>(null);
+  const faMissing = faOpen && (!analysisUserId || !ledgerDate(analysisDueOn));
   const [severity, setSeverity] = useState<LedgerSeverity | null>(record?.severity ?? null);
   const [component, setComponent] = useState<components['schemas']['CustomerLedgerMasterOptionDto'] | null>();
   const [registerPendingComponent, setRegisterPendingComponent] = useState(false);
@@ -142,10 +150,10 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
   }, [engineerPath, readEngineers, scope, engineerAttempt]);
   const engineerChoices = engineerResult?.data?.items ?? [];
   const engineerMapping = engineerResult?.data?.mapping;
-  const mappedAssignment = engineerMapping?.outcome === 'matched'
-    ? (engineerMapping.project?.stage === 'NEW_PRODUCT' ? engineerMapping.projectEngineer : engineerMapping.customerEngineer).assignmentId
+  const mappedEngineer = engineerMapping?.outcome === 'matched'
+    ? (engineerMapping.project?.stage === 'NEW_PRODUCT' ? engineerMapping.projectEngineer : engineerMapping.customerEngineer).userId
     : undefined;
-  const defaultEngineer = engineerChoices.find(candidate => candidate.assignmentId === mappedAssignment)?.assignmentId;
+  const defaultEngineer = engineerChoices.find(candidate => candidate.userId === mappedEngineer)?.userId;
   function values(detail?: LedgerDetail) { return { ...(detail ? editorFields(detail) : {}), customerId: detail?.customerId ?? null, severity: detail?.severity ?? null }; }
   function draftValues() { return { ...fields, customerId: customerId === undefined ? baseline?.customerId ?? null : customerId, severity }; }
   const changed = record ? ledgerChanges(values(baseline), draftValues()) : draftValues();
@@ -236,7 +244,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
   async function save() {
     if (saving || saveDisabled) return;
     setSubmitted(true);
-    if (!writer.uncertain && requirementErrors.size) return;
+    if (!writer.uncertain && (requirementErrors.size || faMissing)) return;
     setError(undefined);
     if (created) {
       await uploadSelected(created);
@@ -251,9 +259,10 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     const nextCustomer = record ? ('customerId' in changed ? changed.customerId : undefined) : customerId;
     const body: components['schemas']['CustomerLedgerCreateDto'] = { organizationId, fields: editable,
       ...(registerPendingComponent ? { registerPendingComponent: true } : {}), ...(nextCustomer !== undefined ? { customerId: nextCustomer } : {}),
-      ...(!record && canToggleAnalysis && faOpen ? { faOpen } : {}),
+      ...(!record && canToggleAnalysis && faOpen ? { faOpen, analysisUserId, analysisDueOn } : {}),
+      ...(!record ? { returnRequired, ...(returnRequired && courierNumber.trim() ? { courierNumber: courierNumber.trim() } : {}), ...(followerUserId ? { followerUserId } : {}) } : {}),
       ...(record ? 'severity' in changed ? { severity } : {} : severity ? { severity } : {}),
-      ...(engineerOverride ? { qualityEngineerAssignmentId: engineerOverride } : {}) };
+      ...(engineerOverride ? { qualityEngineerId: engineerOverride } : {}) };
     try {
       const value = record
         ? await writer.write<LedgerItem>(`${ledgerBase}/${record.id}`, { ...body, expectedVersion: version! }, 'PUT', canDispatch)
@@ -273,10 +282,10 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
       }
     }
   }
-  function field(key: keyof LedgerFields | 'engineer' | 'faOpen' | 'severity', label: string, control: ReactNode, options?: { wide?: boolean; hint?: ReactNode }) {
-    const required = !record && Object.hasOwn(registrationRequirements, key);
+  function field(key: keyof LedgerFields | 'engineer' | 'faOpen' | 'severity' | 'analysisUserId' | 'analysisDueOn' | 'returnRequired' | 'courierNumber' | 'followerUserId', label: string, control: ReactNode, options?: { wide?: boolean; hint?: ReactNode }) {
+    const required = !record && (Object.hasOwn(registrationRequirements, key) || key === 'analysisUserId' || key === 'analysisDueOn');
     const message = submitted && requirementErrors.has(key as RequiredField) ? registrationRequirements[key as RequiredField] : undefined;
-    return <div key={key} className={`customer-ledger-editor-field${options?.wide ? ' customer-ledger-form-wide' : ''}`}>
+    return <div key={key} data-field={key} className={`customer-ledger-editor-field${options?.wide ? ' customer-ledger-form-wide' : ''}`}>
       <span>{label}{required ? <span aria-hidden="true"> *</span> : null}</span>
       {control}{message ? <span role="alert" className="customer-ledger-editor-error">{message}</span> : null}{options?.hint}
     </div>;
@@ -305,7 +314,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
       : dateField && !date && value ? <span>原填写：{value}</span> : undefined;
     return field(key, label, control, { wide: key === 'defectDescription' || key === 'barcode', hint });
   }
-  const mainFields = ledgerFields.filter(([key]) => !['complaintType', 'customerName', 'componentCode', 'projectCode', 'productModel'].includes(key) && !supplemental.has(key) && visible(key));
+  const mainFields = ledgerFields.filter(([key]) => !['complaintType', 'customerName', 'componentCode', 'projectCode', 'productModel', 'terminalCustomerName'].includes(key) && !supplemental.has(key) && visible(key));
   const saveLabel = created ? attachments.hasFiles ? '重试附件上传' : '完成' : record ? '保存台账' : '登记';
   return <Modal open title={record ? '编辑台账' : '人工登记客诉'} width={820} onCancel={close} keyboard={!saving} mask={{ closable: !saving }} closable={!saving} footer={<div className="qms-dialog-actions">
     <Button onClick={close} disabled={saving || refreshing}>{created ? '关闭' : '取消'}</Button>
@@ -329,8 +338,6 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
     {writer.uncertain ? <Alert type="warning" showIcon title="上次保存结果未知，原请求已锁定；重试会使用同一幂等键及原文，不会另建一条。" /> : null}
     <fieldset disabled={locked} className="customer-ledger-form customer-ledger-editor-grid">
       {renderField(['complaintType', '客诉类型'])}
-      {!record ? field('faOpen', '是否启动客诉解析', <div className="customer-ledger-editor-toggle"><Switch aria-label="是否启动客诉解析" checked={faOpen} disabled={locked || !canToggleAnalysis}
-        onChange={enabled => { setFaOpen(enabled); markDirty(); }} /></div>) : null}
       {field('customerName', '客户', <Select aria-label="客户" aria-required={!record || undefined} aria-invalid={submitted && requirementErrors.has('customerName') || undefined}
         allowClear disabled={locked} placeholder="搜索客户名称或编码" value={selectedCustomer}
         options={customerOptions} showSearch={{ optionFilterProp: 'search' }} virtual={false}
@@ -339,6 +346,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
           if (record) markDirty();
           else changeField('customerName', availableCustomers.find(customer => customer.id === id)?.name ?? null);
         }} />, { hint: customerPickerFeedback })}
+      {renderField(['terminalCustomerName', '终端客户'])}
       {field('severity', '严重度', <Select aria-label="严重度" allowClear disabled={locked} placeholder="请选择 / 留空"
         value={severity ?? undefined} options={[...ledgerSeverityOptions]} virtual={false} onChange={(value?: LedgerSeverity) => { setSeverity(value ?? null); markDirty(); }} />)}
       {field('componentCode', '组件号', <CustomerLedgerMasterSelect kind="component" label="组件号" value={rawText(fields.componentCode)} disabled={locked} organizationId={organizationId} onDenied={onDenied}
@@ -355,16 +363,28 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
         : <CustomerLedgerMasterSelect kind="project" label="项目号" value={rawText(fields.projectCode)} disabled={locked} organizationId={organizationId} onDenied={onDenied}
           onChange={item => { setSelectedProject(item); setEngineerOverride(undefined); changeField('projectCode', item?.code ?? null); }} />,
         { hint: projectStage ? <span>{stageLabel(projectStage)}</span> : undefined })}
-      {!record ? field('engineer', '质量工程师', <Select aria-label="质量工程师" allowClear disabled={locked}
-        placeholder="搜索工程师姓名" value={engineerOverride ?? defaultEngineer} showSearch={{ optionFilterProp: 'label' }} virtual={false}
-        notFoundContent={!engineerResult ? <Spin size="small" /> : engineerResult.data ? '无匹配工程师' : '读取失败，请重新打开下拉框'}
-        options={engineerChoices.map(person => ({ value: person.assignmentId, label: candidateLabel(person) }))}
-        onOpenChange={open => {
+      {!record ? field('engineer', '质量工程师', <CustomerEngineerSelect label="质量工程师" disabled={locked}
+        value={engineerOverride ?? defaultEngineer ?? ''} candidates={engineerChoices} organizationId={organizationId}
+        componentCode={engineerQuery.get('componentCode') ?? undefined} stage={projectStage} onDenied={onDenied}
+        loading={!engineerResult} failed={!!engineerResult && !engineerResult.data} onOpenChange={open => {
           setEngineerOpen(open);
           if (open && engineerResult && !engineerResult.data) { setEngineerResponse(undefined); setEngineerAttempt(attempt => attempt + 1); }
         }}
-        onChange={(assignment?: string) => { setEngineerOverride(assignment); markDirty(); }} />) : null}
+        onChange={(assignment?: string) => { setEngineerOverride(assignment || undefined); markDirty(); }} />) : null}
       {mainFields.filter(([key]) => key === 'quantity' || key === 'occurredOn').map(renderField)}
+      {!record && <>
+        {field('faOpen', '是否启动客诉解析', <div className="customer-ledger-editor-toggle"><Switch aria-label="是否启动客诉解析" checked={faOpen} disabled={locked || !canToggleAnalysis}
+          onChange={enabled => { setFaOpen(enabled); markDirty(); }} /></div>)}
+        {faOpen && <>
+          {field('analysisUserId', 'FAE 解析人员', <BusinessPersonSelect role="FAE" label="FAE 解析人员" organizationId={organizationId} disabled={locked} value={analysisUserId} onChange={id => { setAnalyst(id); markDirty(); }} />)}
+          {field('analysisDueOn', '要求完成日期', <DatePicker aria-label="要求完成日期" disabled={locked} value={ledgerDate(analysisDueOn)} onChange={date => { setDue(date?.format(dateFormat) ?? ''); markDirty(); }} />)}
+          {submitted && faMissing && <span role="alert" className="customer-ledger-form-wide customer-ledger-editor-error">请选择 FAE 解析人员并填写要求完成日期</span>}
+        </>}
+        {field('returnRequired', '是否涉及退件', <div className="customer-ledger-editor-toggle"><Switch aria-label="是否涉及退件" checked={returnRequired} disabled={locked}
+          onChange={enabled => { setReturn(enabled); markDirty(); }} /></div>)}
+        {returnRequired && field('courierNumber', '快递单号', <Input aria-label="快递单号" maxLength={200} value={courierNumber} onChange={event => { setCourier(event.target.value); markDirty(); }} />)}
+        {field('followerUserId', '跟进人', <BusinessPersonSelect role="FOLLOWER" label="跟进人" organizationId={organizationId} disabled={locked} value={followerUserId} onChange={id => { setFollower(id); markDirty(); }} />)}
+      </>}
       {mainFields.filter(([key]) => key !== 'quantity' && key !== 'occurredOn').map(renderField)}
       {type === 'AFTER_SALES' ? <details className="customer-ledger-form-wide"><summary>补充信息</summary>
         <div className="customer-ledger-form customer-ledger-editor-grid">{ledgerFields.filter(([key]) => supplemental.has(key)).map(renderField)}</div></details> : null}

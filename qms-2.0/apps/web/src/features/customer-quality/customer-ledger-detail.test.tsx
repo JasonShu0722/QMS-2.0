@@ -12,7 +12,7 @@ import type { LedgerDetail } from './customer-ledger-ui';
 vi.mock('../../api/client', async () => ({ ...(await vi.importActual<typeof import('../../api/client')>('../../api/client')), apiRequest: vi.fn(), csrfToken: vi.fn(), getSession: vi.fn() }));
 
 const record: LedgerDetail = {
-  id: 'complaint', organizationId: 'org', complaintNumber: 'CQ-258', version: 1, status: 'FOLLOWING', legacyStatus: 'OPEN', customerId: null,
+  analysisUserId: 'analyst', analysisDueOn: '2026-12-31', id: 'complaint', organizationId: 'org', complaintNumber: 'CQ-258', version: 1, status: 'FOLLOWING', legacyStatus: 'OPEN', customerId: null,
   normalized: {
     complaintType: 'AFTER_SALES', customerName: '客户', terminalCustomerName: null, projectCode: 'P-258', componentCode: null,
     productModel: null, defectDescription: '接头开裂', quantity: 2, vin: null, barcode: 'LEGACY-258', batch: null, mileage: null,
@@ -75,7 +75,8 @@ it('shows a reconstructed change once and hides the raw history continuation row
   fireEvent.click(screen.getByRole('button', { name: '更新记录' }));
   const updates = within(screen.getByRole('table', { name: '更新记录' }));
   expect(updates.getAllByRole('row')).toHaveLength(2);
-  expect(updates.getByRole('cell', { name: '更新客诉登记 · 发生日期：2026-12-01 → 2026-12-03' })).toBeVisible();
+  fireEvent.click(updates.getByRole('button', { name: '更新客诉登记' }));
+  expect(updates.getByText('发生日期：2026-12-01 → 2026-12-03')).toBeVisible();
 });
 
 it('shows every canonical barcode once in the basic section', () => {
@@ -130,10 +131,12 @@ it('shows FA startup in basic information and moves receipt controls into their 
   const basics = screen.getByRole('region', { name: '基本信息' });
   const receipt = screen.getByRole('region', { name: '旧件物流跟进' });
   expect(within(basics).getByRole('switch', { name: '是否启动客诉解析' })).not.toBeChecked();
-  expect(within(basics).getByText('跟进工程师', { selector: 'dt' }).nextElementSibling).toHaveTextContent('待分配');
+  expect(within(basics).getByText('质量工程师', { selector: 'dt' }).nextElementSibling).toHaveTextContent('待分配');
   expect(screen.queryByText('人员来源')).not.toBeInTheDocument();
   expect(within(analysis).queryByRole('button', { name: '登记客诉解析' })).not.toBeInTheDocument();
-  expect(within(analysis).queryByRole('button', { name: '编辑失效分析' })).not.toBeInTheDocument();
+  expect(within(analysis).getByRole('button', { name: '编辑失效分析' })).toBeVisible();
+  expect(within(analysis).getByText('旧件处置意见')).toBeVisible();
+  expect(within(disposition).queryByText('旧件处置意见')).toBeNull();
   expect(within(disposition).getByRole('button', { name: '编辑处置跟进' })).toBeVisible();
   expect(within(disposition).queryByRole('button', { name: '维护收件' })).not.toBeInTheDocument();
   expect(within(receipt).getByRole('button', { name: '维护收件' })).toBeVisible();
@@ -147,7 +150,7 @@ it('does not show internal warning codes or the closer account identifier', asyn
   ] }));
   fireEvent.focus(screen.getByRole('button', { name: /待补正说明/ }));
   const tooltip = await screen.findByRole('tooltip');
-  expect(tooltip).toHaveTextContent('跟进工程师：未配置可用跟进工程师');
+  expect(tooltip).toHaveTextContent('质量工程师：未配置可用质量工程师');
   expect(tooltip).toHaveTextContent('请核对登记信息');
   expect(tooltip).not.toHaveTextContent(/qualityEngineerId|newApiField|UNKNOWN_NEW_CODE/);
   expect(screen.getByText('关闭人', { selector: 'dt' }).nextElementSibling).toHaveTextContent('姓名不可用');

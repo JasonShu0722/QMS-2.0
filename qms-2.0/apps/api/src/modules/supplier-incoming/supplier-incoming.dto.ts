@@ -96,7 +96,24 @@ export class IncomingInspectionProblemLinkDto {
   @ApiProperty({ format: 'date-time' }) created_at!: string;
 }
 
+export class IncomingUpdateAttachmentDto {
+  @ApiProperty() name!: string;
+  @ApiProperty() added!: boolean;
+  @ApiPropertyOptional({ format: 'uuid' }) fileId?: string;
+}
+
+export class IncomingUpdateRecordDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ format: 'date-time' }) occurredAt!: string;
+  @ApiProperty({ type: String, nullable: true }) actorName!: string | null;
+  @ApiProperty() summary!: string;
+  @ApiProperty() content!: string;
+  @ApiPropertyOptional({ type: [IncomingUpdateAttachmentDto] }) attachments?: IncomingUpdateAttachmentDto[];
+  @ApiPropertyOptional({ type: [String] }) syncNumbers?: string[];
+}
+
 export class IncomingInspectionDto {
+  @ApiPropertyOptional({ type: [IncomingUpdateRecordDto] }) updateRecords?: IncomingUpdateRecordDto[];
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) organizationId!: string;
   @ApiProperty({ format: 'uuid' }) profileId!: string;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { components } from '@qms/contracts';
 import { Alert, Button, Empty, Spin, Typography } from 'antd';
 import { useNavigate } from 'react-router-dom';
@@ -30,6 +30,25 @@ function WorkspaceScope({ organization, organizations, onSelectOrganization, onC
   const requestLeave = useNavigationGuard();
   const completeSessionNavigation = useCompletedSessionNavigation();
   const navigate = useNavigate();
+  const navigation = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const tree = navigation.current;
+    if (!tree) return;
+    function measure() {
+      if (!tree) return;
+      const top = tree.getBoundingClientRect().top + window.scrollY;
+      tree.style.setProperty('--organization-tree-top', String(Math.round(top)) + 'px');
+    }
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    observer?.observe(document.body);
+    observer?.observe(tree);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [tree, setTree] = useState<Organization[]>([]);
   const [selectedId, setSelectedId] = useState<string>();
@@ -123,7 +142,7 @@ function WorkspaceScope({ organization, organizations, onSelectOrganization, onC
     ? <OrganizationAdministration organization={organization} organizations={organizations} items={tree} onChanged={changed} onDenied={onDenied} />
     : <Alert type="info" showIcon title={t('无组织基本信息读取权限')} />);
   return <section aria-label={t('组织与岗位')} className="organization-workspace">
-    <aside className="organization-workspace-tree" aria-label={t('组织架构导航')}>
+    <aside ref={navigation} className="organization-workspace-tree" aria-label={t('组织架构导航')}>
       <div className="governance-toolbar"><Typography.Text strong>{t('组织架构')}</Typography.Text><Button disabled={loading} onClick={() => requestLeave(() => setRevision(value => value + 1))}>{t('刷新架构')}</Button></div>
       <GovernanceFeedback error={treeError} retry={() => requestLeave(() => setRevision(value => value + 1))} />
       <GovernanceFeedback error={countError?.cause} retry={() => requestLeave(refreshStructure)} />

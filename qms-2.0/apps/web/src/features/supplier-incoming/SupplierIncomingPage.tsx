@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useInRouterContext, useSearchParams } from 'react-router-dom';
 import { ApiError, apiRequest, csrfToken, safeAccountError } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
+import { IncomingHistory } from './IncomingHistory';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import type { Attachment } from '../attachments/attachments';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
@@ -162,7 +163,7 @@ function InspectionDrawer({ id, organizationId, close, refreshed, onDelete }: { 
   useEffect(() => { void load(); }, [id]);
   async function complete(conclusion: CompleteInput['conclusion']) {
     if (!record || pending.current) return; pending.current = true; setBusy(true); setActionError(undefined);
-    try { setRecord(await mutate<Inspection>(incomingUrl(`${basePath}/${id}/complete`, organizationId), 'PUT', { expectedVersion: record.version, conclusion })); refreshed(); }
+    try { await mutate<Inspection>(incomingUrl(`${basePath}/${id}/complete`, organizationId), 'PUT', { expectedVersion: record.version, conclusion }); await load(); refreshed(); }
     catch (cause) { setActionError(cause); }
     finally { pending.current = false; setBusy(false); }
   }
@@ -198,8 +199,9 @@ function InspectionDrawer({ id, organizationId, close, refreshed, onDelete }: { 
       </Space>
       <section className="supplier-incoming-detail-section"><Typography.Title level={4}>检验项目</Typography.Title><Table<components['schemas']['IncomingInspectionItemDto']> size="small" rowKey={(item) => item.id ?? `${item.order}-${item.name}`} pagination={false} dataSource={record.items ?? []} locale={{ emptyText: '未记录检验项目' }} columns={[{ title: '序号', dataIndex: 'order' }, { title: '项目', dataIndex: 'name' }, { title: '实测值', dataIndex: 'measuredValue', render: (value?: string) => value || '—' }, { title: '结果', dataIndex: 'result' }]} /></section>
       <section className="supplier-incoming-detail-section"><Typography.Title level={4}>检验照片</Typography.Title>{photoError ? <Alert type={isDenied(photoError) ? 'warning' : 'error'} showIcon title={errorTitle(photoError, '照片归档失败，请检查文件状态或刷新版本。')} action={photoError instanceof ApiError && photoError.status === 409 ? <Button onClick={() => void load()}>重新加载</Button> : undefined} /> : null}<AttachmentPanel resource={{ resourceType: 'supplier-incoming', resourceId: record.id }} fileIds={(record.photos ?? []).map((photo) => photo.file_id).filter((value): value is string => Boolean(value))} readOnly={record.status === 'CORRECTED' || locked} onReady={(file) => setReadyPhoto(file)} onRemoved={(fileId) => { if (readyPhoto?.id === fileId) setReadyPhoto(undefined); }} />{readyPhoto && !(record.photos ?? []).some((photo) => (photo.file_id) === readyPhoto.id) ? <Button type="primary" loading={photoBusy} onClick={() => void attachPhoto()}>归档已扫描照片</Button> : null}<Table size="small" rowKey="id" pagination={false} dataSource={record.photos ?? []} locale={{ emptyText: '尚未归档照片' }} columns={[{ title: '照片', render: (_: unknown, photo) => photo.file_id }, { title: '归档时间', dataIndex: 'created_at', render: (value?: string) => value ? new Date(value).toLocaleString('zh-CN') : '—' }]} /></section>
+      <IncomingHistory updates={record.updateRecords} resource={{ resourceType: 'supplier-incoming', resourceId: record.id }} />
     </div> : <Empty description="检验记录不存在" />}
-    {correctionOpen && record ? <CorrectionModal record={record} organizationId={organizationId} close={() => setCorrectionOpen(false)} saved={(updated) => { setRecord(updated); setCorrectionOpen(false); refreshed(); }} /> : null}
+    {correctionOpen && record ? <CorrectionModal record={record} organizationId={organizationId} close={() => setCorrectionOpen(false)} saved={() => { setCorrectionOpen(false); void load(); refreshed(); }} /> : null}
   </Drawer>;
 }
 

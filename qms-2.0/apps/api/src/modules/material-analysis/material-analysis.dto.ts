@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsBoolean, IsDefined, IsObject, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { MATERIAL_ANALYSIS_ACTIONS, MATERIAL_ANALYSIS_CONCLUSIONS, MATERIAL_ANALYSIS_STATUSES, type MaterialAnalysisAction, type MaterialAnalysisConclusion, type MaterialAnalysisStatus } from './material-analysis-policy.js';
 import { MATERIAL_ANALYSIS_SOURCES, type MaterialAnalysisSourceDomain } from './material-analysis-source.js';
 
@@ -51,10 +51,29 @@ export class ConfirmMaterialAnalysisSourceDto extends MaterialAnalysisSourceQuer
   @ApiPropertyOptional({ maxLength: 10000 }) @IsOptional() @IsString() @MaxLength(10000) conclusion?: string;
 }
 
+export class AnalysisSharedFieldsDto {
+  @ApiPropertyOptional({ type: String }) @IsOptional() @IsString() @MaxLength(100) materialCode?: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(240) materialName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUUID() supplierId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(200) materialBatch?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(200) pcbaNumber?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(240) manufacturer?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(200) failurePosition?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(2147483647) failureQuantity?: number;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() pcbaConfirmed?: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(2000) notes?: string | null;
+}
+export class MaterialBasicEditDto extends MaterialAnalysisScopeDto {
+  @ApiProperty() @IsInt() @Min(1) expectedVersion!: number;
+  @ApiProperty() @IsInt() @Min(1) sourceVersion!: number;
+  @ApiProperty() @IsBoolean() confirmMaterialSync!: boolean;
+  @ApiProperty({ type: AnalysisSharedFieldsDto }) @IsDefined() @IsObject() @ValidateNested() @Type(() => AnalysisSharedFieldsDto) fields!: AnalysisSharedFieldsDto;
+}
 export class CreateMaterialAnalysisDto extends MaterialAnalysisSourceQueryDto {
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() confirmMaterialSync?: boolean;
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) @Max(2147483647) sourceVersion!: number;
   @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(dateFormat) dueOn?: string;
-  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() assigneeUserId?: string;
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() assigneeUserId?: string | null;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() previousId?: string;
   @ApiPropertyOptional({ maxLength: 2000 }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
   @ApiPropertyOptional({ minimum: 1 }) @IsOptional() @IsInt() @Min(1) @Max(2147483647) sampleQuantity?: number;
@@ -63,13 +82,15 @@ export class CreateMaterialAnalysisDto extends MaterialAnalysisSourceQueryDto {
 }
 
 export class MaterialAnalysisMutationDto extends MaterialAnalysisScopeDto {
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) sourceVersion?: number;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() confirmMaterialSync?: boolean;
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) @Max(2147483647) expectedVersion!: number;
   @ApiProperty({ enum: MATERIAL_ANALYSIS_ACTIONS }) @IsIn(MATERIAL_ANALYSIS_ACTIONS) action!: MaterialAnalysisAction;
   @ApiPropertyOptional({ maxLength: 2000 }) @IsOptional() @IsString() @MaxLength(2000) reason?: string;
   @ApiPropertyOptional({ format: 'date' }) @IsOptional() @Matches(dateFormat) dueOn?: string;
-  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() assigneeUserId?: string;
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) @IsOptional() @IsUUID() assigneeUserId?: string | null;
   @ApiPropertyOptional({ minimum: 1, maximum: 2147483647, type: Number, nullable: true }) @IsOptional() @IsInt() @Min(1) @Max(2147483647) sampleQuantity?: number | null;
-  @ApiPropertyOptional({ maxLength: 1000, type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) operatingCondition?: string | null;
+  @ApiPropertyOptional({ maxLength: 2000, type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(2000) operatingCondition?: string | null;
   @ApiPropertyOptional({ maxLength: 240, type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(240) manufacturer?: string | null;
   @ApiPropertyOptional({ maxLength: 10000, nullable: true }) @IsOptional() @IsString() @MaxLength(10000) plan?: string | null;
   @ApiPropertyOptional({ format: 'date', type: String, nullable: true }) @IsOptional() @Matches(dateFormat) shippedOn?: string | null;
@@ -86,13 +107,15 @@ export class MaterialAnalysisMutationDto extends MaterialAnalysisScopeDto {
 }
 
 export class MaterialAnalysisSourceStateDto {
+  @ApiPropertyOptional() canAssign?: boolean;
+  @ApiPropertyOptional({ type: Number, nullable: true }) failureQuantity?: number | null;
   @ApiProperty() sourceVersion!: number;
   @ApiProperty() eligible!: boolean;
   @ApiProperty() analysisCompleted!: boolean;
   @ApiProperty() canConfirm!: boolean;
   @ApiProperty() canCreate!: boolean;
   @ApiProperty() sourceComplete!: boolean;
-  @ApiPropertyOptional({ format: 'uuid', nullable: true }) responsibleSqeId?: string | null;
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) responsibleSqeId?: string | null;
   @ApiProperty({ type: String, nullable: true }) responsibleSqeName!: string | null;
   @ApiProperty() sourceLabel!: string;
   @ApiProperty({ type: String, nullable: true }) defectDescription!: string | null;
@@ -118,6 +141,7 @@ export class MaterialAnalysisAssigneeDto {
 }
 
 export class MaterialAnalysisItemDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) analysisUserName?: string | null;
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) organizationId!: string;
   @ApiProperty() number!: string;
@@ -148,7 +172,17 @@ export class MaterialAnalysisPageDto {
   @ApiProperty() pageSize!: number;
 }
 
+export class AnalysisHistoryFileDto {
+  @ApiProperty() label!: string;
+  @ApiProperty() fileName!: string;
+  @ApiPropertyOptional() fileId?: string;
+  @ApiProperty() resourceType!: string;
+}
+
 export class MaterialAnalysisEventDto {
+  @ApiPropertyOptional({ type: [AnalysisHistoryFileDto] }) files?: AnalysisHistoryFileDto[];
+  @ApiPropertyOptional() synchronized?: boolean;
+  @ApiPropertyOptional({ type: [String] }) details?: string[];
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) actorUserId!: string;
   @ApiProperty({ type: String, nullable: true }) actorName!: string | null;
@@ -161,6 +195,18 @@ export class MaterialAnalysisEventDto {
 }
 
 export class MaterialAnalysisDetailDto extends MaterialAnalysisItemDto {
+  @ApiPropertyOptional() sourceVersion?: number;
+  @ApiPropertyOptional() canEditBasic?: boolean;
+  @ApiPropertyOptional() canEditSupplier?: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true }) supplierId?: string | null;
+  @ApiPropertyOptional({ type: [String] }) pcbaNumbers?: string[];
+  @ApiPropertyOptional({ type: [String] }) affectedNumbers?: string[];
+  @ApiPropertyOptional({ type: [String] }) affectedMaterials?: string[];
+  @ApiPropertyOptional({ type: String, nullable: true }) pcbaNumber?: string | null;
+  @ApiPropertyOptional() pcbaConfirmed?: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true }) operationSector?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) failurePosition?: string | null;
+  @ApiPropertyOptional({ type: Number, nullable: true }) failureQuantity?: number | null;
   @ApiProperty({ format: 'uuid' }) submittedById!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty() manufacturerFromSource!: boolean;

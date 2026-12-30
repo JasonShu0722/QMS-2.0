@@ -1,5 +1,8 @@
+import { defectUpdates, stringList, type IncomingRevision } from './incoming-update-history.js';
+import { analysisReferences, materialSync, type SharedMaterialPatch } from '../../common/material-sync.js';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { isUUID } from 'class-validator';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { allowedProblemWorkflowStages, assertProblemWorkflowPosition } from '../../common/problem-workflow/problem-workflow-access.js';
@@ -9,7 +12,7 @@ import { FileLifecycleService } from '../file-management/file-lifecycle.service.
 import { MaterialMasterService } from '../material-master/material-master.service.js';
 import { SupplierQualityService } from '../supplier-quality/supplier-quality.service.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
-import { DEFECT_READ, DEFECT_WRITE, KEY_READ, assertVersion, deleteIncomingBatch, factIdentity, factPage, findFact, hasIssuedInspectionProblem, lockIncomingBatch, requireMaterialName, scope, snapshotFact, type FactRow } from './incoming-facts.store.js';
+import { DEFECT_READ, DEFECT_WRITE, KEY_READ, assertVersion, deleteIncomingBatch, factIdentity, factPage, findFact, hasIssuedInspectionProblem, incomingSqeAssignment, lockIncomingBatch, requireMaterialName, scope, snapshotFact, type FactRow } from './incoming-facts.store.js';
 import type { CreateIncomingDefectDto, IncomingBulkDispositionDto, IncomingDefectFieldsDto, IncomingDefectQueryDto, IncomingDefectSourceDto, IncomingSourceRefreshDto, IncomingSourceRefDto, IncomingVersionDto, UpdateIncomingDefectDto } from './incoming-defect.dto.js';
 import type { IncomingBulkDeleteDto } from './supplier-incoming.dto.js';
 import { assertDefectQuantities, fail, incomingCalendarDate, READ_PERMISSION } from './supplier-incoming.rules.js';
@@ -100,7 +103,19 @@ export class IncomingDefectService {
     const owner = scope(actor, organizationId);
     return this.prisma.$transaction(async tx => {
       await assertAdminAccess(tx, actor, owner, DEFECT_READ);
-      return serialize(await findFact<DefectFacts>(tx, resource, owner, id));
+      const record = serialize(await findFact<DefectFacts>(tx, resource, owner, id));
+      const references = await analysisReferences(tx, { ...actor, scopeOrganizationId: owner }, 'INCOMING', record.id, [record.id]);
+      const revisions = await tx.$queryRaw<IncomingRevision[]>`SELECT version,
+        (snapshot - 'source') || jsonb_build_object('source', jsonb_build_object('version', snapshot->'source'->'version')) AS snapshot,
+        actor_id AS "actorId", created_at AS "createdAt"
+        FROM supplier_incoming_fact_revisions WHERE resource_type = ${resource} AND resource_id = ${record.id}::uuid
+        AND owner_organization_id = ${owner}::uuid AND version <= ${record.version} ORDER BY version DESC`;
+      const ids = new Set(revisions.map(row => row.actorId));
+      for (const { snapshot } of revisions) if (typeof snapshot.responsibleSqeId === 'string' && isUUID(snapshot.responsibleSqeId)) ids.add(snapshot.responsibleSqeId);
+      const people = await tx.user.findMany({ where: { id: { in: [...ids] }, organizationId: owner, accountType: 'INTERNAL' }, select: { id: true, fullName: true } });
+      const files = await this.files.readHistoryFiles(tx, actor, { resourceType: resource, resourceId: record.id }, revisions.flatMap(row => stringList(row.snapshot.evidenceFileIds)));
+      return { ...record, analysisReferences: references, updateRecords: defectUpdates(revisions,
+        new Map(people.map(person => [person.id, person.fullName?.trim() || ''])), files, record.evidenceFileIds, references.map(ref => ref.number)) };
     });
   }
 
@@ -186,6 +201,19 @@ export class IncomingDefectService {
     }, tx => assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_LEDGER', 'REGISTRATION'));
   }
 
+  async applyAnalysisMaterial(tx: AdminTransaction, actor: AdminActor, id: string, patch: SharedMaterialPatch, number: string, traceId: string) {
+    const organizationId = scope(actor);
+    if (Object.keys(patch).some(key => !['materialCode', 'supplierId', 'materialBatch', 'responsibleSqeId'].includes(key))) fail('CONCURRENCY_CONFLICT', 409);
+    const current = await findFact<DefectFacts>(tx, resource, organizationId, id, true);
+    const facts = await this.fields(tx, organizationId, current.facts, { materialCode: patch.materialCode,
+      profileId: patch.supplierId, incomingBatch: patch.materialBatch, responsibleSqeId: patch.responsibleSqeId });
+    if (current.status === 'SUBMITTED') this.assertSubmission(facts);
+    const [row] = await tx.$queryRaw`UPDATE supplier_incoming_defects SET facts = ${JSON.stringify(facts)}::jsonb,
+      version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid RETURNING *` as FactRow<DefectFacts>[];
+    await snapshotFact(tx, resource, row, actor, { ...serialize(row), syncDirection: 'FROM', syncNumbers: [number] });
+    await this.audit.record({ organizationId, actorUserId: actor.id, action: 'SUPPLIER_INCOMING_DEFECT_UPDATED', resourceType: 'SupplierIncomingDefect', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: row.version } }, tx);
+  }
+
   async update(actor: AdminActor, id: string, input: UpdateIncomingDefectDto, traceId: string, key?: string) {
     return this.mutate(actor, id, input, traceId, key, 'SUPPLIER_INCOMING_DEFECT_UPDATED', async (tx, row) => {
       const facts = await this.fields(tx, row.owner_organization_id, row.facts, input);
@@ -241,7 +269,13 @@ export class IncomingDefectService {
         version = version + 1, updated_at = CURRENT_TIMESTAMP, submitted_at = CASE WHEN ${status} = 'SUBMITTED' THEN COALESCE(submitted_at, CURRENT_TIMESTAMP) ELSE NULL END
         WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid RETURNING *`;
       await this.checkEvidence(tx, actor, row);
-      return this.record(tx, actor, row, action, traceId);
+      const shared: SharedMaterialPatch = {};
+      if (current.facts.materialCode !== facts.materialCode) Object.assign(shared, { materialCode: facts.materialCode, materialName: facts.materialName });
+      if (current.facts.incomingBatch !== facts.incomingBatch) shared.materialBatch = facts.incomingBatch;
+      if (current.facts.profileId !== facts.profileId) shared.supplierId = facts.profileId;
+      if (current.facts.responsibleSqeId !== facts.responsibleSqeId) shared.responsibleSqeId = facts.responsibleSqeId;
+      const numbers = await materialSync(tx, actor, 'INCOMING', id, id, shared, traceId, (input as UpdateIncomingDefectDto).confirmMaterialSync);
+      return this.record(tx, actor, row, action, traceId, numbers);
     }, tx => assertProblemWorkflowPosition(tx, actor, organizationId, 'INCOMING_LEDGER', 'REGISTRATION'));
   }
 
@@ -273,7 +307,11 @@ export class IncomingDefectService {
       facts.supplierBusinessCode = profile.businessCode;
     } else if (!facts.profileId) { facts.supplierName = null; facts.supplierBusinessCode = null; }
     if (facts.responsibleSqeId) {
-      const user = await tx.user.findUnique({ where: { id: facts.responsibleSqeId }, select: { accountType: true, status: true, organizationId: true } });
+      const changed = facts.responsibleSqeId !== current.responsibleSqeId;
+      const user = await tx.user.findUnique({ where: { id: facts.responsibleSqeId,
+        ...(changed ? { organizationId, deletedAt: null, configurationRequired: false, mustChangePassword: false,
+          positions: { some: await incomingSqeAssignment(tx, organizationId) } } : {}),
+      }, select: { accountType: true, status: true, organizationId: true } });
       if (!user || user.accountType !== 'INTERNAL' || user.status !== 'ACTIVE') fail('SUPPLIER_INCOMING_SQE_INVALID', 409);
       await assertAdminAccess(tx, { id: facts.responsibleSqeId, sessionId: '', accountType: 'INTERNAL', organizationId: user.organizationId }, organizationId, 'supplier-quality:responses:write');
     }
@@ -318,9 +356,9 @@ export class IncomingDefectService {
       fields: { profileId: row.facts.profileId, materialCode: row.material_code!, materialName: row.facts.materialName ?? null, reelCode: row.facts.barcode } };
   }
 
-  private async record(tx: AdminTransaction, actor: AdminActor, row: FactRow<DefectFacts>, action: string, traceId: string) {
+  private async record(tx: AdminTransaction, actor: AdminActor, row: FactRow<DefectFacts>, action: string, traceId: string, numbers: string[] = []) {
     const result = serialize(row);
-    await snapshotFact(tx, resource, row, actor, result);
+    await snapshotFact(tx, resource, row, actor, numbers.length ? { ...result, syncDirection: 'TO', syncNumbers: numbers } : result);
     await this.audit.record({ organizationId: row.owner_organization_id, actorUserId: actor.id, action, resourceType: 'SupplierIncomingDefect', resourceId: row.id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: row.version } }, tx);
     if (qualifiesForAutomaticIssue(result)) {
       await this.outbox.enqueue({ aggregateType: 'SupplierIncomingDefect', aggregateId: row.id, eventType: INCOMING_AUTO_ISSUE,

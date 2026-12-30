@@ -4,6 +4,11 @@ import { effectivePositionAssignmentWhere } from '../../common/security/effectiv
 
 export type OrganizationRuntime = Pick<Organization, 'id' | 'type' | 'status' | 'deletedAt' | 'configurationRequired'>;
 
+// 历史责任科室可能已停用，按原组织与科室同时限定，保留可读名称。
+export function readDepartmentLabel(transaction: AdminTransaction, organizationId: string, departmentId: string) {
+  return transaction.department.findFirst({ where: { organizationId, id: departmentId }, select: { name: true } });
+}
+
 export function listEffectiveOrganizationPositions(transaction: AdminTransaction, organizationId: string) {
   return transaction.position.findMany({ where: { ...effectivePositionAssignmentWhere().position, organizationId },
     select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] });

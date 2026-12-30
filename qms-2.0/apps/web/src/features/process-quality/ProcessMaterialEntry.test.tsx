@@ -200,8 +200,9 @@ it('preserves the original row when supplier search is denied', async () => {
   expect(onSaved).toHaveBeenCalledWith([original]);
 });
 
-function legacyBoard(direct: boolean) {
+function legacyBoard(direct: boolean, sector?: string, confirmedPcba?: string) {
   const material = {
+    ...(confirmedPcba ? { pcbaNumber: confirmedPcba, pcbaConfirmed: true } : {}),
     id: 'legacy-material', organizationId: 'org', defectId: 'defect', position: 0,
     materialCode: 'LEGACY', supplierOrganizationId: 'supplier-a', verification: 'UNREVIEWED',
     verificationNotes: null, verifiedById: null, verifiedAt: null, verificationHistory: [],
@@ -209,10 +210,10 @@ function legacyBoard(direct: boolean) {
   const record: Defect = {
     id: material.defectId, organizationId: material.organizationId, description: '历史制程不良',
     defectTypeCode: null, defectQuantity: 1, occurredAt: null, lineName: null, operationName: null,
-    factoryCode: 'FACTORY_1', shift: null, operationSector: null, productCategory: null,
+    factoryCode: 'FACTORY_1', shift: null, operationSector: sector ?? null, productCategory: null,
     productSubcategory: null, projectName: null, projectStage: null, componentProject: null,
     pendingCompletion: false, pendingConfiguration: false, registrationIssues: [], registeredByName: null,
-    traceCode: null, analysisProgress: null, dispositionPlan: null, dispositionProgress: null,
+    traceCode: sector ? 'T-1' : null, analysisProgress: null, dispositionPlan: null, dispositionProgress: null,
     dispositionCompletedAt: null, dispositionHistory: [], ledgerStatus: 'FOLLOWING', closedById: null,
     closedAt: null, responsibilityCategory: 'MATERIAL', sourceKind: 'MANUAL', version: 1,
     materials: [material], materialVerificationHistory: [], ledgerHistory: [], classificationHistory: [],
@@ -229,7 +230,7 @@ function legacyBoard(direct: boolean) {
 it.each([true, false])('allows notes and batch edits on legacy material without supplier profile access (direct: %s)', async direct => {
   const { onChange, onIncompleteChange, materialId } = legacyBoard(direct);
   if (!direct) fireEvent.click(screen.getByRole('checkbox', { name: 'LEGACY' }));
-  fireEvent.change(screen.getByLabelText('物料说明 1'), { target: { value: '补记现场情况' } });
+  fireEvent.change(screen.getByLabelText('补充信息 1'), { target: { value: '补记现场情况' } });
   await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ defect: { materials: [{ id: materialId, notes: '补记现场情况' }] } }));
   expect(onIncompleteChange).toHaveBeenLastCalledWith(false);
 
@@ -257,4 +258,30 @@ it('offers material master matches as the user types a name', async () => {
   fireEvent.click(match);
   expect(input).toHaveValue('相似-OTHER');
   expect(row.getByLabelText('物料名称 1')).toHaveValue('相似物料');
+});
+
+it('submits a fresh confirmation when replacing a previously confirmed PCBA before saving', async () => {
+  const { onChange, materialId } = legacyBoard(true, 'PCBA', 'A');
+  const input = screen.getByLabelText('PCBA 编号 1');
+  expect(input).toHaveValue('A');
+  fireEvent.change(input, { target: { value: 'B' } });
+  expect(onChange).toHaveBeenLastCalledWith({ defect: { materials: [{ id: materialId, pcbaNumber: 'B', pcbaConfirmed: false }] } });
+  fireEvent.click(screen.getByRole('button', { name: '核对 PCBA 编号 1' }));
+  fireEvent.click(await screen.findByRole('button', { name: '核对无误' }));
+  expect(onChange).toHaveBeenLastCalledWith({ defect: { materials: [{ id: materialId, pcbaNumber: 'B', pcbaConfirmed: true }] } });
+});
+
+it.each(['PCBA', '装配'])('prefills and verifies each new PCBA number independently for %s', async sector => {
+  const { onChange } = legacyBoard(false, sector);
+  fireEvent.click(screen.getByRole('button', { name: '新增物料明细' }));
+  fireEvent.change(screen.getByLabelText('物料编码 2'), { target: { value: 'NEW' } });
+  expect(screen.getByLabelText('失效数量 2')).toHaveValue(1);
+  const pcba = screen.getByLabelText('PCBA 编号 2');
+  expect(pcba).toHaveValue('T-1');
+  if (sector === 'PCBA') fireEvent.change(pcba, { target: { value: 'T-2' } });
+  fireEvent.click(screen.getByRole('button', { name: '核对 PCBA 编号 2' }));
+  fireEvent.click(await screen.findByRole('button', { name: '核对无误' }));
+  expect(onChange).toHaveBeenLastCalledWith({ defect: { materials: [expect.objectContaining({ pcbaConfirmed: true })] } });
+  fireEvent.change(pcba, { target: { value: sector === 'PCBA' ? 'T-1' : 'T-2' } });
+  expect(screen.queryByRole('button', { name: '核对 PCBA 编号 2' })).not.toBeInTheDocument();
 });

@@ -36,6 +36,13 @@ function button(name: string | RegExp) {
   return screen.getByRole('button', { name });
 }
 
+it('keeps a historical D7 status as the value but displays a business fallback', () => {
+  mount({ standardization: [{ ...standard, status: 'LEGACY_STATUS' }] });
+  chapter('D7');
+  expect(screen.getByRole('option', { name: '历史状态未识别', selected: true })).toHaveValue('LEGACY_STATUS');
+  expect(screen.queryByText('LEGACY_STATUS')).not.toBeInTheDocument();
+});
+
 it('renders the injected process source summary before D2 description and evidence', () => {
   mount({}, { sourceSummary: <p>来源事实</p> });
   const source = screen.getByText('来源事实');

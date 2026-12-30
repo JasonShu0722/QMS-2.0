@@ -1,3 +1,4 @@
+import type { SharedMaterialPatch } from '../../common/material-sync.js';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { HttpException, Injectable } from '@nestjs/common';
@@ -17,6 +18,13 @@ export class MaterialAnalysisSourceAccessService implements MaterialAnalysisSour
     private readonly incoming: IncomingDefectService,
     private readonly audit: AuditLogService,
   ) {}
+
+  async apply(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef, patch: SharedMaterialPatch, number: string, traceId: string) {
+    if (ref.domain === 'INCOMING') return this.incoming.applyAnalysisMaterial(tx, actor, ref.id, patch, number, traceId);
+    if (!ref.materialId) analysisError('MATERIAL_ANALYSIS_SOURCE_INVALID', 400);
+    const service = ref.domain === 'CUSTOMER' ? this.customer : this.process;
+    await service.applyAnalysisMaterial(tx, actor, ref.id, ref.materialId, patch, number, traceId);
+  }
 
   async read(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef, lock: boolean): Promise<MaterialAnalysisSourceFacts | null> {
     if (ref.domain === 'CUSTOMER') return this.customer.materialAnalysisFacts(tx, actor, ref.id, ref.materialId, lock);

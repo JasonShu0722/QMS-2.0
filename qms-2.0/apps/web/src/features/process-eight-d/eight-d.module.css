@@ -28,7 +28,8 @@
   .chapterNav[data-open='false'] { display: none; }
 }
 .section { scroll-margin-top: 16px; border: 1px solid var(--ed-border); border-radius: 8px; padding: var(--qms-card-padding); background: var(--ed-bg); min-width: 0; }
-.section h3 { margin-block-start: 0; }
+.section:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--qms-section-gap); align-content: start; }
+.section > :is(.scroll, .entryGroup, .evidence, .imageGroups), .section h3 { margin-block: 0; }
 .fields { display: grid; gap: var(--qms-section-gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--qms-form-column-min)), 1fr)); }
 .field { display: grid; align-content: start; gap: var(--qms-section-gap); min-width: 0; overflow-wrap: anywhere; }
 .field textarea { resize: vertical; min-height: 72px; }
@@ -99,7 +100,7 @@
 .sourceList { padding: 0; list-style: none; }
 .sourceList li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--qms-section-gap); padding: var(--qms-section-gap); border-block-end: 1px solid var(--ed-border); overflow-wrap: anywhere; }
 .descriptionTools, .imageGroups { display: grid; gap: var(--qms-section-gap); }
-.imageGroups { margin-block-start: var(--qms-card-padding); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.imageGroups { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
 .imageGroups > div { min-width: 0; }
 .imageList { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr)); gap: var(--qms-section-gap); }
 .inlineImage { max-width: 100%; width: 100%; max-height: 180px; object-fit: contain; border-radius: 6px; }

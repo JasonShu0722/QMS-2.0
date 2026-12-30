@@ -2,9 +2,10 @@ import { adminError, type AdminActor, type AdminTransaction } from '../security/
 import { hasPlatformAdministrator } from '../security/platform-administrator.js';
 import { listEffectiveUserPositionIds, readOrganizationRuntime } from '../../modules/organization/organization-runtime.read-model.js';
 
-export const PROBLEM_WORKFLOW_STAGES = ['REGISTRATION', 'ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION', 'CLOSURE', 'ISSUE'] as const;
+export const PROBLEM_WORKFLOW_STAGES = ['REGISTRATION', 'ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION', 'CLOSURE', 'ISSUE', 'QUALITY_ENGINEER', 'FOLLOWER', 'FAE', 'SQE'] as const;
 export type ProblemWorkflowStage = (typeof PROBLEM_WORKFLOW_STAGES)[number];
 export const PROBLEM_WORKFLOW_SCOPES = {
+  BUSINESS_PEOPLE: ['QUALITY_ENGINEER', 'FOLLOWER', 'FAE', 'SQE'],
   CUSTOMER_LEDGER: ['REGISTRATION', 'ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION', 'CLOSURE'],
   CUSTOMER_EIGHT_D: ['ISSUE'],
   INCOMING_LEDGER: ['REGISTRATION'],

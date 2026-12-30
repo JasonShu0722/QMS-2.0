@@ -41,6 +41,7 @@ beforeEach(() => {
   vi.mocked(apiRequest).mockReset().mockImplementation(async (path, init) => {
     if (path.includes('/my-permissions')) return { organizationId: org, permissions };
     if (path.includes('/capabilities')) return { stages: ['REGISTRATION', 'ANALYSIS', 'RESPONSIBILITY', 'DISPOSITION', 'CLOSURE'], canIssue: false };
+    if (path.includes('/business-people/candidates')) return { items: [{ userId: 'user', name: '解析工程师', departments: ['质量'] }], total: 1 };
     if (path.includes('/candidates')) return { items: [{ assignmentId: 'assignment', userId: 'user', fullName: '实际工程师', username: 'qe', positionName: '项目质量', departmentName: '质量' }] };
     if (path.includes('/customers')) return [];
     if (path.startsWith(base + '/product-categories')) return { items: ['BMS'] };
@@ -149,7 +150,7 @@ it('clears the stored complaint grade with an explicit null', async () => {
 });
 
 it('saves the FA switch inline and restores the same FA number when re-enabled', async () => {
-  let current = { ...item, complaintNumber: 'ZX-RMA-20260001', faNumber: null as string | null, faOpen: false };
+  let current = { ...item, complaintNumber: 'ZX-RMA-20260001', analysisUserId: 'analyst', analysisDueOn: '2026-12-31', faNumber: null as string | null, faOpen: false };
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation((path, init) => {
     const resource = path.split('?')[0];
@@ -167,7 +168,7 @@ it('saves the FA switch inline and restores the same FA number when re-enabled',
   });
   const candidates = [{ assignmentId: 'assignment', userId: 'user', fullName: '实际工程师', username: 'qe', positionName: '项目质量', departmentName: '质量' }];
   function Detail() {
-    const [record, setRecord] = useState(current);
+    const [record, setRecord] = useState<typeof item>(current);
     return <DetailWithHeader record={record} candidates={candidates} permissions={permissions} stages={['REGISTRATION', 'ANALYSIS', 'DISPOSITION']} userId="user"
       onDenied={vi.fn()} onSaved={value => setRecord({ ...record, ...value, faNumber: value.faNumber ?? null, faOpen: value.faOpen === true })} refreshDetail={async () => current} />;
   }
@@ -301,6 +302,32 @@ it('clears a selected analysis that is still visible but cannot be stopped after
   expect(writes()).toHaveLength(0);
 });
 
+it('confirms shared material differences, retains edits on cancellation and submits one change', async () => {
+  const material = { id: '33333333-3333-4333-8333-333333333333', materialCode: 'M-OLD', materialName: '已有物料', supplierName: null, failureQuantity: 1, pcbaNumber: 'A' };
+  const record = { ...item, analysisReferences: [{ id: 'mfa', number: 'ZX-MFA-20260001', materialId: material.id }], maintenance: {
+    analysisUserId: null, analysisUserName: null, analysisNotes: null, analysisCompletedOn: null, materialCode: null, materialName: null,
+    supplierProfileId: null, supplierName: null, dispositionNote: null, pcbaNumbers: ['A', 'B'], materials: [material],
+  } };
+  showContent(<CustomerFailureMaterials record={record} canEdit canLaunch={false} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => record} />);
+  const summary = screen.getByText(/M-OLD/, { selector: 'summary' });
+  expect(summary.parentElement).not.toHaveAttribute('open');
+  fireEvent.click(summary);
+  fireEvent.click(screen.getByRole('button', { name: '编辑物料 M-OLD' }));
+  const dialog = within(await screen.findByRole('dialog', { name: '编辑失效物料' }));
+  fireEvent.change(dialog.getByLabelText('PCBA 编号'), { target: { value: 'B' } });
+  fireEvent.click(dialog.getByRole('button', { name: '保存' }));
+  const review = await screen.findByRole('dialog', { name: '确认同步失效物料' });
+  expect(review).toHaveTextContent('ZX-MFA-20260001');
+  expect(review).toHaveTextContent('PCBA 编号：A → B');
+  fireEvent.click(within(review).getByRole('button', { name: '返回修改' }));
+  expect(writes()).toHaveLength(0);
+  expect(dialog.getByLabelText('PCBA 编号')).toHaveValue('B');
+  fireEvent.click(dialog.getByRole('button', { name: '保存' }));
+  fireEvent.click(await screen.findByRole('button', { name: '确认同步' }));
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  expect(JSON.parse(String(writes()[0]![1]?.body))).toMatchObject({ confirmMaterialSync: true, expectedVersion: 1, materials: [{ id: material.id, pcbaNumber: 'B' }] });
+});
+
 it('adds a searched failure material without requiring a supplier and keeps the saved row', async () => {
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation((path, init) => path.includes('/maintenance-options')
@@ -379,7 +406,7 @@ it('shows the compact registration columns and the separate old-part section in 
   show();
   const description = await findDescription();
   expect(screen.getAllByRole('columnheader').map(header => header.getAttribute('aria-label') ?? header.textContent)).toEqual([
-    '选择', '客诉单号', '发生日期', '客户名称', '产品类型', '项目号', '问题描述', '严重度', '客诉类型', '项目状态', '追溯信息', '不良数量', '责任类型',
+    '选择', '客诉单号', '发生日期', '客户名称', '产品类型', '项目号', '问题描述', '严重度', '客诉类型', '项目状态', '追溯信息', '不良数量', '责任类型', '跟进人', '台账状态',
   ]);
   expect(screen.getByText('停产')).toBeVisible();
   expect(screen.getByRole('button', { name: item.complaintNumber })).toBeVisible();
@@ -465,9 +492,22 @@ it.each([false, true])('confirms deletion using the selected source version, bul
   expect(await screen.findByText(bulk ? '已删除 2 条客诉' : '已删除 1 条客诉')).toBeVisible();
 });
 
+it('shows the pending return and analysis reasons when batch closure is blocked', async () => {
+  const fallback = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => path.startsWith(base + '?')
+    ? { items: [{ ...item, returnRequired: true, faOpen: true, analysisStatus: 'PENDING' }], total: 1 } : fallback(path, init));
+  show();
+  fireEvent.click(await screen.findByLabelText('选择客诉 真实故障'));
+  const close = screen.getByRole('button', { name: '批量关闭跟进' });
+  expect(close).toBeDisabled();
+  fireEvent.focus(close.parentElement!);
+  const reason = await screen.findByRole('tooltip', {}, { timeout: 5000 });
+  expect(reason).toHaveTextContent(/涉及退件.*客诉解析尚未完成/);
+});
+
 it.each([
   ['RESPONSIBILITY', '责任判断', '责任类型', 'NTF', { responsibilityCategory: 'NTF' }],
-  ['DISPOSITION', '处置跟进', '旧件处置意见', '共用处置', { dispositionNote: '共用处置' }],
+  ['DISPOSITION', '处置跟进', '旧件处置方案', '共用处置', { dispositionPlan: '共用处置' }],
   ['CLOSURE', '关闭跟进', '调查结论 / 关闭结果', '共用结论', { note: '共用结论' }],
 ] as const)('applies only changed fields for the %s batch', async (stage, label, field, value, changes) => {
   const read = vi.mocked(apiRequest).getMockImplementation()!;
@@ -603,7 +643,7 @@ it('mounts the authorized stale-engineer handoff in the formal ledger detail', a
   const stale = { ...item, warnings: [{ field: 'qualityEngineerId', code: 'ENGINEER_NO_LONGER_ELIGIBLE' }] };
   showContent(<CustomerLedgerDetail record={stale} candidates={[]} permissions={[...permissions, 'customer-quality:complaints:reassign']} organizationId={org}
     onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={vi.fn().mockResolvedValue(stale)} />);
-  const handoff = within(screen.getByRole('region', { name: '基本信息' })).getByRole('button', { name: '配置跟进工程师' });
+  const handoff = within(screen.getByRole('region', { name: '基本信息' })).getByRole('button', { name: '配置质量工程师' });
   await act(async () => { fireEvent.click(handoff); });
   await waitFor(() => expect(screen.getByRole('combobox', { name: '接任质量工程师' })).toBeVisible(), { timeout: 5000 });
   expect(screen.getByLabelText('交接原因')).toBeVisible();
@@ -918,6 +958,20 @@ it('blocks an already open editor as soon as its source becomes archived', async
   expect(writes()).toHaveLength(0);
 });
 
+it('keeps the closed receipt exception limited to courier and receipt without closed edit permission', async () => {
+  showContent(<CustomerLedgerDetail record={{ ...item, status: 'CLOSED', returnRequired: true }} candidates={assignedCandidates} userId="user"
+    permissions={permissions.filter(permission => !permission.endsWith(':closed-edit'))} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => undefined} />);
+  fireEvent.click(screen.getByLabelText('维护收件'));
+  const dialog = within(await screen.findByRole('dialog', { name: '维护收件' }));
+  expect(dialog.getByRole('switch', { name: '是否涉及退件' })).toBeDisabled();
+  expect(dialog.getByLabelText('故障件退库日期')).toBeDisabled();
+  expect(dialog.getByLabelText('收件日期')).toBeEnabled();
+  fireEvent.change(dialog.getByLabelText('快递单号'), { target: { value: 'YTO-1' } });
+  fireEvent.click(dialog.getByLabelText('保存台账动作'));
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  expect(JSON.parse(String(writes()[0]?.[1]?.body))).toEqual({ expectedVersion: 1, courierNumber: 'YTO-1' });
+});
+
 it('keeps ordinary CLOSED records editable with closed-edit and leaves reopening available', async () => {
   showContent(detailContent(Object.assign({ ...item, status: 'CLOSED' as const }, { archived: false })));
   expect(screen.getByLabelText('恢复跟进')).toBeEnabled();
@@ -1012,9 +1066,15 @@ it('searches existing customers and saves the selected identity with the FA swit
   expect(control).not.toBeChecked();
   fireEvent.click(control);
   expect(control).toBeChecked();
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'FAE 解析人员' }));
+  await selectDropdownOption('解析工程师 / 质量');
+  const due = screen.getByLabelText('要求完成日期');
+  fireEvent.mouseDown(due); fireEvent.focus(due);
+  fireEvent.change(due, { target: { value: '2026-12-30' } });
+  fireEvent.keyDown(due, { key: 'Enter' });
   fireEvent.click(screen.getByLabelText('登记'));
   await waitFor(() => expect(writes()).toHaveLength(1));
-  expect(JSON.parse(String(writes()[0]?.[1]?.body))).toMatchObject({ customerId: id, faOpen: true, fields: { customerName: customer.name } });
+  expect(JSON.parse(String(writes()[0]?.[1]?.body))).toMatchObject({ customerId: id, returnRequired: true, faOpen: true, analysisUserId: 'user', analysisDueOn: '2026-12-30', fields: { customerName: customer.name } });
 });
 it('edits the customer association without overwriting an imported customer cell', async () => {
   const customer = { id, organization_id: org, code: 'C-1', name: '客户主数据名称', active: true, version: 1 };
@@ -1217,7 +1277,7 @@ it('shows known customer names and an explicit fallback for an unresolved server
 });
 
 it.each([
-  ['analysisUserId', '人员', 'ANALYSIS', 'personnel', '分析人员', 'analysisUserName'],
+  ['analysisUserId', '人员', 'ANALYSIS', 'personnel', 'FAE 解析人员', 'analysisUserName'],
   ['supplierProfileId', '供应商', 'ANALYSIS', 'suppliers', '供应商', 'supplierName'],
   ['responsibleDepartmentId', '部门', 'RESPONSIBILITY', 'departments', '责任部门', 'responsibleDepartmentName'],
 ] as const)('shows the selected %s name during maintenance conflict review', async (field, type, stage, kind, inputLabel, nameField) => {
@@ -1232,6 +1292,7 @@ it.each([
   const fallback = vi.mocked(apiRequest).getMockImplementation()!;
   let attempts = 0;
   vi.mocked(apiRequest).mockImplementation((path, init, config) => {
+    if (path.includes('/business-people/candidates')) return Promise.resolve({ items: options.map(option => ({ userId: option.id, name: option.label, departments: [] })), total: 2 });
     if (path.includes('/maintenance-options?kind=' + kind)) return Promise.resolve({ items: path.includes('selectedId=') ? options.filter(option => path.includes(option.id)) : options, total: options.length });
     if (init?.method !== 'PUT') return fallback(path, init, config);
     if (++attempts === 1) return Promise.reject(new ApiError({ code: 'CONCURRENCY_CONFLICT', message: '' }, 409));

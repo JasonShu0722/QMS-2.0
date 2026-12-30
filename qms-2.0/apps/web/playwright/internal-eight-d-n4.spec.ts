@@ -139,7 +139,7 @@ for (const domain of ['customer-quality', 'new-product-quality'] as const) {
       await page.getByRole('textbox', { name: '新产品项目 ID', exact: true }).fill(f.projectId);
       await page.getByRole('button', { name: '查看项目', exact: true }).click();
       await page.getByRole('button', { name: '新品同源8D', exact: true }).click();
-      await page.getByRole('checkbox', { name: `选择新品来源 ${original.sourceId}`, exact: true }).check();
+      await page.locator('input[data-source-id="' + original.sourceId + '"]').check();
       await page.getByRole('button', { name: '发起新品8D', exact: true }).click();
     }
     const drawer = page.getByRole('dialog', { name: '发起正式内部8D', exact: true });

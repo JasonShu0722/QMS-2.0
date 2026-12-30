@@ -98,6 +98,11 @@ describe('customer and new-product real internal 8D domain chains', () => {
       const current = await f.read(id);
       const saved = await f.service.save(f.owner.actor, id, { expectedVersion: current.version, document: completeDocument(domain) }, randomUUID(), randomUUID());
       expect(saved.document).toEqual(completeDocument(domain));
+      const records = await f.runtime.core.flowRecords(f.owner.actor, id);
+      const saves = records.filter(entry => entry.content === '保存 8D 报告');
+      expect(saves).toHaveLength(2);
+      expect(saves[0]!.details).toContain('关闭总结：Original issuer recorded the analysis result → ' + (saved.document.closureSummary || '未填写'));
+      expect(saves[1]!.details).toContain('关闭总结：未填写 → Original issuer recorded the analysis result');
     });
 
     it('records actual analysis completion and the first submission plan', async () => {
@@ -141,6 +146,9 @@ describe('customer and new-product real internal 8D domain chains', () => {
         const current = await f.read(id);
         const saved = await f.service.save(f.owner.actor, id, { expectedVersion: current.version, document: chainDocument() }, randomUUID(), randomUUID());
         expect(saved.document.okFileIds).toEqual([customerEvidence.fileId]);
+        expect(await f.runtime.core.flowRecords(f.owner.actor, id)).toContainEqual(expect.objectContaining({
+          content: '保存 8D 报告', attachments: [{ name: 'domain-chain-real.png', added: true, fileId: customerEvidence.fileId, resourceType: 'customer-eight-d' }],
+        }));
       });
     } else {
       it('rejects customer evidence under the new-product resource without changing the report', async () => {

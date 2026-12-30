@@ -62,7 +62,7 @@ const eightDEditor: WorkflowEditor<EightDUpdate['stages'][number]['stage']> = {
 function problemWorkflowEditor(slug: string, labels: WorkflowEditor<ProblemStage>['labels']): WorkflowEditor<ProblemStage> {
   const endpoint = `/api/v1/problem-workflow-configurations/${slug}`;
   return {
-    endpoint, labels, positionPolicy: slug === 'incoming-eight-d' ? 'manual-issue' : 'stage',
+    endpoint, labels, positionPolicy: slug === 'business-people' ? undefined : slug === 'incoming-eight-d' ? 'manual-issue' : 'stage',
     async read(init) {
       const { version, positions, stages } = await apiRequest<ProblemConfiguration>(endpoint, init, init.method === 'PUT' ? { replayAfterReauthentication: false } : undefined);
       return { version, positions, selections: stages.map(({ stage, positionIds }) => ({ key: stage, positionIds })) };
@@ -71,6 +71,10 @@ function problemWorkflowEditor(slug: string, labels: WorkflowEditor<ProblemStage
   };
 }
 
+const peopleEditor = problemWorkflowEditor('business-people', [
+  ['QUALITY_ENGINEER', '质量工程师', 'Quality engineer'], ['FOLLOWER', '跟进人', 'Follow-up owner'],
+  ['FAE', 'FAE 解析人员', 'FAE analyst'], ['SQE', '责任 SQE', 'Responsible SQE'],
+]);
 const customerLedgerEditor = problemWorkflowEditor('customer-ledger', [
   ['REGISTRATION', '基本信息', 'Basic information'],
   ['ANALYSIS', '失效分析', 'Failure analysis'],
@@ -92,6 +96,10 @@ export function ConsoleWorkflowPage() {
   }, {
     key: 'process-eight-d', label: text('制程内部 8D', 'Internal Process 8D'),
     children: <WorkflowPositionConfiguration session={session} editor={eightDEditor} />,
+  }, {
+    key: 'business-people', label: text('业务人员候选岗位', 'Candidate positions'),
+    children: <><Typography.Paragraph>{text('各项可多选。留空时可选当前组织全部有效内部人员。', 'Leave a field empty to include all active internal users in this organization.')}</Typography.Paragraph>
+      <WorkflowPositionConfiguration session={session} editor={peopleEditor} /></>,
   }, {
     key: 'customer-ledger', label: text('客诉台账', 'Customer complaint ledger'),
     children: <WorkflowPositionConfiguration session={session} editor={customerLedgerEditor} />,

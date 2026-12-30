@@ -44,10 +44,20 @@ function fixture() {
   ] })) };
   const keyMaterials = { listAssignedToMe: jest.fn<() => Promise<{ id: string; materialCode: string }[]>>().mockResolvedValue([]) };
   const materialAnalysis = { listAssignedToMe: jest.fn<() => Promise<{ id: string; number: string; status: string; dueAt: string }[]>>().mockResolvedValue([]) };
+  const processReviews = { listAssignedMaterialReviews: jest.fn<() => Promise<{ id: string; defectId: string; materialCode: string }[]>>().mockResolvedValue([]) };
   return { service: new MyInboxService(identity as never, fae as never, process as never, customer as never, newProduct as never, supplier as never,
-    closure as never, workflows as never, { listAssignedBriefReplies: async () => [] } as never, keyMaterials as never, materialAnalysis as never),
-    identity, fae, process, customer, newProduct, supplier, closure, workflows, keyMaterials, materialAnalysis };
+    closure as never, workflows as never, { listAssignedBriefReplies: async () => [] } as never, keyMaterials as never, materialAnalysis as never, processReviews as never),
+    identity, fae, process, customer, newProduct, supplier, closure, workflows, keyMaterials, materialAnalysis, processReviews };
 }
+
+it('paginates assigned process reviews by line and links to that exact material', async () => {
+  const { service, processReviews } = fixture();
+  processReviews.listAssignedMaterialReviews.mockResolvedValue(['z', 'a'].map(id => ({ id, defectId: 'defect', materialCode: 'PART' })));
+  await expect(service.list(actor, { kind: 'PROCESS_MATERIAL_REVIEW', pageSize: 1, offset: 1 })).resolves.toEqual({ total: 2, items: [{
+    id: 'PROCESS_MATERIAL_REVIEW:z', kind: 'PROCESS_MATERIAL_REVIEW', title: 'PART', stage: 'PROCESS_MATERIAL_REVIEW',
+    status: 'PENDING', dueAt: null, href: '/app/process-quality?defectId=defect&materialId=z',
+  }] });
+});
 
 it('links assigned SQE review to the corresponding key material check', async () => {
   const { service, keyMaterials } = fixture();

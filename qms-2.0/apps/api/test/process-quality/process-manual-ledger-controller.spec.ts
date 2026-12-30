@@ -16,13 +16,13 @@ describe('manual ledger authorization entry points', () => {
       expect(access.featurePermissions({ board })).toEqual(['process-quality:defects:write']);
     }
     expect(access.featurePermissions({ board: 'CLOSURE' })).toEqual(['process-quality:defects:close']);
-    expect(access.featurePermissions({ board: 'MATERIAL_REVIEW' })).toEqual(['process-quality:materials:review']);
+    expect(access.featurePermissions({ board: 'MATERIAL_REVIEW' })).toEqual(['process-quality:defects:read']);
   });
 
   it('does not grant close/reopen with ordinary write, or SQE verification with maintenance', () => {
     for (const [name, path, permission] of [
       ['close', 'defects/:id/close', 'process-quality:defects:close'], ['reopen', 'defects/:id/reopen', 'process-quality:defects:close'],
-      ['verifyMaterial', 'defects/:id/materials/:materialId/verification', 'process-quality:materials:review'],
+      ['verifyMaterial', 'defects/:id/materials/:materialId/verification', 'process-quality:defects:read'],
       ['classifyOne', 'defects/:id/classification', 'process-quality:defects:write'], ['classifyMany', 'defects/classification', 'process-quality:defects:write'],
     ] as const) {
       const handler = ProcessQualityController.prototype[name];

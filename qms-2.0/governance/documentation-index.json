@@ -412,9 +412,9 @@
       "status": "active",
       "review": {
         "owner": "QMS 工程维护者（Codex）",
-        "reviewedOn": "2026-12-26",
+        "reviewedOn": "2026-12-30",
         "maxAgeDays": 90,
-        "reason": "V0.0.120 复核五类 8D 责任展示、流程履历及业务可读性回归。",
+        "reason": "V0.0.121 复核紧凑间距、业务选项、横向滑块、组织树、两级更新记录、8D 流程日志及跨模块同步确认。",
         "sources": [
           {
             "path": "../docs/superpowers/specs/2026-10-09-qms-navigation-and-feedback-design.md",
@@ -430,7 +430,7 @@
           },
           {
             "path": "../docs/superpowers/specs/2026-09-21-qms-frontend-design-standard.md",
-            "sha256": "f02d299ab77c4944665f6a6f3ca400a22620438779b4d25ab652cb7224411ab0"
+            "sha256": "923856d94071410e261b4a8cb6cedab47d12e1672211b7d234f53a9ff30867f3"
           },
           {
             "path": "docs/DELIVERY-MAINTENANCE-PROCESS.md",
@@ -518,7 +518,7 @@
           },
           {
             "path": "apps/web/src/features/governance/OrganizationWorkspace.tsx",
-            "sha256": "1dcd001982f403702aeab52444ec9dc09246ed09375020a99789358d0385a153"
+            "sha256": "1336f7bd4eeae88ef55565e88310d4f06abaa5decbe17eeb5a28698d5058abaa"
           },
           {
             "path": "apps/web/src/features/governance/OrganizationWorkspace.test.tsx",
@@ -526,7 +526,7 @@
           },
           {
             "path": "apps/web/src/features/governance/OrganizationWorkspace.css",
-            "sha256": "98f32b9e5c318dd147fd97718ca842bb6b75e68ac1d4d0cd08348d0898139615"
+            "sha256": "8b8c3d94183e3aafde172410e71787b75f1965eaa61938f8d2c38d03607edf1f"
           },
           {
             "path": "apps/web/src/features/governance/governance.ts",
@@ -574,11 +574,11 @@
           },
           {
             "path": "apps/web/src/features/governance/ComponentProjectAdministration.tsx",
-            "sha256": "30fdda21fc0c6eb6d861fe1184d1e7f030f80b2f898f07bcf3f95d4383c36e5f"
+            "sha256": "f3230610b9084d6265cc389474dd1a8d3f62f44ff32a0250d7ebd4c9be994a04"
           },
           {
             "path": "apps/web/src/features/governance/ComponentProjectAdministration.test.tsx",
-            "sha256": "e4dc21deed136e7f0391e78207a52e352fc5ab54eb0b86064465ab44bd41373e"
+            "sha256": "5a614c56f9792338146f4377f8948875abe0475c5881430a0ffbea58d813dd63"
           },
           {
             "path": "apps/web/src/features/governance/ComponentProjectImport.tsx",
@@ -618,7 +618,7 @@
           },
           {
             "path": "apps/web/src/features/tasks/MyTasksPage.tsx",
-            "sha256": "1fb91a59f028effc29790b850ab2ad4a9d02d868eb72c70f2a01a277383eab7f"
+            "sha256": "3f71183d2b11147c0a92ab34832393a62fa543353183e394a8b0a01531f7c445"
           },
           {
             "path": "apps/web/src/features/tasks/ClosureTaskInbox.tsx",
@@ -646,19 +646,19 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "6ab964cac3c5c17bc07948829e1887deb42ada98dcdfefa1eedb471213d2b6aa"
+            "sha256": "4c32b2a441decfe570f57f5cecd5c18b4c0688858a3509ffe139909404ffd7a5"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
-            "sha256": "d0ba3c336f690000be598c8d94741f0ce4633a2ee64cc61f4c3d4ce00afe99d3"
+            "sha256": "5a22ed1c9d492aa770a7eec6561ede4ab1e831dbdf1bbf43168633a1ac4c911e"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-handoff.tsx",
-            "sha256": "872730afc9a5c5d1057c35a5af588a2e5bfc386eb2360a5a16e487718642043b"
+            "sha256": "93187b690b443f52f4c74b349be8425714b0ff2613e1f30e168ad1b35d36aa12"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-detail.tsx",
-            "sha256": "ea713ef2656cda31675131c8f75c64e2b755e344c4f948a264f0a53ad29b8df5"
+            "sha256": "920ddce080dc8bfefec14551cb2085f22c78a1d664c847035862100b8b78f530"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-write.ts",
@@ -666,7 +666,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-editor.tsx",
-            "sha256": "abe310a0d317b125fcf365f11c9e8f24e44bb1f7653c04567e8b09a5fb419f29"
+            "sha256": "fb508bdb40c226f327f28ad6b5c375a02e333aa9808877de2d54b856e6e4ff1d"
           },
           {
             "path": "../docs/superpowers/specs/2026-10-29-qms-management-console-design.md",
@@ -706,7 +706,7 @@
           },
           {
             "path": "apps/web/src/ui/ledger/ledger.css",
-            "sha256": "5365ad985e7038c9679ee295057221c454f94f03cd2e9d5d17641d18ee058546"
+            "sha256": "6eb83f068b26e5cce72a8872080df8965515fde1bf7041328f5e8201729d5006"
           },
           {
             "path": "apps/web/src/ui/ledger/ledger.test.tsx",
@@ -794,7 +794,7 @@
           },
           {
             "path": "apps/web/src/features/process-quality/ProcessDefectEditor.tsx",
-            "sha256": "eb01fd1174b547b2c56b64bb95c1e2f7ae3edb9c3dcb30a4d9a1df7001a3c396"
+            "sha256": "a0d56d3a538b6ee7d72589205edb984bc75c8c00b0fcdfd534ede9faba913d7b"
           },
           {
             "path": "apps/web/src/ui/usePhoneLayout.ts",
@@ -802,7 +802,7 @@
           },
           {
             "path": "apps/web/src/ui/ledger/stickyLayout.ts",
-            "sha256": "b5eb4f50c78363bc9a6d947bca92629f1b7c54ef7d13603745f74d16a0cae935"
+            "sha256": "9f2f8569ff3067688b5b339ecd3e837576aba47bdfc812e8d36e90174c7b6e67"
           },
           {
             "path": "apps/web/src/layouts/ShellHeader.tsx",
@@ -830,11 +830,11 @@
           },
           {
             "path": "apps/web/src/features/supplier-incoming/IncomingDefectLedgerPage.tsx",
-            "sha256": "346f49958073130250fff1246bf0465b392f4f6efd6a34fefb775ed446f32a55"
+            "sha256": "7576d77be97154739bc76724a3a091c0494bc2a9a05cdfd0e90b2a57c8cf0c90"
           },
           {
             "path": "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx",
-            "sha256": "75e9a724bfd14f54561f898c87124ea656a98fceb572b770c438eca13f2977e9"
+            "sha256": "7f25b8660a9fd490c7273191741fe57515235d935c5d6f2e4dc56a72b0a99dbe"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-import-panel.tsx",

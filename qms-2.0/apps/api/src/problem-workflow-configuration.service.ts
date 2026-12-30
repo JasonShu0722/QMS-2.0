@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PROBLEM_WORKFLOW_SCOPES, assertProblemWorkflowScope, lockProblemWorkflow, readProblemWorkflowRevision, type ProblemWorkflowRevision, type ProblemWorkflowScope } from './common/problem-workflow/problem-workflow-access.js';
 import type { ProblemWorkflowConfigurationDto, UpdateProblemWorkflowConfigurationDto } from './common/problem-workflow/problem-workflow-configuration.dto.js';
-import { AdminMutationService, adminError, assertAdminAccess, type AdminActor, type AdminTransaction } from './common/security/admin-mutation.service.js';
+import { businessPeople, type BusinessPersonQueryDto } from './common/security/business-person.js';
+import { adminPermissions, AdminMutationService, adminError, assertAdminAccess, type AdminActor, type AdminTransaction } from './common/security/admin-mutation.service.js';
 import { assertActiveAuthentication } from './common/security/session-security.js';
 import { PrismaService } from './database/prisma.service.js';
 import { AuditLogService } from './modules/audit-log/audit-log.service.js';
@@ -17,6 +18,22 @@ function configuration(scope: ProblemWorkflowScope, revision: ProblemWorkflowRev
 @Injectable()
 export class ProblemWorkflowConfigurationService {
   constructor(private readonly prisma: PrismaService, private readonly mutations: AdminMutationService, private readonly audit: AuditLogService) {}
+
+  candidates(actor: AdminActor, query: BusinessPersonQueryDto) {
+    const organizationId = query.organizationId ?? actor.organizationId;
+    return this.prisma.$transaction(async tx => {
+      await assertActiveAuthentication(tx, actor);
+      if (actor.accountType !== 'INTERNAL') adminError('FEATURE_PERMISSION_DENIED', 403);
+      const allowed = await adminPermissions(tx, actor.id, organizationId);
+      const required = query.role === 'SQE' ? ['customer-quality:complaints:write', 'process-quality:defects:write', 'material-analysis:requests:assign', 'material-analysis:requests:create']
+        : ['customer-quality:complaints:write', ...(query.role === 'FOLLOWER' ? ['customer-quality:complaints:read'] : []), ...(query.role === 'QUALITY_ENGINEER' ? ['customer-quality:complaints:reassign'] : [])];
+      const grant = required.find(p => allowed.includes(p));
+      if (!grant) adminError('FEATURE_PERMISSION_DENIED', 403);
+      await assertAdminAccess(tx, actor, organizationId, grant);
+      await assertProblemWorkflowScope(tx, { ...actor, scopeOrganizationId: organizationId }, organizationId);
+      return businessPeople(tx, organizationId, query.role, query);
+    });
+  }
 
   get(actor: AdminActor, scope: ProblemWorkflowScope) {
     const { organizationId } = actor;
