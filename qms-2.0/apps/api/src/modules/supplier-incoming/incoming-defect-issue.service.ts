@@ -1,5 +1,6 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
+import { personOption } from '../../common/security/business-person.js';
 import { assertProblemWorkflowPosition } from '../../common/problem-workflow/problem-workflow-access.js';
 import { AdminMutationService, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
 import { canReadEmployeeNumber, projectEmployeeNumber } from '../../common/security/employee-number.js';
@@ -19,7 +20,7 @@ import type { AtomicOutboxHandler, OutboxEvent } from '../task-notification/outb
 import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import type { ManualIncomingIssueDto, IncomingFollowupQueryDto, IncomingIssueConfigurationDto, IncomingIssueStatusDto, IncomingProfessionalOptionsQueryDto, IncomingReferenceQueryDto, UpdateIncomingIssueConfigurationDto } from './incoming-defect-issue.dto.js';
 import { IncomingDefectService, type IncomingDefectIssueFact } from './incoming-defect.service.js';
-import { DEFECT_READ, KEY_READ, scope } from './incoming-facts.store.js';
+import { DEFECT_READ, KEY_READ, incomingSqeAssignment, scope } from './incoming-facts.store.js';
 import { INCOMING_AUTO_ISSUE, INCOMING_ISSUE_PERMISSION, incomingAnalysisDueAt, incomingAutoIssueKey, qualifiesForAutomaticIssue } from './incoming-issue-policy.js';
 import { fail, READ_PERMISSION } from './supplier-incoming.rules.js';
 
@@ -131,7 +132,7 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
       const matches = candidates.filter(({ user }) => eligible.has(user.id));
       const start = (page - 1) * pageSize;
       const items = matches.slice(start, start + pageSize).map(({ id, user, position }) => ({
-        userId: user.id, assignmentId: id, username: projectEmployeeNumber(user.username, showEmployeeNumber), name: user.fullName || projectEmployeeNumber(user.username, showEmployeeNumber),
+        userId: user.id, assignmentId: id, username: projectEmployeeNumber(user.username, showEmployeeNumber), name: user.fullName?.trim() || '姓名未记录',
         department: position.department?.name ?? null, jobTitle: position.name,
       }));
       return { items, total: matches.length, page, pageSize };
@@ -166,15 +167,18 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
       }
       if (query.kind === 'profiles') return this.supplierQuality.profileReferences(tx, organizationId, query);
 
+      const effective = { ...effectivePositionAssignmentWhere(), organizationId };
       const candidates = await tx.user.findMany({ where: {
         organizationId, accountType: 'INTERNAL', status: 'ACTIVE', deletedAt: null, configurationRequired: false,
-        positions: { some: { organizationId, AND: [effectivePositionAssignmentWhere(),
-          ...(query.kind === 'sqes' ? [{ position: { departmentId: { not: null } } }] : []),
-        ] } },
+        mustChangePassword: false,
+        positions: { some: query.kind === 'sqes' ? await incomingSqeAssignment(tx, organizationId) : effective },
         ...(query.selectedId ? { id: query.selectedId } : query.search?.trim() ? { OR: [
           ...(showEmployeeNumber ? [{ username: { contains: query.search.trim(), mode: 'insensitive' as const } }] : []), { fullName: { contains: query.search.trim(), mode: 'insensitive' } },
+          { positions: { some: { AND: [effective, { position: { department: { name: { contains: query.search.trim(), mode: 'insensitive' } } } }] } } },
         ] } : {}),
-      }, select: { id: true, username: true, fullName: true }, orderBy: [showEmployeeNumber ? { username: 'asc' } : { fullName: 'asc' }, { id: 'asc' }] });
+      }, select: { id: true, fullName: true, positions: { where: effective, orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
+        select: { id: true, positionId: true, position: { select: { department: { select: { name: true } } } } } } },
+        orderBy: [{ fullName: 'asc' }, { id: 'asc' }] });
       if (!candidates.length) return { items: [], total: 0 };
       const person = Prisma.sql`candidate.id`;
       const organization = Prisma.sql`${organizationId}::uuid`;
@@ -185,9 +189,10 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
       const eligible = new Set(qualified.map(user => user.id));
       const matches = candidates.filter(user => eligible.has(user.id));
       const start = query.selectedId ? 0 : (query.page - 1) * query.pageSize;
-      return { items: matches.slice(start, start + query.pageSize).map(user => ({ id: user.id,
-        label: user.fullName?.trim() || projectEmployeeNumber(user.username, showEmployeeNumber),
-      })), total: matches.length };
+      return { items: matches.slice(start, start + query.pageSize).map(user => {
+        const person = personOption(user, []);
+        return { id: user.id, label: person.name + ' / ' + (person.departments.join('、') || '部门未填写') };
+      }), total: matches.length };
     });
   }
 

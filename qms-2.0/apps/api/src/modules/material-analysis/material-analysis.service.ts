@@ -1,14 +1,17 @@
+import { SupplierQualityService } from '../supplier-quality/supplier-quality.service.js';
+import { historyFileNames, progressChanges, projectAnalysisChanges } from './material-analysis-history.js';
+import { analysisReferences, assertMaterialAssignee, materialDifferences, materialSync, type SharedMaterialPatch } from '../../common/material-sync.js';
+import type { MaterialBasicEditDto } from './material-analysis.dto.js';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { assertProblemWorkflowScope } from '../../common/problem-workflow/problem-workflow-access.js';
 import { AdminMutationService, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
-import { canReadEmployeeNumber, employeeNumberMask, projectEmployeeNumber } from '../../common/security/employee-number.js';
+import { businessPeople } from '../../common/security/business-person.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { Prisma, type MaterialAnalysis } from '../../generated/prisma/client.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
 import { NumberingService } from '../problem-index/numbering.service.js';
-import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import type { ConfirmMaterialAnalysisSourceDto, CreateMaterialAnalysisDto, MaterialAnalysisAssigneeQueryDto, MaterialAnalysisDetailDto, MaterialAnalysisItemDto, MaterialAnalysisMutationDto, MaterialAnalysisQueryDto, MaterialAnalysisSourceQueryDto } from './material-analysis.dto.js';
 import { analysisError, canHandleMaterialAnalysis, canSupplementMaterialAnalysis, hasMaterialAnalysisReopenAccess, MATERIAL_ANALYSIS_ACTIVE, MATERIAL_ANALYSIS_PERMISSIONS, MATERIAL_ANALYSIS_STATUSES, materialAnalysisActive as active, materialAnalysisTransition, type MaterialAnalysisAction, type MaterialAnalysisConclusion, type MaterialAnalysisStatus } from './material-analysis-policy.js';
 import { MATERIAL_ANALYSIS_SOURCE_ACCESS, materialAnalysisSourceKey, type MaterialAnalysisSourceAccess, type MaterialAnalysisSourceDomain, type MaterialAnalysisSourceFacts, type MaterialAnalysisSourceRef } from './material-analysis-source.js';
@@ -126,7 +129,7 @@ function eventStatus(changes: Prisma.JsonObject, field: string) {
 @Injectable()
 export class MaterialAnalysisService {
   constructor(private readonly prisma: PrismaService, private readonly mutations: AdminMutationService, private readonly audit: AuditLogService,
-    private readonly numbering: NumberingService, private readonly files: FileLifecycleService,
+    private readonly numbering: NumberingService, private readonly files: FileLifecycleService, private readonly profiles: SupplierQualityService,
     @Inject(MATERIAL_ANALYSIS_SOURCE_ACCESS) private readonly sources: MaterialAnalysisSourceAccess) {}
 
   private scope(actor: AdminActor, organizationId?: string) {
@@ -156,12 +159,12 @@ export class MaterialAnalysisService {
       const sqe = source.responsibleSqeId ? await tx.user.findFirst({ where: { id: source.responsibleSqeId, organizationId, deletedAt: null },
         select: { fullName: true, username: true } }) : null;
       const canReadSupplier = granted.includes(supplierReadPermission);
-      return { sourceVersion: source.version, eligible: source.eligible, analysisCompleted: source.analysisCompleted,
+      return { canAssign: granted.includes(permissions.assign), failureQuantity: source.failureQuantity, sourceVersion: source.version, eligible: source.eligible, analysisCompleted: source.analysisCompleted,
         sourceComplete: !!normalize(source.materialCode),
         sourceLabel: sourceLabelText(source.sourceLabel) ?? sourceLabelText(source.defectDescription) ?? '原单', defectDescription: source.defectDescription, materialCode: source.materialCode, materialName: source.materialName,
         supplierId: canReadSupplier ? source.supplierId : null, supplierName: canReadSupplier ? source.supplierName : null,
         materialBatch: source.materialBatch, traceCode: source.traceCode ?? null,
-        responsibleSqeId: source.responsibleSqeId, responsibleSqeName: sqe ? sqe.fullName || projectEmployeeNumber(sqe.username, canReadEmployeeNumber(granted)) : null,
+        responsibleSqeId: source.responsibleSqeId, responsibleSqeName: sqe ? sqe.fullName?.trim() || '姓名未填写' : null,
         latestRequestId: latest?.id ?? null, latestRequestNumber: latest?.number ?? null,
         latestRequestStatus: latest?.status as MaterialAnalysisStatus | undefined ?? null,
         canConfirm: false,
@@ -211,14 +214,10 @@ export class MaterialAnalysisService {
       if (query.logistics === 'RECEIVED') filters.push({ details: { path: ['receivedOn'], not: Prisma.AnyNull } });
       if (query.logistics === 'SHIPPED') filters.push({ AND: [{ details: { path: ['receivedOn'], equals: Prisma.AnyNull } }, { details: { path: ['shippedOn'], not: Prisma.AnyNull } }] });
       if (query.logistics === 'NOT_SHIPPED') filters.push({ details: { path: ['shippedOn'], equals: Prisma.AnyNull } });
-      const showEmployeeNumber = canReadEmployeeNumber(granted);
       if (normalize(query.assigneeName)) {
-        const name = escapeContains(query.assigneeName)!;
-        const candidates = await tx.user.findMany({ where: { organizationId, deletedAt: null, OR: [
-          { fullName: { contains: name, mode: 'insensitive' } },
-          { AND: [{ OR: [{ fullName: null }, { fullName: '' }] }, showEmployeeNumber ? { username: { contains: name, mode: 'insensitive' } } : {}] },
-        ] }, select: { id: true, fullName: true, username: true } });
-        filters.push({ assigneeUserId: { in: candidates.filter(user => acceptsText(user.fullName || projectEmployeeNumber(user.username, showEmployeeNumber), query.assigneeName)).map(user => user.id) } });
+        const candidates = await tx.user.findMany({ where: { organizationId, deletedAt: null,
+          fullName: { contains: escapeContains(query.assigneeName), mode: 'insensitive' } }, select: { id: true } });
+        filters.push({ assigneeUserId: { in: candidates.map(user => user.id) } });
       }
       const where: Prisma.MaterialAnalysisWhereInput = { organizationId, deletedAt: null, sourceDomain: query.sourceDomain, sourceId: query.sourceId?.toLowerCase(),
         assigneeUserId: query.assigneeUserId?.toLowerCase(), status: query.status, number: number ? { contains: number, mode: 'insensitive' } : undefined,
@@ -255,9 +254,9 @@ export class MaterialAnalysisService {
         }
       }
       const assignees = await tx.user.findMany({ where: { organizationId, id: { in: [...new Set(matched.flatMap(({ row }) => row.assigneeUserId ? [row.assigneeUserId] : []))] }, deletedAt: null }, select: { id: true, fullName: true, username: true } });
-      const names = new Map(assignees.map(user => [user.id, user.fullName || projectEmployeeNumber(user.username, showEmployeeNumber)]));
+      const names = new Map(assignees.map(user => [user.id, user.fullName?.trim() || '姓名未填写']));
       const items: MaterialAnalysisItemDto[] = [];
-      for (const { row, source } of matched) items.push(this.item(row, row.assigneeUserId ? names.get(row.assigneeUserId) ?? null : null, source, actionList(row, actor.id, granted), canReadSupplier, today));
+      for (const { row, source } of matched) items.push(this.item(row, row.assigneeUserId ? names.get(row.assigneeUserId) ?? null : null, source, actionList(this.assignment(row, source), actor.id, granted), canReadSupplier, today));
       return { page, pageSize, total, items };
     }, { isolationLevel: 'RepeatableRead' });
   }
@@ -267,19 +266,13 @@ export class MaterialAnalysisService {
     return this.prisma.$transaction(async tx => {
       const granted = await this.authorize(tx, actor, organizationId);
       if (!granted.includes(permissions.assign)) analysisError('FEATURE_PERMISSION_DENIED', 403);
-      const search = query.search?.trim().toLowerCase();
-      const organization = Prisma.sql`${organizationId}::uuid`;
-      const user = Prisma.sql`candidate.id`;
-      const showEmployeeNumber = canReadEmployeeNumber(granted);
-      return tx.$queryRaw<Array<{ id: string; name: string }>>(Prisma.sql`
-        SELECT candidate.id, COALESCE(NULLIF(candidate.full_name, ''), ${showEmployeeNumber ? Prisma.sql`candidate.username` : employeeNumberMask}) AS name FROM users candidate
-        WHERE candidate.organization_id = ${organization} AND candidate.account_type = 'INTERNAL' AND candidate.status = 'ACTIVE'
-          AND candidate.deleted_at IS NULL AND NOT candidate.configuration_required AND NOT candidate.must_change_password
-          ${query.selectedId ? Prisma.sql`AND candidate.id = ${query.selectedId}::uuid` : Prisma.empty}
-          ${search ? Prisma.sql`AND strpos(lower(concat_ws(' ', candidate.full_name, ${showEmployeeNumber ? Prisma.sql`candidate.username` : Prisma.sql`NULL`})), ${search}) > 0` : Prisma.empty}
-          AND ${featurePredicate(user, organization, Prisma.sql`${permissions.handle}`)}
-          AND ${featurePredicate(user, organization, Prisma.sql`${permissions.read}`)}
-        ORDER BY name ASC, candidate.id ASC LIMIT 20`);
+      const people = await businessPeople(tx, organizationId, 'SQE', { search: query.search, userId: query.selectedId });
+      const result: Array<{ id: string; name: string }> = [];
+      for (const person of people.items) {
+        const rights = await adminPermissions(tx, person.userId, organizationId);
+        if (rights.includes(permissions.handle) && rights.includes(permissions.read)) result.push({ id: person.userId, name: person.name });
+      }
+      return result;
     });
   }
 
@@ -300,13 +293,6 @@ export class MaterialAnalysisService {
     }
   }
 
-  private async assertAssignee(tx: AdminTransaction, organizationId: string, userId: string) {
-    const user = await tx.user.findFirst({ where: { id: userId, organizationId, status: 'ACTIVE', deletedAt: null,
-      configurationRequired: false, mustChangePassword: false, accountType: 'INTERNAL' }, select: { id: true } });
-    const granted = user ? await adminPermissions(tx, userId, organizationId) : [];
-    if (!granted.includes(permissions.handle) || !granted.includes(permissions.read)) analysisError('MATERIAL_ANALYSIS_ASSIGNEE_INVALID', 409);
-  }
-
   async create(actor: AdminActor, body: CreateMaterialAnalysisDto, traceId: string, key?: string) {
     const organizationId = this.scope(actor, body.organizationId);
     const scoped = { ...actor, scopeOrganizationId: organizationId };
@@ -324,10 +310,11 @@ export class MaterialAnalysisService {
       if (!source.eligible) analysisError('MATERIAL_ANALYSIS_SOURCE_NOT_READY', 409);
       const materialCode = normalize(source.materialCode);
       if (!materialCode) analysisError('MATERIAL_ANALYSIS_SOURCE_INCOMPLETE', 409);
-      const assignee = body.assigneeUserId ?? null;
-      if (assignee) {
+      const assignee = body.assigneeUserId === undefined ? source.responsibleSqeId ?? null : body.assigneeUserId;
+      if (assignee) await assertMaterialAssignee(tx, organizationId, assignee, ref.domain);
+      if (body.assigneeUserId !== undefined) {
         await this.reauthorizeMutation(tx, scoped, organizationId, permissions.assign);
-        await this.assertAssignee(tx, organizationId, assignee);
+        if (assignee !== source.responsibleSqeId && !body.confirmMaterialSync) analysisError('MATERIAL_SYNC_CONFIRM_REQUIRED', 409);
       }
       const siblings = { organizationId, sourceDomain: ref.domain, sourceId: ref.id, materialObjectId };
       await lockAnalysisSourceObject(tx, organizationId, ref.domain, ref.id, materialObjectId);
@@ -337,16 +324,28 @@ export class MaterialAnalysisService {
       const reason = normalize(body.reason);
       if (body.previousId && !previous) analysisError('MATERIAL_ANALYSIS_SOURCE_INVALID', 400);
       const { number } = await this.numbering.allocateAnnualBusinessNumber(tx, { organizationId, classification: 'MFA', createdById: actor.id });
+      const initial: SharedMaterialPatch = {};
+      if (assignee !== source.responsibleSqeId) initial.responsibleSqeId = assignee;
+      if (body.operatingCondition !== undefined && normalize(body.operatingCondition) !== source.notes) initial.notes = normalize(body.operatingCondition);
+      if (Object.keys(initial).length) {
+        if (!body.confirmMaterialSync) analysisError('MATERIAL_SYNC_CONFIRM_REQUIRED', 409);
+        if (!this.sources.apply) analysisError('MATERIAL_ANALYSIS_SOURCE_INVALID', 409);
+        await this.sources.apply(tx, scoped, ref, initial, number, traceId);
+        await materialSync(tx, scoped, ref.domain, ref.id, materialObjectId, initial, traceId, true);
+      }
       const row = await tx.materialAnalysis.create({ data: { ...siblings, number, sourceVersion: source.version, status: 'PENDING',
         materialName: source.materialName, materialBatch: source.materialBatch, materialCode, supplierId: source.supplierId,
         supplierName: source.supplierName, submittedById: actor.id, assigneeUserId: assignee, dueOn, previousId: previous?.id,
         sourceSnapshot: { sourceLabel: sourceLabelText(source.sourceLabel) ?? sourceLabelText(source.defectDescription), defectDescription: source.defectDescription ?? null,
           traceCode: source.traceCode ?? null, productCode: source.productCode ?? null, ...(source.manufacturer !== undefined ? { manufacturer: source.manufacturer } : {}) },
-        details: { sampleQuantity: body.sampleQuantity ?? null, operatingCondition: normalize(body.operatingCondition), manufacturer: normalize(body.manufacturer) } } });
-      await this.event(tx, scoped, row, 'CREATE', { reason, assigneeUserId: assignee, dueOn: body.dueOn ?? null }, traceId);
+        details: { shared: { pcbaNumber: source.pcbaNumber ?? null, failureQuantity: source.failureQuantity ?? 1, failurePosition: source.failurePosition ?? null,
+          manufacturer: source.manufacturer ?? null, notes: initial.notes !== undefined ? initial.notes : source.notes ?? null, pcbaConfirmed: source.pcbaConfirmed ?? false },
+          sampleQuantity: body.sampleQuantity ?? source.failureQuantity ?? 1, operatingCondition: initial.notes !== undefined ? initial.notes : source.notes ?? null, manufacturer: normalize(body.manufacturer) } } });
+      await this.event(tx, scoped, row, 'CREATE', { reason, assigneeUserId: assignee, dueOn: body.dueOn ?? null,
+        fields: progressChanges({}, { responsibleSqeId: assignee, dueOn: body.dueOn ?? null, sampleQuantity: body.sampleQuantity ?? source.failureQuantity ?? 1 }, false) }, traceId);
       return { id: row.id };
     }, undefined, async (tx, replay) => {
-      if (body.assigneeUserId) await this.reauthorizeMutation(tx, scoped, organizationId, permissions.assign);
+      if (body.assigneeUserId !== undefined) await this.reauthorizeMutation(tx, scoped, organizationId, permissions.assign);
       else await this.authorize(tx, scoped, organizationId);
       await lockMaterialAnalysis(tx, organizationId, replay.id, true);
     });
@@ -357,6 +356,64 @@ export class MaterialAnalysisService {
     await assertActiveAuthentication(tx, actor);
     await assertProblemWorkflowScope(tx, actor, organizationId);
     return assertAdminAccess(tx, actor, organizationId, [permissions.read, permission]);
+  }
+
+  async basic(actor: AdminActor, id: string, body: MaterialBasicEditDto, traceId: string, key?: string) {
+    const organizationId = this.scope(actor, body.organizationId);
+    const scoped = { ...actor, scopeOrganizationId: organizationId };
+    const authorize = async (tx: AdminTransaction) => {
+      const granted = await this.reauthorizeMutation(tx, scoped, organizationId, permissions.read);
+      const row = await tx.materialAnalysis.findFirst({ where: { id, organizationId, deletedAt: null } });
+      if (!row) analysisError('MATERIAL_ANALYSIS_NOT_FOUND', 404);
+      const source = await this.sources.read(tx, scoped, sourceOf(row), true);
+      if (!source || source.materialAvailable === false) analysisError('MATERIAL_ANALYSIS_SOURCE_NOT_FOUND', 404);
+      if (!this.basicAllowed(this.assignment(row, source), actor.id, granted) || (body.fields?.supplierId !== undefined && !granted.includes(supplierReadPermission))) analysisError('FEATURE_PERMISSION_DENIED', 403);
+      return { row, source };
+    };
+    await this.mutations.run({ actor: scoped, organizationId, key, traceId, action: 'MATERIAL_ANALYSIS_BASIC', payload: { id, ...body },
+      permission: permissions.read, isolationLevel: 'ReadCommitted' }, async tx => {
+      const { row: existing, source } = await authorize(tx);
+      const ref = sourceOf(existing);
+      if (!this.sources.apply) analysisError('MATERIAL_ANALYSIS_SOURCE_NOT_FOUND', 404);
+      const row = await lockMaterialAnalysis(tx, organizationId, id);
+      await authorize(tx);
+      if (source.version !== body.sourceVersion || row.version !== body.expectedVersion) analysisError('CONCURRENCY_CONFLICT', 409);
+      if (!body.confirmMaterialSync) analysisError('MATERIAL_SYNC_CONFIRM_REQUIRED', 409);
+      if (!body.fields || Array.isArray(body.fields) || body.fields.materialCode !== undefined && !body.fields.materialCode?.trim()) analysisError('MATERIAL_ANALYSIS_SOURCE_INVALID', 400);
+      const input: SharedMaterialPatch = Object.fromEntries(Object.entries(body.fields).map(([k,v]) => [k, typeof v === 'string' ? normalize(v) : v]));
+      if (input.failureQuantity === null || input.pcbaConfirmed === null) analysisError('MATERIAL_ANALYSIS_SOURCE_INVALID', 400);
+      if (ref.domain === 'PROCESS' && input.pcbaNumber !== undefined && input.pcbaNumber !== source.pcbaNumber) input.pcbaConfirmed ??= false;
+      const legacy = json(row.details);
+      const before = { ...source, notes: source.notes ?? textField(legacy, 'operatingCondition'),
+        manufacturer: source.manufacturer === undefined ? textField(legacy, 'manufacturer') : source.manufacturer,
+        failureQuantity: source.failureQuantity ?? undefined };
+      const changes = materialDifferences(before, input);
+      if (!changes.length) return { id };
+      const patch = Object.fromEntries(changes.map(change => [change.field, change.after])) as SharedMaterialPatch;
+      if (ref.domain === 'PROCESS' && patch.pcbaNumber !== undefined) patch.pcbaConfirmed = input.pcbaConfirmed;
+      await this.sources.apply(tx, scoped, ref, patch, row.number, traceId);
+      const saved = await this.sources.read(tx, scoped, ref, false);
+      if (!saved || saved.materialAvailable === false) analysisError('CONCURRENCY_CONFLICT', 409);
+      const actual = materialDifferences(before, { ...patch, materialCode: saved.materialCode, materialName: saved.materialName,
+        supplierId: saved.supplierId, ...(patch.manufacturer !== undefined ? { manufacturer: saved.manufacturer } : {}), pcbaConfirmed: saved.pcbaConfirmed });
+      const applied = Object.fromEntries(actual.map(change => [change.field, change.after])) as SharedMaterialPatch;
+      await materialSync(tx, scoped, ref.domain, ref.id, row.materialObjectId, applied, traceId, true, row.id);
+      const details = json(row.details);
+      const updated = await tx.materialAnalysis.update({ where: { id }, data: { version: { increment: 1 },
+        details: { ...details, shared: { ...json(details.shared ?? null), ...applied }, ...(applied.notes !== undefined ? { operatingCondition: applied.notes } : {}) } } });
+      await this.event(tx, scoped, updated, 'UPDATE', { fields: actual, domain: ref.domain }, traceId);
+      return { id };
+    }, undefined, async tx => { await authorize(tx); });
+    return this.detail(scoped, id, organizationId);
+  }
+
+  private assignment(row: MaterialAnalysis, source: MaterialAnalysisSourceFacts | null) {
+    return !active(row.status) && source ? { ...row, assigneeUserId: source.responsibleSqeId } : row;
+  }
+
+  private basicAllowed(row: MaterialAnalysis, userId: string, granted: readonly string[]) {
+    return !row.deletedAt && ((userId === row.submittedById && granted.includes(permissions.create))
+      || (userId === row.assigneeUserId && granted.includes(permissions.handle)) || granted.includes('platform:admin'));
   }
 
   async mutate(actor: AdminActor, id: string, body: MaterialAnalysisMutationDto, traceId: string, key?: string) {
@@ -375,9 +432,13 @@ export class MaterialAnalysisService {
     await this.mutations.run({ actor: scoped, organizationId, key, traceId, action: 'MATERIAL_ANALYSIS_UPDATED', payload: { id, ...body, organizationId },
       permission: [permissions.read, permission], isolationLevel: 'ReadCommitted' }, async tx => {
       await assertProblemWorkflowScope(tx, scoped, organizationId);
+      const candidate = action === 'ASSIGN' || body.manufacturer !== undefined || body.operatingCondition !== undefined || action === 'REOPEN'
+        ? await tx.materialAnalysis.findFirst({ where: { id, organizationId, deletedAt: null } }) : null;
+      const source = candidate ? await this.sources.read(tx, scoped, sourceOf(candidate), true) : null;
       const row = await lockMaterialAnalysis(tx, organizationId, id);
       const granted = await this.reauthorizeMutation(tx, scoped, organizationId, permission);
-      assertActor(row, granted);
+      const effectiveSqe = source && source.materialAvailable !== false ? source.responsibleSqeId : row.assigneeUserId;
+      assertActor(action === 'REOPEN' ? { ...row, assigneeUserId: effectiveSqe } : row, granted);
       if (row.version !== body.expectedVersion) analysisError('CONCURRENCY_CONFLICT', 409);
       const reason = normalize(body.reason);
       if (['REJECT', 'WITHDRAW', 'TERMINATE'].includes(action) && !reason) analysisError('MATERIAL_ANALYSIS_REASON_REQUIRED', 400);
@@ -399,16 +460,33 @@ export class MaterialAnalysisService {
       const details = json(row.details);
       const handlesProgress = action === 'START' || action === 'UPDATE' || action === 'COMPLETE';
       const patch = handlesProgress || action === 'SUPPLEMENT' ? await this.detailsPatch(tx, scoped, id, details, body) : {};
-      const assignee = action === 'ASSIGN' ? normalize(body.assigneeUserId)?.toLowerCase() : undefined;
+      const assignee = action === 'REOPEN' ? effectiveSqe : action === 'ASSIGN' ? normalize(body.assigneeUserId)?.toLowerCase() ?? null : undefined;
       const dueOn = handlesProgress && body.dueOn ? dateOnly(body.dueOn) : undefined;
-      if (action === 'ASSIGN') {
-        if (!assignee) analysisError('MATERIAL_ANALYSIS_ASSIGNEE_INVALID', 409);
-        await this.assertAssignee(tx, organizationId, assignee);
+      if (action === 'ASSIGN' && body.assigneeUserId === undefined) analysisError('MATERIAL_ANALYSIS_ASSIGNEE_INVALID', 409);
+      if (assignee) await assertMaterialAssignee(tx, organizationId, assignee, row.sourceDomain);
+      if (action === 'REOPEN' && (!source || !source.eligible || source.materialAvailable === false)) analysisError('MATERIAL_ANALYSIS_SOURCE_NOT_READY', 409);
+      const shared: SharedMaterialPatch = {};
+      if (action === 'ASSIGN' && assignee !== source?.responsibleSqeId) shared.responsibleSqeId = assignee;
+      if ((handlesProgress || action === 'SUPPLEMENT') && row.sourceDomain !== 'INCOMING' && body.operatingCondition !== undefined &&
+          normalize(body.operatingCondition) !== (source?.notes ?? textField(details, 'operatingCondition'))) shared.notes = normalize(body.operatingCondition);
+      if ((handlesProgress || action === 'SUPPLEMENT') && row.sourceDomain !== 'INCOMING' && body.manufacturer !== undefined &&
+          normalize(body.manufacturer) !== (source?.manufacturer ?? null)) shared.manufacturer = normalize(body.manufacturer);
+      const fields = materialDifferences({ responsibleSqeId: row.assigneeUserId, notes: source?.notes ?? textField(details, 'operatingCondition'), manufacturer: source?.manufacturer }, { ...shared, responsibleSqeId: assignee });
+      if (Object.keys(shared).length) {
+        if (!body.confirmMaterialSync) analysisError('MATERIAL_SYNC_CONFIRM_REQUIRED', 409);
+        if (!source || source.materialAvailable === false || !this.sources.apply || source.version !== body.sourceVersion) analysisError('CONCURRENCY_CONFLICT', 409);
+        const ref = sourceOf(row);
+        await this.sources.apply(tx, scoped, ref, shared, row.number, traceId);
+        await materialSync(tx, scoped, ref.domain, ref.id, row.materialObjectId, shared, traceId, true, id);
       }
+      if (shared.manufacturer !== undefined) delete patch.manufacturer;
+      const fileNames = await historyFileNames(tx, scoped, this.files, id, details, patch);
       const updated = await tx.materialAnalysis.update({ where: { id }, data: { status, version: { increment: 1 },
-        assigneeUserId: assignee, dueOn, details: { ...details, ...patch },
+        assigneeUserId: assignee, dueOn, details: { ...details, ...patch, ...(fields.length ? { shared: { ...json(details.shared ?? null), ...shared } } : {}) },
         acceptedAt: action === 'START' ? now : undefined, completedAt: action === 'COMPLETE' ? now : undefined } });
-      await this.event(tx, scoped, updated, action, { ...patch, reason, ...(status !== row.status ? { previousStatus: row.status, status } : {}), ...(assignee ? { assigneeUserId: assignee } : {}),
+      await this.event(tx, scoped, updated, action, { reason, fileNames, ...(Object.keys(shared).length ? { domain: row.sourceDomain } : {}),
+        fields: [...fields, ...progressChanges({ ...details, dueOn: row.dueOn ? day(row.dueOn) : null },
+          { ...patch, ...(dueOn ? { dueOn: day(dueOn) } : {}) }, shared.notes !== undefined)], ...(status !== row.status ? { previousStatus: row.status, status } : {}), ...(assignee ? { assigneeUserId: assignee } : {}),
         ...(dueOn ? { dueOn: day(dueOn) } : {}) }, traceId);
       return { id };
     }, undefined, async tx => {
@@ -462,7 +540,7 @@ export class MaterialAnalysisService {
   private item(row: MaterialAnalysis, assigneeName: string | null, source: MaterialAnalysisSourceFacts | null, allowedActions: MaterialAnalysisAction[], canReadSupplier: boolean, today = localToday()): MaterialAnalysisItemDto {
     const { supplierId: _supplierId, defectDescription: _defectDescription, ...facts } = currentFacts(row, source, canReadSupplier);
     return { id: row.id, organizationId: row.organizationId, number: row.number, version: row.version, sourceDomain: row.sourceDomain as MaterialAnalysisSourceDomain,
-      sourceId: source ? row.sourceId : null, materialId: source ? sourceOf(row).materialId ?? null : null, ...facts,
+      analysisUserName: source?.analysisUserName ?? null, sourceId: source ? row.sourceId : null, materialId: source ? sourceOf(row).materialId ?? null : null, ...facts,
       assigneeUserId: row.assigneeUserId, assigneeName, status: row.status as MaterialAnalysisStatus, dueOn: row.dueOn ? day(row.dueOn) : null, updatedAt: row.updatedAt.toISOString(),
       completedAt: row.completedAt?.toISOString() ?? null, overdue: active(row.status) && !!row.dueOn && day(row.dueOn) < today, allowedActions };
   }
@@ -473,24 +551,30 @@ export class MaterialAnalysisService {
     const user = row.assigneeUserId ? await tx.user.findFirst({ where: { id: row.assigneeUserId, organizationId: row.organizationId, deletedAt: null }, select: { fullName: true, username: true } }) : null;
     const previous = row.previousId ? await tx.materialAnalysis.findFirst({ where: { id: row.previousId, organizationId: row.organizationId }, select: { number: true, deletedAt: true } }) : null;
     const events = await tx.materialAnalysisEvent.findMany({ where: { organizationId: row.organizationId, analysisId: row.id }, orderBy: { version: 'asc' } });
+    const history = await projectAnalysisChanges(tx, actor, row, events, this.files, this.profiles, !!current, granted.includes(supplierReadPermission));
     const eventUsers = events.length ? await tx.user.findMany({ where: { id: { in: [...new Set(events.map(event => event.actorUserId))] }, organizationId: row.organizationId, deletedAt: null },
       select: { id: true, fullName: true } }) : [];
     const actorNames = new Map(eventUsers.map(eventUser => [eventUser.id, normalize(eventUser.fullName)]));
     const canReadSupplier = granted.includes(supplierReadPermission);
-    return { ...this.item(row, user ? user.fullName || projectEmployeeNumber(user.username, canReadEmployeeNumber(granted)) : null, current, actionList(row, actor.id, granted), canReadSupplier), submittedById: row.submittedById, createdAt: row.createdAt.toISOString(),
+    return { ...this.item(row, user ? user.fullName?.trim() || '姓名未填写' : null, current, actionList(this.assignment(row, current), actor.id, granted), canReadSupplier), submittedById: row.submittedById, createdAt: row.createdAt.toISOString(),
       acceptedAt: row.acceptedAt?.toISOString() ?? null, previousId: previous && !previous.deletedAt ? row.previousId : null, previousNumber: previous?.number ?? null,
+      canEditBasic: !!current && current.materialAvailable !== false && this.basicAllowed(this.assignment(row, current), actor.id, granted),
+      canEditSupplier: canReadSupplier, supplierId: canReadSupplier ? current?.supplierId ?? null : null,
+      sourceVersion: current?.version, pcbaNumber: current?.pcbaNumber, pcbaConfirmed: current?.pcbaConfirmed,
+      pcbaNumbers: current?.pcbaNumbers, failurePosition: current?.failurePosition, failureQuantity: current?.failureQuantity,
+      operationSector: current?.operationSector, affectedMaterials: current?.pcbaMaterialCodes, affectedNumbers: current?.pcbaMaterialIds?.length ? (await analysisReferences(tx, actor, 'CUSTOMER', row.sourceId, current.pcbaMaterialIds)).map(r => r.number) : [],
       sourceChanged: !current || current.materialAvailable === false,
       manufacturerFromSource: current?.manufacturer !== undefined || ((!current || current.materialAvailable === false) && Object.hasOwn(json(row.sourceSnapshot), 'manufacturer')),
       defectDescription: currentFacts(row, current, canReadSupplier).defectDescription ?? '', traceCode: current?.traceCode ?? null,
       productCode: current?.productCode ?? null, sampleQuantity: typeof details.sampleQuantity === 'number' ? details.sampleQuantity : null,
-      operatingCondition: textField(details, 'operatingCondition'), plan: textField(details, 'plan'), shippedOn: textField(details, 'shippedOn'),
+      operatingCondition: current?.materialAvailable === false ? textField(details, 'operatingCondition') : current?.notes ?? textField(details, 'operatingCondition'), plan: textField(details, 'plan'), shippedOn: textField(details, 'shippedOn'),
       trackingNumber: textField(details, 'trackingNumber'), receivedOn: textField(details, 'receivedOn'), expectedResponseOn: textField(details, 'expectedResponseOn'),
       interimSummary: textField(details, 'interimSummary'), conclusion: textField(details, 'conclusion') as MaterialAnalysisConclusion | null,
       conclusionSummary: textField(details, 'conclusionSummary'), noReportReason: textField(details, 'noReportReason'),
       photoFileIds: fileFields(details, 'photoFileIds'), recordFileIds: fileFields(details, 'recordFileIds'), reportFileIds: fileFields(details, 'reportFileIds'),
-      events: events.map(event => {
+      events: events.map((event, index) => {
         const changes = json(event.changes);
-        return { id: event.id, actorUserId: event.actorUserId, actorName: actorNames.get(event.actorUserId) ?? null, action: event.action, version: event.version,
+        return { ...history[index], id: event.id, actorUserId: event.actorUserId, actorName: actorNames.get(event.actorUserId) ?? null, action: event.action, version: event.version,
           createdAt: event.createdAt.toISOString(), reason: textField(changes, 'reason') ?? undefined, previousStatus: eventStatus(changes, 'previousStatus'), status: eventStatus(changes, 'status') };
       }) };
   }

@@ -48,6 +48,24 @@
 
 .process-material-conflicts :is(th, td) {
   padding: 4px 8px;
+  overflow-wrap: anywhere;
   border-block-end: 1px solid var(--qms-border);
   text-align: start;
 }
+.process-pcba-check {
+  display: grid;
+  gap: var(--qms-section-gap, 6px);
+  max-inline-size: min(280px, 75vw);
+  overflow-wrap: anywhere;
+}
+
+.process-pcba-input {
+  display: flex;
+  align-items: center;
+  gap: var(--qms-section-gap, 6px);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.process-pcba-input > .ant-input { min-width: 0; }
+.process-pcba-input > .ant-btn { flex-shrink: 0; }

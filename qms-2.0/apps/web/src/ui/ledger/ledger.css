@@ -43,10 +43,10 @@
 .qms-ledger__horizontal-scroll:not([hidden]) { appearance: none; position: fixed; transform: translateY(-100%); box-sizing: border-box; z-index: 3; height: var(--qms-ledger-dock-height, 20px); margin: 0; padding: 0; border: 0; background: var(--qms-surface); cursor: ew-resize; touch-action: none; }
 .qms-ledger__horizontal-scroll:focus-visible { outline: 2px solid var(--qms-accent-action); outline-offset: -2px; }
 .qms-ledger__horizontal-scroll::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--qms-border); }
-.qms-ledger__horizontal-scroll::-webkit-slider-thumb { appearance: none; width: 44px; height: 14px; margin-top: -3px; border-radius: 7px; background: var(--qms-accent-action); }
+.qms-ledger__horizontal-scroll::-webkit-slider-thumb { appearance: none; width: clamp(44px, var(--qms-ledger-thumb-width), calc(100% - 1px)); height: 14px; margin-top: -3px; border-radius: 7px; background: var(--qms-accent-action); }
 @supports selector(::-moz-range-thumb) {
   .qms-ledger__horizontal-scroll::-moz-range-track { height: 8px; border-radius: 4px; background: var(--qms-border); }
-  .qms-ledger__horizontal-scroll::-moz-range-thumb { width: 44px; height: 14px; border: 0; border-radius: 7px; background: var(--qms-accent-action); }
+  .qms-ledger__horizontal-scroll::-moz-range-thumb { width: clamp(44px, var(--qms-ledger-thumb-width), calc(100% - 1px)); height: 14px; border: 0; border-radius: 7px; background: var(--qms-accent-action); }
 }
 @media (forced-colors: active) {
   .qms-ledger__horizontal-scroll { --qms-accent-action: Highlight; --qms-border: GrayText; --qms-surface: Canvas; forced-color-adjust: none; }

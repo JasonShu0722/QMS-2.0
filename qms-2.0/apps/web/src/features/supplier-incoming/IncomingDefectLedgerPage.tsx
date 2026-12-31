@@ -3,7 +3,8 @@ import { Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Modal, S
 import { EightDRecurrenceFields, type EightDRecurrence } from '../internal-eight-d/EightDRecurrenceFields';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiRequest } from '../../api/client';
+import { IncomingHistory } from './IncomingHistory';
+import { ApiError, apiRequest } from '../../api/client';
 import { useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { parseMaterialBatchLabel } from '../process-quality/materialBatchLabel';
@@ -83,7 +84,7 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
   const read = useIncomingLedger<Defect>(id, base, organizationId, filterParams);
   const detail = useIncomingRead<Defect>(defectId ? incomingUrl(`${base}/${defectId}`, organizationId) : undefined);
   const [snapshot, setSnapshot] = useState<Defect>();
-  const record = snapshot?.id === defectId ? snapshot : detail.data;
+  const record = detail.data && detail.data.version >= (snapshot?.version ?? 0) ? detail.data : !detail.error && snapshot?.id === defectId ? snapshot : undefined;
   const select = (recordId?: string) => {
     const next = new URLSearchParams(query);
     ['sourceType', 'sourceId', 'sourceVersion', 'defectId'].forEach(key => next.delete(key));
@@ -92,7 +93,7 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
     setManual(false);
     setSnapshot(undefined);
   };
-  const saved = (value: Defect) => { select(value.id); setSnapshot(value); read.reload(); };
+  const saved = (value: Defect) => { select(value.id); setSnapshot(value); if (value.id === defectId) detail.reload(); read.reload(); };
   const canOpen = !isIncomingDenied(read.error) && !isIncomingDenied(detail.error);
   const batch = useIncomingBatchActions({ path: base, organizationId,
     scope: JSON.stringify([organizationId, filterParams.toString(), read.pagination.current, read.pagination.pageSize]),
@@ -151,6 +152,22 @@ function DefectLedger({ organizationId, source, defectId }: { organizationId?: s
   </main>;
 }
 
+function sharedChanges(record: Defect, body: UpdateDefect, labels: Record<string, string>) {
+  const fields = { materialCode: '物料编码', incomingBatch: '来料批次', profileId: '供应商', responsibleSqeId: '责任 SQE' } as const;
+  return (Object.keys(fields) as (keyof typeof fields)[]).flatMap(key => {
+    const before = record[key] || null;
+    const after = body[key]?.trim() || null;
+    if (body[key] === undefined || before === after) return [];
+    const display = (value: string | null) => {
+      if (!value) return '未填写';
+      if (key === 'profileId') return value === before ? record.supplierName || '原供应商' : labels[value] || '新供应商';
+      if (key === 'responsibleSqeId') return labels[value] || (value === before ? '原责任 SQE' : '新责任 SQE');
+      return value;
+    };
+    return [fields[key] + '：' + display(before) + ' → ' + display(after)];
+  });
+}
+
 export function DefectEditor({ organizationId, record, source, canEdit, canIssue, canReadSource, close, saved, onDenied, onDelete, onEmbeddedCloseLockedChange }: {
   onDelete?: () => void;
   onEmbeddedCloseLockedChange?: (locked: boolean) => void;
@@ -160,6 +177,9 @@ export function DefectEditor({ organizationId, record, source, canEdit, canIssue
   const [dirty, setDirty] = useState(false);
   const [files, setFiles] = useState(record?.evidenceFileIds ?? []);
   const [uploadPending, setUploadPending] = useState(false);
+  const [sync, setSync] = useState<{ body: UpdateDefect; changes: string[] }>();
+  const [selectedLabels, setSelectedLabels] = useState<Record<string, string>>({});
+  const rememberLabel = (item: Schemas['SupplierReferenceOptionsDto']['items'][number]) => setSelectedLabels(labels => ({ ...labels, [item.id]: item.label }));
   const [issueOpen, setIssueOpen] = useState(false);
   const [issueTitle, setIssueTitle] = useState('');
   const [recurrence, setRecurrence] = useState<EightDRecurrence>();
@@ -180,12 +200,22 @@ export function DefectEditor({ organizationId, record, source, canEdit, canIssue
   const sourceSnapshot = origin?.snapshot;
   const initial = record ? Object.fromEntries(filters.filter(field => field.key !== 'status' && field.key !== 'createdOn').map(field => [field.key, record[field.key as keyof Defect]])) : { disposition: 'OPEN' };
   function complete(value: Defect) { setDirty(false); saved(value); }
+  function update(body: UpdateDefect, changes: string[]) {
+    void mutation.run<Defect>(incomingUrl(path, organizationId), 'PUT', body, complete, cause => {
+      if (!body.confirmMaterialSync && cause instanceof ApiError && cause.code === 'MATERIAL_SYNC_CONFIRM_REQUIRED') {
+        mutation.clearError();
+        setSync({ body, changes });
+      }
+    });
+  }
   function save(values: FormValues) {
     if (reelLookup.current) return;
     const normalized = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === '' ? null : value]));
     if (record) {
       const body: UpdateDefect = { ...normalized, expectedVersion: record.version, evidenceFileIds: files };
-      void mutation.run<Defect>(incomingUrl(path, organizationId), 'PUT', body, complete);
+      const changes = sharedChanges(record, body, selectedLabels);
+      if (record.analysisReferences?.length && changes.length) setSync({ body, changes });
+      else update(body, changes);
     } else {
       const body: CreateDefect = { ...normalized, organizationId, source };
       void mutation.run<Defect>(base, 'POST', body, complete);
@@ -230,6 +260,7 @@ export function DefectEditor({ organizationId, record, source, canEdit, canIssue
         setReelNotice(!material ? `物料「${label.materialCode}」未匹配，请核对编码或手工选择。` : `供应商「${label.supplierCode}」未匹配，请核对编码或手工选择。`);
         return;
       }
+      rememberLabel(supplier);
       const fields = { profileId: supplier.id, materialCode: material.materialCode, incomingBatch: label.materialBatch };
       if (reelFields.some(key => {
         const prior = form.getFieldValue(key);
@@ -291,7 +322,7 @@ export function DefectEditor({ organizationId, record, source, canEdit, canIssue
             action={<Space wrap><Button onClick={() => setReelCandidate(undefined)}>保留原值</Button><Button type="primary" onClick={() => applyReel(reelCandidate.fields)}>采用条码信息</Button></Space>} />}
           <div className="supplier-incoming-form-grid">
             <Form.Item name="oaNumber" label="OA 单号"><Input maxLength={160} /></Form.Item>
-            <Form.Item name="profileId" label="供应商" extra={record?.supplierName ? `原登记供应商：${record.supplierName}` : undefined}><SupplierReferenceSelect path={referencePath('profiles', organizationId)} /></Form.Item>
+            <Form.Item name="profileId" label="供应商" extra={record?.supplierName ? `原登记供应商：${record.supplierName}` : undefined}><SupplierReferenceSelect path={referencePath('profiles', organizationId)} onSelectOption={rememberLabel} onResolved={rememberLabel} /></Form.Item>
             <Form.Item name="materialCode" label="物料编码" rules={record ? undefined : [{ required: true, message: '请选择物料编码' }]}><MaterialMasterSelect organizationId={organizationId} originalCode={record?.materialCode} originalName={record?.materialName} /></Form.Item>
             <Form.Item name="incomingBatch" label="来料批次"><Input maxLength={160} /></Form.Item>
             <Form.Item name="arrivalCategory" label="到料分类"><Select allowClear options={options(arrivalLabels)} onClear={() => form.setFieldValue('arrivalCategory', null)} /></Form.Item>
@@ -300,7 +331,7 @@ export function DefectEditor({ organizationId, record, source, canEdit, canIssue
             <Form.Item name="sampledQuantity" label="抽检数量"><InputNumber min={1} max={2147483647} precision={0} /></Form.Item>
             <Form.Item name="defectQuantity" label="实际不良数量"><InputNumber min={1} max={2147483647} precision={0} /></Form.Item>
             <Form.Item name="severity" label="严重度"><Select allowClear options={options(severityLabels)} onClear={() => form.setFieldValue('severity', null)} /></Form.Item>
-            <Form.Item name="responsibleSqeId" label="责任 SQE"><SupplierReferenceSelect path={referencePath('sqes', organizationId)} /></Form.Item>
+            <Form.Item name="responsibleSqeId" label="责任 SQE"><SupplierReferenceSelect path={referencePath('sqes', organizationId)} onSelectOption={rememberLabel} onResolved={rememberLabel} /></Form.Item>
             <Form.Item name="reportReplyDueOn" label="报告要求回复时间" extra="分析与对策制定完成期限"><Input type="date" /></Form.Item>
             <Form.Item name="disposition" label="处置"><Select options={options(dispositionLabels)} /></Form.Item>
           </div>
@@ -329,6 +360,14 @@ export function DefectEditor({ organizationId, record, source, canEdit, canIssue
               </Modal></> : null}
           </Space>
         </Form>
+        {record && sync && canEdit && <Modal open title="确认同步物料解析" okText="确认同步" cancelText="返回修改"
+          onCancel={() => setSync(undefined)} okButtonProps={{ disabled: lock || resolvingReel }}
+          onOk={() => { setSync(undefined); update({ ...sync.body, confirmMaterialSync: true }, sync.changes); }}>
+          <p>本次修改将同步至{record.analysisReferences?.map(item => item.number).join('、') || '关联物料解析单'}</p>
+          {sync.changes.map(change => <div key={change}>{change}</div>)}
+        </Modal>}
+        {record && <IncomingHistory updates={record.updateRecords} references={record.analysisReferences} organizationId={organizationId}
+          resource={{ resourceType: 'supplier-incoming-defect', resourceId: record.id }} />}
         {scanning && canEdit && <ProcessTraceScanner purpose="material-batch" onScan={raw => void resolveReel(raw)} onClose={() => setScanning(false)} />}
         {receipt ? <Alert type="success" showIcon title={`已发单 ${receipt.reportNumber}`} action={<Link to={incomingUrl(`/app/supplier-quality/eight-d/${receipt.id}`, organizationId)}>打开 8D</Link>} /> : null}
         {record?.status === 'SUBMITTED' ? <IssueStatus path={path} organizationId={organizationId} /> : null}

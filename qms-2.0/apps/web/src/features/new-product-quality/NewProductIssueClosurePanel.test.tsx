@@ -24,13 +24,13 @@ it('searches trial issue assignees by partial name and preserves selected labels
   fireEvent.click(screen.getByRole('button', { name: '分派' }));
   expect(screen.queryByLabelText('责任人用户 ID')).not.toBeInTheDocument();
   fireEvent.mouseDown(await screen.findByRole('combobox', { name: '试产问题责任人' }));
-  fireEvent.click(await screen.findByText('张三 / 试产质量部（D1411024）', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(await screen.findByText('张三 / 试产质量部', { selector: '.ant-select-item-option-content' }));
   fireEvent.change(screen.getByRole('searchbox', { name: '搜索责任人姓名' }), { target: { value: '张' } });
   fireEvent.keyDown(screen.getByRole('searchbox', { name: '搜索责任人姓名' }), { key: 'Enter', code: 'Enter' });
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => new URL(path, 'http://localhost').searchParams.get('search') === '张')).toBe(true));
   fireEvent.click(screen.getByLabelText('试产责任人候选分页').querySelector('[title="2"]')!);
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => new URL(path, 'http://localhost').searchParams.get('page') === '2')).toBe(true));
-  expect(screen.getByRole('combobox', { name: '试产问题责任人' }).closest('.ant-select')).toHaveTextContent('张三 / 试产质量部（D1411024）');
+  expect(screen.getByRole('combobox', { name: '试产问题责任人' }).closest('.ant-select')).toHaveTextContent('张三 / 试产质量部');
   await waitFor(() => expect(screen.getByRole('button', { name: /提\s*交/ })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: /提\s*交/ }));
   await waitFor(() => expect(refresh).toHaveBeenCalled());

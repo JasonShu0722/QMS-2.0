@@ -87,7 +87,7 @@ function IssueScope({ id, version, disabled, onIssued, onDenied, onLockChange, s
       <label>SQE责任任职<select aria-label="SQE责任任职" disabled={locked} value={selected?.assignmentId ?? ''} onChange={event => setSelected(options.find(item => item.assignmentId === event.target.value))}>
         <option value="">请选择有效SQE任职</option>{options.map(item => <option key={item.assignmentId} value={item.assignmentId}>{personLabel(item, true)}</option>)}
       </select></label>
-      {result && <Pagination size="small" current={page} pageSize={20} total={result.total} showSizeChanger={false} disabled={locked} onChange={setPage} />}
+      {result && <Pagination hideOnSinglePage size="small" current={page} pageSize={20} total={result.total} showSizeChanger={false} disabled={locked} onChange={setPage} />}
       {result?.total === 0 && <p>未找到有效SQE任职，请先核对岗位及权限配置。</p>}
     </fieldset>
     <Space wrap><Button disabled={writer.busy || !!disabled || !selected} loading={writer.busy} onClick={() => void issue()}>{writer.uncertain ? '重试原发单' : '正式发起8D'}</Button>

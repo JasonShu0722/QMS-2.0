@@ -333,7 +333,7 @@ function Workspace({ problemId, domain = 'process', title, back, renderSourcePic
         { key: 'report', label: text('报告', 'Report'), children: tab === 'report' ? <EightDControlledReport domain={domain} report={report} read={read} download={download} /> : null },
       ]} />
       {flowLogOpen && <Modal open title={text('流程日志', 'Workflow log')} width={860} footer={null} onCancel={() => setFlowLogOpen(false)}>
-        <EightDFlowHistory key={report.version} endpoint={`${eightDPath(problemId, domain)}/flow-records?${new URLSearchParams({ organizationId: report.organizationId })}`} read={read} />
+        <EightDFlowHistory resourceId={problemId} key={report.version} endpoint={`${eightDPath(problemId, domain)}/flow-records?${new URLSearchParams({ organizationId: report.organizationId })}`} read={read} />
       </Modal>}
       {action && <EightDActionDialog domain={domain} renderSourcePicker={renderSourcePicker} key={action} open={actionVisible} afterClose={focusField} action={action} report={report} read={read} write={write} frozen={!!pending || conflict || loading} busy={busy} recovery={recovery} onClose={close} onDirty={onModalDirty} />}
     </>}

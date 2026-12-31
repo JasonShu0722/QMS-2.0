@@ -100,7 +100,7 @@ describe('formal customer ledger file authorization on PostgreSQL', () => {
       sizeBytes: data.length, sha256: createHash('sha256').update(data).digest('hex') }, randomUUID(), randomUUID());
     const uploaded = await fetch(reserved.uploadUrl, { method: 'PUT', headers: reserved.headers, body: data });
     expect(uploaded.ok).toBe(true);
-    const changed = await ledger.maintain(engineer, row.id, { stage: 'DISPOSITION', expectedVersion: row.version, dispositionNote: 'Parallel disposition' }, randomUUID(), randomUUID());
+    const changed = await ledger.maintain(engineer, row.id, { stage: 'DISPOSITION', expectedVersion: row.version, dispositionPlan: 'Parallel disposition' }, randomUUID(), randomUUID());
     const completeKey = randomUUID();
     try {
       await expect(files.complete(engineer, reserved.file.id, reserved.file.version, completeKey, randomUUID())).resolves.toMatchObject({ scanStatus: 'PENDING' });

@@ -31,6 +31,7 @@ it('offers a single control for an overflowing one-row ledger and follows native
   act(() => window.dispatchEvent(new Event('resize')));
   const range = screen.getByRole<HTMLInputElement>('slider', { name: 'Scroll table horizontally' });
   expect(range.max).toBe('700');
+  expect(parseFloat(range.style.getPropertyValue('--qms-ledger-thumb-width'))).toBeCloseTo(400 / 1100 * 100);
   expect(range.valueAsNumber).toBe(0);
 
   fireEvent.input(range, { target: { value: '460' } });
@@ -43,11 +44,22 @@ it('offers a single control for an overflowing one-row ledger and follows native
   tableWidth = 900;
   act(() => window.dispatchEvent(new Event('resize')));
   expect(range.max).toBe('500');
+  expect(parseFloat(range.style.getPropertyValue('--qms-ledger-thumb-width'))).toBeCloseTo(400 / 900 * 100);
   expect(range.valueAsNumber).toBe(210);
 
   tableWidth = 400;
   act(() => window.dispatchEvent(new Event('resize')));
   expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+});
+
+it('binds the range when the visible view enables pinned scrolling', () => {
+  const view = render(<LedgerFixture pinned={false} />);
+  const body = view.container.querySelector<HTMLElement>('.ant-table-body')!;
+  Object.defineProperties(body, { clientWidth: { value: 400 }, scrollWidth: { value: 401 } });
+  view.rerender(<LedgerFixture pinned />);
+  const range = screen.getByRole<HTMLInputElement>('slider');
+  expect(range.max).toBe('1');
+  expect(parseFloat(range.style.getPropertyValue('--qms-ledger-thumb-width'))).toBeCloseTo(400 / 401 * 100);
 });
 
 it('does not offer a pinned control to non-opted-in ledgers', () => {

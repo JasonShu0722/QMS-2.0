@@ -99,13 +99,18 @@ test('keeps the selection column fixed and shows named maintenance history in th
   await ledger.getByRole('button', { name: description, exact: true }).click();
   const detail = page.getByRole('dialog', { name: '不良品详情' });
   await expect(detail.getByText('附件', { exact: true })).toBeVisible();
+  const history = detail.getByRole('button', { name: '更新记录', exact: true });
+  await expect(history).toHaveAttribute('aria-expanded', 'false');
+  await history.click();
   await expect(detail.getByRole('table', { name: '更新记录' })).toContainText('暂无更新记录');
   await detail.getByRole('button', { name: '分析进度维护', exact: true }).click();
   const analysis = page.getByRole('dialog', { name: '分析进度维护' });
   await analysis.getByRole('textbox').fill('已核对产线异常');
   await analysis.getByRole('button', { name: '保存维护' }).click();
   await expect(detail.getByText('已核对产线异常')).toBeVisible();
-  await expect(detail.getByRole('table', { name: '更新记录' })).toContainText('更新分析进度');
+  if (await history.getAttribute('aria-expanded') === 'false') await history.click();
+  await detail.getByRole('button', { name: '更新分析进度', exact: true }).click();
+  await expect(detail.getByRole('table', { name: '更新记录' })).toContainText('→ 已核对产线异常');
   if (user.fullName) await expect(detail.getByRole('table', { name: '更新记录' })).toContainText(user.fullName);
 });
 
@@ -433,6 +438,59 @@ test('manual registration retains the trace draft after closing the camera and s
   expect(await response.json()).toMatchObject({ sourceKind: 'MANUAL', factoryCode: 'FACTORY_2', defectQuantity: 1, shift: 'DAY' });
 });
 
+for (const mode of ['hover', 'keyboard', 'touch'] as const) test.describe('PCBA confirmation via ' + mode, () => {
+  test.use({ hasTouch: mode === 'touch' });
+  const sector = mode === 'touch' ? '装配' : 'PCBA';
+  test('checks a single ' + sector + ' PCBA number and returns to its material', async ({ page }) => {
+    await login(page);
+    const organization = await prisma.organization.findUniqueOrThrow({ where: { code: 'LOCAL-INTERNAL' } });
+    const user = await prisma.user.findUniqueOrThrow({ where: { organizationId_username: { organizationId: organization.id, username: 'local.internal' } } });
+    const trace = 'TRACE-' + suffix;
+    const record = await prisma.processDefect.create({ data: { organizationId: organization.id, occurredAt: new Date(), description: sector + suffix,
+      productCode: suffix, operationSector: sector, traceCode: trace, createdById: user.id, updatedById: user.id } });
+    const narrow = sector === '装配';
+    await page.setViewportSize({ width: narrow ? 390 : 1440, height: 900 });
+    await page.goto('/app/process-quality?defectId=' + record.id);
+    const detail = page.getByRole('dialog', { name: '不良品详情' });
+    await detail.getByRole('button', { name: '失效物料维护' }).click();
+    const dialog = page.getByRole('dialog', { name: '失效物料维护' });
+    await dialog.getByRole('button', { name: '新增物料明细' }).click();
+    await dialog.getByLabel('物料编码 1').fill('PART-' + suffix);
+    await dialog.getByLabel('物料编码 1').blur();
+    await expect(dialog.getByText(/未匹配主数据，可按原编码保存/)).toBeVisible();
+    const number = dialog.getByLabel('PCBA 编号 1', { exact: true });
+    await expect(number).toHaveValue(trace);
+    if (!narrow) await number.fill('CHECK-' + suffix);
+    const warning = dialog.getByRole('button', { name: '核对 PCBA 编号 1' });
+    const confirm = dialog.getByRole('button', { name: '核对无误' });
+    if (mode === 'touch') {
+      await warning.tap();
+      await confirm.tap();
+    } else if (mode === 'keyboard') {
+      await number.press('Tab');
+      await expect(warning).toBeFocused();
+      await expect(confirm).toBeVisible();
+      await page.keyboard.press('Tab');
+      await expect(confirm).toBeFocused();
+      await page.keyboard.press('Enter');
+    } else {
+      await warning.hover();
+      await confirm.click();
+    }
+    await expect(warning).toHaveCount(0);
+    const saving = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/defects/bulk-maintenance') && response.request().method() === 'PATCH');
+    await dialog.getByRole('button', { name: '保存维护' }).click();
+    const response = await saving;
+    expect(response.status()).toBe(200);
+    const result = await response.json() as Schema['BulkMaintainProcessDefectsResultDto'];
+    const material = result.items[0]!.materials[0]!;
+    expect(material).toMatchObject({ failureQuantity: 1, pcbaConfirmed: true, pcbaNumber: narrow ? trace : 'CHECK-' + suffix, verification: 'UNREVIEWED' });
+    await page.goto('/app/process-quality?defectId=' + record.id + '&materialId=' + material.id);
+    await expect(detail.locator('.process-material-card details[open]')).toContainText(material.pcbaNumber!);
+    await expect(detail.getByRole('button', { name: '核对 PCBA 编号 1' })).toHaveCount(0);
+  });
+});
+
 test('maintains a closed ledger through the disposition and analysis boards', async ({ page }) => {
   await login(page);
   await page.goto('/app/process-quality');
@@ -495,21 +553,26 @@ test('maintains a closed ledger through the disposition and analysis boards', as
     businessCode: `SUP_${suffix}`, displayName: `制程测试供应商 ${suffix}` } });
   await page.reload();
   await page.getByRole('button', { name: description, exact: true }).click();
-  const responsibility = page.getByRole('dialog', { name: '责任判定', exact: true });
+  const responsibility = page.getByRole('dialog', { name: '失效物料维护', exact: true });
   await detail.getByRole('button', { name: '责任判定', exact: true }).click();
-  await responsibility.getByRole('radio', { name: '物料', exact: true }).check();
+  await page.getByRole('dialog', { name: '责任判定', exact: true }).getByRole('radio', { name: '物料', exact: true }).check();
+  const classified = await saveBoard('责任判定', 'RESPONSIBILITY', { defectId: record.id, expectedVersion: disposed.version, fields: { responsibilityCategory: 'MATERIAL' } });
+  await detail.getByRole('button', { name: '失效物料维护', exact: true }).click();
   await responsibility.getByRole('button', { name: '新增物料明细', exact: true }).click();
   await responsibility.getByLabel('物料编码 1', { exact: true }).fill(materialCode);
   await responsibility.getByRole('combobox', { name: '供应商名称 1' }).fill(supplier.displayName);
   await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: supplier.displayName }).click();
   await responsibility.getByLabel('物料批次 1', { exact: true }).fill(materialBatch);
-  const added = await saveBoard('责任判定', 'RESPONSIBILITY', { defectId: record.id, expectedVersion: disposed.version,
-    fields: { responsibilityCategory: 'MATERIAL', materials: [{ materialCode, materialBatch, supplierProfileId: supplier.id }] } });
+  await expect(responsibility.getByLabel('失效数量 1')).toHaveValue('1');
+  await responsibility.getByLabel('失效数量 1').fill('3');
+  await responsibility.getByLabel('失效位号 1').fill('R15');
+  const added = await saveBoard('失效物料维护', 'RESPONSIBILITY', { defectId: record.id, expectedVersion: classified.version,
+    fields: { materials: [{ materialCode, materialBatch, supplierProfileId: supplier.id, failureLocation: 'R15', failureQuantity: 3 }] } });
   expect(added.materials).toHaveLength(1);
   const materialId = added.materials[0]!.id!;
-  await detail.getByRole('button', { name: '责任判定', exact: true }).click();
+  await detail.getByRole('button', { name: '失效物料维护', exact: true }).click();
   await responsibility.getByLabel(`移除物料 ${materialCode} / ${materialBatch}`, { exact: true }).check();
-  const removed = await saveBoard('责任判定', 'RESPONSIBILITY', { defectId: record.id, expectedVersion: added.version, fields: { removedMaterialIds: [materialId] } });
+  const removed = await saveBoard('失效物料维护', 'RESPONSIBILITY', { defectId: record.id, expectedVersion: added.version, fields: { removedMaterialIds: [materialId] } });
   expect(removed.materials).toHaveLength(0);
   await detail.getByRole('button', { name: '关闭', exact: true }).click();
 

@@ -233,6 +233,12 @@ describe('process 8D real domain transactions with managed workflow configuratio
     await service.save(f.owner.actor, id, { expectedVersion: current.version, document }, randomUUID(), randomUUID());
     current = await f.read(id);
     expect(current).toMatchObject({ submissionIssues: [] });
+    const flow = await service.flowRecords(f.owner.actor, id);
+    const savesWithEvidence = flow.filter(entry => entry.attachments?.some(file => file.fileId === standard.id));
+    expect(savesWithEvidence).toHaveLength(1);
+    expect(savesWithEvidence[0]).toMatchObject({ content: '保存 8D 报告', details: expect.arrayContaining([expect.stringContaining('标准化')]) });
+    expect(savesWithEvidence[0]!.attachments).toHaveLength(3);
+    expect(JSON.stringify(savesWithEvidence)).not.toContain(standard.objectKey);
     const attempts = await Promise.allSettled([horizontal, spare].map(file => lifecycle.deleteLogically(f.owner.actor, file.id, file.version, randomUUID())));
     expect(attempts.filter(attempt => attempt.status === 'fulfilled')).toHaveLength(1);
     const remaining = attempts[0]!.status === 'rejected' ? horizontal : spare;
@@ -645,7 +651,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
 
     const { updateRecords } = await read();
     expect(updateRecords).toHaveLength(100);
-    expect(updateRecords.slice(0, 3).map(({ content, actorName }) => [content, actorName])).toEqual([
+    expect(updateRecords.slice(0, 3).map(entry => [('summary' in entry && entry.summary) || entry.content, entry.actorName])).toEqual([
       ['取消关联问题', '实际关联人'], ['更新不良描述', '实际关联人'], ['关联问题', '实际关联人'],
     ]);
   }, 120_000);
@@ -1550,7 +1556,8 @@ describe('process 8D real domain transactions with managed workflow configuratio
     expect(await service.flowRecords(f.owner.actor, id)).toEqual(expect.arrayContaining([
       { occurredAt: expect.any(String), person: '******', content: '关闭期限：申请延期至 2027-01-15：Keep the original deadline until both actual approvals' },
       { occurredAt: expect.any(String), person: '******', content: expect.stringContaining('关闭期限：管理审核通过') },
-      { occurredAt: expect.any(String), person: '******', content: expect.stringContaining('关闭期限：专业审核通过，延期生效') },
+      { occurredAt: expect.any(String), person: '******', content: expect.stringContaining('关闭期限：专业审核通过，延期生效'),
+        details: [expect.stringMatching(/关闭期限：.+ → 2027-01-15/)] },
     ]));
   }, 120_000);
 
@@ -1637,7 +1644,7 @@ describe('process 8D real domain transactions with managed workflow configuratio
     expect(audited.metadata).not.toHaveProperty('reason');
     expect(audited.metadata).toMatchObject({ previousSeverity: 'LOW', severity: 'HIGH' });
     expect(await service.flowRecords(f.owner.actor, id)).toContainEqual(expect.objectContaining({
-      person: '******', content: '调整风险：低风险 → 高风险',
+      person: '******', content: '调整风险：低风险 → 高风险', details: ['调整原因：' + reason],
     }));
     expect(await service.risk(f.issuer.actor, id, input, randomUUID(), key)).toEqual(changed);
     expect(await prisma.outboxEvent.count({ where: { aggregateId: id, eventType: 'PROCESS_EIGHT_D_CHANGED' } })).toBe(1);

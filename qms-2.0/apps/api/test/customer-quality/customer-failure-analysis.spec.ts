@@ -40,15 +40,24 @@ describe('customer failure analysis projection', () => {
     }))).toBe('补充客诉登记 · 发生日期（原值：2026-12-01） · 车辆VIN · 详细故障描述');
   });
 
+  it('redacts inaccessible analysis numbers in both serialized notes and readable history', () => {
+    const raw = JSON.stringify({ operation: 'MATERIAL_SYNC', analysisNumber: 'PRIVATE', synced: ['VISIBLE', 'PRIVATE'], analysisNotes: '已确认' });
+    const history = [raw, ...[raw.slice(0, 30), raw.slice(30)].map((chunk, i) => JSON.stringify({ changeId: 'group', part: i + 1, parts: 2, chunk }))]
+      .map(note => ({ eventType: 'PROGRESS_RECORDED', note }));
+    const contents = customerLedgerHistoryContents(history, new Set(['VISIBLE']));
+    expect(contents.map(row => row.content)).toEqual([expect.stringContaining('同步至 VISIBLE'), expect.stringContaining('同步至 VISIBLE'), '']);
+    expect(JSON.stringify(contents)).not.toContain('PRIVATE');
+  });
+
   it('reassembles stored parts into one bounded summary and preserves the raw event positions', () => {
     const raw = JSON.stringify({ operation: 'UPDATE', changedFields: ['defectDescription'], previous: { defectDescription: '旧' }, next: { defectDescription: '新'.repeat(4200) } });
     const chunks = [raw.slice(0, 4000), raw.slice(4000)];
     const history = chunks.map((chunk, index) => ({ eventType: 'PROGRESS_RECORDED', note: JSON.stringify({ changeId: 'chunked-history', part: index + 1, parts: chunks.length, chunk }) }));
-    const contents = customerLedgerHistoryContents(history);
+    const contents = customerLedgerHistoryContents(history).map(row => row.content);
     expect(contents).toHaveLength(2);
     expect(contents[0]).toMatch(/^更新客诉登记 · 详细故障描述：旧 → 新+…$/);
     expect(contents[0]!.length).toBeLessThan(160);
     expect(contents[1]).toBe('');
-    expect(customerLedgerHistoryContents(history.slice(1))).toEqual(['更新客诉']);
+    expect(customerLedgerHistoryContents(history.slice(1)).map(row => row.content)).toEqual(['更新客诉']);
   });
 });

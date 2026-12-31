@@ -23,13 +23,22 @@ export const ledgerBase = '/api/v1/customer-quality/ledger';
 export const customerAnalysisPath = '/app/customer-quality/analyses';
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const scopedLedger = (path: string, organizationId?: string) => organizationId ? `${path}${path.includes('?') ? '&' : '?'}organizationId=${encodeURIComponent(organizationId)}` : path;
-export const candidateLabel = (candidate: LedgerCandidate) => personLabel(candidate, true);
+export const candidateLabel = (candidate: LedgerCandidate) => personLabel(candidate);
 export const followUpEngineerLabel = (record: LedgerItem, candidates: LedgerCandidate[]) => {
   if (!record.qualityEngineerId) return '待分配';
-  const candidate = candidates.find(item => item.userId === record.qualityEngineerId && item.assignmentId === record.qualityEngineerAssignmentId);
-  return candidate?.fullName?.trim() || '原跟进人（姓名或任职待核对）';
+  const candidate = candidates.find(item => item.userId === record.qualityEngineerId);
+  return candidate?.fullName?.trim() || record.qualityEngineerName || '原质量工程师（姓名或任职待核对）';
 };
 export const typeLabel = (value: string | null) => value === 'ZERO_KM' ? '零公里' : value === 'AFTER_SALES' ? '售后' : '待补正';
+export const progressChoices = [['RETURNING', '退件中'], ['FOLLOW_UP', '待跟进关闭'], ['ANALYSING', '解析中'], ['COMPLETED', '解析完成'], ['CLOSED', '已关闭']] as const;
+export const progressLabel = (record: LedgerItem) => progressChoices.find(([value]) => value === record.progress)?.[1] ?? (record.status === 'CLOSED' ? '已关闭' : '待跟进关闭');
+export function closureBlock(record: LedgerItem) {
+  if (record.status === 'CLOSED') return '';
+  const reasons = [];
+  if (record.returnRequired && !record.receivedOn) reasons.push('涉及退件，尚未收件');
+  if (record.faOpen && record.analysisStatus !== 'COMPLETED') reasons.push('客诉解析尚未完成');
+  return reasons.join('，');
+}
 export const analysisStatusChoices = [['PENDING', '待解析'], ['IN_PROGRESS', '解析中'], ['COMPLETED', '解析完成']] as const;
 export const analysisStatusLabel = (value: string | null | undefined) => analysisStatusChoices.find(([status]) => status === value)?.[1] ?? '待解析';
 export const stageLabel = (value: LedgerItem['stage']) => value === 'NEW_PRODUCT' ? '新品' : value === 'MASS_PRODUCTION' ? '量产' : value === 'DISCONTINUED' ? '停产' : '阶段待匹配';
@@ -51,7 +60,7 @@ export function ledgerConflicts<T extends object>(before: T, draft: T, latest: T
     .map(key => ({ field: String(key), before: before[key], latest: latest[key], local: draft[key] }));
 }
 const conflictLabels: Record<string, string> = {
-  severity: '严重度',
+  severity: '严重度', followerUserId: '跟进人', pcbaNumbers: 'PCBA 编号', returnRequired: '是否涉及退件',
   investigation: '调查情况', courierNumber: '快递单号', receivedOn: '收件日期', customerId: '关联客户',
   analysisUserId: '解析人员', analysisNotes: '分析内容', analysisCompletedOn: '解析完成日期', analysisStatus: '解析状态',
   analysisPriority: '解析优先级', analysisDueOn: '要求完成日期', pcbaNumber: 'PCBA 编号', materialCode: '失效料号',
@@ -65,12 +74,14 @@ function conflictValue(conflict: LedgerConflict, side: ConflictSide) {
   const { field } = conflict;
   const text = rawText(conflict[side]);
   if (!text) return '（空）';
+  if (field === 'returnRequired') return conflict[side] ? '是' : '否';
+  if (field === 'pcbaNumbers' && Array.isArray(conflict[side])) return conflict[side].join('、') || '（空）';
   if (field === 'severity') return ledgerSeverityOptions.find(option => option.value === text)?.label ?? '未分级';
   if (field === 'analysisStatus') return analysisStatusLabel(text);
   if (field === 'analysisPriority') return text === 'NORMAL' ? '普通' : text === 'URGENT' ? '紧急' : '优先级待核对';
   if (field === 'complaintType') return typeLabel(text);
   if (field === 'responsibilityCategory') return Object.hasOwn(responsibilityLabels, text) ? responsibilityLabels[text] : '责任类型待核对';
-  if (['customerId', 'analysisUserId', 'supplierProfileId', 'responsibleDepartmentId'].includes(field)) return conflict.labels?.[side]?.trim() || unavailableReferenceLabels[side];
+  if (['customerId', 'followerUserId', 'analysisUserId', 'supplierProfileId', 'responsibleDepartmentId'].includes(field)) return conflict.labels?.[side]?.trim() || unavailableReferenceLabels[side];
   return ledgerFields.some(([key]) => key === field) || Object.hasOwn(conflictLabels, field) ? text : '请核对原单';
 }
 export function LedgerConflicts({ conflicts, confirmed, onConfirm, disabled }: { conflicts: LedgerConflict[]; confirmed: boolean; onConfirm: (value: boolean) => void; disabled: boolean }) {
@@ -80,7 +91,7 @@ export function LedgerConflicts({ conflicts, confirmed, onConfirm, disabled }: {
 const warningLabels: Record<string, string> = {
   INVALID_VALUE: '格式无效，规范值为空（不参与计算）', BEFORE_PRODUCTION: '发生日期早于生产日期，不计算服务月数 / MIS',
   QUANTITY_NOT_RECORDED: '件数未记录', CUSTOMER_NOT_RECORDED: '客户未记录', CUSTOMER_UNRESOLVED: '客户待匹配',
-  ENGINEER_NOT_CONFIGURED: '未配置可用跟进工程师', ENGINEER_NO_LONGER_ELIGIBLE: '原工程师任职已失效，请核对交接',
+  ENGINEER_NOT_CONFIGURED: '未配置可用质量工程师', ENGINEER_NO_LONGER_ELIGIBLE: '原工程师任职已失效，请核对交接',
   MANUAL_ENGINEER_DIFFERS: '人工工程师与映射建议不同', ENGINEER_HANDOVER_REQUIRED: '映射人员已变化，待人工交接',
   AGGREGATE_DERIVATION_NOT_APPLICABLE: '汇总或未知件数，不计算单车派生值',
   MAPPING_NOT_FOUND: '未检索到映射关系',
@@ -88,9 +99,20 @@ const warningLabels: Record<string, string> = {
   PROJECT_MISMATCH: '原项目号与当前组件映射不一致',
   PROJECT_UNAVAILABLE: '原项目号暂无有效档案',
 };
-const warningFieldLabels: Record<string, string> = { qualityEngineerId: '跟进工程师', stage: '项目状态', barcodes: '追溯码' };
+const warningFieldLabels: Record<string, string> = { qualityEngineerId: '质量工程师', stage: '项目状态', barcodes: '追溯码' };
+export function ledgerErrorMessage(cause: ApiError) {
+  const labels: Record<string, string> = {
+    CUSTOMER_LEDGER_MATERIAL_ANALYSIS_ACTIVE: '仍有未完成的物料解析单，请先完成相关解析。',
+    CUSTOMER_LEDGER_RETURN_PENDING: '涉及退件，收件后才能关闭。',
+    CUSTOMER_LEDGER_ANALYSIS_PENDING: '客诉解析完成或停用后才能关闭。',
+    CUSTOMER_LEDGER_PCBA_INVALID: '请检查 PCBA 编号是否重复或未关联。',
+    CUSTOMER_LEDGER_FAE_REQUIRED: '请选择 FAE 解析人员并填写要求完成日期。',
+    CUSTOMER_LEDGER_STOP_CONFIRM_REQUIRED: '已有分析内容，请核对后确认停用。',
+  };
+  return labels[cause.code] ?? safeAccountError(cause);
+}
 export function LedgerError({ cause }: { cause: unknown }) {
-  return cause ? <Alert showIcon type={ledgerDenied(cause) ? 'warning' : 'error'} title={cause instanceof ApiError ? safeAccountError(cause) : cause instanceof Error ? cause.message : '操作失败，请重试。'} description={cause instanceof ApiError ? cause.traceId : undefined} /> : null;
+  return cause ? <Alert showIcon type={ledgerDenied(cause) ? 'warning' : 'error'} title={cause instanceof ApiError ? ledgerErrorMessage(cause) : cause instanceof Error ? cause.message : '操作失败，请重试。'} description={cause instanceof ApiError ? cause.traceId : undefined} /> : null;
 }
 export function LedgerWarnings({ warnings, raw, label }: { warnings: LedgerItem['warnings']; raw: LedgerItem['raw']; label: string }) {
   if (!warnings.length) return null;

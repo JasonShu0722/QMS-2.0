@@ -3,12 +3,13 @@ import { Alert, Button, Form, Input, Modal, Radio, Space, Typography } from 'ant
 import { useId, useRef, useState } from 'react';
 import { apiRequest, ApiError } from '../../api/client';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
-import { planSharedMaterials, ProcessDefectBoardMaterials, type MaterialConflict, type MaterialDrafts, type SharedMaterialDraft, type Supplier } from './ProcessDefectBoardMaterials';
+import { comparedFields, planSharedMaterials, ProcessDefectBoardMaterials, type MaterialConflict, type MaterialDrafts, type SharedMaterialDraft, type Supplier } from './ProcessDefectBoardMaterials';
 import { categoryOptions, denied, ProcessError, useProcessWrite, type Defect } from './process-ledger';
 
 type Request = components['schemas']['BulkMaintainProcessDefectsDto'];
 type Result = components['schemas']['BulkMaintainProcessDefectsResultDto'];
 type Fields = Request['sources'][number]['fields'];
+type SyncRecord = Defect & Pick<components['schemas']['ProcessDefectDetailDto'], 'analysisReferences'>;
 export type MaintenanceBoard = Request['board'];
 export type MaintenanceTarget = { board: MaintenanceBoard; records: Defect[]; materialId?: string; materialEntry?: boolean };
 export const materialEntryLabel = '失效物料维护';
@@ -59,7 +60,9 @@ export function ProcessDefectBoardDialog({ board, records, materialId, materialE
   const [lookupPending, setLookupPending] = useState(false);
   const [incompleteMaterials, setIncompleteMaterials] = useState(false);
   const [sharedDraft, setSharedDraft] = useState<SharedMaterialDraft>();
+  const [sqes, setSqes] = useState<SharedMaterialDraft['sqes']>([]);
   const [preflight, setPreflight] = useState<MaterialPreflight>();
+  const [sync, setSync] = useState<{ body: Request; records: SyncRecord[] }>();
   const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [error, setError] = useState<unknown>();
@@ -110,15 +113,18 @@ export function ProcessDefectBoardDialog({ board, records, materialId, materialE
   useUnsavedChanges(Object.keys(draft).length > 0 || completion !== undefined || status !== initialStatus || Object.keys(materials).length > 0 || incompleteMaterials || writer.uncertain);
   useNavigationBusy(busy);
 
-  async function submit() {
+  async function submit(confirmed = false) {
     if (submitting.current || (invalid && !writer.uncertain)) return;
     submitting.current = true;
     setError(undefined);
     setNotice(undefined);
     const signal = writer.signal();
+    let targets: SyncRecord[] = preflight?.records ?? records;
+    let body: Request = { organizationId, board, sources };
     try {
-      let changes = sources;
-      if (sharedMaterials && sharedDraft && !resolving && !writer.uncertain) {
+      if (confirmed && sync) {
+        body = { ...sync.body, confirmMaterialSync: true };
+      } else if (sharedMaterials && sharedDraft && !resolving && !writer.uncertain) {
         setChecking(true);
         let latest: Awaited<ReturnType<typeof readBatchDetails>>;
         try {
@@ -138,19 +144,30 @@ export function ProcessDefectBoardDialog({ board, records, materialId, materialE
           setPreflight({ records: latest, drafts, conflicts, choices: {} });
           return;
         }
-        changes = buildSources(latest, drafts, [], {}, true);
+        targets = latest;
+        body = { organizationId, board, sources: buildSources(latest, drafts, [], {}, true) };
       }
-      const body: Request = { organizationId, board, sources: changes };
+      if (!confirmed && !writer.uncertain && body.sources.some(source => {
+        const row = targets.find(item => item.id === source.defectId);
+        return source.fields.materials?.some(item => item.id && row?.analysisReferences?.some(ref => ref.materialId === item.id));
+      })) {
+        setSync({ body, records: targets });
+        return;
+      }
       const result = await writer.write<Result>('/api/v1/process-quality/defects/bulk-maintenance', body, 'PATCH');
       if (!signal.aborted) onSaved(result, availableSuppliers);
     } catch (cause) {
-      if (!signal.aborted) setError(cause);
+      if (!signal.aborted) {
+        if (cause instanceof ApiError && cause.code === 'MATERIAL_SYNC_CONFIRM_REQUIRED' && !confirmed) setSync({ body, records: targets });
+        else { setSync(undefined); setError(cause); }
+      }
     } finally { submitting.current = false; }
   }
 
   const returnToEdit = () => { setPreflight(undefined); setError(undefined); setNotice(undefined); };
   const close = () => {
     if (busy) return;
+    if (sync) { setSync(undefined); return; }
     if (resolving && !writer.uncertain) returnToEdit();
     else requestLeave(onClose, true);
   };
@@ -166,15 +183,41 @@ export function ProcessDefectBoardDialog({ board, records, materialId, materialE
 
   return <Modal open title={materialEntry ? materialEntryLabel : boardLabels[board]} onCancel={close} closable={!busy} keyboard={!busy} mask={{ closable: false }} width={680}
     styles={{ body: { maxHeight: '60vh', overflowY: 'auto' } }} footer={<Space wrap>
-      <Button onClick={close} disabled={busy}>{resolving && !writer.uncertain ? '返回修改' : '取消'}</Button>
-      <Button type="primary" onClick={() => void submit()} loading={busy} disabled={busy || invalid && !writer.uncertain}>{saveLabel}</Button>
+      <Button onClick={close} disabled={busy}>{(resolving || sync) && !writer.uncertain ? '返回修改' : '取消'}</Button>
+      <Button type="primary" onClick={() => void submit(!!sync)} loading={busy} disabled={busy || invalid && !writer.uncertain}>{sync ? '确认同步' : saveLabel}</Button>
     </Space>}>
     <Typography.Paragraph>{single ? single.description || single.traceCode || '待完善记录' : `已选择 ${records.length} 条台账`}</Typography.Paragraph>
     <ProcessError cause={error} fallback="维护失败，草稿已保留，请重试。" />
     {notice ? <Alert type="info" title={notice} /> : null}
     {versionChanged ? <Alert type="warning" title={resolving ? '台账版本已更新。请返回修改，再次保存以检查最新信息。' : sharedMaterials ? '台账版本已更新。请再次保存以检查最新信息。' : '台账版本已更新。请保留所需输入，关闭后刷新并重新选择台账。'} /> : null}
     {writer.uncertain ? <Alert type="warning" title="维护结果未知，可使用原请求重试。" /> : null}
-    {preflight ? <section className="process-material-conflicts" aria-label="物料冲突确认">
+    {sync && <section className="process-material-conflicts" aria-label="同步物料解析">
+      <Alert type="warning" showIcon title="以下变更将同步至关联物料解析" />
+      {sync.body.sources.flatMap(source => {
+        const row = sync.records.find(item => item.id === source.defectId);
+        return source.fields.materials?.map(item => {
+          const original = row?.materials.find(material => material.id === item.id);
+          if (!original || !row) return null;
+          const refs = row.analysisReferences?.filter(ref => ref.materialId === item.id);
+          if (!refs?.length && row.analysisReferences?.length) return null;
+          const reset = original.verification !== 'UNREVIEWED' && ['materialCode', 'materialName', 'materialBatch', 'supplierProfileId', 'supplierOrganizationId'].some(key => Object.hasOwn(item, key));
+          const render = (key: keyof typeof comparedFields, value: unknown) => {
+            if (value == null) return '—';
+            if (key === 'supplierProfileId') return availableSuppliers.find(supplier => supplier.id === value)?.displayName ?? '供应商名称不可用';
+            if (key === 'sqeUserId') return value === original.sqeUserId ? original.sqeName ?? '姓名不可用' : sqes.find(person => person.userId === value)?.name ?? '姓名不可用';
+            if (typeof value === 'boolean') return value ? '已核对' : '未核对';
+            return String(value);
+          };
+          return <fieldset key={item.id}><legend>{row.description || row.traceCode} · {original.materialCode} · {refs?.map(ref => ref.number).join('、') || '关联物料解析'}</legend>
+            {reset && <p>物料信息调整后将重新复核，保留历史结论。</p>}
+            <table><thead><tr><th>字段</th><th>修改前</th><th>修改后</th></tr></thead><tbody>
+              {(Object.keys(comparedFields) as (keyof typeof comparedFields)[]).filter(key => item[key] !== undefined).map(key =>
+                <tr key={key}><td>{comparedFields[key]}</td><td>{render(key, original[key])}</td><td>{render(key, item[key])}</td></tr>)}
+            </tbody></table></fieldset>;
+        }) ?? [];
+      })}
+    </section>}
+    {preflight && !sync ? <section className="process-material-conflicts" aria-label="物料冲突确认">
       <Alert type="warning" showIcon title="所选台账有不同的物料信息，请逐条处理。" />
       {currentConflicts.map(conflict => <fieldset key={conflict.defectId} disabled={disabled}>
         <legend>{conflict.label}</legend>
@@ -191,7 +234,7 @@ export function ProcessDefectBoardDialog({ board, records, materialId, materialE
         </Radio.Group>
       </fieldset>)}
     </section> : null}
-    <div hidden={resolving}><Form layout="vertical" disabled={disabled || resolving}>
+    <div hidden={resolving || !!sync}><Form layout="vertical" disabled={disabled || resolving || !!sync}>
       {board === 'ANALYSIS' ? textField('analysisProgress', '分析进度', single?.analysisProgress) : null}
       {board === 'RESPONSIBILITY' && !materialEntry ? <Form.Item label="责任类别">
         <Radio.Group aria-label="责任类别" value={category ?? (single || draft.responsibilityCategory === null ? '' : undefined)}
@@ -225,7 +268,7 @@ export function ProcessDefectBoardDialog({ board, records, materialId, materialE
       {showMaterials && (board === 'RESPONSIBILITY' || board === 'MATERIAL_REVIEW') ? <ProcessDefectBoardMaterials key={board} board={board} records={records} materialId={materialId} organizationId={organizationId} userId={userId}
         suppliers={availableSuppliers} canReadSuppliers={canReadSuppliers} disabled={disabled || resolving} showMaterials={showMaterials} onChange={setMaterials} onPendingChange={setLookupPending}
         onSupplierResolved={supplier => setResolvedSuppliers(current => [supplier, ...current.filter(item => item.id !== supplier.id)])}
-        onIncompleteChange={setIncompleteMaterials} onSharedChange={setSharedDraft} /> : null}
+        onIncompleteChange={setIncompleteMaterials} onSharedChange={setSharedDraft} onSqes={setSqes} /> : null}
     </Form></div>
   </Modal>;
 }

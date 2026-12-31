@@ -1,4 +1,6 @@
 .new-product-quality-page { max-width: 1180px; margin: 0 auto; padding: 0; display: grid; gap: var(--qms-section-gap);  min-width: 0; }
+.new-product-sources { display: grid; gap: var(--qms-section-gap); grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.new-product-sources > :is(label, p) { margin: 0; display: grid; gap: var(--qms-section-gap); }
 .new-product-quality-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--qms-section-gap); }
 .new-product-quality-heading h1 { margin: 0 0 var(--qms-section-gap); }
 .new-product-quality-heading p { margin-bottom: 0; max-width: 680px; }

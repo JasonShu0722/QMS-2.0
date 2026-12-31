@@ -2,7 +2,7 @@ import type { components } from '@qms/contracts';
 import { createHash, webcrypto } from 'node:crypto';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState, type ReactNode } from 'react';
+import { StrictMode, useState, type ReactNode } from 'react';
 import { ConfigProvider } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -73,6 +73,12 @@ function DetailFixture({ next, userId, rights }: { next: typeof record; userId: 
   const [header, setHeader] = useState<HTMLDivElement | null>(null);
   return <><div ref={setHeader} /><CustomerLedgerDetail record={next} organizationId={org} candidates={people} userId={userId} permissions={rights} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => next} headerActions={header} /></>;
 }
+
+it('loads source files and enables uploads after StrictMode replays the mount effects', async () => {
+  render(<StrictMode>{content()}</StrictMode>);
+  expect(await screen.findByText(file.originalName)).toBeVisible();
+  expect(screen.getByLabelText('选择附件')).toBeEnabled();
+});
 
 it('loads all bound source FileDto IDs through the public ledger list without counting or splitting rows', async () => {
   render(content());

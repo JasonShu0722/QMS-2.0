@@ -108,6 +108,17 @@ it('keeps a failed ledger request distinct from an empty ledger', async () => {
   expect(screen.queryByText('暂无来料检验记录')).not.toBeInTheDocument();
 });
 
+it('discloses inspection corrections through the standard two-level history', async () => {
+  const entry = { id: '3', occurredAt: '2026-12-29T01:00:00Z', actorName: '陈工', summary: '更正来料检验', content: '更正原因：复测确认' };
+  vi.mocked(apiRequest).mockResolvedValueOnce({ items: [record], total: 1, page: 1, pageSize: 20 }).mockResolvedValueOnce(inspectionGrants).mockResolvedValueOnce({ ...record, items: [], photos: [], updateRecords: [entry] });
+  render(<SupplierIncomingPage />);
+  fireEvent.click(await screen.findByRole('button', { name: '测试供应商' }));
+  fireEvent.click(await screen.findByRole('button', { name: '更新记录' }));
+  expect(screen.queryByText(entry.content)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: entry.summary }));
+  expect(screen.getByText(entry.content)).toBeVisible();
+});
+
 it('uses the file lifecycle panel for an IQC record instead of asking for a file UUID', async () => {
   vi.mocked(apiRequest).mockResolvedValueOnce({ items: [record], total: 1, page: 1, pageSize: 20 }).mockResolvedValueOnce(inspectionGrants).mockResolvedValueOnce({ ...record, items: [], photos: [] });
   render(<SupplierIncomingPage />);

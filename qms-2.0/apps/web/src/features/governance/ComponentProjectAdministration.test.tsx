@@ -799,7 +799,7 @@ it('disambiguates same-name valid appointment options and table identities by us
 });
 
 it.each([
-  { fullName: '张三', username: null, expected: '张三 / 项目质量室（账号不可用） · 质量工程师' },
+  { fullName: '张三', username: null, expected: '张三 / 项目质量室 · 质量工程师' },
   { fullName: null, username: 'zhangsan', expected: '姓名未填写 / 项目质量室（zhangsan） · 质量工程师' },
 ])('keeps the original identity fallback when fullName or username is absent: $expected', async ({ fullName, username, expected }) => {
   server({ mappings: [{ ...mapping, project: { ...summary, customerEngineer: { ...engineer, fullName, username } } }] }); mount();

@@ -23,10 +23,17 @@ it.each(['customer', 'new-product'] as const)('builds %s source changes with sou
   fireEvent.click(await screen.findByRole('checkbox', { name: /新来源/ }));
   fireEvent.click(screen.getByRole('button', { name: '预览并核对来源关联' }));
   await screen.findByText(/另有不可见关联/);
-  fireEvent.change(screen.getByLabelText('复发关联结论 new-selection'), { target: { value: 'RECURRENCE' } });
+  fireEvent.change(screen.getByLabelText(/复发关联结论 .*新来源/), { target: { value: 'RECURRENCE' } });
   await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ add: [{ sourceId: 'new-selection', expectedVersion: 4 }], removeSourceIds: [], primarySourceId: 'existing', sourceConfirmations: [{ sourceId: 'new-selection', relatedSetToken: 'token', relatedProblemIds: [], recurrence: 'RECURRENCE' }] })));
   expect(read.mock.calls.map(call => JSON.stringify(call)).join()).not.toContain('never-process-source');
 });
+it('keeps project identities internal and labels missing source facts', () => {
+  const sources = [{ ...source, snapshot: { projectId: 'hidden-project', projectCode: 'PRJ-001' } }];
+  render(<LanguageProvider><InternalEightDSourcePicker domain="new-product" report={{ ...report, sources } as unknown as typeof report} read={read} disabled={false} onChange={vi.fn()} /></LanguageProvider>);
+  expect(screen.getByRole('option', { name: 'PRJ-001' })).toHaveValue('hidden-project');
+  expect(screen.getByRole('checkbox', { name: '来源描述未记录' })).toBeChecked();
+});
+
 it('keeps pending selections across keyword changes and lets the user remove them', async () => {
   render(<LanguageProvider><InternalEightDSourcePicker domain="customer" report={report} read={read} disabled={false} onChange={vi.fn()} /></LanguageProvider>);
   const search = screen.getByRole('textbox', { name: '搜索来源台账' });
@@ -63,5 +70,5 @@ it('allows only additive source changes after closure and leaves the approved pr
   const onChange = vi.fn(); read.mockResolvedValueOnce({ items: [], total: 0 });
   render(<LanguageProvider><InternalEightDSourcePicker domain="customer" report={{ ...report, closedRevisionId: 'approved' }} read={read} disabled={false} onChange={onChange} /></LanguageProvider>);
   expect(screen.getByRole('checkbox', { name: '原来源' })).toBeDisabled();
-  expect(screen.getByRole('radio', { name: '主来源 existing' })).toBeDisabled();
+  expect(screen.getByRole('radio', { name: '主来源 原来源' })).toBeDisabled();
 });

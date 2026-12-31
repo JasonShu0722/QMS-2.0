@@ -32,6 +32,7 @@
     "material-analysis -> process-quality",
     "material-analysis -> problem-index",
     "material-analysis -> supplier-incoming",
+    "material-analysis -> supplier-quality",
     "material-analysis -> workflow",
     "audit-log -> authorization",
     "audit-log -> problem-index",

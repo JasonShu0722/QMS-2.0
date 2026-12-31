@@ -375,13 +375,13 @@ it('restores only whitelisted saved-view filters, sorting, and visible columns',
 it('disables saved-view writes after a scope denial', async () => {
   vi.mocked(api.getProblemViews).mockRejectedValue(new ApiError({ code: 'ORGANIZATION_SCOPE_DENIED', message: 'private detail', traceId: 'scope-trace' }));
   renderPage();
-  await openViews();
+  const controls = within(await openViews());
 
   expect(await screen.findByText('无权访问该组织')).toBeVisible();
   expect(screen.getByText('scope-trace')).toBeVisible();
-  expect(screen.getByRole('button', { name: '保存新视图' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: '更新视图' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: '删除视图' })).toBeDisabled();
+  expect(controls.getByRole('button', { name: '保存新视图' })).toBeDisabled();
+  expect(controls.getByRole('button', { name: '更新视图' })).toBeDisabled();
+  expect(controls.getByRole('button', { name: '删除视图' })).toBeDisabled();
 });
 
 it('keeps the local draft on a CAS conflict and reloads only when explicitly requested', async () => {

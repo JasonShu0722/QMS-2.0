@@ -3,13 +3,31 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiRequest } from '../../api/client';
 import { QmsLoading } from '../../components/QmsLoading';
 import { useLanguage } from '../../i18n/Language';
-import { supplierError, type ReferenceOption, type ReferenceOptions } from './supplierQuality';
+import { supplierError, type ProfilePage, type SupplierProfile, type ReferenceOption, type ReferenceOptions } from './supplierQuality';
 
-export function SupplierReferenceSelect({ path, value, onChange, onSelectOption, onDenied, id, disabled, placeholder }: {
-  path: string; value?: string; onChange?: (value: string) => void; onDenied?: (cause: unknown) => void; id?: string; disabled?: boolean; placeholder?: string;
+function profileOption(profile: SupplierProfile): ReferenceOption {
+  return { id: profile.id, label: profile.businessCode + ' · ' + profile.displayName };
+}
+
+async function readOptions(path: string, profiles: boolean, query: string, selectedId?: string): Promise<ReferenceOptions> {
+  if (profiles && selectedId) {
+    const [base, scope] = path.split('?');
+    const profile = await apiRequest<SupplierProfile>(base + '/' + encodeURIComponent(selectedId) + (scope ? '?' + scope : ''));
+    return { items: [profileOption(profile)], total: 1 };
+  }
+  const url = path + (path.includes('?') ? '&' : '?') + (selectedId ? 'selectedId=' + encodeURIComponent(selectedId) : query);
+  if (!profiles) return apiRequest<ReferenceOptions>(url);
+  const result = await apiRequest<ProfilePage>(url);
+  return { items: result.items.map(profileOption), total: result.total };
+}
+
+export function SupplierReferenceSelect({ path, profiles = false, value, onChange, onSelectOption, onResolved, onDenied, id, disabled, placeholder }: {
+  path: string; profiles?: boolean; value?: string; onChange?: (value: string) => void; onDenied?: (cause: unknown) => void; id?: string; disabled?: boolean; placeholder?: string;
   onSelectOption?: (option: ReferenceOption) => void;
+  onResolved?: (option: ReferenceOption) => void;
 }) {
   const { t } = useLanguage();
+  const resolvedCallback = useRef(onResolved); resolvedCallback.current = onResolved;
   const deniedCallback = useRef(onDenied); deniedCallback.current = onDenied;
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -20,12 +38,11 @@ export function SupplierReferenceSelect({ path, value, onChange, onSelectOption,
   const [error, setError] = useState<string>();
   const [selectedError, setSelectedError] = useState<string>();
   const [revision, setRevision] = useState(0);
-  const separator = path.includes('?') ? '&' : '?';
   useEffect(() => {
     let current = true;
     setLoading(true); setError(undefined);
     const timer = window.setTimeout(() => {
-      void apiRequest<ReferenceOptions>(`${path}${separator}page=${page}&pageSize=20&search=${encodeURIComponent(search)}`).then((result) => {
+      void readOptions(path, profiles, 'page=' + page + '&pageSize=20&search=' + encodeURIComponent(search)).then((result) => {
         if (!current) return;
         setItems((previous) => page === 1 ? result.items : [...new Map([...previous, ...result.items].map((item) => [item.id, item])).values()]);
         setTotal(result.total);
@@ -36,13 +53,14 @@ export function SupplierReferenceSelect({ path, value, onChange, onSelectOption,
       }).finally(() => { if (current) setLoading(false); });
     }, 200);
     return () => { current = false; window.clearTimeout(timer); };
-  }, [path, separator, page, search, revision]);
+  }, [path, profiles, page, search, revision]);
   useEffect(() => {
     let current = true;
     setSelected(undefined); setSelectedError(undefined);
-    if (value) void apiRequest<ReferenceOptions>(`${path}${separator}selectedId=${encodeURIComponent(value)}`).then((result) => {
+    if (value) void readOptions(path, profiles, '', value).then((result) => {
       if (current) {
         setSelected(result.items[0]);
+        if (result.items[0]) resolvedCallback.current?.(result.items[0]);
         if (!result.items.length) setSelectedError('原选择已不可用，请重新选择');
       }
     }).catch((cause) => {
@@ -51,10 +69,10 @@ export function SupplierReferenceSelect({ path, value, onChange, onSelectOption,
       setSelectedError(supplierError(cause));
     });
     return () => { current = false; };
-  }, [path, separator, value, revision]);
+  }, [path, profiles, value, revision]);
   const options = [...new Map([...(selected ? [selected] : []), ...items].map((item) => [item.id, item])).values()];
   return <div className="supplier-reference-select">
-    <Select id={id} value={value} disabled={disabled} placeholder={placeholder} showSearch filterOption={false} loading={loading} searchValue={search}
+    <Select id={id} value={value} labelRender={({ label }) => label ?? (selectedError ? '原选择不可用' : '正在加载选项')} disabled={disabled} placeholder={placeholder} showSearch filterOption={false} loading={loading} searchValue={search}
       onSearch={(text) => { setSearch(text.slice(0, 100)); setPage(1); setItems([]); setTotal(0); }}
       onChange={(next: string) => {
         const selectedOption = onSelectOption && options.find(option => option.id === next);

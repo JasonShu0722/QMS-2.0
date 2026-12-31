@@ -247,3 +247,12 @@ it.each(['filter', 'route', 'identity', 'revalidation'] as const)('ignores a lat
   await act(async () => complete(json({ items: [task], total: 1 })));
   expect(screen.queryByRole('link', { name: task.title })).not.toBeInTheDocument();
 });
+it('opens the assigned process material by defect and line from the pending inbox', async () => {
+  const href = '/app/process-quality?defectId=defect&materialId=line';
+  const review = { ...task, id: 'PROCESS_MATERIAL_REVIEW:line', kind: 'PROCESS_MATERIAL_REVIEW', stage: 'PROCESS_MATERIAL_REVIEW', title: 'PART', href };
+  vi.stubGlobal('fetch', vi.fn(async () => json({ total: 1, items: [review] })));
+  mount();
+  expect(await screen.findByRole('link', { name: 'PART' })).toHaveAttribute('href', href);
+  expect(screen.getByRole('option', { name: '制程物料复核' })).toHaveValue('PROCESS_MATERIAL_REVIEW');
+  expect(screen.getByText('待复核')).toBeVisible();
+});

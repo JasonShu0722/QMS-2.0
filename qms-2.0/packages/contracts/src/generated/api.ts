@@ -79,6 +79,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/problem-workflow-configurations/{scope}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProblemWorkflowConfigurationController_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/problem-workflow-configurations/{scope}": {
         parameters: {
             query?: never;
@@ -4997,6 +5013,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["MaterialAnalysisController_mutate"];
+        trace?: never;
+    };
+    "/api/v1/material-analysis/{id}/basic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MaterialAnalysisController_basic"];
         trace?: never;
     };
     "/api/v1/process-quality/production-batches": {
@@ -10349,9 +10381,19 @@ export interface components {
             /** Format: uuid */
             internalResponderAssignmentId?: string;
         };
+        BusinessPersonDto: {
+            userId: string;
+            name: string;
+            departments: string[];
+            assignmentId?: string | null;
+        };
+        BusinessPersonPageDto: {
+            items: components["schemas"]["BusinessPersonDto"][];
+            total: number;
+        };
         ProblemWorkflowStagePositionsDto: {
             /** @enum {string} */
-            stage: "REGISTRATION" | "ANALYSIS" | "RESPONSIBILITY" | "DISPOSITION" | "CLOSURE" | "ISSUE";
+            stage: "REGISTRATION" | "ANALYSIS" | "RESPONSIBILITY" | "DISPOSITION" | "CLOSURE" | "ISSUE" | "QUALITY_ENGINEER" | "FOLLOWER" | "FAE" | "SQE";
             positionIds: string[];
         };
         ProblemWorkflowPositionDto: {
@@ -12442,7 +12484,7 @@ export interface components {
         MyAssignedTaskDto: {
             id: string;
             /** @enum {string} */
-            kind: "CUSTOMER_FAE" | "PROCESS_EIGHT_D" | "CUSTOMER_EIGHT_D" | "NEW_PRODUCT_EIGHT_D" | "SUPPLIER_EIGHT_D" | "KEY_MATERIAL_REVIEW" | "MATERIAL_ANALYSIS" | "CLOSURE" | "WORKFLOW";
+            kind: "CUSTOMER_FAE" | "PROCESS_EIGHT_D" | "CUSTOMER_EIGHT_D" | "NEW_PRODUCT_EIGHT_D" | "SUPPLIER_EIGHT_D" | "KEY_MATERIAL_REVIEW" | "PROCESS_MATERIAL_REVIEW" | "MATERIAL_ANALYSIS" | "CLOSURE" | "WORKFLOW";
             title: string;
             stage: string;
             /** @enum {string} */
@@ -13181,6 +13223,17 @@ export interface components {
             code: string;
         };
         CustomerLedgerItemDto: {
+            /** @enum {string} */
+            progress?: "RETURNING" | "FOLLOW_UP" | "ANALYSING" | "COMPLETED" | "CLOSED";
+            returnRequired?: boolean;
+            hasAnalysisContent?: boolean;
+            followerUserName?: string | null;
+            qualityEngineerName?: string | null;
+            closedByName?: string | null;
+            /** Format: uuid */
+            followerUserId?: string | null;
+            /** Format: uuid */
+            analysisUserId?: string | null;
             /** @enum {string|null} */
             severity?: "S" | "A" | "B" | "C" | null;
             /** @enum {string|null} */
@@ -13246,6 +13299,10 @@ export interface components {
             items: string[];
         };
         CustomerFailureAnalysisLifecycleDto: {
+            /** Format: uuid */
+            analysisUserId?: string | null;
+            analysisDueOn?: string | null;
+            confirmStop?: boolean;
             /** Format: uuid */
             organizationId?: string;
             /** @enum {string} */
@@ -13343,7 +13400,19 @@ export interface components {
             failed: number;
             pendingCorrection: number;
         };
+        CustomerAnalysisReferenceDto: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** Format: uuid */
+            materialId: string;
+        };
         CustomerFailureMaterialDto: {
+            /** Format: uuid */
+            responsibleSqeId?: string | null;
+            materialBatch?: string | null;
+            pcbaNumber?: string | null;
+            failureQuantity?: number;
             /** Format: uuid */
             id?: string;
             materialCode: string;
@@ -13352,10 +13421,12 @@ export interface components {
             manufacturer?: string | null;
             failurePosition?: string | null;
             notes?: string | null;
+            responsibleSqeName?: string | null;
             materialName: string | null;
             supplierName: string | null;
         };
         CustomerLedgerMaintenanceDto: {
+            pcbaNumbers?: string[];
             /** @enum {string|null} */
             responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER" | null;
             /** Format: uuid */
@@ -13399,6 +13470,17 @@ export interface components {
             actorName?: string;
         };
         CustomerLedgerDetailDto: {
+            /** @enum {string} */
+            progress?: "RETURNING" | "FOLLOW_UP" | "ANALYSING" | "COMPLETED" | "CLOSED";
+            returnRequired?: boolean;
+            hasAnalysisContent?: boolean;
+            followerUserName?: string | null;
+            qualityEngineerName?: string | null;
+            closedByName?: string | null;
+            /** Format: uuid */
+            followerUserId?: string | null;
+            /** Format: uuid */
+            analysisUserId?: string | null;
             /** @enum {string|null} */
             severity?: "S" | "A" | "B" | "C" | null;
             /** @enum {string|null} */
@@ -13453,10 +13535,16 @@ export interface components {
             closureNote: string | null;
             /** Format: date-time */
             createdAt: string;
+            analysisReferences?: components["schemas"]["CustomerAnalysisReferenceDto"][];
             maintenance?: components["schemas"]["CustomerLedgerMaintenanceDto"];
             history: components["schemas"]["CustomerLedgerEventDto"][];
         };
         CustomerFailureMaterialWriteDto: {
+            /** Format: uuid */
+            responsibleSqeId?: string | null;
+            materialBatch?: string | null;
+            pcbaNumber?: string | null;
+            failureQuantity?: number;
             /** Format: uuid */
             id?: string;
             materialCode: string;
@@ -13490,10 +13578,14 @@ export interface components {
             responsibilityCategory?: "MATERIAL" | "OPERATION" | "EQUIPMENT" | "PROCESS" | "DESIGN" | "NTF" | "CUSTOMER" | "OTHER" | null;
             dispositionNote?: string | null;
             /** Format: uuid */
+            followerUserId?: string | null;
+            confirmMaterialSync?: boolean;
+            pcbaNumbers?: string[];
+            /** Format: uuid */
             organizationId?: string;
             expectedVersion: number;
             /** @enum {string} */
-            stage: "ANALYSIS" | "RESPONSIBILITY" | "DISPOSITION";
+            stage: "ANALYSIS" | "RESPONSIBILITY" | "DISPOSITION" | "FOLLOWER";
             /** @enum {string} */
             analysisStatus?: "COMPLETED";
         };
@@ -13556,6 +13648,16 @@ export interface components {
             /** Format: uuid */
             customerId?: string | null;
             registerPendingComponent?: boolean;
+            /** Format: uuid */
+            analysisUserId?: string | null;
+            analysisDueOn?: string | null;
+            confirmStop?: boolean;
+            returnRequired?: boolean;
+            courierNumber?: string | null;
+            /** Format: uuid */
+            followerUserId?: string | null;
+            /** Format: uuid */
+            qualityEngineerId?: string | null;
             /** @enum {string|null} */
             severity?: "S" | "A" | "B" | "C" | null;
             faOpen?: boolean;
@@ -13573,6 +13675,16 @@ export interface components {
             /** Format: uuid */
             customerId?: string | null;
             registerPendingComponent?: boolean;
+            /** Format: uuid */
+            analysisUserId?: string | null;
+            analysisDueOn?: string | null;
+            confirmStop?: boolean;
+            returnRequired?: boolean;
+            courierNumber?: string | null;
+            /** Format: uuid */
+            followerUserId?: string | null;
+            /** Format: uuid */
+            qualityEngineerId?: string | null;
             /** @enum {string|null} */
             severity?: "S" | "A" | "B" | "C" | null;
             faOpen?: boolean;
@@ -13588,12 +13700,16 @@ export interface components {
             organizationId?: string;
             expectedVersion: number;
             /** Format: uuid */
-            qualityEngineerAssignmentId: string;
+            qualityEngineerAssignmentId?: string;
+            /** Format: uuid */
+            qualityEngineerId?: string;
             reason: string;
         };
         CustomerLedgerReceivingDto: {
             /** Format: uuid */
             organizationId?: string;
+            returnedOn?: string | null;
+            returnRequired?: boolean;
             expectedVersion: number;
             courierNumber?: string | null;
             /** Format: date */
@@ -14145,7 +14261,16 @@ export interface components {
             revisions: components["schemas"]["ProcessEightDRevisionSummaryDto"][];
             sources: components["schemas"]["InternalEightDHttpSourceSnapshotDto"][];
         };
+        EightDFlowAttachmentDto: {
+            name: string;
+            added: boolean;
+            /** Format: uuid */
+            fileId?: string;
+            resourceType?: string;
+        };
         ProcessEightDFlowRecordDto: {
+            details?: string[];
+            attachments?: components["schemas"]["EightDFlowAttachmentDto"][];
             /** Format: date-time */
             occurredAt: string;
             person: string;
@@ -15726,6 +15851,7 @@ export interface components {
             nextBefore: number | null;
         };
         MaterialAnalysisItemDto: {
+            analysisUserName?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -15765,6 +15891,8 @@ export interface components {
             pageSize: number;
         };
         MaterialAnalysisSourceStateDto: {
+            canAssign?: boolean;
+            failureQuantity?: number | null;
             sourceVersion: number;
             eligible: boolean;
             analysisCompleted: boolean;
@@ -15772,7 +15900,7 @@ export interface components {
             canCreate: boolean;
             sourceComplete: boolean;
             /** Format: uuid */
-            responsibleSqeId?: Record<string, never> | null;
+            responsibleSqeId?: string | null;
             responsibleSqeName: string | null;
             sourceLabel: string;
             defectDescription: string | null;
@@ -15815,11 +15943,12 @@ export interface components {
             sourceId: string;
             /** Format: uuid */
             materialId?: string;
+            confirmMaterialSync?: boolean;
             sourceVersion: number;
             /** Format: date */
             dueOn?: string;
             /** Format: uuid */
-            assigneeUserId?: string;
+            assigneeUserId?: string | null;
             /** Format: uuid */
             previousId?: string;
             reason?: string;
@@ -15827,7 +15956,16 @@ export interface components {
             operatingCondition?: string;
             manufacturer?: string;
         };
+        AnalysisHistoryFileDto: {
+            label: string;
+            fileName: string;
+            fileId?: string;
+            resourceType: string;
+        };
         MaterialAnalysisEventDto: {
+            files?: components["schemas"]["AnalysisHistoryFileDto"][];
+            synchronized?: boolean;
+            details?: string[];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -15844,6 +15982,7 @@ export interface components {
             status?: "PENDING" | "IN_ANALYSIS" | "COMPLETED" | "REJECTED" | "WITHDRAWN" | "TERMINATED";
         };
         MaterialAnalysisDetailDto: {
+            analysisUserName?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -15875,6 +16014,18 @@ export interface components {
             completedAt: string | null;
             overdue: boolean;
             allowedActions: ("ASSIGN" | "START" | "REJECT" | "WITHDRAW" | "SUPPLEMENT" | "UPDATE" | "COMPLETE" | "TERMINATE" | "REOPEN" | "DELETE")[];
+            sourceVersion?: number;
+            canEditBasic?: boolean;
+            canEditSupplier?: boolean;
+            supplierId?: string | null;
+            pcbaNumbers?: string[];
+            affectedNumbers?: string[];
+            affectedMaterials?: string[];
+            pcbaNumber?: string | null;
+            pcbaConfirmed?: boolean;
+            operationSector?: string | null;
+            failurePosition?: string | null;
+            failureQuantity?: number | null;
             /** Format: uuid */
             submittedById: string;
             /** Format: date-time */
@@ -15909,9 +16060,31 @@ export interface components {
             reportFileIds: string[];
             events: components["schemas"]["MaterialAnalysisEventDto"][];
         };
+        AnalysisSharedFieldsDto: {
+            materialCode?: string;
+            materialName?: string | null;
+            supplierId?: string | null;
+            materialBatch?: string | null;
+            pcbaNumber?: string | null;
+            manufacturer?: string | null;
+            failurePosition?: string | null;
+            failureQuantity?: number;
+            pcbaConfirmed?: boolean;
+            notes?: string | null;
+        };
+        MaterialBasicEditDto: {
+            /** Format: uuid */
+            organizationId?: string;
+            expectedVersion: number;
+            sourceVersion: number;
+            confirmMaterialSync: boolean;
+            fields: components["schemas"]["AnalysisSharedFieldsDto"];
+        };
         MaterialAnalysisMutationDto: {
             /** Format: uuid */
             organizationId?: string;
+            sourceVersion?: number;
+            confirmMaterialSync?: boolean;
             expectedVersion: number;
             /** @enum {string} */
             action: "ASSIGN" | "START" | "REJECT" | "WITHDRAW" | "SUPPLEMENT" | "UPDATE" | "COMPLETE" | "TERMINATE" | "REOPEN" | "DELETE";
@@ -15919,7 +16092,7 @@ export interface components {
             /** Format: date */
             dueOn?: string;
             /** Format: uuid */
-            assigneeUserId?: string;
+            assigneeUserId?: string | null;
             sampleQuantity?: number | null;
             operatingCondition?: string | null;
             manufacturer?: string | null;
@@ -15980,6 +16153,11 @@ export interface components {
             status: string;
         };
         ProcessDefectMaterialInputDto: {
+            failureLocation?: string | null;
+            /** @description 新增明细时默认为 1 */
+            failureQuantity?: number;
+            pcbaNumber?: string | null;
+            pcbaConfirmed?: boolean;
             /** Format: uuid */
             id?: string;
             materialCode?: string | null;
@@ -16010,6 +16188,11 @@ export interface components {
             materialSnapshot: components["schemas"]["ProcessDefectMaterialInputDto"];
         };
         ProcessDefectMaterialDto: {
+            failureLocation?: string | null;
+            /** @description 新增明细时默认为 1 */
+            failureQuantity?: number;
+            pcbaNumber?: string | null;
+            pcbaConfirmed?: boolean;
             /** Format: uuid */
             id?: string;
             materialCode?: string | null;
@@ -16023,6 +16206,7 @@ export interface components {
             /** Format: uuid */
             sqeUserId?: string | null;
             notes?: string | null;
+            sqeName?: string | null;
             /** Format: uuid */
             organizationId: string;
             /** Format: uuid */
@@ -16183,6 +16367,11 @@ export interface components {
             pageSize: number;
         };
         ProcessDefectSummaryMaterialDto: {
+            failureLocation?: string | null;
+            /** @description 新增明细时默认为 1 */
+            failureQuantity?: number;
+            pcbaNumber?: string | null;
+            pcbaConfirmed?: boolean;
             /** Format: uuid */
             id?: string;
             materialCode?: string | null;
@@ -16196,6 +16385,7 @@ export interface components {
             /** Format: uuid */
             sqeUserId?: string | null;
             notes?: string | null;
+            sqeName?: string | null;
             /** Format: uuid */
             organizationId: string;
             /** Format: uuid */
@@ -16650,6 +16840,7 @@ export interface components {
             fields: components["schemas"]["ProcessDefectMaintenanceFieldsDto"];
         };
         BulkMaintainProcessDefectsDto: {
+            confirmMaterialSync?: boolean;
             /** Format: uuid */
             organizationId: string;
             /** @enum {string} */
@@ -16696,7 +16887,19 @@ export interface components {
             verification: "CONFIRMED_DEFECT" | "NOT_MATERIAL" | "NEGOTIATED" | "RETURN_ANALYSIS";
             verificationNotes?: string | null;
         };
+        ProcessAnalysisReferenceDto: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** Format: uuid */
+            materialId: string;
+        };
         ProcessDefectUpdateRecordDto: {
+            /** Format: uuid */
+            fileId?: string;
+            fileName?: string;
+            summary?: string;
+            analysisNumbers?: string[];
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -16783,6 +16986,7 @@ export interface components {
             componentProject: components["schemas"]["ProcessDefectProjectResolutionDto"] | null;
             duplicateCount: number;
             issues: string[];
+            analysisReferences?: components["schemas"]["ProcessAnalysisReferenceDto"][];
             supplierReferences?: components["schemas"]["ProcessDefectSupplierReferenceDto"][];
             attachmentIds: string[];
             updateRecords: components["schemas"]["ProcessDefectUpdateRecordDto"][];
@@ -16790,6 +16994,7 @@ export interface components {
         UpdateProcessDefectDto: {
             /** Format: uuid */
             organizationId?: string;
+            confirmMaterialSync?: boolean;
             expectedVersion: number;
             /** @enum {string} */
             factoryCode?: "FACTORY_1" | "FACTORY_2";
@@ -17155,6 +17360,22 @@ export interface components {
             /** Format: date-time */
             closureDueAt?: string;
         };
+        IncomingUpdateAttachmentDto: {
+            name: string;
+            added: boolean;
+            /** Format: uuid */
+            fileId?: string;
+        };
+        IncomingUpdateRecordDto: {
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            actorName: string | null;
+            summary: string;
+            content: string;
+            attachments?: components["schemas"]["IncomingUpdateAttachmentDto"][];
+            syncNumbers?: string[];
+        };
         IncomingInspectionItemDto: {
             order: number;
             name: string;
@@ -17185,6 +17406,7 @@ export interface components {
             created_at: string;
         };
         IncomingInspectionDto: {
+            updateRecords?: components["schemas"]["IncomingUpdateRecordDto"][];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -17305,6 +17527,13 @@ export interface components {
             fileId: string;
             expectedVersion: number;
         };
+        IncomingAnalysisReferenceDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            materialId: string;
+            number: string;
+        };
         IncomingDefectSourceDto: {
             /** @enum {string} */
             type: "IQC" | "KEY_MATERIAL_CHECK";
@@ -17342,6 +17571,8 @@ export interface components {
             defectQuantity?: number | null;
             /** @enum {string} */
             disposition?: "OPEN" | "CONCESSION" | "RETURN" | "SORT" | "SCRAP" | "CLOSED";
+            updateRecords?: components["schemas"]["IncomingUpdateRecordDto"][];
+            analysisReferences?: components["schemas"]["IncomingAnalysisReferenceDto"][];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -17442,6 +17673,7 @@ export interface components {
             defectQuantity?: number | null;
             /** @enum {string} */
             disposition?: "OPEN" | "CONCESSION" | "RETURN" | "SORT" | "SCRAP" | "CLOSED";
+            confirmMaterialSync?: boolean;
             expectedVersion: number;
         };
         IncomingVersionDto: {
@@ -21827,7 +22059,7 @@ export interface components {
         /** @enum {string} */
         NotificationStatus: "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED";
         /** @enum {string} */
-        PlatformErrorCode: "AI_CONNECTION_INVALID" | "AI_CONNECTION_NOT_FOUND" | "AI_CONNECTION_UNAVAILABLE" | "AI_CONNECTION_VERSION_CONFLICT" | "AI_APPLICATION_INVALID" | "AI_APPLICATION_NOT_FOUND" | "AI_APPLICATION_UNAVAILABLE" | "AI_APPLICATION_VERSION_CONFLICT" | "AI_CONNECTION_TARGET_DENIED" | "AI_CONNECTION_REQUEST_FAILED" | "AI_CONNECTION_TIMEOUT" | "AI_CONNECTION_RESPONSE_INVALID" | "AI_CONNECTION_RESPONSE_TOO_LARGE" | "AI_DESCRIPTION_INPUT_EMPTY" | "AI_DESCRIPTION_INPUT_INVALID" | "AI_DESCRIPTION_INPUT_TOO_LARGE" | "INGESTION_RULE_INVALID" | "INGESTION_FIELD_MISSING" | "INGESTION_FIELD_TYPE" | "INGESTION_FIELD_INVALID" | "INGESTION_SOURCE_VERSION_INVALID" | "INGESTION_RULE_OVERLAP" | "INGESTION_NOT_FOUND" | "INGESTION_PREVIEW_EXPIRED" | "INGESTION_INPUT_PROTECTED" | "INGESTION_CAPACITY_UNAVAILABLE" | "INGESTION_HISTORY_LIMIT_EXCEEDED" | "INGESTION_PREVIEW_LIMIT_EXCEEDED" | "INGESTION_STALE_CONFIRMATION" | "INGESTION_QUEUE_BLOCKED" | "INGESTION_PROCESSING_FAILED" | "INGESTION_AUTHORIZATION_REVOKED" | "INTEGRATION_INPUT_INVALID" | "INTEGRATION_ENDPOINT_NOT_FOUND" | "INTEGRATION_CREDENTIAL_NOT_FOUND" | "INTEGRATION_CREDENTIAL_REQUIRED" | "INTEGRATION_CREDENTIAL_LIMIT" | "INTEGRATION_CREDENTIAL_SECRET_UNAVAILABLE" | "INTEGRATION_CAPACITY_CONFLICT" | "INTEGRATION_AUTH_INVALID" | "INTEGRATION_ACCESS_DENIED" | "INTEGRATION_MESSAGE_INVALID" | "INTEGRATION_MESSAGE_CONFLICT" | "INTEGRATION_BODY_TOO_LARGE" | "INTEGRATION_CONTENT_TYPE_UNSUPPORTED" | "INTEGRATION_RATE_LIMITED" | "INTEGRATION_RECEIPT_NOT_FOUND" | "INTEGRATION_PAYLOAD_EXPIRED" | "ORGANIZATION_DIRECTORY_QUERY_INVALID" | "SUPPLIER_EIGHT_D_DOCUMENT_INVALID" | "SUPPLIER_EIGHT_D_ANALYSIS_INCOMPLETE" | "SUPPLIER_EIGHT_D_SUBMISSION_INCOMPLETE" | "SUPPLIER_EIGHT_D_DUE_AT_INVALID" | "SUPPLIER_EIGHT_D_DUE_AT_REQUIRED" | "SUPPLIER_EIGHT_D_EVIDENCE_CHANGED" | "SUPPLIER_EIGHT_D_EVIDENCE_INVALID" | "SUPPLIER_EIGHT_D_EVIDENCE_NOT_CLEAN" | "SUPPLIER_EIGHT_D_EXTENSION_REQUIRED" | "SUPPLIER_EIGHT_D_REQUIRED" | "SUPPLIER_EIGHT_D_RESPONDER_INVALID" | "SUPPLIER_EIGHT_D_SQE_ASSIGNMENT_INVALID" | "SUPPLIER_EIGHT_D_REPORT_APPROVED_UNAVAILABLE" | "SUPPLIER_EIGHT_D_REPORT_REVISION_NOT_FOUND" | "SUPPLIER_EIGHT_D_REPORT_SNAPSHOT_INVALID" | "SUPPLIER_EIGHT_D_REPORT_VERSION_CONFLICT" | "SUPPLIER_EIGHT_D_REPORT_PRIVATE_SUPPLEMENT" | "SUPPLIER_EIGHT_D_REPORT_ACCESS_DENIED" | "SUPPLIER_EIGHT_D_REPORT_EVIDENCE_DENIED" | "SUPPLIER_EIGHT_D_REPORT_EVIDENCE_UNAVAILABLE" | "SUPPLIER_EIGHT_D_REPORT_EVIDENCE_UNPINNED" | "SUPPLIER_EIGHT_D_REPORT_EVIDENCE_LIMIT" | "SUPPLIER_EIGHT_D_REPORT_IMAGE_INVALID" | "SUPPLIER_EIGHT_D_REPORT_IMAGE_LIMIT" | "SUPPLIER_EIGHT_D_REPORT_PDF_LIMIT" | "SUPPLIER_EIGHT_D_REPORT_OBJECT_INVALID" | "SUPPLIER_EIGHT_D_REPORT_QUERY_INVALID" | "SUPPLIER_EIGHT_D_REPORT_RENDER_FAILED" | "SUPPLIER_EIGHT_D_REPORT_STORAGE_UNAVAILABLE" | "PROCESS_EIGHT_D_CONFIGURATION_REQUIRED" | "PROCESS_EIGHT_D_WORKFLOW_NOT_READY" | "PROCESS_EIGHT_D_STAGE_UNAVAILABLE" | "PROCESS_EIGHT_D_CONFIGURATION_INVALID" | "PROCESS_EIGHT_D_NOT_FOUND" | "PROCESS_EIGHT_D_APPROVAL_LOCKED" | "PROCESS_EIGHT_D_CANCEL_APPROVAL_CONFIRMATION_REQUIRED" | "PROCESS_EIGHT_D_CLOSED_SOURCES_APPEND_ONLY" | "PROCESS_EIGHT_D_ANALYSIS_INCOMPLETE" | "PROCESS_EIGHT_D_SUBMISSION_INCOMPLETE" | "PROCESS_EIGHT_D_DOCUMENT_INVALID" | "PROCESS_EIGHT_D_SOURCE_CONFIRMATION_REQUIRED" | "PROCESS_EIGHT_D_SOURCE_CONFIRMATION_INVALID" | "PROCESS_EIGHT_D_BOARD_REQUIRED" | "PROCESS_EIGHT_D_TITLE_REQUIRED" | "PROCESS_EIGHT_D_SOURCES_INVALID" | "PROCESS_EIGHT_D_OWNER_ASSIGNMENT_INVALID" | "PROCESS_EIGHT_D_COLLABORATOR_INVALID" | "PROCESS_EIGHT_D_COLLABORATORS_INVALID" | "PROCESS_EIGHT_D_ASSIGNMENT_QUERY_INVALID" | "PROCESS_EIGHT_D_DUE_AT_INVALID" | "PROCESS_EIGHT_D_DUE_AT_REQUIRED" | "PROCESS_EIGHT_D_EXTENSION_REQUIRED" | "PROCESS_EIGHT_D_EVIDENCE_NOT_CLEAN" | "PROCESS_EIGHT_D_REPORT_APPROVED_UNAVAILABLE" | "PROCESS_EIGHT_D_REPORT_VERSION_CONFLICT" | "PROCESS_EIGHT_D_REPORT_QUERY_INVALID" | "PROCESS_EIGHT_D_REPORT_SNAPSHOT_INVALID" | "PROCESS_EIGHT_D_REPORT_EVIDENCE_LIMIT" | "PROCESS_EIGHT_D_REPORT_EVIDENCE_UNPINNED" | "PROCESS_EIGHT_D_REPORT_IMAGE_INVALID" | "PROCESS_EIGHT_D_REPORT_IMAGE_LIMIT" | "PROCESS_EIGHT_D_REPORT_OBJECT_INVALID" | "PROCESS_EIGHT_D_REPORT_RENDER_FAILED" | "PROCESS_PRODUCTION_QUANTITY_INCOMPLETE" | "PROCESS_DEFECT_INPUT_INVALID" | "PROCESS_DEFECT_DELETE_BLOCKED" | "PROCESS_DEFECT_REQUIRED_FACTS_MISSING" | "PROCESS_DEFECT_DERIVED_FIELD_READ_ONLY" | "PROCESS_DEFECT_EXTERNAL_IDENTITY_CONFLICT" | "PROCESS_DEFECT_MANUAL_CONFIRMATION_REQUIRED" | "PROCESS_OPERATION_SECTOR_INPUT_INVALID" | "PROCESS_OPERATION_SECTOR_NAME_CONFLICT" | "PROCESS_OPERATION_SECTOR_NOT_FOUND" | "PROCESS_OPERATION_CODE_CONFLICT" | "PROCESS_OPERATION_CODE_IMMUTABLE" | "PROCESS_DEFECT_NOT_FOUND" | "PROCESS_DEFECT_TYPE_NOT_FOUND" | "PROCESS_DEFECT_QUERY_INVALID" | "PROCESS_DEFECT_STATUS_CONFLICT" | "PROCESS_DEFECT_CLASSIFICATION_INVALID" | "PROCESS_DEFECT_MATERIAL_NOT_FOUND" | "PROCESS_DEFECT_MATERIALS_INVALID" | "PROCESS_DEFECT_MATERIAL_OWNERSHIP_CONFLICT" | "PROCESS_DEFECT_SQE_INVALID" | "PROCESS_DEFECT_SQE_REQUIRED" | "PROCESS_DEFECT_SUPPLIER_INVALID" | "PROCESS_DEFECT_VERIFICATION_INVALID" | "SUPPLIER_INPUT_INVALID" | "SUPPLIER_WORKFLOW_CONFIGURATION_INVALID" | "SUPPLIER_WORKFLOW_CONFIGURATION_REQUIRED" | "SUPPLIER_RECORD_NOT_FOUND" | "SUPPLIER_DRAFT_LOCKED" | "SUPPLIER_PROFILE_DUPLICATE" | "SUPPLIER_COLLABORATION_NOT_ENABLED" | "SUPPLIER_PPAP_INPUT_INVALID" | "SUPPLIER_PPAP_NOT_FOUND" | "SUPPLIER_PPAP_STATE_INVALID" | "SUPPLIER_PPAP_ITEM_EXISTS" | "SUPPLIER_PPAP_ITEMS_INCOMPLETE" | "SUPPLIER_PPAP_ITEMS_NOT_REVIEWED" | "SUPPLIER_PPAP_ITEM_EVIDENCE_REQUIRED" | "SUPPLIER_INSPECTION_STANDARD_INPUT_INVALID" | "SUPPLIER_INSPECTION_STANDARD_NOT_FOUND" | "SUPPLIER_INSPECTION_STANDARD_STATE_INVALID" | "SUPPLIER_INSPECTION_STANDARD_ITEM_EXISTS" | "SUPPLIER_INSPECTION_STANDARD_ITEMS_REQUIRED" | "SUPPLIER_BARCODE_INPUT_INVALID" | "SUPPLIER_BARCODE_RULE_NOT_FOUND" | "SUPPLIER_BARCODE_RULE_NOT_PUBLISHED" | "SUPPLIER_BARCODE_FORMAT_INVALID" | "SUPPLIER_BARCODE_DUPLICATE" | "SUPPLIER_ASN_INPUT_INVALID" | "SUPPLIER_ASN_NOT_FOUND" | "SUPPLIER_ASN_STANDARD_REQUIRED" | "SUPPLIER_ASN_PPAP_REQUIRED" | "NEW_PRODUCT_INPUT_INVALID" | "NEW_PRODUCT_PROJECT_NOT_FOUND" | "NEW_PRODUCT_PROJECT_ARCHIVED" | "NEW_PRODUCT_TRIAL_BATCH_NOT_FOUND" | "NEW_PRODUCT_ISSUE_NOT_FOUND" | "NEW_PRODUCT_ISSUE_STATE_INVALID" | "NEW_PRODUCT_ISSUE_ASSIGNEE_INVALID" | "AUDIT_NC_WORKFLOW_NOT_CLOSED" | "NEW_PRODUCT_EVIDENCE_UNAVAILABLE" | "WORKFLOW_UPGRADE_DOMAIN_DENIED" | "WORKFLOW_UPGRADE_NOT_ALLOWED" | "WORKFLOW_UPGRADE_MAPPING_INVALID" | "FILE_RESOURCE_DENIED" | "FILE_NOT_FOUND" | "FILE_NOT_AVAILABLE" | "FILE_REQUIRED_EVIDENCE" | "FILE_UPLOAD_EXPIRED" | "FILE_UPLOAD_INVALID" | "FILE_QUOTA_EXCEEDED" | "FILE_OBJECT_UNAVAILABLE" | "FILE_CONTENT_MISMATCH" | "FILE_MIME_NOT_ALLOWED" | "FILE_TOO_LARGE" | "FILE_EMPTY" | "FILE_COUNT_EXCEEDED" | "FILE_SCAN_RETRY_UNAVAILABLE" | "TASK_NOT_FOUND" | "TASK_NOT_CLAIMED" | "TASK_CLAIM_OWNER_REQUIRED" | "TASK_ALREADY_CLAIMED" | "TASK_ASSIGNEE_NOT_ELIGIBLE" | "TASK_RETRY_UNAVAILABLE" | "NOTIFICATION_NOT_FOUND" | "PROBLEM_NOT_FOUND" | "FOLLOWUP_DELETION_BLOCKED" | "EXPORT_TOO_LARGE" | "EXPORT_NOT_FOUND" | "EXPORT_EXPIRED" | "OUTBOX_EVENT_NOT_FOUND" | "NUMBERING_CONFLICT" | "WORKFLOW_VERSION_IMMUTABLE" | "WORKFLOW_DRAFT_INVALID" | "WORKFLOW_NODE_FORBIDDEN" | "WORKFLOW_INSTANCE_NOT_FOUND" | "WORKFLOW_VERSION_NOT_FOUND" | "WORKFLOW_VERSION_MISMATCH" | "WORKFLOW_ACTION_INVALID" | "WORKFLOW_TRANSITION_AMBIGUOUS" | "WORKFLOW_INDEPENDENT_VERIFICATION_REQUIRED" | "WORKFLOW_TRANSACTION_ISOLATION_UNSUPPORTED" | "IDEMPOTENCY_REPLAY" | "CONCURRENCY_CONFLICT" | "MATERIAL_ANALYSIS_ALREADY_ACTIVE" | "MATERIAL_ANALYSIS_ACTION_UNAVAILABLE" | "MATERIAL_ANALYSIS_NOT_FOUND" | "AUTH_INVALID_CREDENTIALS" | "AUTH_MFA_REQUIRED" | "AUTH_MFA_CHALLENGE_INVALID" | "AUTH_MFA_CODE_INVALID" | "AUTH_MFA_RATE_LIMITED" | "AUTH_MFA_ALREADY_ENABLED" | "AUTH_MFA_NOT_ENABLED" | "AUTH_MFA_POLICY_REQUIRED" | "AUTH_REAUTHENTICATION_REQUIRED" | "AUTH_SECURITY_KEY_UNAVAILABLE" | "AUTH_MAIL_UNAVAILABLE" | "AUTH_EMAIL_REQUIRED" | "AUTH_RECOVERY_INVALID" | "AUTH_RECOVERY_UNAVAILABLE" | "AUTH_CURRENT_PASSWORD_INVALID" | "AUTH_PASSWORD_POLICY_INVALID" | "AUTH_PASSWORD_CHANGE_INVALID" | "ADMIN_BATCH_ROW_INVALID" | "AUTH_SESSION_NOT_FOUND" | "AUTH_CURRENT_SESSION_REVOKE_FORBIDDEN" | "AUTH_SESSION_REQUIRED" | "AUTH_RATE_LIMITED" | "CSRF_INVALID" | "FEATURE_PERMISSION_DENIED" | "POSITION_GRANT_CEILING_DENIED" | "ORGANIZATION_SCOPE_AMBIGUOUS" | "ORGANIZATION_SCOPE_DENIED" | "ORGANIZATION_DISABLED" | "ORGANIZATION_NOT_FOUND" | "ORGANIZATION_HIERARCHY_INVALID" | "ORGANIZATION_TYPE_MISMATCH" | "STRUCTURE_NOT_FOUND" | "STRUCTURE_DISABLED" | "STRUCTURE_REFERENCE_INVALID" | "STRUCTURE_DUPLICATE" | "COMPONENT_PROJECT_LINK_REQUIRED" | "WORKFLOW_PERMISSION_REQUIRED" | "ADMIN_USER_NOT_FOUND" | "ADMIN_USER_ACTIVE_REFERENCES" | "ADMIN_USER_APPOINTMENT_REQUIRED" | "ADMIN_USER_DUPLICATE" | "ADMIN_USER_ORGANIZATION_IN_USE" | "ADMIN_SELF_DISABLE_FORBIDDEN" | "ADMIN_ACCOUNT_TYPE_ORGANIZATION_MISMATCH" | "ADMIN_ROLE_NOT_FOUND" | "ADMIN_ROLE_DUPLICATE" | "ADMIN_ROLE_IN_USE" | "ADMIN_PERMISSION_NOT_FOUND" | "ADMIN_PERMISSION_BASELINE_REQUIRED" | "ADMIN_SELF_LOCK_FORBIDDEN" | "IDEMPOTENCY_KEY_REQUIRED" | "AUTH_PASSWORD_RESET_INVALID" | "ADMIN_GLOBAL_ROLE_IMMUTABLE";
+        PlatformErrorCode: "AI_CONNECTION_INVALID" | "AI_CONNECTION_NOT_FOUND" | "AI_CONNECTION_UNAVAILABLE" | "AI_CONNECTION_VERSION_CONFLICT" | "AI_APPLICATION_INVALID" | "AI_APPLICATION_NOT_FOUND" | "AI_APPLICATION_UNAVAILABLE" | "AI_APPLICATION_VERSION_CONFLICT" | "AI_CONNECTION_TARGET_DENIED" | "AI_CONNECTION_REQUEST_FAILED" | "AI_CONNECTION_TIMEOUT" | "AI_CONNECTION_RESPONSE_INVALID" | "AI_CONNECTION_RESPONSE_TOO_LARGE" | "AI_DESCRIPTION_INPUT_EMPTY" | "AI_DESCRIPTION_INPUT_INVALID" | "AI_DESCRIPTION_INPUT_TOO_LARGE" | "INGESTION_RULE_INVALID" | "INGESTION_FIELD_MISSING" | "INGESTION_FIELD_TYPE" | "INGESTION_FIELD_INVALID" | "INGESTION_SOURCE_VERSION_INVALID" | "INGESTION_RULE_OVERLAP" | "INGESTION_NOT_FOUND" | "INGESTION_PREVIEW_EXPIRED" | "INGESTION_INPUT_PROTECTED" | "INGESTION_CAPACITY_UNAVAILABLE" | "INGESTION_HISTORY_LIMIT_EXCEEDED" | "INGESTION_PREVIEW_LIMIT_EXCEEDED" | "INGESTION_STALE_CONFIRMATION" | "INGESTION_QUEUE_BLOCKED" | "INGESTION_PROCESSING_FAILED" | "INGESTION_AUTHORIZATION_REVOKED" | "INTEGRATION_INPUT_INVALID" | "INTEGRATION_ENDPOINT_NOT_FOUND" | "INTEGRATION_CREDENTIAL_NOT_FOUND" | "INTEGRATION_CREDENTIAL_REQUIRED" | "INTEGRATION_CREDENTIAL_LIMIT" | "INTEGRATION_CREDENTIAL_SECRET_UNAVAILABLE" | "INTEGRATION_CAPACITY_CONFLICT" | "INTEGRATION_AUTH_INVALID" | "INTEGRATION_ACCESS_DENIED" | "INTEGRATION_MESSAGE_INVALID" | "INTEGRATION_MESSAGE_CONFLICT" | "INTEGRATION_BODY_TOO_LARGE" | "INTEGRATION_CONTENT_TYPE_UNSUPPORTED" | "INTEGRATION_RATE_LIMITED" | "INTEGRATION_RECEIPT_NOT_FOUND" | "INTEGRATION_PAYLOAD_EXPIRED" | "ORGANIZATION_DIRECTORY_QUERY_INVALID" | "SUPPLIER_EIGHT_D_DOCUMENT_INVALID" | "SUPPLIER_EIGHT_D_ANALYSIS_INCOMPLETE" | "SUPPLIER_EIGHT_D_SUBMISSION_INCOMPLETE" | "SUPPLIER_EIGHT_D_DUE_AT_INVALID" | "SUPPLIER_EIGHT_D_DUE_AT_REQUIRED" | "SUPPLIER_EIGHT_D_EVIDENCE_CHANGED" | "SUPPLIER_EIGHT_D_EVIDENCE_INVALID" | "SUPPLIER_EIGHT_D_EVIDENCE_NOT_CLEAN" | "SUPPLIER_EIGHT_D_EXTENSION_REQUIRED" | "SUPPLIER_EIGHT_D_REQUIRED" | "SUPPLIER_EIGHT_D_RESPONDER_INVALID" | "SUPPLIER_EIGHT_D_SQE_ASSIGNMENT_INVALID" | "SUPPLIER_EIGHT_D_REPORT_APPROVED_UNAVAILABLE" | "SUPPLIER_EIGHT_D_REPORT_REVISION_NOT_FOUND" | "SUPPLIER_EIGHT_D_REPORT_SNAPSHOT_INVALID" | "SUPPLIER_EIGHT_D_REPORT_VERSION_CONFLICT" | "SUPPLIER_EIGHT_D_REPORT_PRIVATE_SUPPLEMENT" | "SUPPLIER_EIGHT_D_REPORT_ACCESS_DENIED" | "SUPPLIER_EIGHT_D_REPORT_EVIDENCE_DENIED" | "SUPPLIER_EIGHT_D_REPORT_EVIDENCE_UNAVAILABLE" | "SUPPLIER_EIGHT_D_REPORT_EVIDENCE_UNPINNED" | "SUPPLIER_EIGHT_D_REPORT_EVIDENCE_LIMIT" | "SUPPLIER_EIGHT_D_REPORT_IMAGE_INVALID" | "SUPPLIER_EIGHT_D_REPORT_IMAGE_LIMIT" | "SUPPLIER_EIGHT_D_REPORT_PDF_LIMIT" | "SUPPLIER_EIGHT_D_REPORT_OBJECT_INVALID" | "SUPPLIER_EIGHT_D_REPORT_QUERY_INVALID" | "SUPPLIER_EIGHT_D_REPORT_RENDER_FAILED" | "SUPPLIER_EIGHT_D_REPORT_STORAGE_UNAVAILABLE" | "PROCESS_EIGHT_D_CONFIGURATION_REQUIRED" | "PROCESS_EIGHT_D_WORKFLOW_NOT_READY" | "PROCESS_EIGHT_D_STAGE_UNAVAILABLE" | "PROCESS_EIGHT_D_CONFIGURATION_INVALID" | "PROCESS_EIGHT_D_NOT_FOUND" | "PROCESS_EIGHT_D_APPROVAL_LOCKED" | "PROCESS_EIGHT_D_CANCEL_APPROVAL_CONFIRMATION_REQUIRED" | "PROCESS_EIGHT_D_CLOSED_SOURCES_APPEND_ONLY" | "PROCESS_EIGHT_D_ANALYSIS_INCOMPLETE" | "PROCESS_EIGHT_D_SUBMISSION_INCOMPLETE" | "PROCESS_EIGHT_D_DOCUMENT_INVALID" | "PROCESS_EIGHT_D_SOURCE_CONFIRMATION_REQUIRED" | "PROCESS_EIGHT_D_SOURCE_CONFIRMATION_INVALID" | "PROCESS_EIGHT_D_BOARD_REQUIRED" | "PROCESS_EIGHT_D_TITLE_REQUIRED" | "PROCESS_EIGHT_D_SOURCES_INVALID" | "PROCESS_EIGHT_D_OWNER_ASSIGNMENT_INVALID" | "PROCESS_EIGHT_D_COLLABORATOR_INVALID" | "PROCESS_EIGHT_D_COLLABORATORS_INVALID" | "PROCESS_EIGHT_D_ASSIGNMENT_QUERY_INVALID" | "PROCESS_EIGHT_D_DUE_AT_INVALID" | "PROCESS_EIGHT_D_DUE_AT_REQUIRED" | "PROCESS_EIGHT_D_EXTENSION_REQUIRED" | "PROCESS_EIGHT_D_EVIDENCE_NOT_CLEAN" | "PROCESS_EIGHT_D_REPORT_APPROVED_UNAVAILABLE" | "PROCESS_EIGHT_D_REPORT_VERSION_CONFLICT" | "PROCESS_EIGHT_D_REPORT_QUERY_INVALID" | "PROCESS_EIGHT_D_REPORT_SNAPSHOT_INVALID" | "PROCESS_EIGHT_D_REPORT_EVIDENCE_LIMIT" | "PROCESS_EIGHT_D_REPORT_EVIDENCE_UNPINNED" | "PROCESS_EIGHT_D_REPORT_IMAGE_INVALID" | "PROCESS_EIGHT_D_REPORT_IMAGE_LIMIT" | "PROCESS_EIGHT_D_REPORT_OBJECT_INVALID" | "PROCESS_EIGHT_D_REPORT_RENDER_FAILED" | "PROCESS_PRODUCTION_QUANTITY_INCOMPLETE" | "PROCESS_DEFECT_INPUT_INVALID" | "PROCESS_DEFECT_DELETE_BLOCKED" | "PROCESS_DEFECT_REQUIRED_FACTS_MISSING" | "PROCESS_DEFECT_DERIVED_FIELD_READ_ONLY" | "PROCESS_DEFECT_EXTERNAL_IDENTITY_CONFLICT" | "PROCESS_DEFECT_MANUAL_CONFIRMATION_REQUIRED" | "PROCESS_OPERATION_SECTOR_INPUT_INVALID" | "PROCESS_OPERATION_SECTOR_NAME_CONFLICT" | "PROCESS_OPERATION_SECTOR_NOT_FOUND" | "PROCESS_OPERATION_CODE_CONFLICT" | "PROCESS_OPERATION_CODE_IMMUTABLE" | "PROCESS_DEFECT_NOT_FOUND" | "PROCESS_DEFECT_TYPE_NOT_FOUND" | "PROCESS_DEFECT_QUERY_INVALID" | "PROCESS_DEFECT_STATUS_CONFLICT" | "PROCESS_DEFECT_CLASSIFICATION_INVALID" | "PROCESS_DEFECT_MATERIAL_NOT_FOUND" | "PROCESS_DEFECT_MATERIALS_INVALID" | "PROCESS_DEFECT_MATERIAL_OWNERSHIP_CONFLICT" | "PROCESS_DEFECT_SQE_INVALID" | "PROCESS_DEFECT_SQE_REQUIRED" | "PROCESS_DEFECT_SUPPLIER_INVALID" | "PROCESS_DEFECT_VERIFICATION_INVALID" | "SUPPLIER_INPUT_INVALID" | "SUPPLIER_WORKFLOW_CONFIGURATION_INVALID" | "SUPPLIER_WORKFLOW_CONFIGURATION_REQUIRED" | "SUPPLIER_RECORD_NOT_FOUND" | "SUPPLIER_DRAFT_LOCKED" | "SUPPLIER_PROFILE_DUPLICATE" | "SUPPLIER_COLLABORATION_NOT_ENABLED" | "SUPPLIER_PPAP_INPUT_INVALID" | "SUPPLIER_PPAP_NOT_FOUND" | "SUPPLIER_PPAP_STATE_INVALID" | "SUPPLIER_PPAP_ITEM_EXISTS" | "SUPPLIER_PPAP_ITEMS_INCOMPLETE" | "SUPPLIER_PPAP_ITEMS_NOT_REVIEWED" | "SUPPLIER_PPAP_ITEM_EVIDENCE_REQUIRED" | "SUPPLIER_INSPECTION_STANDARD_INPUT_INVALID" | "SUPPLIER_INSPECTION_STANDARD_NOT_FOUND" | "SUPPLIER_INSPECTION_STANDARD_STATE_INVALID" | "SUPPLIER_INSPECTION_STANDARD_ITEM_EXISTS" | "SUPPLIER_INSPECTION_STANDARD_ITEMS_REQUIRED" | "SUPPLIER_BARCODE_INPUT_INVALID" | "SUPPLIER_BARCODE_RULE_NOT_FOUND" | "SUPPLIER_BARCODE_RULE_NOT_PUBLISHED" | "SUPPLIER_BARCODE_FORMAT_INVALID" | "SUPPLIER_BARCODE_DUPLICATE" | "SUPPLIER_ASN_INPUT_INVALID" | "SUPPLIER_ASN_NOT_FOUND" | "SUPPLIER_ASN_STANDARD_REQUIRED" | "SUPPLIER_ASN_PPAP_REQUIRED" | "NEW_PRODUCT_INPUT_INVALID" | "NEW_PRODUCT_PROJECT_NOT_FOUND" | "NEW_PRODUCT_PROJECT_ARCHIVED" | "NEW_PRODUCT_TRIAL_BATCH_NOT_FOUND" | "NEW_PRODUCT_ISSUE_NOT_FOUND" | "NEW_PRODUCT_ISSUE_STATE_INVALID" | "NEW_PRODUCT_ISSUE_ASSIGNEE_INVALID" | "AUDIT_NC_WORKFLOW_NOT_CLOSED" | "NEW_PRODUCT_EVIDENCE_UNAVAILABLE" | "WORKFLOW_UPGRADE_DOMAIN_DENIED" | "WORKFLOW_UPGRADE_NOT_ALLOWED" | "WORKFLOW_UPGRADE_MAPPING_INVALID" | "FILE_RESOURCE_DENIED" | "FILE_NOT_FOUND" | "FILE_NOT_AVAILABLE" | "FILE_REQUIRED_EVIDENCE" | "FILE_UPLOAD_EXPIRED" | "FILE_UPLOAD_INVALID" | "FILE_QUOTA_EXCEEDED" | "FILE_OBJECT_UNAVAILABLE" | "FILE_CONTENT_MISMATCH" | "FILE_MIME_NOT_ALLOWED" | "FILE_TOO_LARGE" | "FILE_EMPTY" | "FILE_COUNT_EXCEEDED" | "FILE_SCAN_RETRY_UNAVAILABLE" | "TASK_NOT_FOUND" | "TASK_NOT_CLAIMED" | "TASK_CLAIM_OWNER_REQUIRED" | "TASK_ALREADY_CLAIMED" | "TASK_ASSIGNEE_NOT_ELIGIBLE" | "TASK_RETRY_UNAVAILABLE" | "NOTIFICATION_NOT_FOUND" | "PROBLEM_NOT_FOUND" | "FOLLOWUP_DELETION_BLOCKED" | "EXPORT_TOO_LARGE" | "EXPORT_NOT_FOUND" | "EXPORT_EXPIRED" | "OUTBOX_EVENT_NOT_FOUND" | "NUMBERING_CONFLICT" | "WORKFLOW_VERSION_IMMUTABLE" | "WORKFLOW_DRAFT_INVALID" | "WORKFLOW_NODE_FORBIDDEN" | "WORKFLOW_INSTANCE_NOT_FOUND" | "WORKFLOW_VERSION_NOT_FOUND" | "WORKFLOW_VERSION_MISMATCH" | "WORKFLOW_ACTION_INVALID" | "WORKFLOW_TRANSITION_AMBIGUOUS" | "WORKFLOW_INDEPENDENT_VERIFICATION_REQUIRED" | "WORKFLOW_TRANSACTION_ISOLATION_UNSUPPORTED" | "IDEMPOTENCY_REPLAY" | "MATERIAL_SYNC_CONFIRM_REQUIRED" | "CONCURRENCY_CONFLICT" | "MATERIAL_ANALYSIS_ALREADY_ACTIVE" | "MATERIAL_ANALYSIS_ACTION_UNAVAILABLE" | "MATERIAL_ANALYSIS_NOT_FOUND" | "AUTH_INVALID_CREDENTIALS" | "AUTH_MFA_REQUIRED" | "AUTH_MFA_CHALLENGE_INVALID" | "AUTH_MFA_CODE_INVALID" | "AUTH_MFA_RATE_LIMITED" | "AUTH_MFA_ALREADY_ENABLED" | "AUTH_MFA_NOT_ENABLED" | "AUTH_MFA_POLICY_REQUIRED" | "AUTH_REAUTHENTICATION_REQUIRED" | "AUTH_SECURITY_KEY_UNAVAILABLE" | "AUTH_MAIL_UNAVAILABLE" | "AUTH_EMAIL_REQUIRED" | "AUTH_RECOVERY_INVALID" | "AUTH_RECOVERY_UNAVAILABLE" | "AUTH_CURRENT_PASSWORD_INVALID" | "AUTH_PASSWORD_POLICY_INVALID" | "AUTH_PASSWORD_CHANGE_INVALID" | "ADMIN_BATCH_ROW_INVALID" | "AUTH_SESSION_NOT_FOUND" | "AUTH_CURRENT_SESSION_REVOKE_FORBIDDEN" | "AUTH_SESSION_REQUIRED" | "AUTH_RATE_LIMITED" | "CSRF_INVALID" | "FEATURE_PERMISSION_DENIED" | "POSITION_GRANT_CEILING_DENIED" | "ORGANIZATION_SCOPE_AMBIGUOUS" | "ORGANIZATION_SCOPE_DENIED" | "ORGANIZATION_DISABLED" | "ORGANIZATION_NOT_FOUND" | "ORGANIZATION_HIERARCHY_INVALID" | "ORGANIZATION_TYPE_MISMATCH" | "STRUCTURE_NOT_FOUND" | "STRUCTURE_DISABLED" | "STRUCTURE_REFERENCE_INVALID" | "STRUCTURE_DUPLICATE" | "COMPONENT_PROJECT_LINK_REQUIRED" | "WORKFLOW_PERMISSION_REQUIRED" | "ADMIN_USER_NOT_FOUND" | "ADMIN_USER_ACTIVE_REFERENCES" | "ADMIN_USER_APPOINTMENT_REQUIRED" | "ADMIN_USER_DUPLICATE" | "ADMIN_USER_ORGANIZATION_IN_USE" | "ADMIN_SELF_DISABLE_FORBIDDEN" | "ADMIN_ACCOUNT_TYPE_ORGANIZATION_MISMATCH" | "ADMIN_ROLE_NOT_FOUND" | "ADMIN_ROLE_DUPLICATE" | "ADMIN_ROLE_IN_USE" | "ADMIN_PERMISSION_NOT_FOUND" | "ADMIN_PERMISSION_BASELINE_REQUIRED" | "ADMIN_SELF_LOCK_FORBIDDEN" | "IDEMPOTENCY_KEY_REQUIRED" | "AUTH_PASSWORD_RESET_INVALID" | "ADMIN_GLOBAL_ROLE_IMMUTABLE";
         PlatformTypesDto: {
             /**
              * @description Stable code owned by the domain service.
@@ -22023,12 +22255,48 @@ export interface operations {
             };
         };
     };
+    ProblemWorkflowConfigurationController_candidates: {
+        parameters: {
+            query: {
+                role: "QUALITY_ENGINEER" | "FOLLOWER" | "FAE" | "SQE";
+                organizationId?: string;
+                search?: string;
+                userId?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                scope: "business-people" | "customer-ledger" | "customer-eight-d" | "incoming-ledger" | "incoming-eight-d";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessPersonPageDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     ProblemWorkflowConfigurationController_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                scope: "customer-ledger" | "customer-eight-d" | "incoming-ledger" | "incoming-eight-d";
+                scope: "business-people" | "customer-ledger" | "customer-eight-d" | "incoming-ledger" | "incoming-eight-d";
             };
             cookie?: never;
         };
@@ -22061,7 +22329,7 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
-                scope: "customer-ledger" | "customer-eight-d" | "incoming-ledger" | "incoming-eight-d";
+                scope: "business-people" | "customer-ledger" | "customer-eight-d" | "incoming-ledger" | "incoming-eight-d";
             };
             cookie?: never;
         };
@@ -27318,7 +27586,7 @@ export interface operations {
     MyInboxController_list: {
         parameters: {
             query?: {
-                kind?: "CUSTOMER_FAE" | "PROCESS_EIGHT_D" | "CUSTOMER_EIGHT_D" | "NEW_PRODUCT_EIGHT_D" | "SUPPLIER_EIGHT_D" | "KEY_MATERIAL_REVIEW" | "MATERIAL_ANALYSIS" | "CLOSURE" | "WORKFLOW";
+                kind?: "CUSTOMER_FAE" | "PROCESS_EIGHT_D" | "CUSTOMER_EIGHT_D" | "NEW_PRODUCT_EIGHT_D" | "SUPPLIER_EIGHT_D" | "KEY_MATERIAL_REVIEW" | "PROCESS_MATERIAL_REVIEW" | "MATERIAL_ANALYSIS" | "CLOSURE" | "WORKFLOW";
                 status?: "PENDING" | "IN_PROGRESS" | "OVERDUE" | "FAILED";
                 pageSize?: number;
                 offset?: number;
@@ -28608,6 +28876,8 @@ export interface operations {
         parameters: {
             query?: {
                 organizationId?: string;
+                progress?: "RETURNING" | "FOLLOW_UP" | "ANALYSING" | "COMPLETED" | "CLOSED";
+                followerUserId?: string | null;
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 complaintType?: "ZERO_KM" | "AFTER_SALES";
@@ -28700,6 +28970,8 @@ export interface operations {
         parameters: {
             query?: {
                 organizationId?: string;
+                progress?: "RETURNING" | "FOLLOW_UP" | "ANALYSING" | "COMPLETED" | "CLOSED";
+                followerUserId?: string | null;
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 complaintType?: "ZERO_KM" | "AFTER_SALES";
@@ -28895,6 +29167,8 @@ export interface operations {
         parameters: {
             query?: {
                 organizationId?: string;
+                progress?: "RETURNING" | "FOLLOW_UP" | "ANALYSING" | "COMPLETED" | "CLOSED";
+                followerUserId?: string | null;
                 page?: components["schemas"]["Object"];
                 pageSize?: components["schemas"]["Object"];
                 complaintType?: "ZERO_KM" | "AFTER_SALES";
@@ -34412,6 +34686,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MaterialAnalysisMutationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialAnalysisDetailDto"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    MaterialAnalysisController_basic: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-csrf-token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialBasicEditDto"];
             };
         };
         responses: {

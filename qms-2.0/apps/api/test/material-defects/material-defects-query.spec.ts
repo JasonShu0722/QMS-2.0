@@ -1,6 +1,14 @@
 import { parseMaterialDefectFilters } from '../../src/modules/material-defects/material-defects-filters.js';
+import { sourceReadModel } from '../../src/modules/material-defects/material-defect-source.read-model.js';
 
 describe('material defect filters', () => {
+  it('projects batch and SQE from each customer material even without supplier profile access', () => {
+    const sql = sourceReadModel('org', ['CUSTOMER'], false).sql;
+    expect(sql).toContain("entry.value ->> 'materialBatch'");
+    expect(sql).toContain("entry.value ->> 'responsibleSqeId'");
+    expect(sql).toContain('sqe.organization_id = complaint.organization_id');
+    expect(sql).not.toContain('supplier_business_profiles');
+  });
   it('accepts intersecting material and supplier conditions', () => {
     const group = { logic: 'ALL', items: [{ field: 'materialCode', operator: 'EQ', value: 'M-01' }, { field: 'supplierName', operator: 'CONTAINS', value: '电器' }] };
     expect(parseMaterialDefectFilters(JSON.stringify(group), 'ledger')).toEqual(group);

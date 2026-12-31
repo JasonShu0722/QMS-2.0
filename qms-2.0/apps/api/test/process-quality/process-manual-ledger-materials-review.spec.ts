@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { ProcessDefectMaterialInputDto } from '../../src/modules/process-quality/process-quality.dto.js';
 import * as ledger from '../../src/modules/process-quality/process-defect-ledger.service.js';
 
 const supplierId = 'aabbccdd-1111-4111-8111-aabbccddeeff';
@@ -11,6 +14,17 @@ const facts: ledger.ProcessDefectMaterialInput = {
 
 describe('manual process material review identity', () => {
   const changed = ledger.processMaterialIdentityChanged;
+
+  it('keeps per-line failure and PCBA details without invalidating a review', () => {
+    const input = { ...facts, failureLocation: 'R1', failureQuantity: 2, pcbaNumber: 'P-1', pcbaConfirmed: true };
+    expect(validateSync(plainToInstance(ProcessDefectMaterialInputDto, input), { whitelist: true, forbidNonWhitelisted: true })).toEqual([]);
+    expect(ledger.normalizeProcessDefectMaterials([input, { materialCode: 'B' }])).toMatchObject([input, { failureQuantity: 1, pcbaConfirmed: false }]);
+    expect(changed(facts, input)).toBe(false);
+  });
+
+  it.each([0, -1, 1.5, 2147483648, null])('rejects invalid quantity %s', failureQuantity => {
+    expect(validateSync(plainToInstance(ProcessDefectMaterialInputDto, { failureQuantity }))).not.toHaveLength(0);
+  });
 
   it.each([
     ['materialCode', 'B'], ['materialName', 'Part B'],

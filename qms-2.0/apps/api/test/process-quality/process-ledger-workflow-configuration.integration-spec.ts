@@ -80,8 +80,8 @@ describe('process ledger workflow configuration', () => {
       positions: [{ id: active.id, name: active.name }] });
     await get(writer).expect(403);
     await save(writer, { expectedVersion: 0, boards: [] }).expect(403);
-    await get(writer, `${path}/capabilities`).expect(200, { boards: boardNames.slice(0, 4) });
-    await get(writer, `${path}/capabilities?organizationId=${org.id}`).expect(200, { boards: boardNames.slice(0, 4) });
+    await get(writer, `${path}/capabilities`).expect(200, { boards: [...boardNames.slice(0, 4), 'MATERIAL_REVIEW'] });
+    await get(writer, `${path}/capabilities?organizationId=${org.id}`).expect(200, { boards: [...boardNames.slice(0, 4), 'MATERIAL_REVIEW'] });
     await get(writer, `${path}/capabilities?organizationId=${foreign.organizationId}`).expect(403);
     await get(reviewer, `${path}/capabilities`).expect(200, { boards: ['MATERIAL_REVIEW'] });
     await get(supplier).expect(403);
@@ -109,7 +109,7 @@ describe('process ledger workflow configuration', () => {
     await save(manager, { expectedVersion: 0, boards: [{ board: 'ANALYSIS', positionIds: [analyst.id] },
       { board: 'CLOSURE', positionIds: [closer.id] }] }).expect(200);
     await get(writer, `${path}/capabilities`).expect(200, { boards: ['ANALYSIS', 'MATERIAL_REVIEW'] });
-    await get(readOnly, `${path}/capabilities`).expect(200, { boards: [] });
+    await get(readOnly, `${path}/capabilities`).expect(200, { boards: ['MATERIAL_REVIEW'] });
     await prisma.userPosition.update({ where: { id: appointment.id }, data: { endedAt: new Date() } });
     await get(writer, `${path}/capabilities`).expect(200, { boards: ['MATERIAL_REVIEW'] });
   });
@@ -172,7 +172,7 @@ describe('process ledger workflow configuration', () => {
       { organizationId: org.id, userId: writer.user.id, positionId: registrar.id },
     ] });
     await get(administrator, `${path}/capabilities`).expect(200, allBoards);
-    await get(writer, `${path}/capabilities`).expect(200, { boards: ['REGISTRATION', 'ANALYSIS'] });
+    await get(writer, `${path}/capabilities`).expect(200, { boards: ['REGISTRATION', 'ANALYSIS', 'MATERIAL_REVIEW'] });
 
     const imported = await prisma.processDefect.create({ data: {
       organizationId: org.id, description: 'IMS registration', sourceKind: 'IMS', externalSourceSystem: 'IMS',

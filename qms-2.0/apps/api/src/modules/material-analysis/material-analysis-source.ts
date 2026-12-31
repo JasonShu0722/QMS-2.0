@@ -1,3 +1,4 @@
+import type { SharedMaterialPatch } from '../../common/material-sync.js';
 import type { AdminActor, AdminTransaction } from '../../common/security/admin-mutation.service.js';
 
 export const MATERIAL_ANALYSIS_SOURCES = ['PROCESS', 'CUSTOMER', 'INCOMING'] as const;
@@ -25,9 +26,13 @@ export interface MaterialAnalysisSourceFacts {
   defectDescription: string | null;
   traceCode?: string | null;
   productCode?: string | null;
+  pcbaNumber?: string | null; pcbaNumbers?: string[]; pcbaMaterialIds?: string[]; pcbaMaterialCodes?: string[]; pcbaConfirmed?: boolean;
+  operationSector?: string | null; failurePosition?: string | null; failureQuantity?: number | null;
+  analysisUserName?: string | null; notes?: string | null;
 }
 
 export interface MaterialAnalysisSourceAccess {
+  apply?(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef, patch: SharedMaterialPatch, number: string, traceId: string): Promise<void>;
   read(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef, lock: boolean): Promise<MaterialAnalysisSourceFacts | null>;
   readMany(tx: AdminTransaction, actor: AdminActor, refs: readonly MaterialAnalysisSourceRef[]): Promise<Map<string, MaterialAnalysisSourceFacts>>;
   canConfirm?(tx: AdminTransaction, actor: AdminActor, ref: MaterialAnalysisSourceRef): Promise<boolean>;

@@ -145,7 +145,7 @@ governanceTest('registers the formal ledger and follows real CQE, FAE and SQE ap
     expect(dialogIds).toMatchObject({ targetCount: 1, title: '人工登记客诉' });
     const editor = page.getByRole('dialog', { name: '人工登记客诉', exact: true });
     const startAnalysis = editor.getByRole('switch', { name: '是否启动客诉解析', exact: true });
-    const originalViewport = page.viewportSize() ?? { width: 1280, height: 720 };
+    const registrationViewport = page.viewportSize() ?? { width: 1280, height: 720 };
     const toggleGeometry = [];
     for (const [width, height] of [[1440, 1000], [390, 844]]) {
       await page.setViewportSize({ width, height });
@@ -162,9 +162,17 @@ governanceTest('registers the formal ledger and follows real CQE, FAE and SQE ap
       expect(geometry.labelOverlap).toBeLessThanOrEqual(0);
       toggleGeometry.push({ width, height, ...geometry });
     }
-    await page.setViewportSize(originalViewport);
+    await page.setViewportSize(registrationViewport);
+    const returns = editor.getByRole('switch', { name: '是否涉及退件' });
+    await expect(returns).toBeChecked();
+    await expect(editor.getByLabel('快递单号')).toBeVisible();
+    await returns.press('Space');
+    await expect(editor.getByLabel('快递单号')).toHaveCount(0);
+    await returns.press('Space');
     await startAnalysis.press('Space');
     await expect(startAnalysis).toBeChecked();
+    await expect(editor.getByLabel('要求完成日期')).toBeVisible();
+    await expect(editor.getByRole('combobox', { name: 'FAE 解析人员' })).toBeVisible();
     await startAnalysis.press('Space');
     await expect(startAnalysis).not.toBeChecked();
     await attachJson(testInfo, 'n4-registration-switch-geometry.json', toggleGeometry);
@@ -188,7 +196,7 @@ governanceTest('registers the formal ledger and follows real CQE, FAE and SQE ap
     await expect(editor.getByLabel('拦截状态', { exact: true })).toHaveValue('');
     const created = await uiWrite<Schema['CustomerLedgerItemDto']>(page, ledger, 'POST', 201,
       () => editor.getByRole('button', { name: '登记', exact: true }).click());
-    expect(created).toMatchObject({ organizationId, customerId: customer.id, status: 'FOLLOWING', registeredByUserId: admin.id,
+    expect(created).toMatchObject({ organizationId, customerId: customer.id, status: 'FOLLOWING', progress: 'RETURNING', returnRequired: true, faOpen: false, registeredByUserId: admin.id,
       qualityEngineerId: qe.user.id, qualityEngineerAssignmentId: qeAssignment!.assignmentId, qualityEngineerSource: 'MAPPING', stage: 'MASS_PRODUCTION',
       normalized: { customerName, complaintType: 'AFTER_SALES', quantity: 1, serviceMode: null, interceptionStatus: null },
       serviceMonths: 3, misTag: '3MIS', mileageBand: '≤5000', mapping: { project: { id: project.id }, mapping: { id: mapping.id } } });
@@ -201,6 +209,8 @@ governanceTest('registers the formal ledger and follows real CQE, FAE and SQE ap
     await expect(detail.getByRole('heading', { name: '基本信息', exact: true })).toBeVisible();
     await expect(detail.getByText('3MIS', { exact: true })).toBeVisible();
 
+    await expect(detail.getByRole('button', { name: '关闭台账' })).toBeDisabled();
+    await expect(detail.getByText('退件中', { exact: true })).toBeVisible();
     stage = 'CQE uploads original customer list and awaits real storage/scan persistence';
     const sourcePanel = detail.getByRole('region', { name: '客诉来源附件', exact: true });
     await expect(sourcePanel.getByLabel('选择附件', { exact: true })).toBeEnabled();
@@ -258,7 +268,7 @@ governanceTest('registers the formal ledger and follows real CQE, FAE and SQE ap
     await receiving.getByLabel('收件日期', { exact: true }).fill('2026-10-27');
     const received = await uiWrite<Schema['CustomerLedgerItemDto']>(qe.page, `${ledger}/${created.id}/receiving`, 'PUT', 200,
       () => receiving.getByRole('button', { name: '保存台账动作', exact: true }).click());
-    expect(received).toMatchObject({ courierNumber, receivedOn: '2026-10-27', normalized: { quantity: 1 } });
+    expect(received).toMatchObject({ progress: 'FOLLOW_UP', courierNumber, receivedOn: '2026-10-27', normalized: { quantity: 1 } });
     await expect(receiving).toBeHidden();
     await expect(detail.getByText(courierNumber, { exact: true })).toBeVisible();
 
@@ -273,9 +283,11 @@ governanceTest('registers the formal ledger and follows real CQE, FAE and SQE ap
     await expect(responsibility.getByText('物料', { exact: true })).toBeVisible();
 
     stage = 'CQE close and reopen';
-    await detail.getByRole('button', { name: '关闭台账', exact: true }).click();
+    const closeLedger = detail.getByRole('button', { name: '关闭台账', exact: true });
+    await expect(closeLedger).toBeEnabled();
+    await closeLedger.click();
     const closing = qe.page.getByRole('dialog', { name: '关闭台账', exact: true });
-    await closing.getByLabel('调查结论 / 关闭结果', { exact: true }).fill('仅关闭台账，不以解析或 8D 为前置。');
+    await closing.getByLabel('调查结论 / 关闭结果', { exact: true }).fill('已收件，本次未启动客诉解析，确认关闭。');
     const closed = await uiWrite<Schema['CustomerLedgerItemDto']>(qe.page, `${ledger}/${created.id}/close`, 'POST', 201,
       () => closing.getByRole('button', { name: '保存台账动作', exact: true }).click());
     expect(closed).toMatchObject({ status: 'CLOSED', closedByUserId: qe.user.id });
@@ -339,10 +351,13 @@ governanceTest('registers the formal ledger and follows real CQE, FAE and SQE ap
     stage = 'persisted business facts and history';
     const persisted = await positionRead<Schema['CustomerLedgerDetailDto']>(qe.page.request, `${ledger}/${created.id}`);
     expect(persisted).toMatchObject({ customerId: customer.id, courierNumber, receivedOn: '2026-10-27', status: 'FOLLOWING', serviceMonths: 3, misTag: '3MIS' });
-    expect(persisted.history.map(event => event.eventType)).toEqual(['PROGRESS_RECORDED', 'PROGRESS_RECORDED', 'CLOSED', 'REOPENED']);
-    expect(JSON.parse(persisted.history[0]!.note)).toMatchObject({ operation: 'RECEIVING', courierNumber });
-    expect(JSON.parse(persisted.history[1]!.note)).toMatchObject({ operation: 'RESPONSIBILITY', responsibilityCategory: 'MATERIAL' });
-    expect(persisted.history.every(event => event.actorUserId === qe.user.id)).toBe(true);
+    expect(persisted.history.map(event => event.eventType)).toEqual(['PROGRESS_RECORDED', 'PROGRESS_RECORDED', 'PROGRESS_RECORDED', 'PROGRESS_RECORDED', 'CLOSED', 'REOPENED']);
+    expect(persisted.history[0]!.actorUserId).toBe(admin.id);
+    expect(JSON.parse(persisted.history[0]!.note)).toMatchObject({ operation: 'REGISTRATION', progress: 'RETURNING' });
+    expect(JSON.parse(persisted.history[1]!.note)).toMatchObject({ operation: 'FILE_ADDED', fileName: sourceName });
+    expect(JSON.parse(persisted.history[2]!.note)).toMatchObject({ operation: 'RECEIVING', courierNumber, receivedOn: '2026-10-27', progress: 'FOLLOW_UP' });
+    expect(JSON.parse(persisted.history[3]!.note)).toMatchObject({ operation: 'RESPONSIBILITY', responsibilityCategory: 'MATERIAL' });
+    expect(persisted.history.slice(1).every(event => event.actorUserId === qe.user.id)).toBe(true);
     const summary = await positionRead<Schema['CustomerAnalysisSummaryDto']>(qe.page.request, `${analysis}/complaints/${created.id}`);
     expect(summary.fae).toMatchObject({ id: savedFae.id, text, faeStatus: 'ANALYSED', fileIds: [] });
     expect(summary.supplier).toMatchObject({ id: savedSqe.id, progress: savedSqe.progress, result: savedSqe.result, fileIds: [] });
@@ -384,8 +399,9 @@ governanceTest('registers the formal ledger and follows real CQE, FAE and SQE ap
         await attachJson(testInfo, `n4-geometry-${width}.json`, geometry);
         if (width === 1440) {
           stage = 'geometry 1440: quantity header width';
-          const header = ledgerPage.getByRole('columnheader', { name: '不良数量', exact: true });
+          const header = ledgerPage.getByRole('columnheader').filter({ has: qe.page.getByRole('separator', { name: '调整列宽 不良数量', exact: true }) });
           await expect(header).toBeVisible();
+          await expect(header).toHaveText('不良数量');
           const bounds = await header.boundingBox();
           await attachJson(testInfo, 'n4-desktop-quantity-header.json', { minimumWidth: 76, bounds });
           expect(bounds).not.toBeNull();

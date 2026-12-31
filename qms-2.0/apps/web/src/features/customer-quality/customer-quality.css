@@ -14,7 +14,13 @@
 .customer-ledger-table .process-quality-filter-title { vertical-align: middle; }
 .customer-ledger-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--qms-form-column-min)), 1fr)); gap: var(--qms-section-gap); min-width: 0; padding: 0; margin: var(--qms-section-gap) 0; border: 0; }
 .customer-ledger-form > label { display: grid; align-content: start; gap: var(--qms-section-gap); min-width: 0; overflow-wrap: anywhere; }
-.customer-ledger-editor-grid { gap: 8px; }
+.customer-ledger-editor-grid { gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.customer-ledger-editor-grid > [data-field="returnRequired"], .customer-ledger-editor-grid > [data-field="followerUserId"] { grid-column-start: 1; }
+.customer-ledger-editor-grid > [data-field="courierNumber"] { grid-column: span 2; }
+@media (max-width: 720px) {
+  .customer-ledger-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .customer-ledger-editor-grid > [data-field="courierNumber"] { grid-column: auto; }
+}
 .customer-ledger-editor-field { display: grid; align-content: start; gap: 4px; min-width: 0; }
 .customer-ledger-editor-toggle { display: flex; align-items: center; min-height: var(--ant-control-height, 36px); }
 .customer-ledger-barcodes { display: flex; align-items: start; gap: 8px; min-width: 0; }

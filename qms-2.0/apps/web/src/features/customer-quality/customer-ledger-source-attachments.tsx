@@ -1,6 +1,6 @@
 import type { components } from '@qms/contracts';
 import { Alert } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, apiRequest, csrfToken, getSession } from '../../api/client';
 import { useUnsavedChanges } from '../../layouts/UnsavedChanges';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
@@ -37,7 +37,8 @@ function SourceAttachments({ recordId, organizationId, readOnly, onDenied, onPen
   deniedCallback.current = onDenied;
   const accessLost = useRef(false);
   const lifetime = useRef<AbortController>(undefined);
-  useEffect(() => {
+  // AttachmentPanel starts reading in its passive effect, including on StrictMode remount.
+  useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     return () => controller.abort();

@@ -1,3 +1,5 @@
+import { businessPeople, businessPerson } from '../../common/security/business-person.js';
+import { analysisReferences, materialSync, type SharedMaterialPatch } from '../../common/material-sync.js';
 import { HttpException, Injectable, Optional } from '@nestjs/common';
 import { isISO8601 } from 'class-validator';
 import { randomUUID } from 'node:crypto';
@@ -5,7 +7,7 @@ import { Prisma, ProcessDefectDispositionPlan, type ProcessDefect } from '../../
 import { PrismaService } from '../../database/prisma.service.js';
 import { ControlledValidationException } from '../../common/contracts/controlled-validation.exception.js';
 import { AdminMutationService, adminPermissions, assertAdminAccess, type AdminActor, type AdminTransaction } from '../../common/security/admin-mutation.service.js';
-import { canReadEmployeeNumber, employeeNumberMask } from '../../common/security/employee-number.js';
+import { employeeNumberMask } from '../../common/security/employee-number.js';
 import { assertActiveAuthentication } from '../../common/security/session-security.js';
 import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import { effectivePositionAssignmentWhere } from '../../common/security/effective-role-grants.js';
@@ -26,7 +28,7 @@ import { processDeletionCopyReferences } from '../supplier-eight-d-source/proces
 import { ProblemDomainRegistry } from '../problem-index/problem-domain-registry.js';
 import type { BulkMaintainProcessDefectsDto } from './process-quality.dto.js';
 import { ProcessLedgerWorkflowConfigurationService } from './process-ledger-workflow-configuration.service.js';
-import { processDefectChanges, processDefectUpdateRecords, recordProcessDefectUpdate, type ProcessDefectUpdateField } from './process-defect-update-records.js';
+import { appendProcessChanges, processUpdateDetail, type ProcessUpdateDetail, processDefectChanges, processDefectUpdateRecords, recordProcessDefectUpdate, type ProcessDefectUpdateField } from './process-defect-update-records.js';
 
 type DeletionSelection = { defectId: string; expectedVersion: number };
 
@@ -59,6 +61,7 @@ export interface ProcessDefectSourceAdapter<ExternalRecord> {
 }
 
 export interface ProcessDefectInput {
+  confirmMaterialSync?: boolean;
   factoryCode?: string | null;
   defectTypeCode?: string | null;
   description?: string;
@@ -84,6 +87,10 @@ export interface ProcessDefectInput {
 }
 
 export interface ProcessDefectMaterialInput {
+  failureLocation?: string | null;
+  failureQuantity?: number;
+  pcbaNumber?: string | null;
+  pcbaConfirmed?: boolean;
   id?: string;
   materialCode?: string | null;
   materialName?: string | null;
@@ -101,6 +108,7 @@ export interface ProcessDefectMaterial extends Omit<Required<ProcessDefectMateri
   organizationId: string;
   defectId: string;
   position: number;
+  sqeName?: string | null;
   verification: ProcessMaterialVerification;
   verificationNotes: string | null;
   verifiedById: string | null;
@@ -231,14 +239,14 @@ function version(value: number) {
 
 export function processLedgerBoardPermission(board: unknown) {
   if (board === 'CLOSURE') return 'process-quality:defects:close';
-  if (board === 'MATERIAL_REVIEW') return 'process-quality:materials:review';
+  if (board === 'MATERIAL_REVIEW') return 'process-quality:defects:read';
   return 'process-quality:defects:write';
 }
 
 export function processDefectWriteBoards(input: ProcessDefectInput & { organizationId?: string; expectedVersion?: number }, operation: 'create' | 'update') {
   const fields = Object.entries(input).filter(([, value]) => value !== undefined).map(([field]) => field);
   const responsibilityFields = ['responsibilityCategory', 'materials', 'materialCode', 'supplierOrganizationId'];
-  const nonRegistration = [...responsibilityFields, 'analysisProgress', 'organizationId', 'expectedVersion'];
+  const nonRegistration = [...responsibilityFields, 'analysisProgress', 'organizationId', 'expectedVersion', 'confirmMaterialSync'];
   const boards: ConfiguredLedgerBoard[] = [];
   if (operation === 'create' || fields.some(field => !nonRegistration.includes(field))) boards.push('REGISTRATION');
   if (input.analysisProgress !== undefined) boards.push('ANALYSIS');
@@ -407,8 +415,8 @@ export function normalizeProcessDefectFacts(input: ProcessDefectInput, mode: 'MA
   return facts;
 }
 
-const materialFields = ['id', 'materialCode', 'materialName', 'supplierOrganizationId', 'supplierProfileId', 'manufacturer', 'materialBatch', 'sqeUserId', 'notes'] as const;
-const materialUpdateFields = ['materialCode', 'materialName', 'supplierOrganizationId', 'supplierProfileId', 'manufacturer', 'materialBatch', 'sqeUserId', 'notes'] as const;
+const materialUpdateFields = ['materialCode', 'materialName', 'supplierOrganizationId', 'supplierProfileId', 'manufacturer', 'materialBatch', 'sqeUserId', 'notes', 'failureLocation', 'failureQuantity', 'pcbaNumber', 'pcbaConfirmed'] as const;
+const materialFields = ['id', ...materialUpdateFields] as const;
 const registrationUpdateFields = ['defectTypeCode', 'description', 'defectQuantity', 'occurredAt', 'factoryCode', 'shift', 'batchCode', 'workOrderCode',
   'operationCode', 'operationName', 'lineCode', 'lineName', 'projectCode', 'productCode', 'traceCode', 'externalRecordKey', 'analysisProgress', 'responsibilityCategory'] as const;
 const boardUpdateFields = ['analysisProgress', 'responsibilityCategory', 'dispositionPlan', 'dispositionProgress', 'dispositionCompletedAt'] as const;
@@ -417,14 +425,18 @@ export function normalizeProcessDefectMaterials(items: ProcessDefectMaterialInpu
   if (!Array.isArray(items) || items.length > 100) reject('PROCESS_DEFECT_MATERIALS_INVALID', 400);
   const normalized = items.map(item => {
     if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(key => !(materialFields as readonly string[]).includes(key))) reject('PROCESS_DEFECT_MATERIALS_INVALID', 400);
+    if (item.failureQuantity !== undefined && (!Number.isInteger(item.failureQuantity) || item.failureQuantity < 1 || item.failureQuantity > 2147483647)
+      || item.pcbaConfirmed !== undefined && typeof item.pcbaConfirmed !== 'boolean') reject('PROCESS_DEFECT_MATERIALS_INVALID', 400);
     const row = {
+      failureLocation: optional(item.failureLocation, 100), failureQuantity: item.failureQuantity ?? 1,
+      pcbaNumber: item.pcbaNumber === undefined && !item.id ? undefined : optional(item.pcbaNumber, 200), pcbaConfirmed: item.pcbaConfirmed ?? false,
       ...(item.id === undefined ? {} : { id: uuid(item.id) }), materialCode: optional(item.materialCode, 100), materialName: optional(item.materialName, 200),
       supplierOrganizationId: item.supplierOrganizationId == null ? null : uuid(item.supplierOrganizationId), supplierProfileId: item.supplierProfileId == null ? null : uuid(item.supplierProfileId),
       ...(item.manufacturer === undefined ? {} : { manufacturer: optional(item.manufacturer, 240) }),
       materialBatch: optional(item.materialBatch, 100), sqeUserId: item.sqeUserId == null ? null : uuid(item.sqeUserId), notes: optional(item.notes, 2000),
     };
     return row;
-  }).filter(item => (keepIdentified && item.id) || Object.entries(item).some(([key, value]) => key !== 'id' && value !== null));
+  }).filter(item => (keepIdentified && item.id) || Object.entries(item).some(([key, value]) => !['id', 'failureQuantity', 'pcbaConfirmed'].includes(key) && value != null));
   const ids = normalized.flatMap(item => item.id ? [item.id] : []);
   if (new Set(ids).size !== ids.length) reject('PROCESS_DEFECT_MATERIALS_INVALID', 400);
   return normalized;
@@ -445,6 +457,9 @@ export function processMaterialIdentityChanged(previous: ProcessDefectMaterialIn
 
 const materialColumns = Prisma.sql`id, organization_id AS "organizationId", defect_id AS "defectId", position, material_code AS "materialCode", material_name AS "materialName",
   supplier_organization_id AS "supplierOrganizationId", supplier_profile_id AS "supplierProfileId", manufacturer AS "storedManufacturer", material_batch AS "materialBatch", sqe_user_id AS "sqeUserId", notes,
+  failure_location AS "failureLocation", failure_quantity AS "failureQuantity", pcba_number AS "pcbaNumber", pcba_confirmed AS "pcbaConfirmed",
+  (SELECT NULLIF(BTRIM(person.full_name), '') FROM users person WHERE person.id = sqe_user_id AND person.organization_id = process_defect_material_items.organization_id
+    AND person.status = 'ACTIVE' AND person.deleted_at IS NULL) AS "sqeName",
   verification, verification_notes AS "verificationNotes", verified_by_id AS "verifiedById", verified_at AS "verifiedAt"`;
 
 @Injectable()
@@ -549,17 +564,24 @@ export class ProcessDefectLedgerService {
       const previousMaterials = await this.materials(tx, organizationId, id);
       const materials = this.materialInput(input, previousMaterials);
       const derived = existing.registrationVersion === 1 ? await this.completionFor(tx, organizationId, facts, existing, Object.keys(changes)) : {};
-      const manualFields = [...new Set([...existing.manualFields, ...Object.keys(changes).filter(field => !['expectedVersion', 'organizationId'].includes(field))])];
+      const manualFields = [...new Set([...existing.manualFields, ...Object.keys(changes).filter(field => !['expectedVersion', 'organizationId', 'confirmMaterialSync'].includes(field))])];
       const changed = await tx.processDefect.updateMany({ where: { id, organizationId, version: input.expectedVersion, archivedAt: null }, data: { ...facts, ...derived, manualFields, ...(changes.description !== undefined ? { descriptionSource: 'MANUAL' } : {}), updatedById: actor.id, version: { increment: 1 } } });
       if (changed.count !== 1) reject('CONCURRENCY_CONFLICT', 409);
       const record = await this.find(tx, organizationId, id);
       if (existing.registrationVersion === 1 || record.factoryCode !== existing.factoryCode) await ProcessDefectCompletionService.history(tx, record, existing, actor.id, 'MANUAL_UPDATED');
-      const materialUpdates = materials === undefined ? [] : await this.saveMaterials(tx, actor, record, materials, previousMaterials);
+      const detail = processUpdateDetail();
+      appendProcessChanges(detail, existing, record, processDefectChanges(existing, record, registrationUpdateFields));
+      const contextChanged = existing.traceCode !== record.traceCode || existing.operationSector !== record.operationSector;
+      if (materials) {
+        if (contextChanged) for (const item of materials) item.pcbaConfirmed = false;
+        await this.saveMaterials(tx, actor, record, materials, previousMaterials);
+      }
+      if (materials || contextChanged && previousMaterials.some(item => item.pcbaConfirmed)) {
+        await this.materialChanges(tx, actor, record, previousMaterials, detail, traceId, input.confirmMaterialSync);
+      }
       await this.classificationHistory(tx, actor, existing, record);
       await this.audit.record({ organizationId, actorUserId: actor.id, action: 'PROCESS_DEFECT_UPDATED', resourceType: 'ProcessDefect', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: record.version, previousResponsibilityCategory: existing.responsibilityCategory, responsibilityCategory: record.responsibilityCategory, changedFields: existing.factoryCode === record.factoryCode ? undefined : 'factoryCode' } }, tx);
-      await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: id, traceId }, [
-        ...processDefectChanges(existing, record, registrationUpdateFields), ...materialUpdates,
-      ]);
+      await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: id, traceId }, detail.lines.map(line => line.field), detail);
       return this.view(tx, await this.find(tx, organizationId, id));
     }, async tx => {
       await this.workflowConfiguration.assertCanMaintain(tx, actor, organizationId, boards);
@@ -687,7 +709,11 @@ export class ProcessDefectLedgerService {
     await tx.$executeRaw`INSERT INTO process_defect_ledger_history (id, organization_id, defect_id, from_status, to_status, actor_user_id, reason, defect_version)
       VALUES (${randomUUID()}::uuid, ${organizationId}::uuid, ${id}::uuid, ${ledgerStatus}, ${status}, ${actor.id}::uuid, ${reason}, ${version + 1})`;
     await this.audit.record({ organizationId, actorUserId: actor.id, action, resourceType: 'ProcessDefect', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: version + 1, status } }, tx);
-    await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: id, traceId }, [status === 'CLOSED' ? 'ledgerClosed' : 'ledgerReopened']);
+    const field = status === 'CLOSED' ? 'ledgerClosed' : 'ledgerReopened';
+    const detail = processUpdateDetail();
+    appendProcessChanges(detail, { [field]: ledgerStatus }, { [field]: status }, [field]);
+    if (reason) detail.lines.push({ field, text: '原因  ' + reason });
+    await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: id, traceId }, [field], detail);
   }
 
   async bulkMaintenance(actor: AdminActor, input: BulkMaintainProcessDefectsDto, traceId: string, key?: string) {
@@ -732,14 +758,14 @@ export class ProcessDefectLedgerService {
         targets.set(defectId, { current, materials });
       }
     };
-    return this.mutations.run({ actor, organizationId, key, traceId, action: 'PROCESS_DEFECTS_MAINTAINED', payload: { board, sources }, permission: processLedgerBoardPermission(board), authentication: 'active', isolationLevel: 'ReadCommitted' }, async tx => {
+    return this.mutations.run({ actor, organizationId, key, traceId, action: 'PROCESS_DEFECTS_MAINTAINED', payload: { board, sources, confirmMaterialSync: input.confirmMaterialSync }, permission: processLedgerBoardPermission(board), authentication: 'active', isolationLevel: 'ReadCommitted' }, async tx => {
       const records = new Map<string, ProcessDefect>();
       for (const source of ordered) {
         if (targets.get(source.defectId)!.current.version !== source.expectedVersion) reject('CONCURRENCY_CONFLICT', 409);
       }
       for (const source of ordered) {
         const { current, materials } = targets.get(source.defectId)!;
-        records.set(current.id, source.compareOnly ? current : await this.maintainSource(tx, actor, board, current, materials, source, traceId));
+        records.set(current.id, source.compareOnly ? current : await this.maintainSource(tx, actor, board, current, materials, source, traceId, input.confirmMaterialSync));
       }
       return { items: await this.views(tx, organizationId, sources.map(source => records.get(source.defectId)!)) };
     }, authorize);
@@ -756,7 +782,7 @@ export class ProcessDefectLedgerService {
   }
 
   private async maintainSource(tx: AdminTransaction, actor: AdminActor, board: ProcessLedgerBoard, current: ProcessDefect, materials: ProcessDefectMaterial[],
-    source: { expectedVersion: number; fields: BulkMaintainProcessDefectsDto['sources'][number]['fields']; reviews: ProcessMaterialReviewInput[]; removedMaterialIds: string[] }, traceId: string) {
+    source: { expectedVersion: number; fields: BulkMaintainProcessDefectsDto['sources'][number]['fields']; reviews: ProcessMaterialReviewInput[]; removedMaterialIds: string[] }, traceId: string, confirmed?: boolean) {
     const { id, organizationId } = current;
     const { fields, expectedVersion, removedMaterialIds } = source;
     const data: Prisma.ProcessDefectUpdateManyMutationInput = { updatedById: actor.id, version: { increment: 1 } };
@@ -805,8 +831,10 @@ export class ProcessDefectLedgerService {
     if (changed.count !== 1) reject('CONCURRENCY_CONFLICT', 409);
     const record = await this.find(tx, organizationId, id);
     if (removedMaterialIds.length) await this.removeMaterials(tx, actor, record, removedMaterialIds);
-    const materialUpdates = materialChanges ? await this.saveMaterials(tx, actor, record, materialChanges, materials, true) : [];
-    if (removedMaterialIds.length) materialUpdates.push('materialRemoved');
+    const detail = processUpdateDetail();
+    appendProcessChanges(detail, current, record, processDefectChanges(current, record, boardUpdateFields));
+    if (materialChanges) await this.saveMaterials(tx, actor, record, materialChanges, materials, true);
+    if (materialChanges || removedMaterialIds.length) await this.materialChanges(tx, actor, record, materials, detail, traceId, confirmed);
     if (board === 'RESPONSIBILITY') await this.classificationHistory(tx, actor, current, record);
     if (board === 'DISPOSITION') {
       const { dispositionPlan, dispositionProgress, dispositionCompletedAt } = record;
@@ -815,13 +843,11 @@ export class ProcessDefectLedgerService {
     if (board === 'CLOSURE') await this.statusHistory(tx, actor, current, fields.status!, reason, traceId);
     else if (board === 'MATERIAL_REVIEW') {
       const reviewUpdates: ProcessDefectUpdateField[] = [];
-      for (const [index, review] of source.reviews.entries()) reviewUpdates.push(...await this.saveMaterialReview(tx, actor, record, materials[index]!, review, traceId));
-      await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: id, traceId }, reviewUpdates);
+      for (const [index, review] of source.reviews.entries()) reviewUpdates.push(...await this.saveMaterialReview(tx, actor, record, materials[index]!, review, traceId, detail));
+      await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: id, traceId }, reviewUpdates, detail);
     } else {
       await this.audit.record({ organizationId, actorUserId: actor.id, action, resourceType: 'ProcessDefect', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: record.version } }, tx);
-      await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: id, traceId }, [
-        ...processDefectChanges(current, record, boardUpdateFields), ...materialUpdates,
-      ]);
+      await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: id, traceId }, detail.lines.map(line => line.field), detail);
     }
     return record;
   }
@@ -846,7 +872,10 @@ export class ProcessDefectLedgerService {
         const record = await this.find(tx, organizationId, source.defectId);
         await this.classificationHistory(tx, actor, current, record);
         await this.audit.record({ organizationId, actorUserId: actor.id, action: 'PROCESS_DEFECT_CLASSIFIED', resourceType: 'ProcessDefect', resourceId: record.id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: record.version, changedFields: ['responsibilityCategory'] } }, tx);
-        await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: record.id, traceId }, processDefectChanges(current, record, ['responsibilityCategory']));
+        const classificationFields = processDefectChanges(current, record, ['responsibilityCategory']);
+        const detail = processUpdateDetail();
+        appendProcessChanges(detail, current, record, classificationFields);
+        await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: record.id, traceId }, classificationFields, detail);
         results.push(await this.view(tx, record));
       }
       return { items: results.sort((a, b) => sources.findIndex(source => source.defectId === a.id) - sources.findIndex(source => source.defectId === b.id)) };
@@ -865,14 +894,15 @@ export class ProcessDefectLedgerService {
       if (current.archivedAt) reject('PROCESS_DEFECT_ARCHIVED', 409);
       return (await this.designatedMaterials(tx, actor, current, [review]))[0]!;
     };
-    return this.mutations.run({ actor, organizationId, key, traceId, action: 'PROCESS_DEFECT_MATERIAL_VERIFIED', payload: { id, expectedVersion: input.expectedVersion, ...review }, permission: 'process-quality:materials:review', authentication: 'active' }, async tx => {
+    return this.mutations.run({ actor, organizationId, key, traceId, action: 'PROCESS_DEFECT_MATERIAL_VERIFIED', payload: { id, expectedVersion: input.expectedVersion, ...review }, permission: 'process-quality:defects:read', authentication: 'active' }, async tx => {
       await this.lock(tx, organizationId, id);
       const material = await designated(tx);
       const changed = await tx.processDefect.updateMany({ where: { id, organizationId, version: input.expectedVersion, archivedAt: null }, data: { updatedById: actor.id, version: { increment: 1 } } });
       if (changed.count !== 1) reject('CONCURRENCY_CONFLICT', 409);
       const record = await this.find(tx, organizationId, id);
-      const reviewUpdates = await this.saveMaterialReview(tx, actor, record, material, review, traceId);
-      await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: id, traceId }, reviewUpdates);
+      const detail = processUpdateDetail();
+      const reviewUpdates = await this.saveMaterialReview(tx, actor, record, material, review, traceId, detail);
+      await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: id, traceId }, reviewUpdates, detail);
       return this.view(tx, record);
     }, async tx => { await designated(tx); });
   }
@@ -889,7 +919,7 @@ export class ProcessDefectLedgerService {
     return selected;
   }
 
-  private async saveMaterialReview(tx: AdminTransaction, actor: AdminActor, record: ProcessDefect, material: ProcessDefectMaterial, review: ProcessMaterialReviewInput, traceId: string) {
+  private async saveMaterialReview(tx: AdminTransaction, actor: AdminActor, record: ProcessDefect, material: ProcessDefectMaterial, review: ProcessMaterialReviewInput, traceId: string, detail: ProcessUpdateDetail) {
     const { id, organizationId, version } = record;
     const { materialId, verification } = review;
     const notes = review.verificationNotes === undefined ? material.verificationNotes : review.verificationNotes;
@@ -899,10 +929,26 @@ export class ProcessDefectLedgerService {
     await tx.$executeRaw`INSERT INTO process_defect_material_verifications (id, organization_id, defect_id, material_item_id, verification, verification_notes, actor_user_id, defect_version, material_snapshot)
       VALUES (${randomUUID()}::uuid, ${organizationId}::uuid, ${id}::uuid, ${materialId}::uuid, ${verification}, ${notes}, ${actor.id}::uuid, ${version}, ${JSON.stringify(this.editableMaterial(material))}::jsonb)`;
     await this.audit.record({ organizationId, actorUserId: actor.id, action: 'PROCESS_DEFECT_MATERIAL_VERIFIED', resourceType: 'ProcessDefect', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: version, status: verification } }, tx);
-    return processDefectChanges(
+    const fields = processDefectChanges(
       { verification: material.verification, verificationNotes: material.verificationNotes },
       { verification, verificationNotes: notes }, ['verification', 'verificationNotes'],
     );
+    appendProcessChanges(detail, material, { verification, verificationNotes: notes }, fields, '明细 ' + (material.position + 1) + '（' + (material.materialCode ?? '—') + '）');
+    return fields;
+  }
+
+  async listAssignedMaterialReviews(actor: AdminActor) {
+    const organizationId = this.scope(actor);
+    return this.prisma.$transaction(async tx => {
+      await assertActiveAuthentication(tx, actor, 'SHARE');
+      if (!(await adminPermissions(tx, actor.id, organizationId)).includes('process-quality:defects:read')) return [];
+      const rows = await tx.$queryRaw<{ id: string; defectId: string; materialCode: string }[]>`
+        SELECT item.id, item.defect_id AS "defectId", COALESCE(item.material_code, item.material_name, '失效物料') AS "materialCode"
+        FROM process_defect_material_items item JOIN process_defects defect ON defect.organization_id = item.organization_id AND defect.id = item.defect_id
+        WHERE item.organization_id = ${organizationId}::uuid AND item.sqe_user_id = ${actor.id}::uuid AND item.removed_at IS NULL
+          AND item.verification = 'UNREVIEWED' AND defect.archived_at IS NULL`;
+      return rows.length && await this.validSqe(tx, organizationId, actor.id) ? rows : [];
+    });
   }
 
   async materialSqes(actor: AdminActor, query: { page: number; pageSize: number; search?: string }) {
@@ -911,27 +957,9 @@ export class ProcessDefectLedgerService {
     return this.prisma.$transaction(async tx => {
       await assertActiveAuthentication(tx, actor);
       await assertAdminAccess(tx, actor, organizationId, 'process-quality:defects:read');
-      const showEmployeeNumber = canReadEmployeeNumber(await adminPermissions(tx, actor.id, organizationId));
-      const pattern = `%${(query.search ?? '').replace(/[\\%_]/g, '\\$&')}%`;
-      const [result] = await tx.$queryRaw<{ items: { id: string; username: string; fullName: string | null; departmentName: string | null }[]; total: number }[]>(Prisma.sql`
-        WITH eligible AS MATERIALIZED (
-          SELECT candidate.id, ${showEmployeeNumber ? Prisma.sql`candidate.username` : employeeNumberMask} AS username, candidate.full_name AS "fullName",
-            (SELECT string_agg(DISTINCT dept.name, '、' ORDER BY dept.name) FROM user_positions assignment
-              JOIN positions pos ON pos.id = assignment.position_id JOIN departments dept ON dept.id = pos.department_id
-              JOIN organizations org ON org.id = assignment.organization_id
-              WHERE assignment.user_id = candidate.id AND assignment.organization_id = candidate.organization_id
-                AND assignment.started_at <= CURRENT_TIMESTAMP AND (assignment.ended_at IS NULL OR assignment.ended_at > CURRENT_TIMESTAMP)
-                AND pos.organization_id = candidate.organization_id AND pos.status = 'ACTIVE' AND pos.deleted_at IS NULL AND NOT pos.configuration_required
-                AND dept.organization_id = candidate.organization_id AND dept.status = 'ACTIVE' AND dept.deleted_at IS NULL AND NOT dept.configuration_required
-                AND org.status = 'ACTIVE' AND org.type = 'INTERNAL' AND org.deleted_at IS NULL AND NOT org.configuration_required) AS "departmentName"
-          FROM users candidate
-          WHERE candidate.organization_id = ${organizationId}::uuid AND candidate.account_type = 'INTERNAL' AND candidate.status = 'ACTIVE'
-            AND ${featurePredicate(Prisma.sql`candidate.id`, Prisma.sql`${organizationId}::uuid`, Prisma.sql`'process-quality:materials:review'`)}
-            ${query.search ? Prisma.sql`AND (candidate.full_name ILIKE ${pattern} ${showEmployeeNumber ? Prisma.sql`OR candidate.username ILIKE ${pattern}` : Prisma.empty})` : Prisma.empty}
-        ), selected AS (SELECT * FROM eligible ORDER BY username, id LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize})
-        SELECT COALESCE((SELECT jsonb_agg(selected ORDER BY username, id) FROM selected), '[]'::jsonb) AS items,
-          (SELECT count(*)::int FROM eligible) AS total`);
-      return { items: result!.items, total: result!.total, page: query.page, pageSize: query.pageSize };
+      const result = await businessPeople(tx, organizationId, 'SQE', { search: query.search, offset: (query.page - 1) * query.pageSize, limit: query.pageSize });
+      return { items: result.items.map(person => ({ id: person.userId, fullName: person.name, username: employeeNumberMask,
+        departmentName: person.departments.join('、') || null })), total: result.total, page: query.page, pageSize: query.pageSize };
     });
   }
 
@@ -997,12 +1025,14 @@ export class ProcessDefectLedgerService {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
       const view = await this.view(tx, record);
+      const references = view.materials.length ? await analysisReferences(tx, actor, 'PROCESS', id) : [];
       return {
-        ...view,
+        ...view, analysisReferences: references,
         supplierReferences: granted.includes('supplier-quality:profiles:read') ? await this.suppliers?.ledgerProfileReferences(tx, organizationId, view.materials) ?? [] : [],
         evidence: files.filter(file => file.status === 'AVAILABLE' && file.scanStatus === 'CLEAN'),
         attachmentIds: files.map(file => file.id),
-        updateRecords: await processDefectUpdateRecords(this.audit, tx, organizationId, id),
+        updateRecords: await processDefectUpdateRecords(this.audit, tx, organizationId, id, references, granted.includes('supplier-quality:profiles:read'),
+          files.filter(file => file.status === 'AVAILABLE' && file.scanStatus === 'CLEAN').map(file => file.id)),
       };
     }, { isolationLevel: 'RepeatableRead' });
   }
@@ -1064,8 +1094,78 @@ export class ProcessDefectLedgerService {
       manufacturer: material?.manufacturer,
       materialBatch: material?.materialBatch ?? null, supplierId: supplier?.id ?? null,
       supplierName: supplier?.displayName ?? null, responsibleSqeId: material?.sqeUserId ?? null,
+      failurePosition: material?.failureLocation ?? null, failureQuantity: material?.failureQuantity ?? 1, notes: material?.notes ?? null,
+      pcbaNumber: material?.pcbaNumber ?? null, pcbaConfirmed: material?.pcbaConfirmed ?? false, operationSector: record.operationSector,
       defectDescription: record.description, traceCode: record.traceCode, productCode: record.productCode,
     };
+  }
+
+  async applyAnalysisMaterial(tx: AdminTransaction, actor: AdminActor, id: string, materialId: string, patch: SharedMaterialPatch, analysisNumber: string, traceId: string): Promise<void> {
+    const organizationId = this.scope(actor);
+    const current = await this.find(tx, organizationId, id);
+    if (current.archivedAt) reject('PROCESS_DEFECT_ARCHIVED', 409);
+    const previous = await this.materials(tx, organizationId, id);
+    const old = previous.find(item => item.id === uuid(materialId));
+    if (!old) reject('PROCESS_DEFECT_MATERIAL_NOT_FOUND', 404);
+    const changes = this.materialInput({ materials: [{ id: old.id, materialCode: patch.materialCode, materialName: patch.materialName,
+      supplierProfileId: patch.supplierId, supplierOrganizationId: patch.supplierId === undefined ? undefined : null,
+      manufacturer: patch.manufacturer, materialBatch: patch.materialBatch, sqeUserId: patch.responsibleSqeId,
+      failureLocation: patch.failurePosition, failureQuantity: patch.failureQuantity, notes: patch.notes,
+      pcbaNumber: patch.pcbaNumber, pcbaConfirmed: patch.pcbaConfirmed }] }, previous)!;
+    const result = await tx.processDefect.updateMany({ where: { id, organizationId, version: current.version, archivedAt: null },
+      data: { version: { increment: 1 }, updatedById: actor.id, manualFields: [...new Set([...current.manualFields, 'materials'])] } });
+    if (result.count !== 1) reject('CONCURRENCY_CONFLICT', 409);
+    const record = await this.find(tx, organizationId, id);
+    await this.saveMaterials(tx, actor, record, changes, previous, true);
+    const detail = processUpdateDetail();
+    detail.fromAnalysis = true;
+    detail.analysisNumbers.push(analysisNumber);
+    await this.materialChanges(tx, actor, record, previous, detail, traceId);
+    await recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId: actor.id, resourceId: id, traceId }, detail.lines.map(line => line.field), detail);
+  }
+
+  private async materialChanges(tx: AdminTransaction, actor: AdminActor, record: ProcessDefect, previous: ProcessDefectMaterial[],
+    detail: ProcessUpdateDetail, traceId: string, confirmed?: boolean) {
+    const { organizationId, id } = record;
+    const current = await this.materialRows(tx, Prisma.sql`organization_id = ${organizationId}::uuid AND defect_id = ${id}::uuid`);
+    const all = [...previous, ...current];
+    const suppliers = all.some(item => item.supplierProfileId || item.supplierOrganizationId)
+      ? await this.suppliers?.ledgerProfileReferences(tx, organizationId, all) ?? [] : [];
+    const supplier = (item: (typeof all)[number]) => suppliers.find(entry => item.supplierProfileId ? entry.id === item.supplierProfileId
+      : !!item.supplierOrganizationId && entry.supplierOrganizationId === item.supplierOrganizationId);
+    const display = (item: (typeof all)[number]) => ({ ...item, sqeUserId: item.sqeUserId ? item.sqeName || '姓名不可用' : null,
+      supplierProfileId: item.supplierProfileId || item.supplierOrganizationId ? supplier(item)?.displayName ?? '名称不可用' : null });
+    for (const old of previous) {
+      if (!current.some(item => item.id === old.id)) detail.lines.push({ field: 'materialRemoved', text: '移除失效物料 ' + (old.materialCode ?? '—') });
+    }
+    for (const item of current) {
+      const old = previous.find(row => row.id === item.id);
+      const title = '明细 ' + (item.position + 1) + '（' + (item.materialCode ?? '—') + '）';
+      if (!old) {
+        detail.lines.push({ field: 'materialAdded', text: '新增失效物料 ' + title });
+        appendProcessChanges(detail, {}, display(item), materialUpdateFields.filter(field => field !== 'supplierOrganizationId' && item[field] != null), title);
+        continue;
+      }
+      const fields = processDefectChanges(old, item, [...materialUpdateFields, 'verification', 'verificationNotes'] as const);
+      if (item.position !== old.position) appendProcessChanges(detail, { materialOrder: old.position + 1 }, { materialOrder: item.position + 1 }, ['materialOrder'], title);
+      if (!fields.length) continue;
+      const shown = new Set(fields.map(field => field === 'supplierOrganizationId' ? 'supplierProfileId' : field));
+      appendProcessChanges(detail, display(old), display(item), [...shown], title);
+      if (detail.fromAnalysis) continue;
+      const patch: SharedMaterialPatch = {};
+      for (const field of shown) {
+        switch (field) {
+          case 'verification': case 'verificationNotes': break;
+          case 'supplierProfileId': patch.supplierId = item.supplierProfileId ?? supplier(item)?.id ?? null; break;
+          case 'sqeUserId': patch.responsibleSqeId = item.sqeUserId; break;
+          case 'failureLocation': patch.failurePosition = item.failureLocation; break;
+          case 'failureQuantity': patch.failureQuantity = item.failureQuantity; break;
+          case 'pcbaConfirmed': patch.pcbaConfirmed = item.pcbaConfirmed; break;
+          default: patch[field] = item[field] ?? null;
+        }
+      }
+      if (Object.keys(patch).length) detail.analysisNumbers.push(...await materialSync(tx, actor, 'PROCESS', id, item.id, patch, traceId, confirmed));
+    }
   }
 
   async authorizeMaterialAnalysisConfirmation(tx: AdminTransaction, actor: AdminActor) {
@@ -1180,13 +1280,14 @@ export class ProcessDefectLedgerService {
   }
 
   private validateInputFields(input: Partial<ProcessDefectInput>) {
-    const allowed = ['organizationId', 'expectedVersion', 'factoryCode', 'defectTypeCode', 'description', 'defectQuantity', 'occurredAt', 'batchCode', 'workOrderCode', 'operationCode', 'lineCode', 'lineName', 'operationName', 'projectCode', 'productCode', 'materialCode', 'supplierOrganizationId', 'responsibilityCategory', 'traceCode', 'analysisProgress', 'materials', 'externalSourceSystem', 'externalRecordKey', 'sourceObservedAt'];
+    const allowed = ['organizationId', 'expectedVersion', 'confirmMaterialSync', 'factoryCode', 'defectTypeCode', 'description', 'defectQuantity', 'occurredAt', 'batchCode', 'workOrderCode', 'operationCode', 'lineCode', 'lineName', 'operationName', 'projectCode', 'productCode', 'materialCode', 'supplierOrganizationId', 'responsibilityCategory', 'traceCode', 'analysisProgress', 'materials', 'externalSourceSystem', 'externalRecordKey', 'sourceObservedAt'];
     if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(field => !allowed.includes(field))) reject('PROCESS_DEFECT_INPUT_INVALID', 400);
     if (input.projectCode !== undefined) reject('PROCESS_DEFECT_DERIVED_FIELD_READ_ONLY', 400);
   }
 
   private editableMaterial(item: ProcessDefectMaterial): ProcessDefectMaterialInput {
     return { id: item.id, materialCode: item.materialCode, materialName: item.materialName, supplierOrganizationId: item.supplierOrganizationId,
+      failureLocation: item.failureLocation, failureQuantity: item.failureQuantity, pcbaNumber: item.pcbaNumber, pcbaConfirmed: item.pcbaConfirmed,
       supplierProfileId: item.supplierProfileId, manufacturer: item.manufacturer, materialBatch: item.materialBatch, sqeUserId: item.sqeUserId, notes: item.notes };
   }
 
@@ -1204,6 +1305,7 @@ export class ProcessDefectLedgerService {
         const old = changes.id ? previous.find(row => row.id === changes.id) : undefined;
         if (item.id !== undefined && !old) reject('PROCESS_DEFECT_MATERIAL_NOT_FOUND', 404);
         return { ...(old ? this.editableMaterial(old) : {}),
+          ...(old && changes.pcbaNumber !== undefined && optional(item.pcbaNumber, 200) !== old.pcbaNumber ? { pcbaConfirmed: false } : {}),
           ...(old && changes.materialCode !== undefined && optional(changes.materialCode as string | null, 100) !== old.materialCode ? { materialName: null } : {}),
           ...(old && changes.supplierProfileId !== undefined && changes.supplierProfileId !== old.supplierProfileId && changes.supplierOrganizationId === undefined ? { supplierOrganizationId: null } : {}),
           ...(old && changes.supplierOrganizationId !== undefined && changes.supplierOrganizationId !== old.supplierOrganizationId && changes.supplierProfileId === undefined ? { supplierProfileId: null } : {}),
@@ -1222,8 +1324,7 @@ export class ProcessDefectLedgerService {
   }
 
   private async validSqe(tx: AdminTransaction, organizationId: string, id: string) {
-    const user = await tx.user.findFirst({ where: { id, organizationId, status: 'ACTIVE', accountType: 'INTERNAL' }, select: { id: true } });
-    return !!user && (await adminPermissions(tx, id, organizationId)).includes('process-quality:materials:review');
+    return !!await businessPerson(tx, organizationId, 'SQE', id) && (await adminPermissions(tx, id, organizationId)).includes('process-quality:defects:read');
   }
 
   private async materials(tx: AdminTransaction, organizationId: string, defectId: string): Promise<ProcessDefectMaterial[]> {
@@ -1262,16 +1363,17 @@ export class ProcessDefectLedgerService {
       if ((!old || old.materialCode) && !item.materialCode) reject('PROCESS_DEFECT_MATERIALS_INVALID', 400);
     }
     // Soft removal keeps each SQE conclusion attached to its historical material identity.
-    const updateFields = new Set<ProcessDefectUpdateField>();
     const removed = patch ? [] : previous.filter(old => !items.some(item => item.id === old.id)).map(old => old.id);
     if (removed.length) {
       await this.removeMaterials(tx, actor, record, removed);
-      updateFields.add('materialRemoved');
     }
     let nextPosition = Math.max(-1, ...previous.map(item => item.position)) + 1;
     let canReadMaterialMaster: boolean | undefined;
     for (const [index, item] of items.entries()) {
       const old = item.id ? previous.find(row => row.id === item.id) : undefined;
+      if (item.pcbaNumber === undefined) item.pcbaNumber = record.operationSector === 'PCBA' || record.operationSector === '装配' ? record.traceCode : null;
+      if (!item.pcbaNumber || !record.traceCode || !(record.operationSector === 'PCBA' && item.pcbaNumber !== record.traceCode
+        || record.operationSector === '装配' && item.pcbaNumber === record.traceCode)) item.pcbaConfirmed = false;
       const storedManufacturer = item.manufacturer === undefined ? null : item.manufacturer ?? '';
       if (this.materialMaster && item.materialCode && item.materialCode !== old?.materialCode && !item.materialName) {
         canReadMaterialMaster ??= (await adminPermissions(tx, actor.id, record.organizationId)).includes('material-master:read');
@@ -1282,24 +1384,21 @@ export class ProcessDefectLedgerService {
       }
       if (item.id) {
         const position = patch ? old!.position : index;
-        for (const field of processDefectChanges(old!, item, materialUpdateFields)) updateFields.add(field);
-        if (position !== old!.position) updateFields.add('materialOrder');
         // A conclusion describes the reviewed facts, not a reusable material row id; its history stays immutable.
         const resetReview = processMaterialIdentityChanged(old!, item)
           ? Prisma.sql`verification = 'UNREVIEWED', verification_notes = NULL, verified_by_id = NULL, verified_at = NULL,` : Prisma.empty;
         await tx.$executeRaw(Prisma.sql`UPDATE process_defect_material_items SET position = ${position}, material_code = ${item.materialCode}, material_name = ${item.materialName},
           supplier_organization_id = ${item.supplierOrganizationId}::uuid, supplier_profile_id = ${item.supplierProfileId}::uuid, manufacturer = ${storedManufacturer}, material_batch = ${item.materialBatch},
+          failure_location = ${item.failureLocation}, failure_quantity = ${item.failureQuantity}, pcba_number = ${item.pcbaNumber}, pcba_confirmed = ${item.pcbaConfirmed},
           sqe_user_id = ${item.sqeUserId}::uuid, notes = ${item.notes}, ${resetReview} updated_by_id = ${actor.id}::uuid, updated_at = CURRENT_TIMESTAMP
           WHERE id = ${item.id}::uuid AND organization_id = ${record.organizationId}::uuid AND defect_id = ${record.id}::uuid AND removed_at IS NULL`);
       } else {
-        updateFields.add('materialAdded');
         const position = patch ? nextPosition++ : index;
-        await tx.$executeRaw`INSERT INTO process_defect_material_items (id, organization_id, defect_id, position, material_code, material_name, supplier_organization_id, supplier_profile_id, manufacturer, material_batch, sqe_user_id, notes, created_by_id, updated_by_id)
+        await tx.$executeRaw`INSERT INTO process_defect_material_items (id, organization_id, defect_id, position, material_code, material_name, supplier_organization_id, supplier_profile_id, manufacturer, material_batch, sqe_user_id, notes, failure_location, failure_quantity, pcba_number, pcba_confirmed, created_by_id, updated_by_id)
           VALUES (${randomUUID()}::uuid, ${record.organizationId}::uuid, ${record.id}::uuid, ${position}, ${item.materialCode}, ${item.materialName}, ${item.supplierOrganizationId}::uuid,
-            ${item.supplierProfileId}::uuid, ${storedManufacturer}, ${item.materialBatch}, ${item.sqeUserId}::uuid, ${item.notes}, ${actor.id}::uuid, ${actor.id}::uuid)`;
+            ${item.supplierProfileId}::uuid, ${storedManufacturer}, ${item.materialBatch}, ${item.sqeUserId}::uuid, ${item.notes}, ${item.failureLocation}, ${item.failureQuantity}, ${item.pcbaNumber}, ${item.pcbaConfirmed}, ${actor.id}::uuid, ${actor.id}::uuid)`;
       }
     }
-    return [...updateFields];
   }
 
   private async removeMaterials(tx: AdminTransaction, actor: AdminActor, record: ProcessDefect, ids: string[]) {

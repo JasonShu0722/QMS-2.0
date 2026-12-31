@@ -79,20 +79,20 @@ describe('material analysis eligibility for process and customer ledgers', () =>
     await expect(analysis.confirm(sqe.actor, { ...first, expectedVersion: source.version }, randomUUID(), randomUUID()))
       .rejects.toMatchObject({ response: { code: 'CONCURRENCY_CONFLICT' } });
     await analysis.confirm(sqe.actor, { ...first, expectedVersion: changed.version }, randomUUID(), randomUUID());
-    const firstRequest = await analysis.create(sqe.actor, { ...first, sourceVersion: changed.version, dueOn, assigneeUserId: sqe.actor.id }, randomUUID(), randomUUID());
-    await expect(analysis.create(sqe.actor, { ...first, sourceVersion: changed.version, dueOn, assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID()))
+    const firstRequest = await analysis.create(sqe.actor, { ...first, sourceVersion: changed.version, dueOn, confirmMaterialSync: true, assigneeUserId: sqe.actor.id }, randomUUID(), randomUUID());
+    await expect(analysis.create(sqe.actor, { ...first, sourceVersion: (await analysis.state(sqe.actor, first)).sourceVersion, dueOn, confirmMaterialSync: true, assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID()))
       .rejects.toMatchObject({ response: { code: 'MATERIAL_ANALYSIS_ALREADY_ACTIVE' } });
-    const secondRequest = await analysis.create(sqe.actor, { ...second, sourceVersion: changed.version, dueOn, assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID());
+    const secondRequest = await analysis.create(sqe.actor, { ...second, sourceVersion: (await analysis.state(sqe.actor, second)).sourceVersion, dueOn, confirmMaterialSync: true, assigneeUserId: outsider.actor.id }, randomUUID(), randomUUID());
     expect(firstRequest).toMatchObject({ ...first, materialCode: 'PART-A', status: 'PENDING', assigneeUserId: sqe.actor.id });
     expect(secondRequest).toMatchObject({ ...second, materialCode: 'PART-B', status: 'PENDING', assigneeUserId: outsider.actor.id });
-    expect(await analysis.state(sqe.actor, second)).toMatchObject({ responsibleSqeId: null, latestRequestId: secondRequest.id });
+    expect(await analysis.state(sqe.actor, second)).toMatchObject({ responsibleSqeId: outsider.actor.id, latestRequestId: secondRequest.id });
     expect(firstRequest.id).not.toBe(secondRequest.id);
-    const revised = await process.update(sqe.actor, source.id, { expectedVersion: changed.version, analysisProgress: originalProgress }, randomUUID(), randomUUID());
+    const revised = await process.update(sqe.actor, source.id, { expectedVersion: (await analysis.state(sqe.actor, second)).sourceVersion, analysisProgress: originalProgress }, randomUUID(), randomUUID());
     const restored = await process.update(sqe.actor, source.id, { expectedVersion: revised.version, analysisProgress: changed.analysisProgress }, randomUUID(), randomUUID());
     expect(await analysis.state(sqe.actor, first)).toMatchObject({ sourceVersion: restored.version, analysisCompleted: false });
     const replacement = await db.supplierBusinessProfile.create({ data: { ownerOrganizationId: f.org.id, supplierOrganizationId: otherVendor.org.id,
       businessCode: randomUUID(), displayName: 'MFA replacement supplier' } });
-    await process.update(sqe.actor, source.id, { expectedVersion: restored.version, materials: [
+    await process.update(sqe.actor, source.id, { expectedVersion: restored.version, confirmMaterialSync: true, materials: [
       { id: first.materialId, materialCode: 'PART-A', supplierProfileId: replacement.id, sqeUserId: sqe.actor.id },
       { id: second.materialId, materialCode: 'PART-B', supplierProfileId: profile.id },
     ] }, randomUUID(), randomUUID());
@@ -120,8 +120,8 @@ describe('material analysis eligibility for process and customer ledgers', () =>
       createdById: sqe.actor.id, updatedById: sqe.actor.id })) });
     const source = await importLedgerComplaint(ledger, sqe.actor, { complaintType: 'AFTER_SALES', defectDescription: 'Customer reported intermittent contact' });
     const ref = { sourceDomain: 'CUSTOMER' as const, sourceId: source.id };
-    const opened = await ledger.failureAnalysisLifecycle(sqe.actor, source.id, { action: 'OPEN' }, randomUUID(), randomUUID());
-    const saved = await ledger.maintain(sqe.actor, source.id, { stage: 'ANALYSIS', expectedVersion: opened.version,
+    const opened = await ledger.failureAnalysisLifecycle(sqe.actor, source.id, { action: 'OPEN', analysisUserId: sqe.actor.id, analysisDueOn: '2027-03-01' }, randomUUID(), randomUUID());
+    const saved = await ledger.maintain(sqe.actor, source.id, { stage: 'ANALYSIS', confirmMaterialSync: true, expectedVersion: opened.version,
       materials: codes.map((materialCode, index) => ({ materialCode, ...(index === 0 ? { manufacturer: '原厂甲' } : {}) })) }, randomUUID(), randomUUID());
     const row = await ledger.detail(sqe.actor, source.id);
     expect(row.maintenance.materials).toHaveLength(2);
@@ -136,21 +136,21 @@ describe('material analysis eligibility for process and customer ledgers', () =>
     const materials = row.maintenance.materials!.map(({ id, materialCode }) => ({ id, materialCode }));
     expect(first).toMatchObject({ manufacturer: '原厂甲', manufacturerFromSource: true });
     expect(second).toMatchObject({ manufacturer: '历史填写原厂', manufacturerFromSource: false });
-    const revised = await ledger.maintain(sqe.actor, source.id, { stage: 'ANALYSIS', expectedVersion: saved.version,
+    const revised = await ledger.maintain(sqe.actor, source.id, { stage: 'ANALYSIS', confirmMaterialSync: true, expectedVersion: saved.version,
       materials: [{ ...materials[0]!, manufacturer: '原厂乙' }, materials[1]!] }, randomUUID(), randomUUID());
     expect(await analysis.list(sqe.actor, { manufacturer: '原厂乙', pageSize: 1 })).toMatchObject({ total: 1, items: [{ id: first!.id, manufacturer: '原厂乙' }] });
     expect(await analysis.list(sqe.actor, { manufacturer: '原厂甲' })).toMatchObject({ total: 0 });
     expect(await analysis.list(sqe.actor, { search: '原厂乙', materialCode: codes[1] })).toMatchObject({ total: 0 });
     expect(await analysis.list(sqe.actor, { manufacturer: '历史填写原厂' })).toMatchObject({ total: 1, items: [{ id: second!.id }] });
-    await ledger.maintain(sqe.actor, source.id, { stage: 'ANALYSIS', expectedVersion: revised.version,
+    await ledger.maintain(sqe.actor, source.id, { stage: 'ANALYSIS', confirmMaterialSync: true, expectedVersion: revised.version,
       materials: [{ ...materials[0]!, manufacturer: null }, materials[1]!] }, randomUUID(), randomUUID());
     expect(await analysis.list(sqe.actor, { manufacturer: '原厂乙' })).toMatchObject({ total: 0 });
     expect(await analysis.list(sqe.actor, { manufacturerPresence: 'EMPTY' })).toMatchObject({ total: 1, items: [{ id: first!.id, manufacturer: null }] });
-    await ledger.failureAnalysisLifecycle(sqe.actor, source.id, { action: 'CLOSE' }, randomUUID(), randomUUID());
+    await expect(ledger.failureAnalysisLifecycle(sqe.actor, source.id, { action: 'CLOSE', confirmStop: true }, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_MATERIAL_ANALYSIS_ACTIVE' } });
     expect(await analysis.detail(sqe.actor, first!.id)).toMatchObject({ sourceId: source.id, status: 'PENDING', manufacturer: null, sampleQuantity: 4, sourceChanged: false });
     expect(await db.materialAnalysis.findUniqueOrThrow({ where: { id: first!.id } })).toMatchObject({ sourceSnapshot: { manufacturer: '原厂甲' }, details: { manufacturer: '历史填写原厂' } });
-    const reopened = await ledger.failureAnalysisLifecycle(sqe.actor, source.id, { action: 'OPEN' }, randomUUID(), randomUUID());
-    await ledger.maintain(sqe.actor, source.id, { stage: 'ANALYSIS', expectedVersion: reopened.version, materials: [materials[1]!] }, randomUUID(), randomUUID());
+    const reopened = await ledger.failureAnalysisLifecycle(sqe.actor, source.id, { action: 'OPEN', analysisUserId: sqe.actor.id, analysisDueOn: '2027-03-01' }, randomUUID(), randomUUID());
+    await ledger.maintain(sqe.actor, source.id, { stage: 'ANALYSIS', confirmMaterialSync: true, expectedVersion: reopened.version, materials: [materials[1]!] }, randomUUID(), randomUUID());
     expect(await analysis.detail(sqe.actor, first!.id)).toMatchObject({ sourceId: source.id, materialCode: codes[0], manufacturer: '原厂甲', sourceChanged: true });
     expect(await analysis.list(sqe.actor, { manufacturer: '原厂甲' })).toMatchObject({ total: 1, items: [{ id: first!.id, materialCode: codes[0] }] });
     await db.materialAnalysis.createMany({ data: Array.from({ length: 251 }, (_, index) => ({

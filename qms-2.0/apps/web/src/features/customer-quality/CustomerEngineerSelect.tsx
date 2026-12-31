@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Input, Pagination, Spin } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { Button, Pagination, Select, Spin } from 'antd';
 import type { components } from '@qms/contracts';
 import { apiRequest } from '../../api/client';
 import { useWorkTabsStore } from '../../work-tabs/workTabsStore';
@@ -7,7 +7,7 @@ import { candidateLabel, LedgerError, ledgerBase, scopedLedger, type LedgerCandi
 import { ledgerDenied } from './customer-ledger-write';
 
 type Props = {
-  label: string; value: string; candidates: LedgerCandidate[]; onChange: (value: string) => void; children?: ReactNode;
+  label: string; value: string; candidates: LedgerCandidate[]; onChange: (value: string) => void; onOpenChange?: (open: boolean) => void; loading?: boolean; failed?: boolean;
   organizationId?: string; componentCode?: string; stage?: components['schemas']['CustomerLedgerItemDto']['stage']; disabled?: boolean;
   onDenied: (cause: unknown) => void;
 };
@@ -17,7 +17,7 @@ export function CustomerEngineerSelect(props: Props) {
   return <EngineerSelectScope key={JSON.stringify([scope, props.organizationId, props.componentCode, props.stage])} {...props} scope={scope} />;
 }
 
-function EngineerSelectScope({ label, value, candidates, onChange, children, organizationId, componentCode, stage, disabled, onDenied, scope }: Props & { scope?: string }) {
+function EngineerSelectScope({ label, value, candidates, onChange, onOpenChange, loading: initialLoading, failed, organizationId, componentCode, stage, disabled, onDenied, scope }: Props & { scope?: string }) {
   const [query, setQuery] = useState<{ search: string; page: number }>();
   const [result, setResult] = useState<components['schemas']['CustomerLedgerCandidatesDto']>();
   const [loading, setLoading] = useState(false);
@@ -46,18 +46,26 @@ function EngineerSelectScope({ label, value, candidates, onChange, children, org
     return () => controller.abort();
   }, [query, organizationId, componentCode, stage, scope, revision, invalidated]);
   const items = invalidated ? [] : query ? result?.items ?? [] : candidates.slice(0, 20);
-  const matching = invalidated ? undefined : [...items, ...candidates].find(candidate => candidate.assignmentId === value);
+  const matching = invalidated ? undefined : [...items, ...candidates].find(candidate => candidate.userId === value);
   if (matching) selected.current = matching;
-  const preserved = selected.current?.assignmentId === value ? selected.current : undefined;
-  const options = preserved && !items.some(candidate => candidate.assignmentId === value) ? [preserved, ...items] : items;
-  return <div>
-    <Input.Search aria-label={`搜索${label}`} maxLength={200} disabled={disabled || invalidated} onSearch={search => setQuery({ search: search.trim(), page: 1 })} />
-    {loading ? <Spin size="small" aria-label="正在加载候选人员" /> : null}
+  const preserved = selected.current?.userId === value ? selected.current : undefined;
+  const total = invalidated ? 0 : query ? result?.total ?? 0 : candidates.length;
+  return <div className="customer-ledger-reference">
+    <Select aria-label={label} allowClear placeholder="搜索姓名或部门" virtual={false} style={{ width: '100%' }}
+      disabled={disabled || invalidated} loading={loading || initialLoading} value={value || undefined}
+      onOpenChange={open => { if (!open) setQuery(undefined); onOpenChange?.(open); }}
+      showSearch={{ filterOption: false, onSearch: input => setQuery({ search: input.slice(0, 200), page: 1 }) }}
+      options={items.map(candidate => ({ value: candidate.userId, label: candidateLabel(candidate) }))}
+      labelRender={() => preserved ? candidateLabel(preserved) : '姓名不可用'}
+      onChange={next => { selected.current = items.find(item => item.userId === next); onChange(next ?? ''); }}
+      notFoundContent={loading || initialLoading ? <Spin size="small" /> : failed ? '读取失败，请重新打开下拉框' : '无匹配工程师'}
+      popupRender={menu => <div className="customer-ledger-reference">{menu}
+        <div onMouseDown={event => event.preventDefault()}>
+          <Pagination hideOnSinglePage size="small" current={query?.page ?? 1} pageSize={20} total={total} showSizeChanger={false}
+            disabled={disabled || invalidated || loading || !!error} onChange={page => setQuery({ search: query?.search ?? '', page })} />
+        </div>
+      </div>} />
     <LedgerError cause={error} />
     {error ? <Button disabled={disabled || loading} onClick={() => setRevision(current => current + 1)}>重试候选人员</Button> : null}
-    <select aria-label={label} value={value} disabled={disabled || invalidated || loading || !!error} onChange={event => onChange(event.target.value)}>
-      {children}{options.map(candidate => <option key={candidate.assignmentId} value={candidate.assignmentId}>{candidateLabel(candidate)}</option>)}
-    </select>
-    <Pagination size="small" current={query?.page ?? 1} pageSize={20} total={invalidated ? 0 : query ? result?.total ?? 0 : candidates.length} showSizeChanger={false} disabled={disabled || invalidated || loading || !!error} onChange={page => setQuery({ search: query?.search ?? '', page })} />
   </div>;
 }

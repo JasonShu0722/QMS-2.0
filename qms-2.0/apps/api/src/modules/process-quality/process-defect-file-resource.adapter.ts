@@ -18,7 +18,9 @@ export class ProcessDefectFileResourceAdapter implements FileResourceAccessAdapt
 
   recordChange(tx: Prisma.TransactionClient, change: FileResourceChange) {
     const { resource, organizationId, actorUserId, action, traceId } = change;
-    return recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId, resourceId: resource.resourceId, traceId }, [action === 'added' ? 'attachmentAdded' : 'attachmentRemoved']);
+    const field = action === 'added' ? 'attachmentAdded' : 'attachmentRemoved';
+    return recordProcessDefectUpdate(this.audit, tx, { organizationId, actorUserId, resourceId: resource.resourceId, traceId }, [field],
+      change.file ? { file: change.file, analysisNumbers: [], lines: [{ field, text: (action === 'added' ? '新增' : '删除') + '附件 1 个' }] } : undefined);
   }
 
   async authorizeAndLock(tx: Prisma.TransactionClient, actor: FileActor, resource: FileResourceRef, action: FileResourceAction): Promise<FileResourceGrant> {

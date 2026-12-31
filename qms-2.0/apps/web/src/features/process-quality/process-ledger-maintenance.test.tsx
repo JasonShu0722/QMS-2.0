@@ -20,7 +20,7 @@ const record = {
   evidence: [{ id: 'evidence-one' }],
   analysisProgress: '待确认', dispositionPlan: null, dispositionProgress: '已送产线', dispositionCompletedAt: null,
   materials: [
-    { id: 'material-one', position: 0, materialCode: 'MAT-1', materialBatch: 'B1', supplierProfileId: 'profile', sqeUserId: 'user', verification: 'NOT_MATERIAL', verificationNotes: '原说明' },
+    { id: 'material-one', position: 0, materialCode: 'MAT-1', materialBatch: 'B1', supplierProfileId: 'profile', sqeUserId: 'user', sqeName: '张三', verification: 'NOT_MATERIAL', verificationNotes: '原说明' },
     { id: 'material-two', position: 1, materialCode: 'MAT-2', sqeUserId: 'other', verification: 'UNREVIEWED' },
     { id: 'material-three', position: 2, materialCode: 'MAT-3', sqeUserId: 'user', verification: 'UNREVIEWED' },
   ] satisfies Partial<Defect['materials'][number]>[],
@@ -124,10 +124,14 @@ it('shows detail facts in board order and displays supplier name with its code o
   const title = await screen.findByText('不良品详情', { selector: '.ant-drawer-title' });
   const detail = within(title.closest<HTMLElement>('[role="dialog"]')!);
   const supplier = await detail.findByText('联创电子（2000428）');
-  expect(supplier.closest('tr')).not.toHaveTextContent('原说明');
+  const card = supplier.closest('details')!;
+  expect(card.open).toBe(false);
+  expect(card).toHaveTextContent('原说明');
+  expect(detail.getByText('责任 SQE 张三')).toBeVisible();
   expect(detail.queryByRole('columnheader', { name: '操作' })).not.toBeInTheDocument();
   expect(detail.getByText('失效物料')).toBeInTheDocument();
-  const facts = [detail.getByText('登记人'), detail.getByText('分析进展'), supplier, detail.getByText('责任类别'), detail.getByText('处置方案'), detail.getByText('台账状态'), detail.getByText('evidence-one'), detail.getByText('已关联问题'), detail.getByText('更新记录')];
+  const evidence = await detail.findByText('evidence-one');
+  const facts = [detail.getByText('登记人'), detail.getByText('分析进展'), supplier, detail.getByText('责任类别'), detail.getByText('处置方案'), detail.getByText('台账状态'), evidence, detail.getByText('已关联问题'), detail.getByText('更新记录')];
   for (const [index, fact] of facts.slice(1).entries()) {
     expect(facts[index].compareDocumentPosition(fact) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }
@@ -297,14 +301,15 @@ it('keeps saved detail visible and retries after a transient linked-issues refre
   };
   mount();
   fireEvent.click(await screen.findByText(record.description, { selector: '.process-quality-detail-link' }));
-  const detail = within(await screen.findByRole('dialog', { name: '不良品详情' }));
+  const title = await screen.findByText('不良品详情', { selector: '.ant-drawer-title' });
+  const detail = within(title.closest<HTMLElement>('[role="dialog"]')!);
   const dialog = await openBoard('分析进度维护', detail);
   fireEvent.change(dialog.getByLabelText('分析进度'), { target: { value: '复测完成' } });
   await save(dialog);
   expect(await detail.findByText('复测完成')).toBeVisible();
-  fireEvent.click(await detail.findByRole('button', { name: '重试' }));
+  fireEvent.click(await detail.findByLabelText('重试', { selector: 'button' }));
   await waitFor(() => expect(linkedReads).toBe(3));
-  expect(detail.queryByRole('button', { name: '重试' })).not.toBeInTheDocument();
+  expect(detail.queryByLabelText('重试', { selector: 'button' })).not.toBeInTheDocument();
 });
 
 async function fillSharedMaterial(dialog: ReturnType<typeof within>, batch: string) {
@@ -362,7 +367,7 @@ it.each([true, false])('keeps a supplier conflict when the legacy mapping is vis
     values: { materialCode: 'MAT-1', materialBatch: 'B1', supplierProfileId: mapped ? 'other-profile' : 'profile' }, sqes: [],
   }, suppliers);
   expect(conflicts[0]?.candidates[0]?.differences).toEqual([{
-    field: 'supplierProfileId', label: '供应商名称', before: mapped ? '联创电子（2000428）' : '供应商名称不可用', after: mapped ? '新供应商（2000429）' : '档案 profile',
+    field: 'supplierProfileId', label: '供应商名称', before: mapped ? '联创电子（2000428）' : '供应商名称不可用', after: mapped ? '新供应商（2000429）' : '供应商名称不可用',
   }]);
 });
 
@@ -452,4 +457,49 @@ it('only reopens defects with a changed status and retains the draft on a versio
   expect(payload()).toEqual({ organizationId, board: 'CLOSURE', sources: [{ defectId: record.id, expectedVersion: record.version, fields: { status: 'FOLLOWING', reason: '补充跟进' } }] });
   await dialog.findByText('台账版本已更新。请保留所需输入，关闭后刷新并重新选择台账。');
   expect(dialog.getByLabelText('恢复原因')).toHaveValue('补充跟进');
+});
+
+it('confirms only the linked material and preserves edits on return', async () => {
+  const current = { ...record, analysisReferences: [{ materialId: 'material-one', id: 'a', number: 'FA-22' }, { materialId: 'material-two', id: 'b', number: 'FA-23' }] };
+  render(<ProcessDefectBoardDialog board="RESPONSIBILITY" materialEntry records={[current as unknown as Defect]} materialId="material-one"
+    organizationId={organizationId} userId="user" suppliers={[supplierReference]} canReadSuppliers onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} />);
+  const editor = within(screen.getByText('失效物料维护', { selector: '.ant-modal-title' }).closest<HTMLElement>('[role="dialog"]')!);
+  const button = (text: string) => editor.getByText(text, { selector: 'button span' }).closest('button')!;
+  fireEvent.change(editor.getByLabelText('物料批次 1'), { target: { value: 'B2' } });
+  fireEvent.click(button('保存维护'));
+  expect(await editor.findByText(/FA-22/)).toBeInTheDocument();
+  expect(editor.queryByText(/FA-23/)).not.toBeInTheDocument();
+  expect(editor.getByText(/将重新复核/)).toBeInTheDocument();
+  fireEvent.click(button('返回修改'));
+  expect(editor.getByLabelText('物料批次 1')).toHaveValue('B2');
+  fireEvent.click(button('保存维护'));
+  fireEvent.click(button('确认同步'));
+  await waitFor(() => expect(payload()).toMatchObject({ confirmMaterialSync: true, sources: [{ fields: { materials: [{ id: 'material-one', materialBatch: 'B2' }] } }] }));
+});
+
+it('confirms an existing batch material without visible analysis references using the preflight versions', async () => {
+  const read = vi.fn(async (id: string) => id === record.id ? { ...record, version: 6 } : { ...other, version: 8 });
+  readBatchDetail = read;
+  const dialog = mountSharedMaterialDialog([record, other]);
+  let attempts = 0;
+  writeMaintenance = async () => {
+    if (!attempts++) throw new ApiError({ code: 'MATERIAL_SYNC_CONFIRM_REQUIRED', message: '' }, 409);
+    return { items: [] };
+  };
+  await fillSharedMaterial(dialog, 'B2');
+  fireEvent.click(dialog.getByText('保存维护', { selector: 'button span' }));
+  const conflict = within(await dialog.findByLabelText('物料冲突确认'));
+  fireEvent.click(conflict.getByLabelText('覆盖', { selector: 'input' }));
+  fireEvent.click(dialog.getByText('确认保存', { selector: 'button span' }));
+  const sync = within(await dialog.findByLabelText('同步物料解析'));
+  expect(sync.getByText('B1')).toBeVisible();
+  expect(sync.getByText('B2')).toBeVisible();
+  const first = payload();
+  expect(first.sources).toMatchObject([{ defectId: record.id, expectedVersion: 6, fields: { materials: [{ id: 'material-one', materialBatch: 'B2' }] } },
+    { defectId: other.id, expectedVersion: 8, fields: { materials: [{ materialCode: 'MAT-1', materialBatch: 'B2' }] } }]);
+  fireEvent.click(await dialog.findByText('确认同步', { selector: 'button span' }));
+  await waitFor(() => expect(attempts).toBe(2));
+  const calls = vi.mocked(apiRequest).mock.calls.filter(([path]) => path === maintenance);
+  expect(JSON.parse(String(calls[1][1]?.body))).toEqual({ ...first, confirmMaterialSync: true });
+  expect(read).toHaveBeenCalledTimes(2);
 });

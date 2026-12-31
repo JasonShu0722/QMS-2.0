@@ -27,6 +27,17 @@ beforeEach(() => {
 function mount(active = true, onDenied = vi.fn(), projectContext?: { code: string; product_code: string }) {
   return render(<MemoryRouter><LanguageProvider><UnsavedChangesProvider><NewProductEightDPanel projectId="project" organizationId={org} projectContext={projectContext} active={active} onDenied={onDenied} /></UnsavedChangesProvider></LanguageProvider></MemoryRouter>);
 }
+it('shows a readable fallback when the project context and source description are missing', async () => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => path.includes('/defect-selections')
+    ? [{ ...selection, source_snapshot: {} }] : read(path, init));
+  mount();
+  const checkbox = await screen.findByRole('checkbox', { name: '选择新品来源 来源描述未记录' });
+  expect(checkbox).toHaveAttribute('data-source-id', selection.id);
+  fireEvent.click(screen.getByRole('button', { name: '纳入过程事实' }));
+  await waitFor(() => expect(screen.getByText(/当前项目.*未记录/)).toBeVisible());
+});
+
 it('opens supplier copy for an immutable selection with copy-only access without enabling new-product issue', async () => {
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => {
@@ -38,7 +49,7 @@ it('opens supplier copy for an immutable selection with copy-only access without
   mount();
   const copy = await screen.findByRole('button', { name: '复制为供应商草稿' });
   expect(copy).toBeDisabled();
-  fireEvent.click(await screen.findByLabelText('选择新品来源 selection-id'));
+  fireEvent.click(await screen.findByLabelText('选择新品来源 新品同源事实'));
   await waitFor(() => expect(copy).toBeEnabled());
   fireEvent.click(copy);
   await waitFor(() => expect(screen.getByRole('dialog', { name: '受控复制为供应商草稿' })).toBeVisible());
@@ -67,7 +78,7 @@ it('shows project and component clues separately from mapping eligibility, with 
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('/defects?') && new URL(path, 'https://qms.invalid').searchParams.get('productCode') === 'COMP-042')).toBe(true));
 });
 it('uses immutable selection id/version rather than its process defect identity to preview a new formal 8D', async () => {
-  mount(); fireEvent.click(await screen.findByRole('checkbox', { name: '选择新品来源 selection-id' }));
+  mount(); fireEvent.click(await screen.findByRole('checkbox', { name: '选择新品来源 新品同源事实' }));
   fireEvent.click(screen.getByRole('button', { name: '发起新品8D' }));
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/new-product-quality/eight-d/sources/preview', expect.objectContaining({ body: JSON.stringify({ organizationId: org, sources: [{ sourceId: 'selection-id', expectedVersion: 7 }] }) })));
   expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.includes('/sources/preview')).map(([, init]) => init?.body).join()).not.toContain('process-defect-id');
@@ -85,7 +96,7 @@ it('retains archived project selections as read-only history', async () => {
 });
 it('clears selected private facts and propagates access loss', async () => {
   const onDenied = vi.fn(); const read = vi.mocked(apiRequest).getMockImplementation()!;
-  mount(true, onDenied); fireEvent.click(await screen.findByRole('checkbox', { name: '选择新品来源 selection-id' }));
+  mount(true, onDenied); fireEvent.click(await screen.findByRole('checkbox', { name: '选择新品来源 新品同源事实' }));
   vi.mocked(apiRequest).mockImplementation(async (path, init) => { if (path.includes('/defect-selections')) throw new ApiError({ code: 'FEATURE_PERMISSION_DENIED', message: '' }, 403); return read(path, init); });
   fireEvent.click(screen.getByRole('button', { name: '刷新新品来源' }));
   await waitFor(() => expect(onDenied).toHaveBeenCalled());
@@ -96,10 +107,10 @@ it('paginates immutable selections while retaining the selected source IDs', asy
   const rows = Array.from({ length: 21 }, (_, index) => ({ ...selection, id: `selection-${index}`, source_snapshot: { description: `来源 ${index}` } }));
   const read = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init) => path.includes('/defect-selections') ? rows : path.includes('/sources/preview') ? ['selection-0', 'selection-20'].map(sourceId => ({ sourceId, relatedProblems: [], hasHiddenRelations: false, relatedSetToken: sourceId })) : read(path, init));
-  mount(); fireEvent.click(await screen.findByLabelText('选择新品来源 selection-0'));
-  expect(screen.queryByLabelText('选择新品来源 selection-20')).not.toBeInTheDocument();
+  mount(); fireEvent.click(await screen.findByLabelText('选择新品来源 来源 0'));
+  expect(screen.queryByLabelText('选择新品来源 来源 20')).not.toBeInTheDocument();
   fireEvent.click(screen.getByTitle('2'));
-  fireEvent.click(await screen.findByLabelText('选择新品来源 selection-20'));
+  fireEvent.click(await screen.findByLabelText('选择新品来源 来源 20'));
   fireEvent.click(screen.getByText('发起新品8D', { selector: 'button span' }));
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/new-product-quality/eight-d/sources/preview', expect.objectContaining({ body: JSON.stringify({ organizationId: org, sources: [{ sourceId: 'selection-0', expectedVersion: 7 }, { sourceId: 'selection-20', expectedVersion: 7 }] }) })));
 });

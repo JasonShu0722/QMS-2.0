@@ -39,8 +39,8 @@ describe('incoming formal issue', () => {
     await db.user.update({ where: { id: outsider.actor.id }, data: { mustChangePassword: true } });
     expect((await http(sqe.cookie, 'get', professionals).expect(200)).body).toMatchObject({ total: 0, items: [] });
     await http(sqe.cookie, 'put', configuration, settings).expect(409);
-    await db.user.update({ where: { id: outsider.actor.id }, data: { mustChangePassword: false } });
-    expect((await http(sqe.cookie, 'get', professionals).expect(200)).body).toMatchObject({ total: 1, items: [{ userId: outsider.actor.id }] });
+    await db.user.update({ where: { id: outsider.actor.id }, data: { mustChangePassword: false, fullName: null } });
+    expect((await http(sqe.cookie, 'get', professionals).expect(200)).body).toMatchObject({ total: 1, items: [{ userId: outsider.actor.id, name: '姓名未记录' }] });
     expect((await http(sqe.cookie, 'put', configuration, settings).expect(200)).body).toMatchObject({ professionalUserId: outsider.actor.id, version: 1 });
   }, 90_000);
 
@@ -70,7 +70,17 @@ describe('incoming formal issue', () => {
     await http(sqe.cookie, 'get', `${findExact(profile.businessCode)}&search=Similar`).expect(400);
     expect((await http(fixture.vendor.cookie, 'get', findExact(profile.businessCode)).expect(403)).body.code).toBe('ORGANIZATION_SCOPE_DENIED');
     const candidates = (await http(sqe.cookie, 'get', `supplier-incoming/reference-options?kind=sqes&selectedId=${sqe.actor.id}`).expect(200)).body;
-    expect(candidates.items).toMatchObject([{ id: sqe.actor.id }]);
+    const sqeInfo = await db.user.findUniqueOrThrow({ where: { id: sqe.actor.id } });
+    expect(candidates.items).toEqual([{ id: sqe.actor.id, label: (sqeInfo.fullName?.trim() || '姓名未填写') + ' / Section' }]);
+    const configureSqe = (version: number, positionId: string) => db.$executeRaw`INSERT INTO problem_workflow_configuration_revisions
+      (organization_id, scope, version, stages, updated_by_id) VALUES (${fixture.f.org.id}::uuid, 'BUSINESS_PEOPLE', ${version},
+      ${JSON.stringify({ SQE: [positionId] })}::jsonb, ${sqe.actor.id}::uuid)`;
+    await configureSqe(1, fixture.f.manager.position.id);
+    const selected = 'supplier-incoming/reference-options?kind=sqes&selectedId=' + sqe.actor.id;
+    expect((await http(sqe.cookie, 'get', selected).expect(200)).body).toEqual({ items: [], total: 0 });
+    await http(sqe.cookie, 'post', 'supplier-incoming/defects', { materialCode: 'IQ-TEST', responsibleSqeId: sqe.actor.id }).expect(409);
+    await configureSqe(2, fixture.f.owner.position.id);
+    expect((await http(sqe.cookie, 'get', selected).expect(200)).body).toEqual(candidates);
     await http(fixture.vendor.cookie, 'get', 'supplier-incoming/reference-options?kind=profiles').expect(403);
     await http(sqe.cookie, 'put', 'supplier-incoming/issue-configuration', {
       expectedVersion: 0, enabled: true, professionalUserId: outsider.actor.id,

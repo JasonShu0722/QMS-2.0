@@ -3,6 +3,7 @@ import { Alert, Button, Checkbox, Pagination, Radio, Space, Spin } from 'antd';
 import type { components } from '@qms/contracts';
 import { EightDField } from './EightDDocumentEditor';
 import { aborted, useEightDText, type EightDRead } from './eight-d';
+import { useEightDStatus } from '../internal-eight-d/eight-d-status';
 import styles from './eight-d.module.css';
 
 type Defect = components['schemas']['ProcessDefectDto'];
@@ -12,6 +13,7 @@ type Preview = components['schemas']['ProcessEightDSourcePreviewDto'];
 type Confirmation = components['schemas']['ProcessEightDSourceConfirmationDto'];
 export function EightDSourcePicker({ report, read, disabled, onChange }: { report: components['schemas']['ProcessEightDReportDto']; read: EightDRead; disabled: boolean; onChange: (value?: SourceChange) => void }) {
   const text = useEightDText();
+  const statusOf = useEightDStatus();
   const [keyword, setKeyword] = useState('');
   const [search, setSearch] = useState('');
   const [searchAttempt, setSearchAttempt] = useState(0);
@@ -114,7 +116,7 @@ export function EightDSourcePicker({ report, read, disabled, onChange }: { repor
     <div role="group" aria-labelledby={currentSourcesLabel} className={styles.modal}>
       <h4 id={currentSourcesLabel}>{text('当前来源 / 主来源', 'Current / primary sources')}</h4>
       {report.sources.map(source => {
-        const label = [String(source.snapshot.description ?? source.defectId), source.snapshot.traceCode].filter(Boolean).join(' · ');
+        const label = [String(source.snapshot.description ?? '').trim() || text('来源描述未记录', 'Source description unavailable'), source.snapshot.traceCode].filter(Boolean).join(' · ');
         return <Space wrap key={source.defectId}><Checkbox disabled={locked || closed} checked={!removed.includes(source.defectId)} onChange={event => { invalidated(); setRemoved(previous => event.target.checked ? previous.filter(id => id !== source.defectId) : [...previous, source.defectId]); }}>{label}</Checkbox><Radio aria-label={`${text('主来源', 'Primary source')} ${label}`} disabled={locked || closed || removed.includes(source.defectId)} checked={primary === source.defectId} onChange={() => { invalidated(); setPrimary(source.defectId); }}>{text('主来源', 'Primary source')}</Radio></Space>;
       })}
     </div>
@@ -122,7 +124,7 @@ export function EightDSourcePicker({ report, read, disabled, onChange }: { repor
     <Button disabled={disabled || checking || !remaining.length && !selected.length} loading={checking} onClick={() => void check()}>{text('预览并核对来源关联', 'Preview source relationships')}</Button>
     {error && <Alert type="error" title={error} />}
     {preview && <details><summary>{previewSummary}</summary>{preview.map(item => <div key={item.defectId} className={styles.row}><p>{text('来源关联核对', 'Source relationship check')} · {selected.find(source => source.id === item.defectId)?.description}</p>
-      {item.relatedProblems.map(related => <p key={related.problemId}>{related.reportNumber} · {related.title} · {related.status}</p>)}
+      {item.relatedProblems.map(related => <p key={related.problemId}>{related.reportNumber} · {related.title} · {statusOf(related.status).label}</p>)}
       {item.hasHiddenRelations && <Alert type="warning" title={text('另有不可见关联，请核对复发结论。', 'Additional restricted relationships exist. Review the recurrence decision.')} />}
       {(item.relatedProblems.length > 0 || item.hasHiddenRelations) ? <><EightDField label={text('复发关联结论', 'Recurrence conclusion')}><select disabled={disabled} value={confirmations[item.defectId]?.recurrence ?? ''} onChange={event => {
         const recurrence = event.target.value as Confirmation['recurrence'];

@@ -70,7 +70,7 @@ it('starts the real material-free ledger with selection instead of an empty expa
   expect(screen.getByText('已选择 1 条来源')).toBeVisible();
 });
 
-it('opens the material detail table from a mixed ledger without an expansion column', async () => {
+it('opens the material detail card from a mixed ledger without an expansion column', async () => {
   const material: components['schemas']['ProcessDefectMaterialDto'] = { id: '55555555-5555-4555-8555-555555555555', organizationId, defectId: section.id, position: 0, materialName: '真实明细物料', materialBatch: 'BATCH-DETAIL', verification: 'UNREVIEWED', verificationNotes: null, verifiedById: null, verifiedAt: null, verificationHistory: [] };
   const withMaterial: components['schemas']['ProcessDefectDto'] = { ...defect, id: section.id, description: '含物料不良', materials: [material] };
   vi.mocked(apiRequest).mockImplementation(async path => {
@@ -87,12 +87,13 @@ it('opens the material detail table from a mixed ledger without an expansion col
   expect(screen.queryByText(material.materialName!)).not.toBeInTheDocument();
   fireEvent.click(within(materialRow).getByRole('button', { name: '查看详情' }));
   const materialName = await screen.findByText(material.materialName!);
+  const details = materialName.closest('details')!;
+  expect(details.open).toBe(false);
+  fireEvent.click(details.querySelector('summary')!);
   expect(materialName).toBeVisible();
   expect(screen.getByText(material.materialBatch!)).toBeVisible();
-  const details = materialName.closest('table')!;
-  expect(within(details).getByRole('columnheader', { name: '物料名称' })).toBeInTheDocument();
-  expect(within(details).getByRole('columnheader', { name: '复核状态' })).toBeInTheDocument();
-  expect(within(details).getByText('未复核')).toBeVisible();
+  expect(within(details).getByText('物料名称')).toBeVisible();
+  expect(within(details.parentElement!).getByText('复核状态 未复核')).toBeVisible();
 });
 
 it('resets real server pagination on page-size changes without discarding selected source versions', async () => {
@@ -365,7 +366,7 @@ async function fillIssue(drawer = issueDrawer()) {
   fireEvent.click(drawer.getByLabelText('非复发'));
   await selectOption('风险等级', '高', drawer);
   await selectOption('责任科室', '制造科', drawer);
-  await selectOption('负责人', '真实负责人 / 制造科（owner）', drawer);
+  await selectOption('负责人', '真实负责人 / 制造科', drawer);
 }
 
 it('previews visible and hidden relations without defaulting recurrence; posts server-bound 8D with exact token', async () => {
@@ -377,7 +378,7 @@ it('previews visible and hidden relations without defaulting recurrence; posts s
   fireEvent.click(screen.getByRole('radio', { name: '非复发' }));
   await selectOption('风险等级', '高');
   await selectOption('责任科室', '制造科');
-  await selectOption('负责人', '真实负责人 / 制造科（owner）');
+  await selectOption('负责人', '真实负责人 / 制造科');
   fireEvent.change(screen.getByLabelText('分析/对策期限'), { target: { value: '2026-11-10' } });
   fireEvent.change(screen.getByLabelText('关闭计划'), { target: { value: '2026-11-20' } });
   fireEvent.click(screen.getByText('确认发起8D'));
@@ -640,10 +641,10 @@ it('keeps owner search keyboard-editable while loading and blocks issuing with s
   await waitFor(() => expect(searching).toBe(true));
   expect(input).toBeEnabled();
   expect(input).toHaveFocus();
-  expect(screen.queryByText('真实负责人 / 制造科（owner）', { selector: '.ant-select-item-option-content' })).not.toBeInTheDocument();
+  expect(screen.queryByText('真实负责人 / 制造科', { selector: '.ant-select-item-option-content' })).not.toBeInTheDocument();
   expect(drawer.getByText('确认发起8D').closest('button')).toBeDisabled();
   await act(async () => { resolve({ departments: [section], users: [owner], departmentTotal: 1, userTotal: 1, page: 1, pageSize: 100 }); });
-  await screen.findByText('真实负责人 / 制造科（owner）', { selector: '.ant-select-item-option-content' });
+  await screen.findByText('真实负责人 / 制造科', { selector: '.ant-select-item-option-content' });
 });
 
 it('keeps a selected owner identifiable and usable after candidate pagination', async () => {
@@ -657,7 +658,7 @@ it('keeps a selected owner identifiable and usable after candidate pagination', 
   await openIssue(); await fillIssue();
   fireEvent.click(screen.getByLabelText('负责人候选分页').querySelector('[title="2"]')!);
   await screen.findByText('确认发起8D');
-  await waitFor(() => expect(screen.getByLabelText('负责人').closest('.ant-select')).toHaveTextContent('真实负责人 / 制造科（owner）'));
+  await waitFor(() => expect(screen.getByLabelText('负责人').closest('.ant-select')).toHaveTextContent('真实负责人 / 制造科'));
   fireEvent.click(screen.getByText('确认发起8D'));
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path, init]) => path.endsWith('/eight-d') && init?.method === 'POST')).toBe(true));
 });
@@ -667,7 +668,7 @@ it('retires owner selections on a batched session A to B to A transition', async
   const originalScope = useWorkTabsStore.getState().sessionScope;
   act(() => { useWorkTabsStore.getState().bindSession('other'); if (originalScope) useWorkTabsStore.getState().bindSession(originalScope); else useWorkTabsStore.getState().reset(); });
   expect(screen.getByLabelText('负责人')).toBeDisabled();
-  expect(screen.getByLabelText('负责人').closest('.ant-select')).not.toHaveTextContent('真实负责人 / 制造科（owner）');
+  expect(screen.getByLabelText('负责人').closest('.ant-select')).not.toHaveTextContent('真实负责人 / 制造科');
   expect(screen.getByText('确认发起8D').closest('button')).toBeDisabled();
 });
 

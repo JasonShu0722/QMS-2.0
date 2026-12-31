@@ -13,7 +13,6 @@ const MANAGE = 'workflow:manage';
 const READ = 'process-quality:defects:read';
 const WRITE = 'process-quality:defects:write';
 const CLOSE = 'process-quality:defects:close';
-const REVIEW = 'process-quality:materials:review';
 const ACTION = 'PROCESS_LEDGER_WORKFLOW_CONFIGURATION_UPDATED';
 
 type BoardPositions = Partial<Record<ProcessLedgerBoard, string[]>>;
@@ -72,7 +71,8 @@ export class ProcessLedgerWorkflowConfigurationService {
       const granted = await assertAdminAccess(tx, actor, organizationId, READ);
       const requested = PROCESS_LEDGER_CONFIGURATION_BOARDS.filter(board => granted.includes(boardPermission(board)));
       const boards: ProcessLedgerWorkflowCapabilitiesDto['boards'] = await this.allowedBoards(tx, actor, organizationId, requested);
-      if (granted.includes(REVIEW)) boards.push('MATERIAL_REVIEW');
+      // Review is additionally restricted to the designated SQE of each material.
+      boards.push('MATERIAL_REVIEW');
       return { boards };
     });
   }

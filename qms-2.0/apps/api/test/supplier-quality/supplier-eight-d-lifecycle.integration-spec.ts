@@ -103,17 +103,23 @@ describe('supplier 8D actual domain lifecycle / HTTP / PostgreSQL', () => {
     document.standardization = [{ ...document.standardization[0]!, status: 'COMPLETED', fileIds: [file.id] }];
     const saved = (await f.http(person.cookie, 'put', path, { ...f.version(current), document }).expect(200)).body;
     expect(saved).toMatchObject({ submissionIssues: [] });
+    const history = async () => (await f.http(person.cookie, 'get', path + '/flow-records').expect(200)).body;
+    const savedHistory = await history();
+    expect(savedHistory).toContainEqual(expect.objectContaining({ content: '保存 8D 报告', person: '供应商',
+      attachments: [{ added: true, name: 'D7 evidence.pdf', fileId: file.id, resourceType: 'supplier-quality' }] }));
     const shared = { ...document, horizontalDeployment: [{ id: 'rollout', completed: false, fileIds: [file.id] }] };
     await f.http(person.cookie, 'put', path, { ...f.version(saved), document: shared }).expect(400).expect(({ body }) => {
       expect(body).toMatchObject({ code: 'SUPPLIER_EIGHT_D_DOCUMENT_INVALID', fields: {
         'horizontalDeployment[0].fileIds': expect.any(Array), 'standardization[0].fileIds': expect.any(Array),
       } });
     });
+    expect(await history()).toEqual(savedHistory);
     await f.http(f.otherVendor.cookie, 'post', `files/${file.id}/delete`, { expectedVersion: file.version }).expect(404);
     await f.http(person.cookie, 'post', `files/${file.id}/delete`, { expectedVersion: file.version }).expect(409).expect(({ body }) => {
       expect(body).toMatchObject({ code: 'FILE_REQUIRED_EVIDENCE', fields: { 'standardization[0].fileIds': expect.any(Array) } });
     });
     await f.db.fileObject.update({ where: { id: file.id }, data: { status: 'QUARANTINED', scanStatus: 'PENDING' } });
+    expect(await history()).toContainEqual(expect.objectContaining({ attachments: [{ added: true, name: 'D7 evidence.pdf' }] }));
     const issues = [{ path: 'standardization[0].fileIds', message: '已完成的项目须关联本行通过安全扫描的附件' }];
     const updated = await f.http(person.cookie, 'get', path).expect(200);
     expect(updated.body).toMatchObject({ contentVersion: saved.contentVersion, submissionIssues: issues });
@@ -366,6 +372,12 @@ describe('supplier 8D actual domain lifecycle / HTTP / PostgreSQL', () => {
     let supplemented = (await f.http(f.sqe.cookie, 'put', f.prefix, { ...f.version(closed), document }).expect(200)).body;
     document.closureSummary = 'Current local manager supplement';
     supplemented = (await f.http(f.manager.cookie, 'put', f.prefix, { ...f.version(supplemented), document }).expect(200)).body;
+    const internalHistory = (await f.http(f.sqe.cookie, 'get', f.prefix + '/flow-records').expect(200)).body;
+    expect(internalHistory).toContainEqual(expect.objectContaining({ details: expect.arrayContaining([
+      '关闭总结：Internal post-close supplemental evidence → Current local manager supplement',
+    ]) }));
+    const publicHistory = (await f.http(f.vendor.cookie, 'get', f.portal + '/flow-records').expect(200)).body;
+    expect(JSON.stringify(publicHistory)).not.toMatch(/Internal post-close|Current local manager/);
     expect(supplemented).toMatchObject({ closedAt: closed.closedAt, approvedRevisionId: closed.approvedRevisionId, severity: closed.severity, status: 'CLOSED', instanceVersion: closed.instanceVersion });
     const [after] = await f.db.$queryRaw<{ snapshot: unknown }[]>`SELECT approved_snapshot AS snapshot FROM supplier_eight_d_controls WHERE supplier_problem_id = ${f.draft.id}::uuid`;
     expect(after.snapshot).toEqual(before.snapshot);

@@ -1,9 +1,9 @@
 import type { components } from '@qms/contracts';
-import { Alert, Button, Checkbox, Form, Input, Radio, Select, Space } from 'antd';
+import { Button, Checkbox, Form, Input, Radio, Space } from 'antd';
 import { useEffect, useId, useRef, useState } from 'react';
-import { apiRequest } from '../../api/client';
+import { BusinessPersonSelect } from '../../ui/BusinessPersonSelect';
+import { initialPcba, ProcessPcbaWarning } from './ProcessPcba';
 import { FailureMaterialRow } from '../../ui/FailureMaterialRow';
-import { personLabel } from '../../ui/personLabel';
 import { ProcessMaterialEntry } from './ProcessMaterialEntry';
 import { verificationLabels, type Defect } from './process-ledger';
 
@@ -11,11 +11,11 @@ type Fields = components['schemas']['BulkMaintainProcessDefectsDto']['sources'][
 type Material = NonNullable<Fields['materials']>[number];
 type Review = NonNullable<Fields['reviews']>[number];
 type MaterialView = Defect['materials'][number];
-type SqePage = components['schemas']['ProcessMaterialSqePageDto'];
 export type Supplier = components['schemas']['SupplierProfileDto'];
 export type MaterialDrafts = Record<string, Pick<Fields, 'materials' | 'reviews' | 'removedMaterialIds'>>;
-const comparedFields = {
-  materialCode: '物料编码', materialName: '物料名称', supplierProfileId: '供应商名称', manufacturer: '原厂', materialBatch: '物料批次', sqeUserId: '责任 SQE', notes: '物料说明',
+export const comparedFields = {
+  materialCode: '物料编码', materialName: '物料名称', supplierProfileId: '供应商名称', manufacturer: '原厂', materialBatch: '物料批次', sqeUserId: '责任 SQE', notes: '补充信息',
+  failureLocation: '失效位号', failureQuantity: '失效数量', pcbaNumber: 'PCBA 编号', pcbaConfirmed: 'PCBA 核对',
 } as const satisfies Partial<Record<keyof Material, string>>;
 type ComparedField = keyof typeof comparedFields;
 type MaterialDifference = { field: ComparedField; label: string; before: string; after: string };
@@ -24,22 +24,27 @@ export type MaterialConflict = {
   label: string;
   candidates: { id: string; label: string; patch: Material; differences: MaterialDifference[] }[];
 };
-export type SharedMaterialDraft = { values: Material; sqes: SqePage['items'] };
+type Sqes = Pick<components['schemas']['BusinessPersonDto'], 'userId' | 'name'>[];
+export type SharedMaterialDraft = { values: Material; sqes: Sqes; checked?: Record<string, string> };
 type Line = { key: string; defectId: string; original?: MaterialView; material?: Material; review?: Partial<Review> };
 const sharedKey = 'shared-material';
 const reviewOptions = Object.entries(verificationLabels).filter(([value]) => value !== 'UNREVIEWED').map(([value, label]) => ({ value, label }));
 
 function changedMaterial(material?: Material, original?: MaterialView): Material | undefined {
   const patch: Material = Object.fromEntries(Object.entries(material ?? {}).flatMap(([field, raw]) => {
-    const value = raw?.trim() || null;
+    if (raw === undefined) return [];
+    const value = typeof raw === 'string' ? raw.trim() || null : raw;
+    if (field === 'pcbaConfirmed' && value && material?.pcbaNumber !== original?.pcbaNumber) return [[field, true]];
+    if (field === 'pcbaConfirmed' && !value && !original?.pcbaConfirmed) return [];
     const before = original?.[field as keyof Material];
+    if (field === 'pcbaNumber' && value === null && !original) return [[field, value]];
     return value === (field === 'manufacturer' ? before : before ?? null) ? [] : [[field, value]];
   }));
   return Object.keys(patch).length ? { ...patch, id: original?.id } : undefined;
 }
 
 function incompleteMaterial(value?: Material) {
-  return !value?.materialCode?.trim();
+  return !value?.materialCode?.trim() || value.failureQuantity !== undefined && (!Number.isInteger(value.failureQuantity) || value.failureQuantity < 1 || value.failureQuantity > 2147483647);
 }
 
 function recordLabel(record: Defect) {
@@ -50,7 +55,11 @@ function materialLabel(material: MaterialView, index?: number) {
   return [material.materialCode, material.materialName, material.materialBatch].filter(Boolean).join(' / ') || (index === undefined ? '物料明细' : `物料明细 ${index + 1}`);
 }
 
-export function planSharedMaterials(records: Defect[], { values: material, sqes }: SharedMaterialDraft, suppliers: Supplier[]) {
+function pcbaContext(record: Defect, value?: string | null) {
+  return JSON.stringify([record.operationSector, record.traceCode, value?.trim()]);
+}
+
+export function planSharedMaterials(records: Defect[], { values: material, sqes, checked }: SharedMaterialDraft, suppliers: Supplier[]) {
   const drafts: MaterialDrafts = {};
   const conflicts: MaterialConflict[] = [];
   const supplierProfileId = (item: Material | MaterialView) => item.supplierProfileId ?? (item.supplierOrganizationId
@@ -61,15 +70,15 @@ export function planSharedMaterials(records: Defect[], { values: material, sqes 
       const id = supplierProfileId(item);
       if (!id) return item.supplierOrganizationId ? '供应商名称不可用' : '—';
       const supplier = suppliers.find(candidate => candidate.id === id);
-      return supplier ? `${supplier.displayName}（${supplier.businessCode}）` : `档案 ${id}`;
+      return supplier ? `${supplier.displayName}（${supplier.businessCode}）` : '供应商名称不可用';
     }
     const value = item[field];
+    if (typeof value === 'boolean') return value ? '已核对' : '未核对';
     if (!value) return '—';
     if (field === 'sqeUserId') {
-      const person = sqes.find(item => item.id === value);
-      return person ? personLabel(person) : `用户 ${value}`;
+      return sqes.find(item => item.userId === value)?.name ?? ('sqeName' in item && item.sqeName || '姓名不可用');
     }
-    return value;
+    return String(value);
   };
   const code = material.materialCode?.trim();
   const batch = material.materialBatch?.trim() || null;
@@ -77,7 +86,9 @@ export function planSharedMaterials(records: Defect[], { values: material, sqes 
   for (const record of records) {
     const items = (record.materials ?? []).filter(item => !!item.id);
     if (!items.length) {
-      const patch = changedMaterial(material);
+      const pcbaNumber = material.pcbaNumber ?? initialPcba(record);
+      const confirmed = checked?.[record.id] === pcbaContext(record, pcbaNumber);
+      const patch = changedMaterial(confirmed ? { ...material, pcbaConfirmed: true } : material);
       if (patch) drafts[record.id] = { materials: [patch] };
       continue;
     }
@@ -88,7 +99,8 @@ export function planSharedMaterials(records: Defect[], { values: material, sqes 
     const targets = [sameIdentity, sameSupplier, sameCode, items].find(rows => rows.length)!;
     const candidates: MaterialConflict['candidates'] = [];
     for (const original of targets) {
-      const next = { ...material, materialBatch: batch };
+      const next = { ...material, ...(material.materialBatch !== undefined ? { materialBatch: batch } : {}) };
+      if (material.pcbaNumber !== undefined && checked?.[original.id!] === pcbaContext(record, material.pcbaNumber)) next.pcbaConfirmed = true;
       if (matchesSupplier(original)) {
         delete next.supplierProfileId;
         delete next.supplierOrganizationId;
@@ -116,11 +128,12 @@ function revision(line: Line) {
   return { review, incomplete: changed && !verification };
 }
 
-export function ProcessDefectBoardMaterials({ board, records, materialId, organizationId, userId, suppliers, canReadSuppliers, disabled, showMaterials, onChange, onPendingChange, onIncompleteChange, onSharedChange, onSupplierResolved }: {
+export function ProcessDefectBoardMaterials({ board, records, materialId, organizationId, userId, suppliers, canReadSuppliers, disabled, showMaterials, onChange, onPendingChange, onIncompleteChange, onSharedChange, onSupplierResolved, onSqes }: {
   board: 'RESPONSIBILITY' | 'MATERIAL_REVIEW'; records: Defect[]; materialId?: string; organizationId: string; userId?: string;
   suppliers: Supplier[]; canReadSuppliers: boolean; disabled: boolean; showMaterials: boolean; onChange: (drafts: MaterialDrafts) => void;
   onPendingChange: (pending: boolean) => void; onIncompleteChange: (incomplete: boolean) => void; onSharedChange: (draft?: SharedMaterialDraft) => void;
   onSupplierResolved?: (supplier: Supplier) => void;
+  onSqes?: (options: Sqes) => void;
 }) {
   const formId = useId();
   const reviewOnly = board === 'MATERIAL_REVIEW';
@@ -137,32 +150,8 @@ export function ProcessDefectBoardMaterials({ board, records, materialId, organi
     return original ? [{ key: materialId, defectId: record.id, original }] : [];
   });
   const pending = useRef(new Set<string>());
-  const [sqes, setSqes] = useState<SqePage['items']>();
-  const [sqeFailed, setSqeFailed] = useState(false);
-  const [sqeRevision, setSqeRevision] = useState(0);
-  const showSqes = showMaterials && !reviewOnly && lines.length > 0;
-
-  useEffect(() => {
-    if (!showSqes) return;
-    const controller = new AbortController();
-    const params = new URLSearchParams({ organizationId, pageSize: '100' });
-    async function loadSqes() {
-      const items: SqePage['items'] = [];
-      for (let page = 1; !controller.signal.aborted; page += 1) {
-        params.set('page', String(page));
-        const result = await apiRequest<SqePage>(`/api/v1/process-quality/defects/material-sqes?${params}`, { signal: controller.signal });
-        items.push(...result.items);
-        if (items.length >= result.total) return items;
-        if (!result.items.length) throw new Error('SQE 候选分页不完整');
-      }
-      return items;
-    }
-    setSqes(undefined);
-    setSqeFailed(false);
-    void loadSqes().then(items => { if (!controller.signal.aborted) setSqes(items); }).catch(() => { if (!controller.signal.aborted) setSqeFailed(true); });
-    return () => controller.abort();
-  }, [showSqes, organizationId, sqeRevision]);
-
+  const [sqes, setSqes] = useState<SharedMaterialDraft['sqes']>([]);
+  const [checked, setChecked] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!showMaterials) {
       onChange({});
@@ -172,7 +161,7 @@ export function ProcessDefectBoardMaterials({ board, records, materialId, organi
     }
     if (shared) {
       const material = lines[0]?.material;
-      onSharedChange(material && !incompleteMaterial(material) ? { values: material, sqes: sqes ?? [] } : undefined);
+      onSharedChange(material && !incompleteMaterial(material) ? { values: material, sqes, checked } : undefined);
       onIncompleteChange(incompleteMaterial(material));
       return;
     }
@@ -187,14 +176,14 @@ export function ProcessDefectBoardMaterials({ board, records, materialId, organi
         if (removedIds.includes(line.key)) continue;
         const patch = changedMaterial(line.material, line.original);
         const requiresCompleteIdentity = !line.original || patch?.materialCode !== undefined;
-        if (requiresCompleteIdentity && incompleteMaterial({ ...line.original, ...line.material })) incomplete = true;
+        if ((requiresCompleteIdentity || patch?.failureQuantity !== undefined) && incompleteMaterial({ ...line.original, ...line.material })) incomplete = true;
         if (patch) (drafts[line.defectId] ??= { materials: [] }).materials!.push(patch);
       }
     }
     if (canRemove && removedIds.length) (drafts[records[0].id] ??= {}).removedMaterialIds = removedIds;
     onChange(drafts);
     onIncompleteChange(incomplete);
-  }, [lines, reviewOnly, shared, showMaterials, canRemove, removedIds, records, sqes, onChange, onIncompleteChange, onSharedChange]);
+  }, [lines, reviewOnly, shared, showMaterials, canRemove, removedIds, records, sqes, checked, onChange, onIncompleteChange, onSharedChange]);
 
   function update(key: string, update: (line: Line) => Line) {
     setLines(current => current.map(line => line.key === key ? update(line) : line));
@@ -227,29 +216,67 @@ export function ProcessDefectBoardMaterials({ board, records, materialId, organi
     const value = { ...line.original, ...line.material };
     const change = (patch: Material) => update(line.key, current => ({ ...current, material: { ...current.material, ...patch } }));
     const sqeId = `${formId}-sqe-${line.key}`;
-    const options = (sqes ?? []).map(person => ({ value: person.id, label: personLabel(person) }));
-    if (value.sqeUserId && !options.some(option => option.value === value.sqeUserId)) options.push({ value: value.sqeUserId, label: '原责任 SQE' });
+    const record = records.find(row => row.id === line.defectId);
+    const pcba = value.pcbaNumber === undefined && !line.original && record ? initialPcba(record) : value.pcbaNumber;
     return <>
       <ProcessMaterialEntry number={number} value={value} suppliers={suppliers} canReadSuppliers={canReadSuppliers} organizationId={organizationId} disabled={disabled} onChange={change} onSupplierResolved={onSupplierResolved}
         onLookupPendingChange={active => { if (active) pending.current.add(line.key); else pending.current.delete(line.key); onPendingChange(pending.current.size > 0); }} />
       <div className="process-material-entry-grid">
-      <Form.Item label={`责任 SQE ${number}`} htmlFor={sqeId}>
-        <Select id={sqeId} value={value.sqeUserId ?? undefined} options={options} loading={!sqes && !sqeFailed} disabled={disabled || !sqes} allowClear
-          showSearch={{ optionFilterProp: 'label' }} onChange={sqeUserId => change({ sqeUserId: sqeUserId ?? null })} />
-      </Form.Item>
-      <Form.Item label={`物料说明 ${number}`} htmlFor={`${formId}-material-notes-${line.key}`}>
-        <Input.TextArea id={`${formId}-material-notes-${line.key}`} value={value.notes ?? ''} rows={2} maxLength={2000} onChange={event => change({ notes: event.target.value })} />
-      </Form.Item>
+        <Form.Item label={'失效位号 ' + number} htmlFor={sqeId + '-location'}>
+          <Input id={sqeId + '-location'} value={value.failureLocation ?? ''} maxLength={100} onChange={event => change({ failureLocation: event.target.value })} />
+        </Form.Item>
+        <Form.Item label={'失效数量 ' + number} htmlFor={sqeId + '-quantity'}>
+          <Input type="number" min={1} max={2147483647} step={1} id={sqeId + '-quantity'} value={value.failureQuantity === 0 ? '' : value.failureQuantity ?? (shared ? '' : 1)}
+            placeholder={shared ? '新增时默认为 1' : undefined} onChange={event => change({ failureQuantity: !event.target.value && shared ? undefined : Number(event.target.value) })} />
+        </Form.Item>
+        <Form.Item label={'PCBA 编号 ' + number} htmlFor={sqeId + '-pcba'}>
+          <div className="process-pcba-input">
+            <Input id={sqeId + '-pcba'} value={pcba ?? ''} maxLength={200} placeholder={shared ? '留空时按原单分别带入' : undefined}
+              onChange={event => {
+                if (shared) setChecked({});
+                change({ pcbaNumber: shared && !event.target.value ? undefined : event.target.value, pcbaConfirmed: shared ? undefined : false });
+              }} />
+            {record && <ProcessPcbaWarning record={record} label={String(number)} value={pcba} confirmed={value.pcbaConfirmed}
+              onConfirm={disabled ? undefined : () => change({ pcbaConfirmed: true })} />}
+          </div>
+        </Form.Item>
+        <Form.Item label={'责任 SQE ' + number} htmlFor={sqeId}>
+          <BusinessPersonSelect id={sqeId} role="SQE" label={'责任 SQE ' + number} organizationId={organizationId} value={value.sqeUserId} disabled={disabled}
+            displayName={sqes.find(person => person.userId === value.sqeUserId)?.name ?? value.sqeName}
+            onChange={(sqeUserId, person) => {
+              change({ sqeUserId });
+              if (person) {
+                const options = [person, ...sqes.filter(item => item.userId !== person.userId)];
+                setSqes(options);
+                onSqes?.(options);
+              }
+            }} />
+        </Form.Item>
+        <Form.Item label={'补充信息 ' + number} htmlFor={sqeId + '-notes'}>
+          <Input.TextArea id={sqeId + '-notes'} value={value.notes ?? ''} rows={2} maxLength={2000} placeholder="如失效工况、单板用量、应用环境等" onChange={event => change({ notes: event.target.value })} />
+        </Form.Item>
       </div>
     </>;
   }
 
   if (!showMaterials) return null;
-  const warning = sqeFailed && showSqes ? <Alert showIcon type="warning" title="责任 SQE 候选加载失败" action={<Button disabled={disabled} onClick={() => setSqeRevision(current => current + 1)}>重试</Button>} /> : null;
-  if (shared) return <>{warning}{renderMaterial(lines[0], 1)}</>;
-  if (direct) return <>{warning}{lines[0] ? reviewOnly ? renderReview(lines[0], 0) : renderMaterial(lines[0], 1) : null}</>;
+  if (shared) return <>{renderMaterial(lines[0], 1)}{records.flatMap(record => {
+    const custom = lines[0].material?.pcbaNumber;
+    const value = custom ?? initialPcba(record);
+    const context = pcbaContext(record, value);
+    const targets = record.materials?.length ? custom ? record.materials : [] : [undefined];
+    return targets.map(item => {
+      const key = item?.id ?? record.id;
+      const label = [recordLabel(record), item?.materialCode, item?.materialBatch].filter(Boolean).join(' · ');
+      return <div key={key} className="process-pcba-input">
+        <span>{label} · PCBA 编号 {value || '—'}</span>
+        <ProcessPcbaWarning record={record} label={label} value={value} confirmed={checked[key] === context}
+          onConfirm={disabled ? undefined : () => setChecked(current => ({ ...current, [key]: context }))} />
+      </div>;
+    });
+  })}</>;
+  if (direct) return <>{lines[0] ? reviewOnly ? renderReview(lines[0], 0) : renderMaterial(lines[0], 1) : null}</>;
   return <>
-    {warning}
     {records.map(record => {
       const items = (record.materials ?? []).filter(item => item.id && (!reviewOnly || !!userId && item.sqeUserId === userId));
       const added = lines.filter(line => line.defectId === record.id && !line.original);

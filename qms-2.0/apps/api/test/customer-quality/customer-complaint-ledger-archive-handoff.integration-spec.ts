@@ -214,6 +214,20 @@ describe('N4 genuine archive boundary and accepted engineer handoff on PostgreSQ
     expect(await snapshot(row.id)).toEqual(before);
   });
 
+  it('rechecks return field permissions before replay but retains courier and receipt access after closure', async () => {
+    const row = await legacyRow();
+    const key = randomUUID();
+    const save = () => ledger.receiving(registrar, row.id, { expectedVersion: row.version, returnRequired: false, returnedOn: '2026-12-29' }, randomUUID(), key);
+    const saved = await save();
+    const closed = await ledger.close(engineer, row.id, { expectedVersion: saved.version, note: 'Close' }, randomUUID(), randomUUID());
+    await expect(save()).rejects.toMatchObject({ status: 403 });
+    for (const change of [{ returnedOn: null }, { returnRequired: true }]) {
+      await expect(ledger.receiving(registrar, row.id, { expectedVersion: closed.version, ...change }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });
+    }
+    const received = await ledger.receiving(registrar, row.id, { expectedVersion: closed.version, receivedOn: '2026-12-29', courierNumber: 'Allowed' }, randomUUID(), randomUUID());
+    await expect(ledger.receiving(engineer, row.id, { expectedVersion: received.version, returnedOn: null, returnRequired: true }, randomUUID(), randomUUID())).resolves.toMatchObject({ status: 'CLOSED', returnRequired: true });
+  });
+
   it.each(['CLOSED', 'ARCHIVED'] as const)('keeps legacy %s without archived_at eligible for closed edit and receiving', async status => {
     const row = await legacyRow();
     await prisma.customerQualityComplaint.update({ where: { id: row.id }, data: { status } });
@@ -239,8 +253,8 @@ describe('N4 genuine archive boundary and accepted engineer handoff on PostgreSQ
     // This actor's real fixture grants exclude project write; the accepted MASS basis must authorize the next write.
     const updated = await ledger.update(cqe, row.id, { expectedVersion: recovered.version, fields: { investigation: 'First CQE continues' } }, randomUUID(), randomUUID());
     expect(updated.normalized.investigation).toBe('First CQE continues');
-    const received = await ledger.receiving(cqe, row.id, { expectedVersion: updated.version, courierNumber: 'Late CQE receipt' }, randomUUID(), randomUUID());
-    expect(received.courierNumber).toBe('Late CQE receipt');
+    const received = await ledger.receiving(cqe, row.id, { expectedVersion: updated.version, courierNumber: 'Late CQE receipt', receivedOn: '2026-12-30' }, randomUUID(), randomUUID());
+    expect(received).toMatchObject({ courierNumber: 'Late CQE receipt', receivedOn: '2026-12-30', progress: 'FOLLOW_UP' });
     const saved = await prisma.customerQualityComplaint.findUniqueOrThrow({ where: { id: row.id } });
     expect(saved.registeredStage).toBe('MASS_PRODUCTION');
     expect(saved.ledgerMappingSnapshot).toEqual(original.ledgerMappingSnapshot);
@@ -286,7 +300,10 @@ describe('N4 genuine archive boundary and accepted engineer handoff on PostgreSQ
     expect(handoff).toMatchObject({ previousAssignmentBasis: { stage: 'NEW_PRODUCT', assignmentId, userId: engineer.id, source: 'MAPPING' },
       assignmentBasis: { stage: 'MASS_PRODUCTION', assignmentId: cqeAssignmentId, userId: cqe.id, source: 'MANUAL' } });
     const received = await ledger.receiving(cqe, row.id, { expectedVersion: updated.version, courierNumber: 'New CQE' }, randomUUID(), randomUUID());
-    const closed = await ledger.close(cqe, row.id, { expectedVersion: received.version, note: 'Complete' }, randomUUID(), randomUUID());
+    expect(received.progress).toBe('RETURNING');
+    await expect(ledger.close(cqe, row.id, { expectedVersion: received.version, note: 'Pending receipt' }, randomUUID(), randomUUID())).rejects.toMatchObject({ response: { code: 'CUSTOMER_LEDGER_RETURN_PENDING' } });
+    const confirmed = await ledger.receiving(cqe, row.id, { expectedVersion: received.version, receivedOn: '2026-12-30' }, randomUUID(), randomUUID());
+    const closed = await ledger.close(cqe, row.id, { expectedVersion: confirmed.version, note: 'Complete' }, randomUUID(), randomUUID());
     const supplemented = await ledger.update(cqe, row.id, { expectedVersion: closed.version, fields: { investigation: 'Closed supplement' } }, randomUUID(), randomUUID());
     expect((await ledger.reopen(cqe, row.id, { expectedVersion: supplemented.version, note: 'Continue' }, randomUUID(), randomUUID())).status).toBe('FOLLOWING');
     await expect(ledger.update(engineer, row.id, { expectedVersion: supplemented.version + 1, fields: { investigation: 'Old owner denied' } }, randomUUID(), randomUUID())).rejects.toMatchObject({ status: 403 });

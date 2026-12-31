@@ -166,7 +166,8 @@ it('saves the selected appointment when a team member has several appointments',
   fireEvent.click(chapter('D1').getByRole('button', { name: '增加团队成员' }));
   const position = await screen.findByText('质量主管');
   const row = position.closest('tr')!;
-  fireEvent.click(within(row).getByRole('button', { name: /选择.*engineer/ }));
+  expect(row).not.toHaveTextContent('engineer');
+  fireEvent.click(within(row).getByRole('button', { name: '选择 王工' }));
   fireEvent.click(actions().getByRole('button', { name: '保存草稿' }));
   await waitFor(() => {
     const save = fetcher.mock.calls.find(([url, init]) => url === eightDPath(report.problemId) && init?.method === 'PUT');

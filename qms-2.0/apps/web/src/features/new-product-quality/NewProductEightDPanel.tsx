@@ -10,6 +10,7 @@ import { InternalEightDIssueDrawer } from '../internal-eight-d/InternalEightDIss
 import { SupplierSourceCopyDialog } from '../supplier-eight-d-source/SupplierSourceCopyDialog';
 
 type Selection = components['schemas']['NewProductDefectSelectionDto'];
+const description = (row: Selection) => typeof row.source_snapshot.description === 'string' && row.source_snapshot.description.trim() || '来源描述未记录';
 type DefectPage = components['schemas']['ProcessDefectPageDto'];
 type Defect = DefectPage['items'][number];
 type Props = { projectId: string; organizationId: string; projectContext?: Pick<components['schemas']['NewProductProjectDetailDto'], 'code' | 'product_code'>; active: boolean; onDenied?: (cause: unknown) => void };
@@ -88,7 +89,7 @@ function SourcePanel({ projectId, organizationId, projectContext, active, onDeni
       setSelections(previous => [...previous.filter(item => item.id !== value.id), value]); setIncluding(false); setReason('');
     } catch (cause) { if (!lifetime.current?.signal.aborted) setError(cause); }
   }
-  return <section aria-label="新品同源8D入口">
+  return <section aria-label="新品同源8D入口" className="new-product-sources">
     {!!error && <Alert showIcon type={denied ? 'warning' : 'error'} title={safeAccountError(error)} />}
     {!denied && <>
       <Space wrap><h3>新品同源来源</h3><Button disabled={loading || writer.busy} onClick={() => leave(() => setRevision(value => value + 1))}>刷新新品来源</Button>
@@ -100,16 +101,17 @@ function SourcePanel({ projectId, organizationId, projectContext, active, onDeni
 
       {issued && <Alert type="success" title={`问题 ${issued.problem.reportNumber} 已发起`} action={<Link to={`/app/problem-workspace/${encodeURIComponent(issued.problem.id)}`}>查看问题</Link>} />}
       {loading ? <Spin aria-label="正在加载新品来源" /> : !selections.length ? <p>暂无已纳入来源</p> : selections.slice((selectionPage - 1) * 20, selectionPage * 20).map(row => <div key={row.id}>
-        {(canIssue || canCopy) && <Checkbox aria-label={`选择新品来源 ${row.id}`} checked={selected.includes(row.id)} disabled={writer.busy || selected.length >= 100 && !selected.includes(row.id)} onChange={event => setSelected(previous => event.target.checked ? [...previous, row.id] : previous.filter(id => id !== row.id))} />}
-        <span>{String(row.source_snapshot.description ?? row.id)}</span> · v{row.source_version}{row.selection_reason ? <p>{row.selection_reason}</p> : null}
+        {(canIssue || canCopy) && <Checkbox data-source-id={row.id} aria-label={'选择新品来源 ' + description(row)} checked={selected.includes(row.id)} disabled={writer.busy || selected.length >= 100 && !selected.includes(row.id)} onChange={event => setSelected(previous => event.target.checked ? [...previous, row.id] : previous.filter(id => id !== row.id))} />}
+        <span>{description(row)}</span> · v{row.source_version}{row.selection_reason ? <p>{row.selection_reason}</p> : null}
       </div>)}
       {!loading && selections.length > 20 && <Pagination aria-label="新品来源分页" current={selectionPage} pageSize={20} total={selections.length} showSizeChanger={false} onChange={setSelectionPage} />}
-      {issueOpen && <InternalEightDIssueDrawer domain="new-product-quality" organizationId={organizationId} sources={selections.filter(row => selected.includes(row.id)).map(row => ({ id: row.id, version: row.source_version, organizationId: row.organization_id, projectId: row.project_id, description: String(row.source_snapshot.description ?? row.id) }))} onDenied={revoke} onClose={() => setIssueOpen(false)} onIssued={value => { setIssued(value); setIssueOpen(false); setSelected([]); }} />}
+      {issueOpen && <InternalEightDIssueDrawer domain="new-product-quality" organizationId={organizationId} sources={selections.filter(row => selected.includes(row.id)).map(row => ({ id: row.id, version: row.source_version, organizationId: row.organization_id, projectId: row.project_id, description: description(row) }))} onDenied={revoke} onClose={() => setIssueOpen(false)} onIssued={value => { setIssued(value); setIssueOpen(false); setSelected([]); }} />}
       {canCopy && copyOpen && <SupplierSourceCopyDialog organizationId={organizationId} sources={selections.filter(row => selected.includes(row.id)).map(row => ({ kind: 'NEW_PRODUCT_SELECTION', sourceId: row.id, sourceVersion: row.source_version }))} onDenied={revoke} onClose={() => setCopyOpen(false)} />}
       {including && <Modal open title="纳入过程事实" footer={null} onCancel={() => { if (!writer.busy) leave(() => { writer.discard(); setIncluding(false); setReason(''); }, true); }} closable={!writer.busy} mask={{ closable: !writer.busy }} keyboard={!writer.busy}>
+        <div className="new-product-sources">
         {!!error && <Alert role="alert" type="error" showIcon title={safeAccountError(error)} />}
 
-        <p>当前项目：{projectContext?.code ?? projectId}；当前组件线索：{projectContext?.product_code || '未提供'}。</p>
+        <p>当前项目 {projectContext?.code || '未记录'} · 组件 {projectContext?.product_code || '未提供'}</p>
 
         <Space wrap>
           <label>候选项目代码<Input aria-label="候选项目代码" value={projectCode} maxLength={100} disabled={writer.busy || writer.uncertain} onChange={event => setProjectCode(event.target.value)} /></label>
@@ -123,7 +125,8 @@ function SourcePanel({ projectId, organizationId, projectContext, active, onDeni
           { title: '过程事实', dataIndex: 'description' }, { title: '版本', dataIndex: 'version' },
           { title: '纳入', render: (_, row) => <Button aria-label={`纳入 ${row.description}`} disabled={writer.busy || !writer.uncertain && selections.some(item => item.defect_id === row.id)} onClick={() => void include(row)}>{writer.uncertain ? '重试原纳入请求' : '纳入'}</Button> },
         ]} />}
-        {defects && <Pagination current={page} pageSize={20} total={defects.total} disabled={writer.busy || writer.uncertain} showSizeChanger={false} onChange={setPage} />}
+        {defects && <Pagination hideOnSinglePage current={page} pageSize={20} total={defects.total} disabled={writer.busy || writer.uncertain} showSizeChanger={false} onChange={setPage} />}
+        </div>
       </Modal>}
     </>}
   </section>;

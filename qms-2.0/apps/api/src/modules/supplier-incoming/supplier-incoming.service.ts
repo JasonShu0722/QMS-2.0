@@ -7,7 +7,8 @@ import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { FileLifecycleService } from '../file-management/file-lifecycle.service.js';
 import { MaterialMasterService } from '../material-master/material-master.service.js';
 import { SupplierQualityService } from '../supplier-quality/supplier-quality.service.js';
-import { deleteIncomingBatch, hasIssuedInspectionProblem, requireMaterialName, scope } from './incoming-facts.store.js';
+import { inspectionActions, inspectionUpdates, type IncomingRevision } from './incoming-update-history.js';
+import { snapshotFact, deleteIncomingBatch, hasIssuedInspectionProblem, requireMaterialName, scope } from './incoming-facts.store.js';
 import type { CreateIncomingInspectionDto, CompleteIncomingInspectionDto, CorrectIncomingInspectionDto, IncomingBulkDeleteDto, IncomingQueryDto, LinkIncomingProblemDto } from './supplier-incoming.dto.js';
 import { READ_PERMISSION, WRITE_PERMISSION, assertQuantities, fail, normalizeItems, positive, text } from './supplier-incoming.rules.js';
 
@@ -81,7 +82,13 @@ export class SupplierIncomingService {
       const items = await tx.$queryRaw<Row[]>`SELECT id, item_order, item_name, measured_value, result FROM supplier_incoming_items WHERE inspection_id = ${id}::uuid ORDER BY item_order`;
       const photos = await tx.$queryRaw<Row[]>`SELECT id, file_id, purpose, note, created_at FROM supplier_incoming_photos WHERE inspection_id = ${id}::uuid ORDER BY created_at, id`;
       const links = await tx.$queryRaw<Row[]>`SELECT id, problem_id, conclusion_snapshot, created_at FROM supplier_incoming_problem_links WHERE inspection_id = ${id}::uuid`;
-      return { ...this.serialize(rows[0]), items: items.map((item) => ({ id: item.id, order: item.item_order, name: item.item_name, measuredValue: item.measured_value, result: item.result })), photos, problemLinks: links };
+      const events = await this.audit.readSuccessfulResourceEvents(tx, { organizationId: scope, resourceType: 'SupplierIncomingInspection', resourceId: rows[0].id, action: Object.keys(inspectionActions) });
+      const revisions = await tx.$queryRaw<Pick<IncomingRevision, 'version' | 'snapshot'>[]>`SELECT version, snapshot FROM supplier_incoming_fact_revisions
+        WHERE resource_type = 'supplier-incoming' AND resource_id = ${id}::uuid AND owner_organization_id = ${scope}::uuid AND version <= ${rows[0].version}`;
+      const photoIds = photos.map(photo => photo.file_id as string);
+      const files = await this.files.readHistoryFiles(tx, actor, { resourceType: 'supplier-incoming', resourceId: rows[0].id }, photoIds);
+      const updateRecords = inspectionUpdates(events, revisions, files, photoIds);
+      return { ...this.serialize(rows[0]), updateRecords, items: items.map((item) => ({ id: item.id, order: item.item_order, name: item.item_name, measuredValue: item.measured_value, result: item.result })), photos, problemLinks: links };
     });
   }
 
@@ -97,6 +104,9 @@ export class SupplierIncomingService {
       const id = randomUUID();
       const rows = await tx.$queryRaw<Row[]>`INSERT INTO supplier_incoming_inspections (id, owner_organization_id, profile_id, supplier_organization_id, supplier_business_code, supplier_name, material_code, incoming_batch, received_quantity, sampled_quantity, inspector_id, created_by_id, source_system, source_snapshot) VALUES (${id}::uuid, ${organizationId}::uuid, ${profile.id}::uuid, ${profile.supplierOrganizationId}::uuid, ${profile.businessCode}, ${profile.displayName}, ${materialCode}, ${incomingBatch}, ${input.receivedQuantity}, ${input.sampledQuantity}, ${actor.id}::uuid, ${actor.id}::uuid, 'MANUAL', ${JSON.stringify({ source: 'MANUAL', materialName })}::jsonb) RETURNING *`;
       for (const item of items) await tx.$executeRaw`INSERT INTO supplier_incoming_items (id, inspection_id, item_order, item_name, measured_value, result) VALUES (${randomUUID()}::uuid, ${id}::uuid, ${item.order}, ${item.name}, ${item.measuredValue}, ${item.result})`;
+      await snapshotFact(tx, 'supplier-incoming', { id, owner_organization_id: organizationId, version: 1 }, actor,
+        { status: rows[0].status, conclusion: rows[0].conclusion, materialCode, materialName, incomingBatch,
+          supplierName: profile.displayName, receivedQuantity: input.receivedQuantity, sampledQuantity: input.sampledQuantity });
       await this.audit.record({ organizationId, actorUserId: actor.id, action: 'SUPPLIER_INCOMING_CREATED', resourceType: 'SupplierIncomingInspection', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: 1 } }, tx);
       return this.serialize(rows[0]);
     });
@@ -105,8 +115,13 @@ export class SupplierIncomingService {
   async complete(actor: AdminActor, id: string, input: CompleteIncomingInspectionDto, traceId: string, key?: string) {
     const organizationId = this.scope(actor); positive(input.expectedVersion);
     return this.mutations.run({ actor, organizationId, key, traceId, action: 'SUPPLIER_INCOMING_COMPLETED', payload: { id, ...input }, permission: WRITE_PERMISSION }, async (tx) => {
+      const [previous] = await tx.$queryRaw<Row[]>`SELECT status, conclusion FROM supplier_incoming_inspections
+        WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid AND deleted_at IS NULL AND version = ${input.expectedVersion} FOR UPDATE`;
+      if (!previous) await this.rejectInspectionWrite(tx, organizationId, id);
       const rows = await tx.$queryRaw<Row[]>`UPDATE supplier_incoming_inspections SET conclusion = ${input.conclusion}, status = 'COMPLETED', inspected_at = CURRENT_TIMESTAMP, version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid AND deleted_at IS NULL AND version = ${input.expectedVersion} AND status = 'DRAFT' RETURNING *`;
       if (!rows[0]) await this.rejectInspectionWrite(tx, organizationId, id);
+      await snapshotFact(tx, 'supplier-incoming', { id, owner_organization_id: organizationId, version: rows[0].version }, actor,
+        { previousStatus: previous.status, previousConclusion: previous.conclusion, status: rows[0].status, conclusion: rows[0].conclusion });
       await this.audit.record({ organizationId, actorUserId: actor.id, action: 'SUPPLIER_INCOMING_COMPLETED', resourceType: 'SupplierIncomingInspection', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: rows[0].version } }, tx);
       return this.serialize(rows[0]);
     });
@@ -115,8 +130,13 @@ export class SupplierIncomingService {
   async correct(actor: AdminActor, id: string, input: CorrectIncomingInspectionDto, traceId: string, key?: string) {
     const organizationId = this.scope(actor); positive(input.expectedVersion); const reason = text(input.reason, 2000);
     return this.mutations.run({ actor, organizationId, key, traceId, action: 'SUPPLIER_INCOMING_CORRECTED', payload: { id, ...input }, permission: WRITE_PERMISSION }, async (tx) => {
+      const [previous] = await tx.$queryRaw<Row[]>`SELECT status, conclusion FROM supplier_incoming_inspections
+        WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid AND deleted_at IS NULL AND version = ${input.expectedVersion} FOR UPDATE`;
+      if (!previous) await this.rejectInspectionWrite(tx, organizationId, id);
       const rows = await tx.$queryRaw<Row[]>`UPDATE supplier_incoming_inspections SET conclusion = ${input.conclusion}, status = 'CORRECTED', correction_reason = ${reason}, inspected_at = COALESCE(inspected_at, CURRENT_TIMESTAMP), version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ${id}::uuid AND owner_organization_id = ${organizationId}::uuid AND deleted_at IS NULL AND version = ${input.expectedVersion} RETURNING *`;
       if (!rows[0]) await this.rejectInspectionWrite(tx, organizationId, id);
+      await snapshotFact(tx, 'supplier-incoming', { id, owner_organization_id: organizationId, version: rows[0].version }, actor,
+        { previousStatus: previous.status, previousConclusion: previous.conclusion, status: rows[0].status, conclusion: rows[0].conclusion, correctionReason: reason });
       await this.audit.record({ organizationId, actorUserId: actor.id, action: 'SUPPLIER_INCOMING_CORRECTED', resourceType: 'SupplierIncomingInspection', resourceId: id, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: rows[0].version, reason } }, tx);
       return this.serialize(rows[0]);
     });

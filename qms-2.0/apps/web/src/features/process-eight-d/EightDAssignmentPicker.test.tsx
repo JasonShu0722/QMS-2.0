@@ -19,12 +19,13 @@ it.each(['process', 'customer', 'new-product'] as const)('preserves the selected
   read.mockImplementation(async <Result,>(path: string) => ({ departments: [], departmentTotal: 0,
     users: [path.includes('page=2') ? { id: 'other', username: 'D1411025', fullName: '李四', departmentName: '质量保证部' } : { id: 'person', username: 'D1411024', fullName: '张三', departmentName: '质量保证部' }], userTotal: 21, pageSize: 20 }) as Result);
   const request: EightDRead = async <Result,>(path: string) => await read(path) as Result;
-  render(<LanguageProvider><EightDAssignmentPicker report={report} read={request} collaborators={false} disabled={false} section="" onSection={vi.fn()} selected={['person']} onSelect={vi.fn()} domain={domain} /></LanguageProvider>);
-  await screen.findByRole('option', { name: '张三 / 质量保证部（D1411024）' });
+  render(<LanguageProvider><EightDAssignmentPicker report={report} read={request} collaborators={false} disabled={false} section="private-section" onSection={vi.fn()} selected={['person']} onSelect={vi.fn()} domain={domain} /></LanguageProvider>);
+  await screen.findByRole('option', { name: '张三 / 质量保证部' });
+  expect(screen.getByRole('option', { name: '已选科室（资料待核对）' })).toHaveValue('private-section');
   fireEvent.click(screen.getByTitle('2'));
   await waitFor(() => expect(read.mock.calls.some(([path]) => new URL(path, 'http://localhost').searchParams.get('page') === '2')).toBe(true));
   await waitFor(() => expect(screen.getByRole('combobox', { name: '新负责人' })).toHaveValue('person'));
-  expect(screen.getByRole('option', { name: '张三 / 质量保证部（D1411024）', selected: true })).toHaveValue('person');
+  expect(screen.getByRole('option', { name: '张三 / 质量保证部', selected: true })).toHaveValue('person');
   act(() => { useWorkTabsStore.getState().bindSession('other'); useWorkTabsStore.getState().bindSession('picker-session'); });
   expect(screen.queryByRole('combobox', { name: '新负责人' })).not.toBeInTheDocument();
   expect(screen.getByText('会话已变化，请重新打开操作。')).toBeVisible();

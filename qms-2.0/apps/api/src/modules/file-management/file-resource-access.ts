@@ -4,6 +4,14 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import type { WorkflowActor } from '../workflow/workflow-access-policy.js';
 import { workflowError } from '../workflow/workflow-runtime-policy.js';
 
+/** Resource readers hold their own organization and record access grants. */
+export async function completedFileResourceIds(tx: Prisma.TransactionClient, organizationId: string, resourceType: string, resourceIds: string[]): Promise<Set<string>> {
+  if (!resourceIds.length) return new Set();
+  const files = await tx.fileObject.findMany({ where: { organizationId, resourceType, resourceId: { in: resourceIds },
+    deletedAt: null, status: { not: 'DELETED' }, objectVersionId: { not: null } }, select: { resourceId: true }, distinct: ['resourceId'] });
+  return new Set(files.flatMap(file => file.resourceId ? [file.resourceId] : []));
+}
+
 export type FileActor = WorkflowActor;
 export interface FileResourceRef { resourceType: string; resourceId: string }
 export type FileResourceAction = 'upload' | 'complete' | 'read' | 'delete' | 'attach';
@@ -14,7 +22,7 @@ export interface FileResourceGrant {
   readonly requiredEvidenceRows?: readonly { path: string; fileIds: readonly string[] }[];
   readonly relatedEvidenceScope?: { organizationId: string; resourceType: string };
 }
-export type FileResourceChange = { resource: FileResourceRef; organizationId: string; actorUserId: string; action: 'added' | 'removed'; traceId: string };
+export type FileResourceChange = { file?: { id: string; originalName: string }; resource: FileResourceRef; organizationId: string; actorUserId: string; action: 'added' | 'removed'; traceId: string };
 export interface FileResourceAccessAdapter {
   readonly resourceType: string;
   validateUpload?(input: { contentType: string; sizeBytes: number }): void;

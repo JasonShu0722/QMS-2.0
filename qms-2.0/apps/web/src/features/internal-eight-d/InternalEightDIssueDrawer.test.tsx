@@ -37,7 +37,7 @@ async function fill() {
   await screen.findByText('OLD-8D');
   expect(screen.getByText('已关闭', { exact: true })).toBeVisible();
   fireEvent.click(screen.getByRole('radio', { name: /^复发$/ }));
-  await select('风险等级', '高'); await select('责任科室', '制造科'); await select('负责人', '负责人 / 制造科（owner）');
+  await select('风险等级', '高'); await select('责任科室', '制造科'); await select('负责人', '负责人 / 制造科');
 }
 it('requires an explicit customer numbering source for mixed classifications and submits its ID', async () => {
   const second = { ...source, id: '33333333-3333-4333-8333-333333333333', description: '售后新品来源' };
@@ -84,7 +84,7 @@ it.each(['customer-quality', 'new-product-quality'] as const)('uses the domain r
     expect(screen.getByText(/确认发起\s*8D/i).closest('button')).toBeDisabled();
     fireEvent.click(screen.getByRole('radio', { name: '非复发' }));
   } else expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-  await select('风险等级', '高'); await select('责任科室', '制造科'); await select('负责人', '负责人 / 制造科（owner）');
+  await select('风险等级', '高'); await select('责任科室', '制造科'); await select('负责人', '负责人 / 制造科');
   fireEvent.click(screen.getByText('确认发起8D'));
   await waitFor(() => expect(onIssued).toHaveBeenCalled());
   const call = vi.mocked(apiRequest).mock.calls.find(([path, init]) => path === `/api/v1/${domain}/eight-d` && init?.method === 'POST');
@@ -398,7 +398,7 @@ it('preserves the selected owner identity and request after paging beyond its ca
   const pages = screen.getByLabelText('负责人候选分页');
   fireEvent.click(pages.querySelector('[title="2"]')!);
   await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes('sectionDepartmentId') && new URL(path, 'http://localhost').searchParams.get('page') === '2')).toBe(true));
-  await waitFor(() => expect(screen.getByLabelText('负责人').closest('.ant-select')).toHaveTextContent('负责人 / 制造科（owner）'));
+  await waitFor(() => expect(screen.getByLabelText('负责人').closest('.ant-select')).toHaveTextContent('负责人 / 制造科'));
   fireEvent.click(screen.getByText('确认发起8D'));
   await waitFor(() => expect(onIssued).toHaveBeenCalled());
   expect(JSON.parse(String(writes()[0][1]?.body))).toMatchObject({ ownerUserId: 'owner' });
@@ -408,6 +408,6 @@ it('retires selected owner identities on a batched session A to B to A transitio
   mount(); await fill();
   act(() => { useWorkTabsStore.getState().bindSession('other'); useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:issuer`); });
   expect(screen.getByText('来源选择或会话已变化，请重新打开抽屉。')).toBeVisible();
-  expect(screen.getByLabelText('负责人').closest('.ant-select')).not.toHaveTextContent('负责人 / 制造科（owner）');
+  expect(screen.getByLabelText('负责人').closest('.ant-select')).not.toHaveTextContent('负责人 / 制造科');
   expect(screen.getByText('确认发起8D').closest('button')).toBeDisabled();
 });

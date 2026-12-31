@@ -62,7 +62,7 @@ it.each([['customer-quality', '客诉'], ['new-product-quality', '新品']] as c
       await request(app.getHttpServer()).get(historyPath).set('Cookie', await cookie(fixture.ungranted.user.id)).expect(403);
       const history = await request(app.getHttpServer()).get(historyPath).set('Cookie', ownerCookie).expect(200);
       expect(history.body).toEqual([
-        { occurredAt: expect.any(String), person: '跟进负责人', content: '维护协作者' },
+        { occurredAt: expect.any(String), person: '跟进负责人', content: '维护协作者', details: ['协作者：未填写 → 姓名未记录'] },
         { occurredAt: expect.any(String), person: '专业审核人', content: '发起' + label + ' 8D' },
       ]);
       const skippedIssue = await service.issue({ ...professional.actor }, { ...fixture.input([fixture.extra]), ownerUserId: manager.user.id }, randomUUID(), randomUUID());

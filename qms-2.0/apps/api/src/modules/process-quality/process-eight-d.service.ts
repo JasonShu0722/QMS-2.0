@@ -25,7 +25,7 @@ import { OutboxService } from '../task-notification/outbox.service.js';
 import { assertWorkflowFeature, canProcessWorkflowNode, featurePredicate } from '../workflow/workflow-access-policy.js';
 import { WorkflowClosureRoundService } from '../workflow/workflow-closure-round.service.js';
 import { WorkflowClosureTemplateService } from '../workflow/workflow-closure-template.service.js';
-import type { WorkflowClosureContext, WorkflowClosureFlowRecord, WorkflowClosureOperation } from '../workflow/workflow-closure-round.types.js';
+import type { WorkflowClosureContext, WorkflowClosureOperation } from '../workflow/workflow-closure-round.types.js';
 import type { WorkflowAdministrativeInvalidationInput } from '../workflow/workflow-administrative-invalidation.types.js';
 import type { WorkflowDeadlineContext, WorkflowDeadlinePolicy, WorkflowDeadlineStage } from '../workflow/workflow-deadline-extension.types.js';
 import { deadlineDueAt, deadlineStageOpen, parseDeadlinePolicy } from '../workflow/workflow-deadline-extension.policy.js';
@@ -34,6 +34,8 @@ import { canonical, isClosureReviewNode, jsonObject, matchesCondition } from '..
 import { domainSourceLinkChanges } from '../problem-index/domain-source-link-history.read-model.js';
 import { WorkflowRuntimeService } from '../workflow/workflow-runtime.service.js';
 import { persistWorkflowMutation } from '../workflow/workflow-start.js';
+import { deadlineChange, flowChanges, readFlowChanges, storeFlowChanges, type FlowProjection } from './eight-d-flow-changes.js';
+import type { ProcessEightDFlowRecordDto } from './process-eight-d.dto.js';
 import { ProcessDefectLedgerService } from './process-defect-ledger.service.js';
 import { ProcessEightDWorkflowConfigurationService } from './process-eight-d-workflow-configuration.service.js';
 import { assertInternalEightDDomain, INTERNAL_EIGHT_D_DOMAIN, INTERNAL_EIGHT_D_DOMAINS, internalEightDSql, type InternalEightDDomainDescriptor } from '../../common/eight-d/internal-eight-d-domain.js';
@@ -63,6 +65,7 @@ function customerEightDNumberClassification({ stage, complaintType }: Prisma.Inp
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const flowTransitions: Readonly<Record<string, string>> = { SUBMIT: '提交关闭审核', RETURN: '退回处理' };
 const additionalFlowEvents = {
+  SAVE: '保存 8D 报告',
   ANALYSIS_COMPLETE: '确认分析完成', COLLABORATORS: '维护协作者', REASSIGN: '调整责任安排', DEADLINES: '设置办理期限',
   ADMINISTRATIVELY_RECONFIGURED: '重新配置责任安排', ADMINISTRATIVELY_INVALIDATED: '责任配置失效',
 } as const;
@@ -344,7 +347,7 @@ export class ProcessEightDService {
     });
   }
 
-  async flowRecords(actor: ProcessEightDActor, problemId: string): Promise<WorkflowClosureFlowRecord[]> {
+  async flowRecords(actor: ProcessEightDActor, problemId: string): Promise<ProcessEightDFlowRecordDto[]> {
     return this.transaction(async tx => {
       const record = await this.lockRecord(tx, actor, problemId, 'READ');
       await this.authorizeRead(tx, actor, record);
@@ -362,6 +365,17 @@ export class ProcessEightDService {
       const changes = await this.audit.readSuccessfulResourceEvents(tx, {
         organizationId, resourceId: problemId, resourceType: this.auditType('Report'), action: [riskAction, sourceAction, ...additionalActions.keys()],
       });
+      const detailsByEvent = canReadDetails ? await readFlowChanges(tx,
+        { organizationId, resourceId: problemId, resourceType: this.auditType('Report') }, documentFileIds(record.report.document), async ids => {
+          const resourceType = this.domain.resourceType;
+          const grant = await this.resources.authorizeAndLock(tx, actor, { resourceType, resourceId: problemId }, 'read');
+          const readable = grant.readableFileIds ? new Set(grant.readableFileIds) : null;
+          const files = await tx.fileObject.findMany({ where: { organizationId: grant.organizationId, resourceType, resourceId: problemId,
+            id: { in: readable ? ids.filter(id => readable.has(id)) : ids } } });
+          return new Map(files.map(file => [file.id, { originalName: file.originalName, resourceType,
+            downloadable: !file.deletedAt && file.status === 'AVAILABLE' && file.scanStatus === 'CLEAN' && !!file.uploadCompletedAt
+              && !!file.objectVersionId && this.verifiedEvidence(file) }]));
+        }) : new Map<string, FlowProjection>();
       const historyIds = [...new Set(changes.flatMap(change => {
         const { sourceHistoryIds } = jsonObject(change.metadata);
         return change.action === sourceAction && Array.isArray(sourceHistoryIds)
@@ -380,7 +394,7 @@ export class ProcessEightDService {
           if (label) sourceLabels.set(`${link.id}:${link.action}:${link.sourceId}`, Array.from(label).slice(0, 80).join(''));
         }
       }
-      const events: { occurredAt: string; userId: string | null; content: string; order: number }[] = [];
+      const events: (FlowProjection & { occurredAt: string; userId: string | null; content: string; order: number })[] = [];
       for (const change of changes) {
         const { previousSeverity, severity, addedSourceIds, removedSourceIds, sourceHistoryIds, status } = jsonObject(change.metadata);
         const details: string[] = [];
@@ -402,7 +416,8 @@ export class ProcessEightDService {
             details.push(`${title}（${ids.length} 条）${labels.every(Boolean) ? `：${labels.join('、')}` : ''}`);
           }
         }
-        if (details.length) events.push({ occurredAt: change.createdAt.toISOString(), userId: change.actorUserId, order: 3, content: details.join('；') });
+        if (details.length) events.push({ occurredAt: change.createdAt.toISOString(), userId: change.actorUserId, order: 3,
+          content: details.join('；'), ...detailsByEvent.get(change.id) });
       }
       const returnsWithRound = new Set(rounds.flatMap(round => {
         const hasDecision = round.duties.some(duty => duty.status !== 'APPROVED' && duty.decidedAt && duty.decidedBy);
@@ -450,7 +465,8 @@ export class ProcessEightDService {
           const date = new Date(extension.requestedDueAt);
           const detail = entry.action === 'REQUESTED' ? `${Number.isFinite(date.getTime()) ? '至 ' + flowDeadlineDate.format(date) : ''}${entry.comment ? '：' + entry.comment : ''}`
             : entry.action.endsWith('CANCELLED') || entry.action === 'LEADER_SKIPPED_SAME_PERSON' || !entry.comment ? '' : `：${entry.comment}`;
-          events.push({ occurredAt: entry.at, userId: entry.userId, order: 2, content: `${deadlineLabels[extension.stage]}期限：${action}${detail}` });
+          events.push({ occurredAt: entry.at, userId: entry.userId, order: 2, content: `${deadlineLabels[extension.stage]}期限：${action}${detail}`,
+            ...(entry.action === 'QUALITY_PENDING:APPROVED' ? { details: [deadlineChange(deadlineLabels[extension.stage] + '期限', new Date(extension.originalDueAt), date)] } : {}) });
         }
       }
       const ids = [...new Set(events.flatMap(event => event.userId ? [event.userId] : []))];
@@ -458,10 +474,10 @@ export class ProcessEightDService {
       const names = new Map(people.map(person => [person.id, person.fullName?.trim() || (isProcess ? '******' : '历史操作人')]));
       await this.authorizeRead(tx, actor, record);
       if (!isProcess && canReadDetails) await this.rounds.assertActor(tx, actor);
-      return [...events.map(({ occurredAt, content, userId, order }) => ({ occurredAt, content, order, person: userId ? names.get(userId) ?? '历史操作人' : '系统' })),
-        ...rounds.flatMap(round => (round.context.flowRecords ?? []).map(record => ({ ...record, order: 1 })))]
+      return [...events.map(({ userId, ...event }) => ({ ...event, person: userId ? names.get(userId) ?? '历史操作人' : '系统' })),
+        ...rounds.flatMap(round => (round.context.flowRecords ?? []).map(({ occurredAt, person, content }) => ({ occurredAt, person, content, order: 1 })))]
         .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt) || right.order - left.order)
-        .map(({ occurredAt, person, content }) => ({ occurredAt, person, content }));
+        .map(({ order: _order, ...entry }) => entry);
     });
   }
 
@@ -1032,14 +1048,17 @@ export class ProcessEightDService {
       if (candidate && canonical(await this.responsibilities.workflowCurrentAssignment(tx, organizationId,
         { assignmentId: candidate.assignmentId }, true)) !== canonical(candidate)) workflowError('CONCURRENCY_CONFLICT', 409);
     }
-    await this.audit.record({ organizationId, actorUserId: actor.id, action: this.auditEvent('ADMINISTRATIVELY_RECONFIGURED'),
+    const event = await this.audit.record({ organizationId, actorUserId: actor.id, action: this.auditEvent('ADMINISTRATIVELY_RECONFIGURED'),
       resourceType: this.auditType('Report'), resourceId: problemId, outcome: 'SUCCESS', traceId,
       metadata: { resourceVersion: record.report.version + 1, previousProfessionalUserId: record.report.professionalUserId,
         professionalUserId: professional?.userId ?? record.report.professionalUserId,
         previousOwnerUserId: record.problem.ownerId, ownerUserId: owner?.userId ?? record.problem.ownerId,
         previousSectionDepartmentId: record.report.responsibleSectionDepartmentId,
         departmentId: state.departmentInvalid && owner ? owner.departmentId : record.report.responsibleSectionDepartmentId } }, tx);
-    return this.administrativeProjection(await this.lockFacts(tx, organizationId, problemId));
+    const current = await this.lockFacts(tx, organizationId, problemId);
+    await storeFlowChanges(tx, { organizationId, resourceType: this.auditType('Report'), resourceId: problemId }, event,
+      flowChanges({ ...record.report, ...await this.reportNames(tx, record) }, { ...current.report, ...await this.reportNames(tx, current) }));
+    return this.administrativeProjection(current);
   }
 
   private async administrativeAuthorize(tx: Prisma.TransactionClient, actor: ProcessEightDActor, recent = false): Promise<void> {
@@ -1268,13 +1287,21 @@ export class ProcessEightDService {
       await this.authorizeRead(tx, actor, current);
       const response = await this.reportModel(tx, actor, current);
       const sourceChange = action === 'SOURCES' ? input as ProcessEightDSourcesDto : undefined;
-      await this.audit.record({ organizationId: actor.organizationId, actorUserId: actor.id, action: this.auditEvent(action), resourceType: this.auditType('Report'),
+      const event = await this.audit.record({ organizationId: actor.organizationId, actorUserId: actor.id, action: this.auditEvent(action), resourceType: this.auditType('Report'),
         resourceId: problemId, outcome: 'SUCCESS', traceId, metadata: { resourceVersion: current.report.version, contentVersion: current.report.contentVersion,
           ...(action === 'RISK' && record.problem.severity !== current.problem.severity
             ? { previousSeverity: record.problem.severity, severity: current.problem.severity } : {}),
           ...(sourceChange ? { addedSourceIds: sourceChange.add.map(source => source.defectId).sort(), removedSourceIds: [...sourceChange.removeDefectIds].sort(), sourceHistoryIds: sourceHistoryIds?.(),
             ...(current.report.closedRevisionId ? { status: 'CLOSED' } : {}) } : {}),
           ...(typeof (input as { reason?: string }).reason === 'string' ? { reason: (input as { reason?: string }).reason! } : {}) } }, tx);
+      if (current.report.version !== record.report.version && ['SAVE', 'ANALYSIS_COMPLETE', 'DEADLINES', 'COLLABORATORS', 'REASSIGN', 'RISK'].includes(action)) {
+        const assignment = action === 'COLLABORATORS' || action === 'REASSIGN';
+        const changes = flowChanges({ ...record.report, ...(assignment ? await this.reportNames(tx, record) : {}) },
+          { ...(assignment ? response : {}), ...current.report });
+        const reason = (action === 'REASSIGN' || action === 'RISK') && (input as ReassignProcessEightDDto).reason?.trim();
+        if (reason) changes.details.push('调整原因：' + reason);
+        await storeFlowChanges(tx, { organizationId: actor.organizationId, resourceType: this.auditType('Report'), resourceId: problemId }, event, changes);
+      }
       await this.outbox.enqueue({ eventKey: `${this.domain.resourceType}:${problemId}:${action}:${createHash('sha256').update(key).digest('hex')}`, eventType: this.auditEvent('CHANGED'), aggregateType: this.auditType('Report'), aggregateId: problemId,
         payload: { organizationId: actor.organizationId, problemId, rowVersion: current.report.version, contentVersion: current.report.contentVersion, action,
           ...(action === 'RISK' ? { riskChange: { actorUserId: actor.id, previousSeverity: record.problem.severity, severity: current.problem.severity,
