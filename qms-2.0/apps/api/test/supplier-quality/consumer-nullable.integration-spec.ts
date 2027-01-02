@@ -115,7 +115,7 @@ describe('unbound supplier profile consumers on real PostgreSQL and HTTP', () =>
     expect(inspection.body.supplierOrganizationId).toBeNull();
     await put(`supplier-incoming/inspections/${inspection.body.id}/complete`, { expectedVersion: 1, conclusion: 'NG' }).expect(200);
     await post(`supplier-incoming/inspections/${inspection.body.id}/problem-links`, { expectedVersion: 2, title: 'Internal NG', defectDescription: 'Measured deviation', defectQuantity: 1, severity: 'LOW', responseForm: 'BRIEF', replyMode: 'INTERNAL', internalResponderId: userId }).expect(201);
-    const concession = await post('supplier-concessions', { inspectionId: inspection.body.id, quantity: 1, reason: 'Internal disposition', expiresAt: '2027-01-01T00:00:00Z' }).expect(201);
+    const concession = await post('supplier-concessions', { inspectionId: inspection.body.id, quantity: 1, reason: 'Internal disposition', expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }).expect(201);
     const rows = await prisma.$queryRaw<{ supplier_organization_id: string | null }[]>`SELECT supplier_organization_id FROM supplier_concession_requests WHERE id = ${concession.body.id}::uuid`;
     expect(rows[0]!.supplier_organization_id).toBeNull();
     await post(`supplier-concessions/${concession.body.id}/submit`, { expectedVersion: 1 }).expect(201);
