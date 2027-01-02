@@ -62,12 +62,12 @@ export function CustomerFollower({ record, organizationId, allowed, onDenied, on
       setDraft(undefined); onSaved(saved);
     } catch (cause) { if (!writer.signal().aborted) setError(cause); }
   }
-  return <div><dt>跟进人</dt><dd>{record.followerUserName || '未分配'}{' '}
-    {allowed && <Button size="small" onClick={() => guard(() => { setError(undefined); setDraft({ id: record.followerUserId ?? null, version: record.version }); })}>调整跟进人</Button>}
-    {draft && <Modal open title="调整跟进人" okText={writer.uncertain ? '核对并重试原请求' : '保存'} cancelText="取消" onCancel={() => !writer.busy && guard(() => { writer.discard(); setDraft(undefined); }, true)}
+  return <div><dt>当前跟进人</dt><dd>{record.followerUserName || '未分配'}{' '}
+    {allowed && <Button size="small" onClick={() => guard(() => { setError(undefined); setDraft({ id: record.followerUserId ?? null, version: record.version }); })}>调整当前跟进人</Button>}
+    {draft && <Modal open title="调整当前跟进人" okText={writer.uncertain ? '核对并重试原请求' : '保存'} cancelText="取消" onCancel={() => !writer.busy && guard(() => { writer.discard(); setDraft(undefined); }, true)}
       confirmLoading={writer.busy} okButtonProps={{ disabled: !allowed || draft.id === (record.followerUserId ?? null) }} onOk={() => void save()}>
       <LedgerError cause={error} />
-      <BusinessPersonSelect label="跟进人" role="FOLLOWER" organizationId={organizationId} disabled={writer.busy || writer.uncertain || !allowed}
+      <BusinessPersonSelect label="当前跟进人" role="FOLLOWER" organizationId={organizationId} disabled={writer.busy || writer.uncertain || !allowed}
         value={draft.id} displayName={record.followerUserName} onChange={id => setDraft({ ...draft, id })} />
     </Modal>}
   </dd></div>;
@@ -221,7 +221,7 @@ export function CustomerLedgerDetail({ record, candidates, customers = [], userI
             else void saveFa(attempt);
           })} /></dd></div>
         <CustomerFollower record={record} organizationId={organizationId} allowed={!archived && featureWrite && !sourcePending && (record.status !== 'CLOSED' || permissions.includes('customer-quality:complaints:closed-edit'))} onDenied={onDenied} onSaved={onSaved} />
-        <div><dt>质量工程师</dt><dd>
+        <div><dt>客诉责任工程师</dt><dd>
           {followUpEngineerLabel(record, candidates)}{' '}
           <CustomerLedgerHandoff record={record} candidates={candidateOptions} permissions={permissions} organizationId={organizationId}
             readOnly={faWriter.uncertain} sourcePending={sourcePending} canDispatch={() => !sourcePendingRef.current} onDenied={onDenied} onSaved={onSaved} refreshDetail={refreshDetail} />

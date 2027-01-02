@@ -28,7 +28,7 @@ function fixture() {
   };
   const extensions = { candidateProblemIds: async () => [], readProjection: async () => [], policyCurrent: async () => false, eligible: jest.fn(async () => []) };
   const reminders = { notificationVisibility: async () => async () => true };
-  const service = new ProcessEightDTaskService(prisma as never, reports as never, extensions as never, { assertActor: async () => {} } as never, reminders as never);
+  const service = new ProcessEightDTaskService(prisma as never, reports as never, extensions as never, { assertSession: async () => {} } as never, reminders as never);
   return { service, locks, reports, extensions };
 }
 

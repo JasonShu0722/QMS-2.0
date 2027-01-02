@@ -61,7 +61,7 @@ it('shows the compact registration columns and the separate old-part section in 
   show();
   const description = await findDescription();
   expect(screen.getAllByRole('columnheader').map(header => header.getAttribute('aria-label') ?? header.textContent)).toEqual([
-    '选择', '客诉单号', '发生日期', '客户名称', '产品类型', '项目号', '问题描述', '严重度', '客诉类型', '项目状态', '追溯信息', '不良数量', '责任类型', '跟进人', '台账状态',
+    '选择', '客诉单号', '发生日期', '客户名称', '产品类型', '项目号', '问题描述', '严重度', '客诉类型', '项目状态', '追溯信息', '不良数量', '责任类型', '当前跟进人', '台账状态',
   ]);
   expect(screen.getByText('停产')).toBeVisible();
   expect(screen.getByRole('button', { name: item.complaintNumber })).toBeVisible();
@@ -298,9 +298,9 @@ it('mounts the authorized stale-engineer handoff in the formal ledger detail', a
   const stale = { ...item, warnings: [{ field: 'qualityEngineerId', code: 'ENGINEER_NO_LONGER_ELIGIBLE' }] };
   showContent(<CustomerLedgerDetail record={stale} candidates={[]} permissions={[...permissions, 'customer-quality:complaints:reassign']} organizationId={org}
     onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={vi.fn().mockResolvedValue(stale)} />);
-  const handoff = within(screen.getByRole('region', { name: '基本信息' })).getByRole('button', { name: '配置质量工程师' });
+  const handoff = within(screen.getByRole('region', { name: '基本信息' })).getByRole('button', { name: '配置客诉责任工程师' });
   await act(async () => { fireEvent.click(handoff); });
-  await waitFor(() => expect(screen.getByRole('combobox', { name: '接任质量工程师' })).toBeVisible(), { timeout: 5000 });
+  await waitFor(() => expect(screen.getByRole('combobox', { name: '接任客诉责任工程师' })).toBeVisible(), { timeout: 5000 });
   expect(screen.getByLabelText('交接原因')).toBeVisible();
   expect(writes()).toHaveLength(0);
 });

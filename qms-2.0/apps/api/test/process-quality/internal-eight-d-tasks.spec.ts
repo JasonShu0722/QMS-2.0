@@ -53,7 +53,7 @@ function fixture(domain: Domain, explicit = true) {
   const extensions = { candidateProblemIds: async () => [], eligible: jest.fn(async () => []),
     selectParticipants: async () => selection, reconcile: jest.fn(async () => [request]), policyCurrent: async () => true,
     readProjection: async () => [request], pendingUser: () => id(10) };
-  const rounds = { assertActor: jest.fn(async () => {}), readProjection: jest.fn(async (): Promise<unknown> => null), notificationRecipients: async () => [id(10)] };
+  const rounds = { assertSession: jest.fn(async () => {}), readProjection: jest.fn(async (): Promise<unknown> => null), notificationRecipients: async () => [id(10)] };
   const enqueue = jest.fn(async (_event: unknown, _tx: unknown) => {});
   const reminders = Reflect.construct(ProcessEightDReminderService, [prisma, reports, extensions, rounds, { enqueue }, ...(explicit ? [domain] : [])]) as ProcessEightDReminderService;
   const tasks = Reflect.construct(ProcessEightDTaskService, [prisma, reports, extensions, rounds, reminders, ...(explicit ? [domain] : [])]) as ProcessEightDTaskService;
@@ -145,7 +145,7 @@ describe.each(domains)('%s internal 8D tasks/reminders (pure service tests, no P
     expect(f.queries).toHaveLength(0);
     f.reports.lockRecord.mockRejectedValueOnce({ code: 'P2010', meta: { code: '40P01' } });
     await expect(f.tasks.list(actor, {})).rejects.toMatchObject({ status: 409 });
-    f.rounds.assertActor.mockRejectedValue(new HttpException('session expired', 401));
+    f.rounds.assertSession.mockRejectedValue(new HttpException('session expired', 401));
     await expect(f.tasks.notifications(actor, {})).rejects.toMatchObject({ status: 401 });
   });
 

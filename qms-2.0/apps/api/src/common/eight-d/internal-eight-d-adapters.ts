@@ -10,7 +10,7 @@ import { documentFileIds, normalizeProcessEightDDocument } from '../../modules/p
 import { processEightDFollowupSql, readProcessEightDFollowupSummaries } from '../../modules/process-quality/process-eight-d-followup.read-model.js';
 import type { ProcessEightDService } from '../../modules/process-quality/process-eight-d.service.js';
 import type { ProcessEightDRecord } from '../../modules/process-quality/process-eight-d.types.js';
-import { assertWorkflowFeature, type WorkflowActor } from '../../modules/workflow/workflow-access-policy.js';
+import { assertBusinessWorkflowAct, type WorkflowActor } from '../../modules/workflow/workflow-access-policy.js';
 import type { WorkflowClosureRegistry } from '../../modules/workflow/workflow-closure-registry.js';
 import type { WorkflowClosureAdapter, WorkflowClosureContext, WorkflowClosureOperation } from '../../modules/workflow/workflow-closure-round.types.js';
 import type { WorkflowDeadlineOperation, WorkflowDeadlineStage } from '../../modules/workflow/workflow-deadline-extension.types.js';
@@ -43,7 +43,7 @@ export class InternalEightDClosureAdapter implements WorkflowClosureAdapter, OnM
     await this.service.authorizeRead(tx, actor, record);
     if (record.problem.organizationId !== context.organizationId || record.instance.id !== context.instanceId || record.instance.workflowVersionId !== context.workflowVersionId) workflowError('CONCURRENCY_CONFLICT', 409);
     if (operation === 'REQUEST') await this.service.authorizeDeadlineRequest(tx, actor, record);
-    if (operation === 'DECIDE' || operation === 'ELIGIBILITY') await assertWorkflowFeature(tx, actor, context.organizationId, 'workflow:act');
+    if (operation === 'DECIDE' || operation === 'ELIGIBILITY') await assertBusinessWorkflowAct(tx, actor, context.organizationId, this.domainCode, actor.id === context.professionalUserId ? 'professional' : undefined);
     return this.service.deadlineContext(tx, record);
   }
 

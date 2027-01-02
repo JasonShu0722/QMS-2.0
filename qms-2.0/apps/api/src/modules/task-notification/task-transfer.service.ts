@@ -4,6 +4,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { AdminMutationService, adminError, type AdminActor } from '../../common/security/admin-mutation.service.js';
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { canProcessWorkflowNode } from '../workflow/workflow-access-policy.js';
+import { businessTaskQuery } from '../workflow/workflow-task-inbox.read-model.js';
 import { isDomainControlledNode, isControlledEightDVersion, jsonObject, workflowError } from '../workflow/workflow-runtime-policy.js';
 import type { TaskTransferDto, TaskTransferResultDto } from './task-inbox.dto.js';
 
@@ -34,7 +35,11 @@ export class TaskTransferService {
         if (!(await tx.$queryRaw<{ id: string }[]>(currentTask)).length) workflowError('TASK_NOT_FOUND', 404);
         const task = await tx.workflowTask.findFirst({ where: { id: item.id, organizationId }, include: { workflowNode: true } });
         if (!task || task.version !== item.expectedVersion) workflowError('CONCURRENCY_CONFLICT', 409);
-        if (!(await canProcessWorkflowNode(tx, input.assigneeUserId, organizationId, jsonObject(task.workflowNode.config).assignment))) adminError('TASK_ASSIGNEE_NOT_ELIGIBLE', 409);
+        if (!await canProcessWorkflowNode(tx, input.assigneeUserId, organizationId, jsonObject(task.workflowNode.config).assignment)) {
+          const eligible = await tx.$queryRaw<{ id: string }[]>(businessTaskQuery(task.id, organizationId,
+            Prisma.sql`${input.assigneeUserId}::uuid`, { transfer: true }));
+          if (!eligible.length) adminError('TASK_ASSIGNEE_NOT_ELIGIBLE', 409);
+        }
         const status = task.status === 'OVERDUE' || (task.dueAt && task.dueAt <= new Date()) ? 'OVERDUE' : 'IN_PROGRESS';
         const updated = await tx.workflowTask.update({ where: { id: item.id }, data: { claimedByUserId: input.assigneeUserId, claimedAt: new Date(), status, version: { increment: 1 }, updatedById: actor.id } });
         await this.audit.record({ organizationId, actorUserId: actor.id, action: 'TASK_TRANSFERRED', resourceType: 'WorkflowTask', resourceId: item.id, outcome: 'SUCCESS', traceId, metadata: { assigneeUserId: input.assigneeUserId, resourceVersion: updated.version } }, tx);

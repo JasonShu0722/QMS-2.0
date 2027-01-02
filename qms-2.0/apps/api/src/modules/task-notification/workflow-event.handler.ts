@@ -4,10 +4,10 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { isActiveInternalAccount } from '../../common/security/session-security.js';
 import type { AtomicOutboxHandler, OutboxEvent } from './outbox-worker.service.js';
 import { MAX_WORKFLOW_SLA_MINUTES } from '../workflow/workflow.types.js';
-import { eligibleWorkflowRecipients, workflowObject as object } from './workflow-recipients.js';
+import { workflowObject as object } from './workflow-recipients.js';
 import { handleWorkflowTiming, scheduleWorkflowTiming, WORKFLOW_TIMING_EVENTS } from './workflow-timing.js';
 import { notificationContent } from '../platform-configuration/notification-content.js';
-import { projectSupplierNotification } from './supplier-portal-notification.js';
+import { internalTaskRecipients, projectSupplierNotification } from './supplier-portal-notification.js';
 import { isDomainControlledNode, isControlledEightDVersion } from '../workflow/workflow-runtime-policy.js';
 
 interface WorkflowEventPayload {
@@ -76,7 +76,7 @@ export class WorkflowEventHandler implements AtomicOutboxHandler {
       if (activeProblem) await scheduleWorkflowTiming(tx, task, problem.id, config);
       if (activeProblem && instance.version === payload.instanceVersion && instance.currentNodeId === node.id && instance.status === payload.status) {
         if (!(await projectSupplierNotification(tx, problem, node, task, event.eventKey, 'TASK_ASSIGNED', event.processingAt))) {
-          const recipients = await eligibleWorkflowRecipients(tx, payload.organizationId, config.assignment);
+          const recipients = await internalTaskRecipients(tx, task, config.assignment);
           const content = await notificationContent(tx, payload.organizationId, 'TASK_ASSIGNED', { reportNumber: problem.reportNumber, nodeName: node.name, dueAt: task.dueAt?.toISOString() ?? '' });
           if (content) await tx.notification.createMany({ data: recipients.map((recipient) => ({
             organizationId: payload.organizationId, workflowTaskId: task.id, recipientUserId: recipient.id,

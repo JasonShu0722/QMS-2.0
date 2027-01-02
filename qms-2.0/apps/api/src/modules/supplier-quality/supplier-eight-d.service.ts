@@ -21,7 +21,7 @@ import { ProblemIndexService } from '../problem-index/problem-index.service.js';
 import { PROBLEM_STATUSES } from '../problem-index/problem.types.js';
 import { PROCESS_FOLLOWUP_STAGES, type ProcessFollowupStage } from '../problem-index/problem-index.dto.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
-import { assertWorkflowFeature, featurePredicate } from '../workflow/workflow-access-policy.js';
+import { assertBusinessWorkflowAct, assertWorkflowFeature, featurePredicate } from '../workflow/workflow-access-policy.js';
 import { WorkflowClosureRoundService } from '../workflow/workflow-closure-round.service.js';
 import type { WorkflowClosureRoundDto } from '../workflow/workflow-closure-round.dto.js';
 import type { WorkflowClosureContext, WorkflowClosureOperation, WorkflowSupplierSubmissionInput } from '../workflow/workflow-closure-round.types.js';
@@ -518,7 +518,6 @@ export class SupplierEightDService {
     if (operation === 'DECIDE') {
       this.local(actor);
       await this.authorize(tx, actor, record.control.organizationId, 'supplier-quality:issues:deadlines');
-      await this.authorize(tx, actor, record.control.organizationId, 'workflow:act');
     }
     const context = await this.deadlineFacts(tx, record, stage, [actor.id], operation !== 'CANCEL');
     if (operation !== 'READ') await assertActiveAuthentication(tx, actor, 'SHARE');
@@ -612,8 +611,8 @@ export class SupplierEightDService {
     if (purpose === 'NOTIFICATION') return (supplier || await this.feature(tx, user.organizationId, userId, 'task:read'))
       && await this.feature(tx, user.organizationId, userId, 'notification:read');
     if (purpose !== 'HANDLING') return true;
-    if (!context.handling || !await this.feature(tx, user.organizationId, userId, 'supplier-quality:responses:write') || !await this.feature(tx, user.organizationId, userId, 'workflow:act')) return false;
-    if (supplier) return true;
+    if (!context.handling || !await this.feature(tx, user.organizationId, userId, 'supplier-quality:responses:write')) return false;
+    if (supplier) return this.feature(tx, user.organizationId, userId, 'workflow:act');
     const source = await tx.supplierQualityProblem.findUnique({ where: { id: context.supplierProblemId }, select: { internalResponderId: true } });
     if (context.replyMode !== 'INTERNAL' || source?.internalResponderId !== userId) return false;
     await this.internalResponder(tx, context.organizationId, userId);
@@ -669,7 +668,6 @@ export class SupplierEightDService {
     const record = await this.lockRecord(tx, actor, context.supplierProblemId);
     await this.authorizeRead(tx, actor, record);
     await this.authorize(tx, actor, context.organizationId, 'supplier-quality:issues:deadlines');
-    await this.authorize(tx, actor, context.organizationId, 'workflow:act');
     this.editable(record);
     const old = context.stage === 'ANALYSIS' ? record.control.analysisDueAt : context.stage === 'SUBMISSION' ? record.control.submissionDueAt : context.stage === 'CLOSURE' ? record.control.closureDueAt : null;
     if (record.problem.id !== context.problemId || record.control.organizationId !== context.organizationId || record.control.rowVersion !== context.rowVersion
@@ -946,7 +944,7 @@ export class SupplierEightDService {
       await this.internalResponder(tx, record.control.organizationId, actor.id);
     } else if (actor.accountType !== 'SUPPLIER' || actor.organizationId !== record.supplier.supplierOrganizationId) fail('WORKFLOW_NODE_FORBIDDEN', 403);
     await this.authorize(tx, actor, actor.organizationId, 'supplier-quality:responses:write');
-    await this.authorize(tx, actor, actor.organizationId, 'workflow:act');
+    if (actor.accountType === 'SUPPLIER') await this.authorize(tx, actor, actor.organizationId, 'workflow:act');
   }
 
   async disclosureFileGrant(tx: Prisma.TransactionClient, actor: SupplierEightDActor, id: string, action: FileResourceAction) {
@@ -1068,7 +1066,8 @@ export class SupplierEightDService {
     const record = await this.lockFacts(tx, context.organizationId, context.problemId);
     await this.assertContext(tx, record, context);
     if (!actor) fail('SUPPLIER_EIGHT_D_TRANSITION_ACTOR_REQUIRED', 409);
-    this.local(actor); await this.authorizeRead(tx, actor, record); await this.authorize(tx, actor, context.organizationId, 'workflow:act');
+    this.local(actor); await this.authorizeRead(tx, actor, record);
+    await assertBusinessWorkflowAct(tx, actor, context.organizationId, 'supplier-quality');
     const round = await this.rounds.readProjection(tx, context.organizationId, context.problemId);
     if (!round || round.status !== 'APPROVED' || round.contentVersion !== context.contentVersion || canonical(round.contentSnapshot) !== canonical(context.content)
       || !round.duties.some(d => d.duty === 'PROFESSIONAL' && d.status === 'APPROVED') || !round.duties.every(d => d.status === 'APPROVED')
@@ -1095,9 +1094,13 @@ export class SupplierEightDService {
     const record = await this.lockFacts(tx, context.organizationId, context.problemId);
     await this.assertContext(tx, record, context);
     if (!actor) fail('SUPPLIER_EIGHT_D_TRANSITION_ACTOR_REQUIRED', 409);
-    this.local(actor); await this.authorizeRead(tx, actor, record); await this.authorize(tx, actor, context.organizationId, 'workflow:act');
+    this.local(actor); await this.authorizeRead(tx, actor, record);
     const round = await this.rounds.readProjection(tx, context.organizationId, context.problemId);
     if (!round || !['RETURNED', 'CANCELLED'].includes(round.status) || record.control.closedAt) fail('WORKFLOW_ACTION_INVALID', 409);
+    const professionalReturn = record.control.incomingSourceId && record.control.professionalUserId === actor.id
+      && round.duties.some(d => d.duty === 'PROFESSIONAL' && d.userId === actor.id && d.status === 'CANCELLED'
+        && (round.status === 'RETURNED' ? d.decidedBy === actor.id : d.decidedBy === null));
+    await assertBusinessWorkflowAct(tx, actor, context.organizationId, 'supplier-quality', professionalReturn ? 'professional' : undefined);
     await this.move(tx, actor, record, 'RETURN', randomUUID());
     await this.bump(tx, actor, record, Prisma.sql`, submitted_revision_id = NULL`);
     await this.changed(tx, actor, await this.lockFacts(tx, context.organizationId, context.problemId), 'RETURN', randomUUID(), round.id);
@@ -1263,8 +1266,7 @@ export class SupplierEightDService {
       { assignmentId: input.sqeAssignmentId }, true);
     if (!assignment) fail('SUPPLIER_EIGHT_D_SQE_ASSIGNMENT_INVALID', 403);
     if (!await this.feature(tx, c.organizationId, assignment.userId, 'supplier-quality:issues:read')
-      || !await this.feature(tx, c.organizationId, assignment.userId, 'supplier-quality:issues:work')
-      || !await this.feature(tx, c.organizationId, assignment.userId, 'workflow:act')) fail('SUPPLIER_EIGHT_D_SQE_ASSIGNMENT_INVALID', 403);
+      || !await this.feature(tx, c.organizationId, assignment.userId, 'supplier-quality:issues:work')) fail('SUPPLIER_EIGHT_D_SQE_ASSIGNMENT_INVALID', 403);
     let responderId = record.supplier.internalResponderId;
     if (input.internalResponderAssignmentId !== undefined) {
       if (!required.includes('internalResponderAssignmentId')) fail('WORKFLOW_ACTION_INVALID', 409);
@@ -1443,8 +1445,8 @@ export class SupplierEightDService {
 
   private async sqeAssignment(tx: Prisma.TransactionClient, organizationId: string, id: string) {
     const assignment = await tx.userPosition.findFirst({ where: { id, organizationId, ...effectivePositionAssignmentWhere(), user: { organizationId, accountType: 'INTERNAL', status: 'ACTIVE' } }, include: { position: true } });
-    if (!assignment?.position.departmentId || !await this.feature(tx, organizationId, assignment.userId, 'supplier-quality:issues:read') || !await this.feature(tx, organizationId, assignment.userId, 'supplier-quality:issues:work')
-      || !await this.feature(tx, organizationId, assignment.userId, 'workflow:act')) fail('SUPPLIER_EIGHT_D_SQE_ASSIGNMENT_INVALID', 403);
+    if (!assignment?.position.departmentId || !await this.feature(tx, organizationId, assignment.userId, 'supplier-quality:issues:read')
+      || !await this.feature(tx, organizationId, assignment.userId, 'supplier-quality:issues:work')) fail('SUPPLIER_EIGHT_D_SQE_ASSIGNMENT_INVALID', 403);
     return { ...assignment, position: { ...assignment.position, departmentId: assignment.position.departmentId } };
   }
 
@@ -1458,8 +1460,7 @@ export class SupplierEightDService {
   private async assertInternalResponderPermissions(tx: Prisma.TransactionClient, organizationId: string, userId: string) {
     if (!await this.feature(tx, organizationId, userId, 'supplier-quality:responses:read')
       || !await this.feature(tx, organizationId, userId, 'supplier-quality:responses:write')
-      || !await this.feature(tx, organizationId, userId, 'supplier-quality:issues:read')
-      || !await this.feature(tx, organizationId, userId, 'workflow:act')) fail('SUPPLIER_EIGHT_D_RESPONDER_INVALID', 403);
+      || !await this.feature(tx, organizationId, userId, 'supplier-quality:issues:read')) fail('SUPPLIER_EIGHT_D_RESPONDER_INVALID', 403);
   }
 
   private async authorize(tx: Prisma.TransactionClient, actor: SupplierEightDActor, organizationId: string, permission: string) {

@@ -324,6 +324,32 @@ describe('authorized task inbox on PostgreSQL', () => {
     expect(await prisma.auditEvent.count({ where: { resourceId: context.task.id, action: 'TASK_TRANSFERRED' } })).toBe(1);
   });
 
+  it('transfers a brief to a qualified handler and rechecks ownership and source access', async () => {
+    const { role, actor, peer, task, problem, organization } = await fixture();
+    const write = 'process-quality:defects:write', read = 'process-quality:defects:read';
+    const organizationId = organization.id;
+    await prisma.rolePermission.deleteMany({ where: { roleId: role.id, permission: { code: 'workflow:act' } } });
+    for (const code of [read, write]) {
+      const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
+      await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: permission.id } });
+    }
+    await prisma.workflowDefinition.updateMany({ where: { organizationId }, data: { code: 'PROCESS_BRIEF' } });
+    await prisma.problemIndex.update({ where: { id: problem.id }, data: { domainCode: 'process-quality', sourceType: 'process-defect', sourceId: randomUUID() } });
+    await prisma.workflowNode.update({ where: { id: task.workflowNodeId }, data: { config: { isStart: true, assignment: { roleCode: 'HANDLER', permission: write } } } });
+    await prisma.workflowTask.update({ where: { id: task.id }, data: { assigneeUserId: actor.id } });
+    await prisma.session.update({ where: { id: actor.sessionId }, data: { reauthenticatedAt: new Date() } });
+    const move = (assigneeUserId: string, expectedVersion: number) => transfers.transfer(actor, organizationId,
+      { assigneeUserId, items: [{ id: task.id, expectedVersion }] }, randomUUID(), randomUUID());
+    await expect(tasks.listAssignedToMe(actor)).resolves.toMatchObject({ total: 1 });
+    await expect(tasks.listAssignedToMe(peer)).resolves.toMatchObject({ total: 0 });
+    await expect(move(peer.id, 1)).resolves.toMatchObject([{ version: 2 }]);
+    await expect(tasks.listAssignedToMe(actor)).resolves.toMatchObject({ total: 0 });
+    await expect(tasks.listAssignedToMe(peer)).resolves.toMatchObject({ total: 1 });
+    await prisma.rolePermission.deleteMany({ where: { roleId: role.id, permission: { code: read } } });
+    await expect(tasks.listAssignedToMe(peer)).resolves.toMatchObject({ total: 0 });
+    await expect(move(actor.id, 2)).rejects.toMatchObject({ response: { code: 'TASK_ASSIGNEE_NOT_ELIGIBLE' } });
+  });
+
   it('lists only current personal assignments with the source permission but without generic task read', async () => {
     const context = await fixture();
     const read = (who = context.actor, query = {}) => tasks.listAssignedToMe(who, query);

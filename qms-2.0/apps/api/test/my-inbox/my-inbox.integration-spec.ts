@@ -100,7 +100,7 @@ describe('assigned inbox with real HTTP sessions and PostgreSQL', () => {
     const list = await get(ownerToken, { kind: 'PROCESS_EIGHT_D' }).expect(200);
     expect(list.body.items[0]?.href).toBe(`/app/my-tasks?eightD=${encodeURIComponent(taskId)}&problemId=${f.problem.id}`);
     const mine = await detail(ownerToken).expect('Cache-Control', 'no-store').expect(200);
-    expect(mine.body).toMatchObject({ id: `handling:${f.problem.id}`, problemId: f.problem.id, userId: f.owner.user.id, actions: ['OPEN_REPORT', 'ANALYSIS_COMPLETE'] });
+    expect(mine.body).toMatchObject({ id: `handling:${f.problem.id}`, problemId: f.problem.id, userId: f.owner.user.id, actions: ['OPEN_REPORT', 'ANALYSIS_COMPLETE', 'REQUEST_EXTENSION'] });
     await detail(otherToken).expect(404);
     await detail(ownerToken, randomUUID()).expect(404);
     await prisma.userPosition.update({ where: { id: f.owner.assignment.id }, data: { endedAt: new Date() } });
@@ -117,6 +117,46 @@ describe('assigned inbox with real HTTP sessions and PostgreSQL', () => {
     expect(result.body.items).toMatchObject([{ id: `CLOSURE:${round.duties.find(duty => duty.duty === 'SECTION_MANAGER')!.id}`, stage: 'SECTION_MANAGER',
       href: null }]);
     await get(await token(f.owner.user.id), { kind: 'CLOSURE' }).expect(200, { total: 0, items: [] });
+  }, 120_000);
+
+  it('uses a configured business action only on the matching assigned brief and rechecks revocation', async () => {
+    const write = 'process-quality:defects:write';
+    const f = await timingFixture(prisma, organizations, { assignment: { roleCode: 'HANDLER', permission: write } });
+    const organizationId = f.organization.id;
+    const grants = await prisma.permission.findMany({ where: { code: { in: [write, 'process-quality:defects:read', 'notification:read'] } } });
+    await prisma.rolePermission.createMany({ data: grants.map(({ id }) => ({ roleId: f.role.id, permissionId: id })) });
+    await prisma.rolePermission.deleteMany({ where: { roleId: f.role.id, permission: { code: 'workflow:act' } } });
+    await prisma.workflowDefinition.updateMany({ where: { organizationId }, data: { code: 'PROCESS_BRIEF' } });
+    await prisma.problemIndex.update({ where: { id: f.problem.id }, data: { domainCode: 'process-quality', sourceType: 'process-defect', sourceId: randomUUID() } });
+    const node = await prisma.workflowNode.findUniqueOrThrow({ where: { id: f.started.currentNodeId } });
+    await prisma.workflowNode.update({ where: { id: node.id }, data: { config: { ...node.config as object,
+      assignment: { roleCode: 'HANDLER', permission: write, assigneeUserId: f.user.id } } } });
+    await app.get(OutboxWorkerService).processAtomicDue(100, app.get<AtomicOutboxHandler>(OUTBOX_HANDLER));
+    const task = await prisma.workflowTask.findFirstOrThrow({ where: { workflowInstanceId: f.started.instanceId } });
+    const session = await token(f.user.id);
+    const list = () => get(session, { kind: 'WORKFLOW' });
+    const detailPath = `${path}/workflow/${task.id}`;
+    const detail = () => request(app.getHttpServer()).get(detailPath).set('Cookie', `qms_session=${session}`);
+    const notices = () => request(app.getHttpServer()).get('/api/v1/notifications').query({ organizationId }).set('Cookie', `qms_session=${session}`);
+    expect((await list().expect(200)).body.total).toBe(1);
+    expect((await detail().expect(200)).body.actions).toEqual(['SUBMIT']);
+    expect((await notices().expect(200)).body.items).toContainEqual(expect.objectContaining({ taskId: task.id }));
+    await prisma.problemIndex.update({ where: { id: f.problem.id }, data: { sourceId: null } });
+    await list().expect(200, { total: 0, items: [] });
+    await detail().expect(404);
+    await prisma.problemIndex.update({ where: { id: f.problem.id }, data: { sourceId: randomUUID(), sourceType: 'other' } });
+    await list().expect(200, { total: 0, items: [] });
+    await detail().expect(404);
+    await prisma.problemIndex.update({ where: { id: f.problem.id }, data: { sourceType: 'process-defect' } });
+    const grant = { roleId: f.role.id, permissionId: grants.find(p => p.code === write)!.id };
+    await prisma.rolePermission.deleteMany({ where: grant });
+    await list().expect(200, { total: 0, items: [] });
+    await detail().expect(404);
+    expect((await notices().expect(200)).body.items).toEqual([]);
+    await prisma.rolePermission.create({ data: grant });
+    await request(app.getHttpServer()).post(`${detailPath}/action`).set('Cookie', `qms_session=${session}; qms_csrf=my-inbox-test`)
+      .set('x-csrf-token', 'my-inbox-test').set('Idempotency-Key', randomUUID())
+      .send({ action: 'SUBMIT', expectedTaskVersion: task.version, expectedProblemVersion: f.started.problemVersion }).expect(200);
   }, 120_000);
 
   it('shows a brief only to its current same-org assignee with source read access', async () => {

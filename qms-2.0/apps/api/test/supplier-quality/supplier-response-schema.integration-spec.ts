@@ -35,7 +35,7 @@ describe('supplier response submission with real HTTP and PostgreSQL', () => {
     const verifierUser = await prisma.user.create({ data: { organizationId: owner.id, username: randomUUID(), passwordHash: 'unused', accountType: 'INTERNAL' } });
     const supplierUser = await prisma.user.create({ data: { organizationId: supplier.id, username: randomUUID(), passwordHash: 'unused', accountType: 'SUPPLIER' } });
     for (const [organization, users, codes] of [
-      [owner, [ownerUser, verifierUser], ['configuration:read', 'configuration:manage', 'supplier-quality:problems:read', 'supplier-quality:problems:write', 'supplier-quality:responses:write', 'workflow:start', 'workflow:act']],
+      [owner, [ownerUser, verifierUser], ['configuration:read', 'configuration:manage', 'supplier-quality:problems:read', 'supplier-quality:problems:write', 'supplier-quality:responses:write']],
       [supplier, [supplierUser], ['supplier-quality:responses:read', 'supplier-quality:responses:write', 'workflow:act']],
     ] as const) {
       for (const user of users) {
@@ -183,6 +183,13 @@ describe('supplier response submission with real HTTP and PostgreSQL', () => {
     await request(app.getHttpServer()).post('/api/v1/supplier-quality/problems/' + issued.id + '/workflow-actions').set('Cookie', owner.verifierCookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ action: 'CLOSE', expectedContentVersion: submitted.body.version }).expect(403);
     const replay = await request(app.getHttpServer()).post('/api/v1/supplier-quality/problems/' + issued.id + '/workflow-actions').set('Cookie', owner.verifierCookie).set('x-csrf-token', csrf).set('Idempotency-Key', verifyKey).send({ action: 'VERIFY', expectedContentVersion: submitted.body.version, accepted: true }).expect(200);
     expect(replay.body.id).toBe(issued.id);
+    const { roleId } = await prisma.userRole.findFirstOrThrow({ where: { userId: owner.verifierUserId, organizationId: owner.owner.id } });
+    const { id: permissionId } = await prisma.permission.findUniqueOrThrow({ where: { code: 'supplier-quality:problems:read' } });
+    await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId, permissionId } } });
+    try {
+      await request(app.getHttpServer()).post('/api/v1/supplier-quality/problems/' + issued.id + '/workflow-actions').set('Cookie', owner.verifierCookie)
+        .set('x-csrf-token', csrf).set('Idempotency-Key', verifyKey).send({ action: 'VERIFY', expectedContentVersion: submitted.body.version, accepted: true }).expect(403);
+    } finally { await prisma.rolePermission.create({ data: { roleId, permissionId } }); }
     await request(app.getHttpServer()).post('/api/v1/supplier-quality/problems/' + issued.id + '/workflow-actions').set('Cookie', owner.verifierCookie).set('x-csrf-token', csrf).set('Idempotency-Key', verifyKey).send({ action: 'VERIFY', expectedContentVersion: submitted.body.version, accepted: false }).expect(400);
     const closed = await request(app.getHttpServer()).post('/api/v1/supplier-quality/problems/' + issued.id + '/workflow-actions').set('Cookie', owner.ownerCookie).set('x-csrf-token', csrf).set('Idempotency-Key', randomUUID()).send({ action: 'CLOSE', expectedContentVersion: submitted.body.version }).expect(200);
     expect(closed.body.problemStatus).toBe('CLOSED');

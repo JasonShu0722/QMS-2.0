@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Link, MemoryRouter } from 'react-router-dom';
 import { UnsavedChangesProvider } from '../../layouts/UnsavedChanges';
@@ -23,7 +23,7 @@ const acceptedPage = { ...importPage, items: [{ ...importPage.items[0], status: 
 const issuedPage = { ...importPage, items: [{ ...importPage.items[0], status: 'ISSUED' as const, version: 5, problem_index_id: '11111111-1111-4111-8111-111111111111' }] };
 const workflowDefinitionId = '22222222-2222-4222-8222-222222222222';
 const workflowVersionId = '33333333-3333-4333-8333-333333333333';
-const issuePermissions = { organizationId: 'org-1', permissions: ['audit-management:write', 'workflow:start'] };
+const issuePermissions = { organizationId: 'org-1', permissions: ['audit-management:read', 'audit-management:write'] };
 
 function mockWithIssuePermissions(...responses: unknown[]) {
   let index = 0;
@@ -81,13 +81,14 @@ it('fills and submits the published workflow IDs for an audit import even when t
   render(<AuditManagementPage />);
   fireEvent.click(await screen.findByRole('button', { name: '发起正式问题' }));
   fillIssueForm(false);
-  fireEvent.click(screen.getByRole('button', { name: '查找已发布流程' }));
-  fireEvent.mouseDown(await screen.findByRole('combobox', { name: '已发布流程版本' }));
+  const issue = within(screen.getByLabelText('实例标识').closest('form')!);
+  fireEvent.click(issue.getByRole('button', { name: '查找已发布流程' }));
+  fireEvent.mouseDown(await issue.findByRole('combobox', { name: '已发布流程版本' }));
   expect(screen.queryByText('审核导入处理 · AUDIT_IMPORT · v3')).not.toBeInTheDocument();
   fireEvent.click(await screen.findByText('审核导入处理 · AUDIT_IMPORT · v1'));
   expect(screen.getByLabelText('流程定义 ID')).toHaveValue(workflowDefinitionId);
   expect(screen.getByLabelText('流程版本 ID')).toHaveValue(workflowVersionId);
-  fireEvent.click(screen.getByRole('button', { name: '确认发单' }));
+  fireEvent.click(issue.getByRole('button', { name: '确认发单' }));
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/audit-management/imports/import-1/issue', expect.objectContaining({
     body: expect.stringContaining(`"workflowBinding":{"workflowDefinitionId":"${workflowDefinitionId}","workflowVersionId":"${workflowVersionId}"`),
   })));
@@ -144,12 +145,13 @@ it('loads organization permissions and keeps Excel import available when the led
 });
 
 it('submits a version-checked review decision', async () => {
-  let index = 0;
-  vi.mocked(apiRequest).mockImplementation((path) => String(path).includes('/my-permissions') ? Promise.resolve(issuePermissions) as never : Promise.resolve([importPage, { ...importPage.items[0], status: 'ACCEPTED', version: 4 }, importPage][index++]) as never);
+  mockWithIssuePermissions(importPage, acceptedPage.items[0], acceptedPage);
   render(<AuditManagementPage />);
   await screen.findByText('cust-001');
   fireEvent.click(await screen.findByRole('button', { name: /接\s*受/ }));
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/v1/audit-management/imports/import-1/review', expect.objectContaining({ method: 'PUT', headers: { 'x-csrf-token': 'csrf-token', 'Idempotency-Key': expect.any(String) }, body: JSON.stringify({ expectedVersion: 3, decision: 'ACCEPTED' }) })));
+  expect(await screen.findByText('已接受')).toBeVisible();
+  expect(await screen.findByRole('button', { name: '发起正式问题' })).toBeEnabled();
 });
 
 it('shows permission failures separately from import failures', async () => {
@@ -321,7 +323,7 @@ it('ignores an older import refresh that resolves after issue permission is revo
   expect(screen.queryByRole('button', { name: '确认发单' })).toBeNull();
 });
 
-it('hides issue action until both current-organization permissions are known', async () => {
+it('shows issue action when current organization audit write access is confirmed without a workflow grant', async () => {
   let resolvePermissions!: (value: typeof issuePermissions) => void;
   const pendingPermissions = new Promise<typeof issuePermissions>((resolve) => { resolvePermissions = resolve; });
   vi.mocked(apiRequest).mockImplementation((path) => String(path).includes('/my-permissions') ? pendingPermissions as never : Promise.resolve(acceptedPage) as never);
@@ -333,10 +335,10 @@ it('hides issue action until both current-organization permissions are known', a
 });
 
 it.each([
-  { organizationId: 'org-1', permissions: ['audit-management:write'] },
+  { organizationId: 'org-1', permissions: ['audit-management:read'] },
   { organizationId: 'org-1', permissions: ['workflow:start'] },
   { organizationId: 'org-other', permissions: ['audit-management:write', 'workflow:start'] },
-])('hides issue action without both permissions in the row organization: %j', async (permissions) => {
+])('hides issue action without audit write access in the row organization: %j', async (permissions) => {
   vi.mocked(apiRequest).mockImplementation((path) => String(path).includes('/my-permissions') ? Promise.resolve(permissions) as never : Promise.resolve(acceptedPage) as never);
   render(<AuditManagementPage />);
   await screen.findByText('cust-001');

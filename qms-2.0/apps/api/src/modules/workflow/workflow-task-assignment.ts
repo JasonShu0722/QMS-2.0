@@ -20,14 +20,24 @@ export const supplierReplyNodeSql = Prisma.sql`COALESCE(problem.domain_code = 's
   AND node.type = 'ACTION' AND node.config->'assignment'->>'permission' = ${supplierReplyPermission}, FALSE)`;
 
 const briefRules = [
-  { domain: 'process-quality', source: 'process-defect', code: 'PROCESS_BRIEF', permission: 'process-quality:defects:read' },
-  { domain: 'customer-quality', source: 'customer-complaint', code: 'CUSTOMER_BRIEF', permission: 'customer-quality:complaints:read' },
-  { domain: 'new-product-quality', source: 'new-product-issue', code: 'NEW_PRODUCT_BRIEF', permission: 'new-product-quality:projects:read' },
+  { domain: 'process-quality', source: 'process-defect', code: 'PROCESS_BRIEF', permission: 'process-quality:defects:read', write: 'process-quality:defects:write' },
+  { domain: 'customer-quality', source: 'customer-complaint', code: 'CUSTOMER_BRIEF', permission: 'customer-quality:complaints:read', write: 'customer-quality:complaints:write' },
+  { domain: 'new-product-quality', source: 'new-product-issue', code: 'NEW_PRODUCT_BRIEF', permission: 'new-product-quality:projects:read', write: 'new-product-quality:projects:write' },
 ] as const;
 
 export function briefReadPermission(domain: string, source: string, code: string) {
   return briefRules.find(rule => rule.domain === domain && rule.source === source && rule.code === code)?.permission;
 }
+
+export function briefActionPermission(domain: string, source: string, code: string, assignment: unknown) {
+  const rule = briefRules.find(item => item.domain === domain && item.source === source && item.code === code);
+  const permission = jsonObject(assignment).permission;
+  return rule && typeof permission === 'string' && (permission === rule.write || permission === `${rule.domain}:issues:work`) ? permission : undefined;
+}
+
+export const briefActionNodeSql = Prisma.sql`(${Prisma.join(briefRules.map(rule => Prisma.sql`
+  (problem.domain_code = ${rule.domain} AND problem.source_type = ${rule.source} AND definition.code = ${rule.code}
+    AND node.config->'assignment'->>'permission' IN (${rule.write}, ${`${rule.domain}:issues:work`}))`), ' OR ')})`;
 
 export const briefReadPermissionSql = Prisma.sql`(CASE ${Prisma.join(briefRules.map(rule => Prisma.sql`
   WHEN problem.domain_code = ${rule.domain} AND problem.source_type = ${rule.source} AND definition.code = ${rule.code}

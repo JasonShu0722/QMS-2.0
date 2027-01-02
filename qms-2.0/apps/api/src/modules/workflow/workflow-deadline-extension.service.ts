@@ -10,7 +10,7 @@ import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { OrganizationResponsibilityService } from '../organization/organization-responsibility.service.js';
 import type { ManagementResponsibilitiesDto } from '../organization/organization-responsibility.dto.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
-import { canProcessWorkflowNode, type WorkflowActor } from './workflow-access-policy.js';
+import { canBusinessWorkflowAct, type WorkflowActor } from './workflow-access-policy.js';
 import { WorkflowClosureRegistry } from './workflow-closure-registry.js';
 import { WorkflowClosureRoundService } from './workflow-closure-round.service.js';
 import type { WorkflowClosureParticipant } from './workflow-closure-policy.js';
@@ -58,7 +58,7 @@ export class WorkflowDeadlineExtensionService {
     const plan = selection.plan;
     const rows = await this.readProjection(tx, context.organizationId, problemId);
     await adapter.deadlineContext!(tx, closureContext, actor, 'ELIGIBILITY');
-    await this.rounds.assertActor(tx, actor);
+    await this.rounds.authorizeDuty(tx, actor, adapter.domainCode, closureContext);
     if (!await selection.current()) return [];
     return rows.filter(r => pending(r) && plan !== null && sameDeadlineSources(r.context, context, r.stage)
       && canonical(r.participants) === canonical(plan) && this.pendingUser(r) === actor.id && actor.id !== r.applicantUserId);
@@ -72,7 +72,7 @@ export class WorkflowDeadlineExtensionService {
   }
 
   async candidateProblemIds(tx: Prisma.TransactionClient, actor: WorkflowActor): Promise<string[]> {
-    await this.rounds.assertActor(tx, actor);
+    await this.rounds.assertSession(tx, actor);
     const rows = await tx.$queryRaw<{ problemId: string }[]>`SELECT DISTINCT problem_id AS "problemId" FROM workflow_deadline_extensions
       WHERE organization_id = ${actor.organizationId}::uuid AND status IN ('LEADER_PENDING', 'QUALITY_PENDING')
         AND (participants->'leader'->>'userId' = ${actor.id} OR participants->'professional'->>'userId' = ${actor.id}) ORDER BY problem_id`;
@@ -117,7 +117,7 @@ export class WorkflowDeadlineExtensionService {
 
   private async command(actor: WorkflowActor, id: string, input: WorkflowDeadlineRequestInput | WorkflowDeadlineDecideInput, key: string, traceId: string, operation: 'REQUEST' | 'DECIDE') {
     return this.transaction(async tx => {
-      await this.rounds.assertActor(tx, actor);
+      await this.rounds.assertSession(tx, actor);
       const before = operation === 'DECIDE' ? await this.read(tx, actor.organizationId, id) : null;
       if (operation === 'DECIDE' && !before) workflowError('WORKFLOW_INSTANCE_NOT_FOUND', 404);
       const problemId = before?.problemId ?? id;
@@ -132,8 +132,13 @@ export class WorkflowDeadlineExtensionService {
       if (operation === 'REQUEST' && actor.id !== c.ownerUserId) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
       if (receipt) {
         if (receipt.digest !== digest) workflowError('IDEMPOTENCY_REPLAY', 409);
-        if (operation === 'DECIDE' && (!plan || ![plan.leader.userId, plan.professional.userId].includes(actor.id) || actor.id === receipt.response.applicantUserId)) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
-        await this.rounds.assertActor(tx, actor);
+        const stage = receipt.response.history.at(-1)?.action.split(':')[0];
+        const professional = stage === 'QUALITY_PENDING';
+        if (operation === 'DECIDE') {
+          const participant = professional ? plan?.professional : stage === 'LEADER_PENDING' ? plan?.leader : undefined;
+          if (participant?.userId !== actor.id || actor.id === receipt.response.applicantUserId) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
+        }
+        await this.rounds.authorizeDuty(tx, actor, adapter.domainCode, closureContext, operation === 'DECIDE' && professional);
         if (!await selection.current()) workflowError('STRUCTURE_REFERENCE_INVALID', 409);
         return receipt.response;
       }
@@ -177,7 +182,7 @@ export class WorkflowDeadlineExtensionService {
         }
       }
       await adapter.deadlineContext!(tx, closureContext, actor, operation);
-      await this.rounds.assertActor(tx, actor);
+      await this.rounds.authorizeDuty(tx, actor, adapter.domainCode, closureContext, operation === 'DECIDE' && before?.status === 'QUALITY_PENDING');
       if (result.status !== 'CANCELLED' && !await selection.current()) workflowError('STRUCTURE_REFERENCE_INVALID', 409);
       await tx.$executeRaw`INSERT INTO workflow_deadline_extension_receipts (organization_id, actor_user_id, key, digest, response)
         VALUES (${actor.organizationId}::uuid, ${actor.id}::uuid, ${key}, ${digest}, ${JSON.stringify(result)}::jsonb)`;
@@ -186,7 +191,7 @@ export class WorkflowDeadlineExtensionService {
   }
 
   private async context(tx: Prisma.TransactionClient, actor: WorkflowActor, problemId: string, operation: WorkflowDeadlineOperation) {
-    await this.rounds.assertActor(tx, actor);
+    await this.rounds.assertSession(tx, actor);
     const problem = await tx.problemIndex.findFirst({ where: { id: problemId, organizationId: actor.organizationId } });
     if (!problem) workflowError('ORGANIZATION_SCOPE_DENIED', 403);
     const adapter = this.registry.get(problem.domainCode);
@@ -240,9 +245,12 @@ export class WorkflowDeadlineExtensionService {
       position: { organizationId: c.organizationId, departmentId: c.responsibleSectionDepartmentId, status: 'ACTIVE', department: { status: 'ACTIVE' } }, user: { status: 'ACTIVE', accountType: 'INTERNAL' } }, select: { id: true } });
     const professional = await tx.userPosition.findFirst({ where: { organizationId: c.organizationId, userId: c.professionalUserId, ...effectivePositionAssignmentWhere(now),
       position: { organizationId: c.organizationId, status: 'ACTIVE', department: { status: 'ACTIVE' } }, user: { status: 'ACTIVE', accountType: 'INTERNAL' } }, select: { id: true } });
-    for (const userId of new Set([c.ownerUserId, c.professionalUserId, leader.userId])) {
-      if (!await canProcessWorkflowNode(tx, userId, c.organizationId, { assigneeUserId: userId })) return null;
+    const problem = await tx.problemIndex.findFirst({ where: { id: c.problemId, organizationId: c.organizationId }, select: { domainCode: true } });
+    if (!problem) return null;
+    for (const userId of new Set([c.ownerUserId, leader.userId])) {
+      if (!await canBusinessWorkflowAct(tx, userId, c.organizationId, problem.domainCode)) return null;
     }
+    if (!await canBusinessWorkflowAct(tx, c.professionalUserId, c.organizationId, problem.domainCode, 'professional')) return null;
     if (!owner || (!professional && !await this.canUseProcessProfessionalAdminFallback(tx, c, c.professionalUserId, now))) return null;
     return { leader, professional: { userId: c.professionalUserId, assignmentId: null, positionId: null, departmentId: null, bindingId: null, scopeId: null, bindingVersion: null, scopeVersion: null }, leaderSkipped: leader.userId === c.ownerUserId };
   }

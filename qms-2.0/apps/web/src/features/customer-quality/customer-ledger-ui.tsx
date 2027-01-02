@@ -27,7 +27,7 @@ export const candidateLabel = (candidate: LedgerCandidate) => personLabel(candid
 export const followUpEngineerLabel = (record: LedgerItem, candidates: LedgerCandidate[]) => {
   if (!record.qualityEngineerId) return '待分配';
   const candidate = candidates.find(item => item.userId === record.qualityEngineerId);
-  return candidate?.fullName?.trim() || record.qualityEngineerName || '原质量工程师（姓名或任职待核对）';
+  return candidate?.fullName?.trim() || record.qualityEngineerName || '原客诉责任工程师（姓名或任职待核对）';
 };
 export const typeLabel = (value: string | null) => value === 'ZERO_KM' ? '零公里' : value === 'AFTER_SALES' ? '售后' : '待补正';
 export const progressChoices = [['RETURNING', '退件中'], ['FOLLOW_UP', '待跟进关闭'], ['ANALYSING', '解析中'], ['COMPLETED', '解析完成'], ['CLOSED', '已关闭']] as const;
@@ -60,7 +60,7 @@ export function ledgerConflicts<T extends object>(before: T, draft: T, latest: T
     .map(key => ({ field: String(key), before: before[key], latest: latest[key], local: draft[key] }));
 }
 const conflictLabels: Record<string, string> = {
-  severity: '严重度', followerUserId: '跟进人', pcbaNumbers: 'PCBA 编号', returnRequired: '是否涉及退件',
+  severity: '严重度', followerUserId: '当前跟进人', pcbaNumbers: 'PCBA 编号', returnRequired: '是否涉及退件',
   investigation: '调查情况', courierNumber: '快递单号', receivedOn: '收件日期', customerId: '关联客户',
   analysisUserId: '解析人员', analysisNotes: '分析内容', analysisCompletedOn: '解析完成日期', analysisStatus: '解析状态',
   analysisPriority: '解析优先级', analysisDueOn: '要求完成日期', pcbaNumber: 'PCBA 编号', materialCode: '失效料号',
@@ -91,15 +91,15 @@ export function LedgerConflicts({ conflicts, confirmed, onConfirm, disabled }: {
 const warningLabels: Record<string, string> = {
   INVALID_VALUE: '格式无效，规范值为空（不参与计算）', BEFORE_PRODUCTION: '发生日期早于生产日期，不计算服务月数 / MIS',
   QUANTITY_NOT_RECORDED: '件数未记录', CUSTOMER_NOT_RECORDED: '客户未记录', CUSTOMER_UNRESOLVED: '客户待匹配',
-  ENGINEER_NOT_CONFIGURED: '未配置可用质量工程师', ENGINEER_NO_LONGER_ELIGIBLE: '原工程师任职已失效，请核对交接',
-  MANUAL_ENGINEER_DIFFERS: '人工工程师与映射建议不同', ENGINEER_HANDOVER_REQUIRED: '映射人员已变化，待人工交接',
+  ENGINEER_NOT_CONFIGURED: '未配置可用人员', ENGINEER_NO_LONGER_ELIGIBLE: '原任职已失效，请核对交接',
+  MANUAL_ENGINEER_DIFFERS: '人工指定的人员与映射建议不同', ENGINEER_HANDOVER_REQUIRED: '映射人员已变化，待人工交接',
   AGGREGATE_DERIVATION_NOT_APPLICABLE: '汇总或未知件数，不计算单车派生值',
   MAPPING_NOT_FOUND: '未检索到映射关系',
-  PROJECT_STAGE_CHANGED: '项目阶段已变化，请核对跟进人',
+  PROJECT_STAGE_CHANGED: '项目阶段已变化，请核对客诉责任工程师',
   PROJECT_MISMATCH: '原项目号与当前组件映射不一致',
   PROJECT_UNAVAILABLE: '原项目号暂无有效档案',
 };
-const warningFieldLabels: Record<string, string> = { qualityEngineerId: '质量工程师', stage: '项目状态', barcodes: '追溯码' };
+const warningFieldLabels: Record<string, string> = { qualityEngineerId: '客诉责任工程师', stage: '项目状态', barcodes: '追溯码' };
 export function ledgerErrorMessage(cause: ApiError) {
   const labels: Record<string, string> = {
     CUSTOMER_LEDGER_MATERIAL_ANALYSIS_ACTIVE: '仍有未完成的物料解析单，请先完成相关解析。',

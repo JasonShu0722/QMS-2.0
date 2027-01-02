@@ -156,16 +156,23 @@ export async function positionClosureStageLosses(tx: AdminTransaction, organizat
   const scope = problemId ? Prisma.sql`AND r.problem_id = ${problemId}::uuid` : Prisma.empty;
   const user = Prisma.sql`d.user_id`, organization = Prisma.sql`r.organization_id`;
   const processManaged = Prisma.sql`(p.domain_code = 'process-quality' AND r.context->'processManagement' IS NOT DISTINCT FROM 'true'::jsonb)`;
-  const losesPermission = (code: string) => {
-    const permission = Prisma.sql`${code}`;
-    return Prisma.sql`(${featurePredicate(user, organization, permission)}
-      AND NOT ${featurePredicate(user, organization, permission, Prisma.sql`${positionId}::uuid`)})`;
+  // Compare effective eligibility on both sides of a position deletion. A surviving
+  // business grant can replace the generic grant, but never the required domain read.
+  const eligible = (excluded?: Prisma.Sql) => {
+    const granted = (permission: Prisma.Sql) => featurePredicate(user, organization, permission, excluded);
+    const read = granted(Prisma.sql`(p.domain_code || ':issues:read')`);
+    const work = granted(Prisma.sql`(p.domain_code || ':issues:work')`);
+    const professional = granted(Prisma.sql`(p.domain_code || CASE WHEN p.domain_code = 'supplier-quality' THEN ':issues:deadlines' ELSE ':issues:issue' END)`);
+    return Prisma.sql`(CASE WHEN p.domain_code IN ('process-quality', 'customer-quality', 'new-product-quality', 'supplier-quality') THEN
+      (${read} AND (${work} OR (d.duty = 'PROFESSIONAL' AND (p.domain_code <> 'supplier-quality' OR r.context->>'professionalUserId' <> r.context->>'ownerUserId') AND ${professional}))
+        OR (${granted(Prisma.sql`'workflow:act'`)} AND (NOT ${processManaged} OR ${read})))
+      ELSE ${granted(Prisma.sql`'workflow:act'`)} END)`;
   };
   const candidates = await tx.$queryRaw<{ roundId: string; userId: string; positions: string[]; requiresDepartment: boolean; losesPermission: boolean }[]>(Prisma.sql`
     SELECT DISTINCT r.id AS "roundId", d.user_id AS "userId", (d.duty = 'PROFESSIONAL' AND NOT ${processManaged}) AS "requiresDepartment",
       ARRAY(SELECT jsonb_array_elements_text(config.positions)) AS positions,
       CASE WHEN d.status IN ('PENDING', 'WAITING') THEN
-        ${losesPermission('workflow:act')} OR (${processManaged} AND ${losesPermission('process-quality:issues:read')})
+        ${eligible()} AND NOT ${eligible(Prisma.sql`${positionId}::uuid`)}
         ELSE false END AS "losesPermission"
     FROM workflow_closure_rounds r
     JOIN problem_indexes p ON p.organization_id = r.organization_id AND p.id = r.problem_id

@@ -22,7 +22,7 @@ import { DomainSourceLinkService } from '../problem-index/domain-source-link.ser
 import { ProblemIndexService } from '../problem-index/problem-index.service.js';
 import { ProblemDomainRegistry } from '../problem-index/problem-domain-registry.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
-import { assertWorkflowFeature, canProcessWorkflowNode, featurePredicate } from '../workflow/workflow-access-policy.js';
+import { assertBusinessWorkflowAct, assertWorkflowFeature, canBusinessWorkflowAct, canProcessWorkflowNode, featurePredicate } from '../workflow/workflow-access-policy.js';
 import { WorkflowClosureRoundService } from '../workflow/workflow-closure-round.service.js';
 import { WorkflowClosureTemplateService } from '../workflow/workflow-closure-template.service.js';
 import type { WorkflowClosureContext, WorkflowClosureOperation } from '../workflow/workflow-closure-round.types.js';
@@ -216,7 +216,7 @@ export class ProcessEightDService {
     try {
       await this.authorizeDeadlineRequest(tx, actor, record);
       const c = await this.deadlineContext(tx, record);
-      if (!await canProcessWorkflowNode(tx, actor.id, c.organizationId, { assigneeUserId: actor.id }) || !await this.extensions.policyCurrent(tx, c)) return [];
+      if (!await canProcessWorkflowNode(tx, actor.id, c.organizationId, { assigneeUserId: actor.id }, `${this.domain.permissionPrefix}:work`) || !await this.extensions.policyCurrent(tx, c)) return [];
       const requests = await this.extensions.readProjection(tx, c.organizationId, c.problemId);
       const stages: WorkflowDeadlineStage[] = record.instance.currentNodeId === c.ownerNodeId ? ['ANALYSIS', 'SUBMISSION', 'CLOSURE'] : ['CLOSURE'];
       return stages.filter(stage => deadlineDueAt(c, stage) !== null && deadlineStageOpen(c, stage)
@@ -278,7 +278,7 @@ export class ProcessEightDService {
     // D/N2 selects and revalidates actual duties; this hook adds domain access without a second, late resolver lock.
     const appointment = await tx.userPosition.findFirst({ where: { organizationId: current.organizationId, userId, ...effectivePositionAssignmentWhere() } });
     return (!!appointment || await this.extensions.canUseProcessProfessionalAdminFallback(tx, current, userId))
-      && this.feature(tx, current.organizationId, userId, 'workflow:act');
+      && canBusinessWorkflowAct(tx, userId, current.organizationId, this.domain.domainCode, userId === current.professionalUserId ? 'professional' : undefined);
   }
 
   async applyApprovedDeadlineExtension(tx: Prisma.TransactionClient, context: WorkflowDeadlineContext, stage: ProcessEightDStage, dueAt: Date): Promise<void> {
@@ -581,11 +581,10 @@ export class ProcessEightDService {
         query.action === 'REASSIGN' && !crossDepartmentReassign ? record!.report.responsibleSectionDepartmentId : undefined);
       const work = featurePredicate(Prisma.sql`u.id`, Prisma.sql`${actor.organizationId}::uuid`, this.tables.workPermission);
       const read = featurePredicate(Prisma.sql`u.id`, Prisma.sql`${actor.organizationId}::uuid`, this.tables.readPermission);
-      const workflow = query.action === 'COLLABORATORS' ? Prisma.sql`TRUE`
-        : featurePredicate(Prisma.sql`u.id`, Prisma.sql`${actor.organizationId}::uuid`, Prisma.sql`'workflow:act'`);
+      const diagnoseSection = query.action === 'ISSUE' && !!sectionId && !search;
       const pattern = `%${search?.replace(/[\\%_]/g, '\\$&') ?? ''}%`;
-      const [page] = await tx.$queryRaw<{ users: ProcessEightDAssignmentOptionsDto['users']; userTotal: number }[]>(Prisma.sql`
-        WITH eligible AS MATERIALIZED (SELECT u.id, ${revealEmployeeNumber ? Prisma.sql`u.username` : Prisma.sql`${employeeNumberMask}::text`} AS username, u.full_name AS "fullName", identity."departmentName" FROM users u
+      const [page] = await tx.$queryRaw<{ users: ProcessEightDAssignmentOptionsDto['users']; userTotal: number; hasAssignments?: boolean }[]>(Prisma.sql`
+        WITH assigned AS (SELECT u.id, ${revealEmployeeNumber ? Prisma.sql`u.username` : Prisma.sql`${employeeNumberMask}::text`} AS username, u.full_name AS "fullName", identity."departmentName" FROM users u
           JOIN LATERAL (SELECT string_agg(DISTINCT dept.name, '、' ORDER BY dept.name) FILTER (WHERE ${sectionAssignment}) AS "departmentName"
               FROM user_positions a JOIN positions pos ON pos.id = a.position_id
               LEFT JOIN departments dept ON dept.id = pos.department_id JOIN organizations org ON org.id = a.organization_id
@@ -596,12 +595,20 @@ export class ProcessEightDService {
               HAVING count(*) FILTER (WHERE ${sectionAssignment}) > 0) identity ON TRUE
           WHERE u.organization_id = ${actor.organizationId}::uuid AND u.account_type = 'INTERNAL' AND u.status = 'ACTIVE'
             AND u.deleted_at IS NULL AND NOT u.configuration_required
-            AND ${work} AND ${read} AND ${workflow} ${search ? Prisma.sql`AND (u.full_name ILIKE ${pattern} ${revealEmployeeNumber ? Prisma.sql`OR u.username ILIKE ${pattern}` : Prisma.empty})` : Prisma.empty}
-            ${query.action === 'COLLABORATORS' ? Prisma.sql`AND u.id <> ${record!.problem.ownerId}::uuid` : Prisma.empty})
+            ${search ? Prisma.sql`AND (u.full_name ILIKE ${pattern} ${revealEmployeeNumber ? Prisma.sql`OR u.username ILIKE ${pattern}` : Prisma.empty})` : Prisma.empty}
+            ${query.action === 'COLLABORATORS' ? Prisma.sql`AND u.id <> ${record!.problem.ownerId}::uuid` : Prisma.empty}),
+        eligible AS MATERIALIZED (SELECT * FROM assigned u WHERE ${work} AND ${read})
         SELECT (SELECT count(*)::int FROM eligible) AS "userTotal",
+          ${diagnoseSection ? Prisma.sql`EXISTS (SELECT 1 FROM assigned) AS "hasAssignments",` : Prisma.empty}
           COALESCE((SELECT jsonb_agg(selected ORDER BY username, id) FROM (SELECT * FROM eligible ORDER BY username, id LIMIT ${query.pageSize} OFFSET ${skip}) selected), '[]'::jsonb) AS users`);
+      let emptyReason: ProcessEightDAssignmentOptionsDto['emptyReason'];
+      if (diagnoseSection && page?.userTotal === 0 && typeof page.hasAssignments === 'boolean'
+        && await this.feature(tx, actor.organizationId, actor.id, 'account:users:read')
+        && await this.feature(tx, actor.organizationId, actor.id, 'organization:structure:read')) {
+        emptyReason = page.hasAssignments ? 'MISSING_BUSINESS_PERMISSIONS' : 'NO_ACTIVE_ASSIGNMENT';
+      }
       await authorize();
-      return { departments: departments.items, departmentTotal: departments.total, users: (page?.users ?? []).map(u => ({ id: u.id, username: u.username, fullName: u.fullName, departmentName: u.departmentName ?? null })),
+      return { ...(emptyReason && { emptyReason }), departments: departments.items, departmentTotal: departments.total, users: (page?.users ?? []).map(u => ({ id: u.id, username: u.username, fullName: u.fullName, departmentName: u.departmentName ?? null })),
         userTotal: page?.userTotal ?? 0, page: query.page, pageSize: query.pageSize };
     });
   }
@@ -731,7 +738,7 @@ export class ProcessEightDService {
         })), input.issueTitle) : null;
         const instance = await this.runtime.startInstance({ organizationId: binding.organizationId, actor,
           problemIndexId: binding.problemIndexId, expectedProblemVersion: binding.expectedProblemVersion, workflowDefinitionId, workflowVersionId,
-          instanceKey, idempotencyKey: key, traceId }, tx, undefined, tx => this.authorize(tx, actor, `${this.domain.permissionPrefix}:issue`));
+          instanceKey, idempotencyKey: key, traceId }, tx, undefined, tx => this.authorize(tx, actor, `${this.domain.permissionPrefix}:issue`), `${this.domain.permissionPrefix}:issue`);
         await tx.$executeRaw`INSERT INTO ${this.tables.reports} (problem_id, organization_id, responsible_section_department_id, professional_user_id,
           document, analysis_due_at, closure_due_at, created_by, updated_by ${supportsTitle ? Prisma.sql`, issue_title` : Prisma.empty}) VALUES (${binding.problemIndexId}::uuid, ${actor.organizationId}::uuid,
           ${input.responsibleSectionDepartmentId}::uuid, ${actor.id}::uuid, ${JSON.stringify(emptyProcessEightDDocument())}::jsonb,
@@ -888,7 +895,6 @@ export class ProcessEightDService {
   async submit(actor: ProcessEightDActor, problemId: string, input: ProcessEightDVersionInput, traceId: string, key: string) {
     return this.command(actor, problemId, input, 'SUBMIT', key, traceId, async (tx, record) => {
       await this.authorizeEdit(tx, actor, record); this.owner(actor, record);
-      await this.authorize(tx, actor, 'workflow:act');
       const issues = submissionIssues(record.report.document, record.report);
       if (issues.length) throw new ControlledValidationException('PROCESS_EIGHT_D_SUBMISSION_INCOMPLETE', issues);
       await this.assertEvidence(tx, actor, record, documentFileIds(record.report.document), true, true);
@@ -924,7 +930,7 @@ export class ProcessEightDService {
     if (!round || round.status !== 'APPROVED' || round.contentVersion !== context.contentVersion || canonical(round.contentSnapshot) !== canonical(context.content)
       || !round.duties.some(d => d.duty === 'PROFESSIONAL' && d.status === 'APPROVED') || !round.duties.every(d => ['APPROVED', 'SKIPPED_SAME_PERSON'].includes(d.status))) workflowError('WORKFLOW_ACTION_INVALID', 409);
     const professional = round.duties.find(duty => duty.duty === 'PROFESSIONAL');
-    if (actor) { await this.authorizeRead(tx, actor, record); await this.authorize(tx, actor, 'workflow:act'); }
+    if (actor) { await this.authorizeRead(tx, actor, record); await assertBusinessWorkflowAct(tx, actor, record.problem.organizationId, this.domain.domainCode, actor.id === context.professionalUserId ? 'professional' : undefined); }
     else if (this.domain !== INTERNAL_EIGHT_D_DOMAINS.PROCESS || !context.processManagement || !round.context.closedAfterManagementSkip
       || round.duties.some(duty => duty.duty !== 'PROFESSIONAL' && duty.status === 'APPROVED') || !professional?.decidedBy) {
       workflowError('PROCESS_EIGHT_D_TRANSITION_ACTOR_REQUIRED', 409);
@@ -960,7 +966,7 @@ export class ProcessEightDService {
     const record = await this.lockFacts(tx, context.organizationId, context.problemId);
     await this.assertContext(tx, record, context);
     if (!actor) workflowError('PROCESS_EIGHT_D_TRANSITION_ACTOR_REQUIRED', 409);
-    await this.authorizeRead(tx, actor, record); await this.authorize(tx, actor, 'workflow:act');
+    await this.authorizeRead(tx, actor, record); await assertBusinessWorkflowAct(tx, actor, record.problem.organizationId, this.domain.domainCode, actor.id === context.professionalUserId ? 'professional' : undefined);
     const round = await this.rounds.readProjection(tx, context.organizationId, context.problemId);
     if (!round || !['RETURNED', 'CANCELLED'].includes(round.status)) workflowError('WORKFLOW_ACTION_INVALID', 409);
     const actorId = actor.id;
@@ -1025,12 +1031,12 @@ export class ProcessEightDService {
       { assignmentId: command.ownerAssignmentId }, true) : null;
     if (command.professionalAssignmentId && !professional || command.ownerAssignmentId && !owner
       || owner && !state.departmentInvalid && owner.departmentId !== record.report.responsibleSectionDepartmentId) workflowError('STRUCTURE_REFERENCE_INVALID', 400);
-    for (const [candidate, required] of [[professional, [`${this.domain.permissionPrefix}:issue`, 'workflow:act']],
-      [owner, [`${this.domain.permissionPrefix}:work`, `${this.domain.permissionPrefix}:read`, 'workflow:act']]] as const) {
+    for (const [candidate, required] of [[professional, [`${this.domain.permissionPrefix}:issue`, `${this.domain.permissionPrefix}:read`]],
+      [owner, [`${this.domain.permissionPrefix}:work`, `${this.domain.permissionPrefix}:read`]]] as const) {
       if (!candidate) continue;
       const permissions = await adminPermissions(tx, candidate.userId, organizationId);
       if (required.some(permission => !permissions.includes(permission))
-        || !await canProcessWorkflowNode(tx, candidate.userId, organizationId, { assigneeUserId: candidate.userId })) workflowError('STRUCTURE_REFERENCE_INVALID', 400);
+        || !await canProcessWorkflowNode(tx, candidate.userId, organizationId, { assigneeUserId: candidate.userId }, required[0])) workflowError('STRUCTURE_REFERENCE_INVALID', 400);
     }
     if (owner && owner.userId !== record.problem.ownerId) {
       await this.problems.updateDomainSummary(tx as never, { organizationId, id: problemId, expectedVersion: record.problem.version,
@@ -1147,17 +1153,15 @@ export class ProcessEightDService {
             actions.push('collaborators');
             if (this.domain !== INTERNAL_EIGHT_D_DOMAINS.PROCESS) {
               actions.push('analysis-complete');
-              if (await this.feature(tx, actor.organizationId, actor.id, 'workflow:act')) actions.push('submit');
+              actions.push('submit');
               if (this.domain !== INTERNAL_EIGHT_D_DOMAINS.PROCESS) actions.push('reassign');
             }
             else if (record.report.analysisCompletedAt) {
-              if (await this.feature(tx, actor.organizationId, actor.id, 'workflow:act')) {
-                const organizationId = record.problem.organizationId;
-                const plan = await this.rounds.plan(tx, { organizationId, policy: 'INTERNAL', severity: record.problem.severity as WorkflowClosureContext['severity'],
-                  ownerUserId: actor.id, professionalUserId: record.report.professionalUserId, responsibleSectionDepartmentId: record.report.responsibleSectionDepartmentId,
-                  processManagement: true });
-                if (plan.duties.some(duty => duty.duty === 'PROFESSIONAL' && duty.participant)) actions.push('submit');
-              }
+              const organizationId = record.problem.organizationId;
+              const plan = await this.rounds.plan(tx, { organizationId, policy: 'INTERNAL', severity: record.problem.severity as WorkflowClosureContext['severity'],
+                ownerUserId: actor.id, professionalUserId: record.report.professionalUserId, responsibleSectionDepartmentId: record.report.responsibleSectionDepartmentId,
+                processManagement: true });
+              if (plan.duties.some(duty => duty.duty === 'PROFESSIONAL' && duty.participant)) actions.push('submit');
             } else {
               actions.push('analysis-complete');
             }
@@ -1278,7 +1282,7 @@ export class ProcessEightDService {
       if (replay) {
         const stored = jsonObject(replay) as Prisma.JsonObject;
         await this.replayAccess(tx, actor, record, action, stored.reassignmentAccess);
-        if (action === 'SUBMIT' && await this.managedVersion(tx, record)) await this.authorize(tx, actor, 'workflow:act');
+        if (action === 'SUBMIT' && await this.managedVersion(tx, record)) await this.authorize(tx, actor, `${this.domain.permissionPrefix}:work`);
         return action === 'REASSIGN' || Array.isArray(stored.workStages) ? stored.response! : replay;
       }
       if (record.report.version !== input.expectedVersion) workflowError('CONCURRENCY_CONFLICT', 409);
@@ -1549,7 +1553,7 @@ export class ProcessEightDService {
   }
 
   private async assertEligibleOwner(tx: Prisma.TransactionClient, organizationId: string, userId: string) {
-    if (!await this.eligibleWorker(tx, organizationId, userId) || !await this.feature(tx, organizationId, userId, 'workflow:act')) {
+    if (!await this.eligibleWorker(tx, organizationId, userId)) {
       workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
     }
   }

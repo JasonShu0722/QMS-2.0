@@ -363,12 +363,13 @@ describe('organization management responsibilities PostgreSQL', () => {
 
   it('defaults scope dates to now and the appointment end without requiring a future configuration', async () => {
     await createBinding('MINISTER');
-    await prisma.userPosition.update({ where: { id: ministerA }, data: { endedAt: end } });
+    const appointmentEnd = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await prisma.userPosition.update({ where: { id: ministerA }, data: { endedAt: appointmentEnd } });
     const before = Date.now();
     const scope = await createScope();
     expect(Date.parse(String(scope.validFrom))).toBeGreaterThanOrEqual(before);
     expect(Date.parse(String(scope.validFrom))).toBeLessThanOrEqual(Date.now());
-    expect(scope.validTo).toBe(end.toISOString());
+    expect(scope.validTo).toBe(appointmentEnd.toISOString());
     expect((await service.managementResponsibilities(org, section)).responsibilities).toEqual([expect.objectContaining({ assignmentId: ministerA })]);
   });
 

@@ -40,7 +40,7 @@ function fixture() {
   const adapter = { lockAndRead: async () => c, deadlineContext: jest.fn(async () => c), applyDeadlineExtension: async () => {} };
   const service = new WorkflowDeadlineExtensionService({ $transaction: async (work: (t: unknown) => Promise<unknown>) => work(tx) } as never,
     { record: async () => {} } as never, responsibilities as never, { get: () => adapter } as never,
-    { assertActor: async () => {} } as never, { enqueue: async () => {} } as never);
+    { assertSession: async () => {}, authorizeDuty: async () => {} } as never, { enqueue: async () => {} } as never);
   return { service, tx, c, leader, responsibilities, adapter, writes, management, row, noPending: () => { pending = false; } };
 }
 

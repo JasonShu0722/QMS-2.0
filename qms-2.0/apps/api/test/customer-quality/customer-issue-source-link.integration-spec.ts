@@ -47,7 +47,7 @@ describe('customer complaint issue workflow on PostgreSQL', () => {
     await prisma.session.create({ data: { id: sessionId, userId, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 3_600_000), reauthenticatedAt: new Date() } });
     const role = await prisma.role.create({ data: { organizationId, code: 'CUSTOMER_HANDLER', name: 'Customer handler' } });
     roleId = role.id;
-    for (const code of ['workflow:start', 'customer-quality:complaints:read', 'customer-quality:complaints:write']) {
+    for (const code of ['customer-quality:complaints:read', 'customer-quality:complaints:write']) {
       const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
       await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: permission.id } });
     }

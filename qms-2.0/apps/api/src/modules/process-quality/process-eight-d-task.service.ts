@@ -8,7 +8,7 @@ import { internalEightDReminderConfiguration } from '../../common/eight-d/intern
 import { inboxPage } from '../task-notification/task.service.js';
 import { WorkflowClosureRoundService } from '../workflow/workflow-closure-round.service.js';
 import { WorkflowDeadlineExtensionService } from '../workflow/workflow-deadline-extension.service.js';
-import { assertWorkflowFeature, featurePredicate, type WorkflowActor } from '../workflow/workflow-access-policy.js';
+import { assertBusinessWorkflowAct, assertWorkflowFeature, businessWorkflowActPredicate, type WorkflowActor } from '../workflow/workflow-access-policy.js';
 import { deadlineDueAt } from '../workflow/workflow-deadline-extension.policy.js';
 import { workflowError } from '../workflow/workflow-runtime-policy.js';
 import { ProcessEightDService } from './process-eight-d.service.js';
@@ -47,7 +47,7 @@ export class ProcessEightDTaskService {
     const canActInWorkflow = async (tx: Prisma.TransactionClient) => {
       if (!assignedOnly) return true;
       const [access] = await tx.$queryRaw<{ allowed: boolean }[]>(Prisma.sql`SELECT
-        ${featurePredicate(Prisma.sql`${actor.id}::uuid`, Prisma.sql`${actor.organizationId}::uuid`, Prisma.sql`'workflow:act'`)} AS allowed`);
+        ${businessWorkflowActPredicate(Prisma.sql`${actor.id}::uuid`, Prisma.sql`${actor.organizationId}::uuid`, this.domain.domainCode, 'professional')} AS allowed`);
       return access?.allowed === true;
     };
     const candidates = await this.transaction(async tx => {
@@ -168,8 +168,9 @@ export class ProcessEightDTaskService {
     catch (error) { if (isSecurityConcurrencyConflict(error)) workflowError('CONCURRENCY_CONFLICT', 409); throw error; }
   }
   private async authorize(tx: Prisma.TransactionClient, actor: WorkflowActor, permission: 'task:read' | 'notification:read') {
-    await this.rounds.assertActor(tx, actor);
+    await this.rounds.assertSession(tx, actor);
     await assertWorkflowFeature(tx, actor, actor.organizationId, permission);
+    await assertBusinessWorkflowAct(tx, actor, actor.organizationId, this.domain.domainCode, 'professional');
   }
   private validate(actor: WorkflowActor, query: ProcessEightDTaskQueryDto) {
     if (!query || typeof query !== 'object' || Object.keys(query).some(k => !['organizationId', 'problemId', 'pageSize', 'offset'].includes(k))

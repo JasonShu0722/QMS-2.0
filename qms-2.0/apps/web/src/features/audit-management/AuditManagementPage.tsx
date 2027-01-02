@@ -108,7 +108,7 @@ export function AuditManagementPage({ planId: initialPlanId }: { planId?: string
 
   function canIssueWith(row: AuditImportRow, granted?: Permissions) {
     return row.status === 'ACCEPTED' && granted?.organizationId === row.organization_id
-      && granted.permissions.includes('audit-management:write') && granted.permissions.includes('workflow:start');
+      && granted.permissions.includes('audit-management:write');
   }
 
   function canIssue(row: AuditImportRow) {

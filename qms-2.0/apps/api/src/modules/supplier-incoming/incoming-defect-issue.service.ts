@@ -183,7 +183,7 @@ export class IncomingDefectIssueService implements AtomicOutboxHandler {
       const person = Prisma.sql`candidate.id`;
       const organization = Prisma.sql`${organizationId}::uuid`;
       const permissions = query.kind === 'sqes' ? ['supplier-quality:issues:read', 'supplier-quality:issues:work', 'supplier-quality:responses:read',
-        'supplier-quality:responses:write', 'workflow:act'] : [KEY_READ, 'supplier-incoming:key-materials:review'];
+        'supplier-quality:responses:write'] : [KEY_READ, 'supplier-incoming:key-materials:review'];
       const qualified = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT candidate.id FROM unnest(${candidates.map(user => user.id)}::uuid[]) AS candidate(id)
         WHERE ${Prisma.join(permissions.map(code => featurePredicate(person, organization, Prisma.sql`${code}`)), ' AND ')}`);
       const eligible = new Set(qualified.map(user => user.id));

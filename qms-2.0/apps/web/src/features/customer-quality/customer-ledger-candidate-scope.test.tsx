@@ -148,7 +148,8 @@ it.each(['NEW_PRODUCT', 'MASS_PRODUCTION', 'DISCONTINUED'] as const)('shows the 
   const suggested = stage === 'NEW_PRODUCT' ? projectEngineer : customerEngineer;
   const override = stage === 'NEW_PRODUCT' ? customerEngineer : projectEngineer;
   expect(await screen.findByText(new RegExp(suggested.fullName))).toBeVisible();
-  search('质量工程师', override.fullName);
+  expect(screen.getByRole('combobox', { name: '当前跟进人' })).toBeVisible();
+  search('客诉责任工程师', override.fullName);
   await choose(new RegExp(override.fullName));
   await fillRequiredFacts();
   for (const code of ['TR-1', 'TR-2']) {
@@ -170,7 +171,7 @@ it('adds a missing component with an explicit selection and optionally chooses a
   search('项目号', 'PRJ');
   await choose(/现有项目/);
   await fillRequiredFacts();
-  expect(screen.getByRole('combobox', { name: '质量工程师' }).closest('.ant-select')).toHaveTextContent('搜索姓名或部门');
+  expect(screen.getByRole('combobox', { name: '客诉责任工程师' }).closest('.ant-select')).toHaveTextContent('搜索姓名或部门');
   fireEvent.click(screen.getByRole('button', { name: '登记' }));
   await waitFor(() => expect(writes()).toHaveLength(1));
   expect(JSON.parse(String(writes()[0][1]?.body))).toMatchObject({ organizationId: org, registerPendingComponent: true, fields: { complaintType: 'ZERO_KM', componentCode: 'NEW-42', projectCode: project.code } });

@@ -24,7 +24,7 @@ export function CustomerLedgerHandoff(props: Props) {
   const guard = useNavigationGuard();
   if (!eligible(props.record, props.permissions, props.readOnly)) return null;
   return <>
-    <Button size="small" onClick={() => guard(() => setOpen(true))}>配置质量工程师</Button>
+    <Button size="small" onClick={() => guard(() => setOpen(true))}>配置客诉责任工程师</Button>
     {open ? <HandoffDialog key={`${props.record.organizationId}:${props.record.id}`} {...props} onClose={() => setOpen(false)} /> : null}
   </>;
 }
@@ -83,7 +83,7 @@ function HandoffDialog({ record, candidates, permissions, organizationId, readOn
     }
   }
   return <>
-    <Modal open title="配置质量工程师" onCancel={close} closable={!blocked} keyboard={!blocked} mask={{ closable: !blocked }} footer={<div className="qms-dialog-actions">
+    <Modal open title="配置客诉责任工程师" onCancel={close} closable={!blocked} keyboard={!blocked} mask={{ closable: !blocked }} footer={<div className="qms-dialog-actions">
       <Button aria-label="取消" onClick={close} disabled={blocked}>取消</Button>
       <Button aria-label={writer.uncertain ? '核对并重试原请求' : '确认交接'} type="primary" loading={writer.busy} disabled={refreshing || !valid || sourcePending || (conflict && (!latest || !confirmed)) || !eligible(latest ?? record, permissions, readOnly)} onClick={() => void save()}>{writer.uncertain ? '核对并重试原请求' : '确认交接'}</Button>
     </div>}>
@@ -93,12 +93,12 @@ function HandoffDialog({ record, candidates, permissions, organizationId, readOn
         <Alert type="warning" showIcon title="记录已变化，草稿保留。请读取最新记录并核对后继续交接。" />
         <Button loading={refreshing} disabled={writer.busy} onClick={() => void reload()}>读取最新记录</Button>
         {latest ? <>
-          <p>服务器版本：{latest.version}。当前质量工程师为{followUpEngineerLabel(latest, candidates)}。</p>
+          <p>服务器版本：{latest.version}。当前客诉责任工程师为{followUpEngineerLabel(latest, candidates)}。</p>
           <label><input type="checkbox" aria-label="确认基于最新记录继续交接" checked={confirmed} disabled={blocked} onChange={event => setConfirmed(event.target.checked)} />确认基于最新记录继续交接</label>
         </> : null}
       </section> : null}
       <fieldset className="customer-ledger-form" disabled={blocked || writer.uncertain}>
-        <div><span>接任质量工程师</span><CustomerEngineerSelect label="接任质量工程师" value={assignment} candidates={candidates.filter(candidate => !!candidate.assignmentId)} organizationId={organizationId} stage={(latest ?? record).stage} disabled={blocked || writer.uncertain || sourcePending} onDenied={onDenied} onChange={value => { setAssignment(value); setConfirmed(false); }} /></div>
+        <div><span>接任客诉责任工程师</span><CustomerEngineerSelect label="接任客诉责任工程师" value={assignment} candidates={candidates.filter(candidate => !!candidate.assignmentId)} organizationId={organizationId} stage={(latest ?? record).stage} disabled={blocked || writer.uncertain || sourcePending} onDenied={onDenied} onChange={value => { setAssignment(value); setConfirmed(false); }} /></div>
         <label className="customer-ledger-form-wide"><span>交接原因</span><Input.TextArea aria-label="交接原因" rows={4} value={reason} onChange={event => { setReason(event.target.value); setConfirmed(false); }} /></label>
       </fieldset>
     </Modal>

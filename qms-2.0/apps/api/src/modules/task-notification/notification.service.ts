@@ -5,6 +5,8 @@ import { assertActiveAuthentication } from '../../common/security/session-securi
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { assertWorkflowFeature, featurePredicate, workflowAccessPredicate, type WorkflowActor } from '../workflow/workflow-access-policy.js';
 import { workflowError } from '../workflow/workflow-runtime-policy.js';
+import { businessTaskAccess, workflowTaskJoins } from '../workflow/workflow-task-inbox.read-model.js';
+import { internalSupplierReplyScope } from './supplier-portal-notification.js';
 import { inboxPage } from './task.service.js';
 import { NotificationDto, NotificationPageDto, NotificationQueryDto } from './task-inbox.dto.js';
 
@@ -13,13 +15,13 @@ function notificationScope(actor: WorkflowActor, organizationId: string): Prisma
   const organization = Prisma.sql`notification.organization_id`;
   return Prisma.sql`FROM notifications notification
     JOIN workflow_tasks task ON task.id = notification.workflow_task_id AND task.organization_id = notification.organization_id
-    JOIN workflow_instances instance ON instance.id = task.workflow_instance_id AND instance.organization_id = task.organization_id AND instance.workflow_version_id = task.workflow_version_id
+    ${workflowTaskJoins}
     JOIN problem_indexes problem ON problem.id = instance.problem_index_id AND problem.organization_id = task.organization_id
-    JOIN workflow_nodes node ON node.id = task.workflow_node_id AND node.organization_id = task.organization_id AND node.workflow_version_id = task.workflow_version_id
     WHERE notification.organization_id = ${organizationId}::uuid AND notification.recipient_user_id = ${actor.id}::uuid
       AND notification.organization_id = ${actor.organizationId}::uuid AND notification.channel = 'IN_APP' AND notification.status = 'DELIVERED'
       AND ${featurePredicate(user, organization, Prisma.sql`'notification:read'`)}
-      AND ((notification.kind IN ('TASK_ASSIGNED', 'TASK_REMINDER') AND ${workflowAccessPredicate(user, organization, Prisma.sql`node.config->'assignment'`)})
+      AND ((notification.kind IN ('TASK_ASSIGNED', 'TASK_REMINDER') AND (${workflowAccessPredicate(user, organization, Prisma.sql`node.config->'assignment'`)}
+          OR ${businessTaskAccess(user, organization, { internalReply: internalSupplierReplyScope(user) })}))
         OR (notification.kind = 'TASK_ESCALATED' AND ${workflowAccessPredicate(user, organization, Prisma.sql`node.config->'escalation'`, 'problem-index:read')}))`;
 }
 

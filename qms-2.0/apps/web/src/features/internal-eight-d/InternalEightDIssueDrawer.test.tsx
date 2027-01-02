@@ -366,6 +366,51 @@ it('ignores mixed source failures from an old scope after its first 404', async 
   expect(screen.queryByText('OLD-8D')).not.toBeInTheDocument();
   expect(screen.queryByText('确认采用并预览')).not.toBeInTheDocument(); expect(writes()).toHaveLength(0);
 });
+it.each([
+  ['customer-quality', 'MISSING_BUSINESS_PERMISSIONS', '该科室暂无同时具备客诉 8D 查看和办理权限的人员。'],
+  ['new-product-quality', 'MISSING_BUSINESS_PERMISSIONS', '该科室暂无同时具备新品 8D 查看和办理权限的人员。'],
+  ['customer-quality', 'NO_ACTIVE_ASSIGNMENT', '该科室暂无有效任职人员，请核对科室和任职状态。'],
+  ['new-product-quality', undefined, '暂无可选负责人，请核对科室任职及新品 8D 查看和办理权限。'],
+] as const)('explains empty %s owner options for %s', async (domain, emptyReason, message) => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => path.includes('sectionDepartmentId=')
+    ? { departments: [], users: [], departmentTotal: 0, userTotal: 0, emptyReason } : read(path, init));
+  mount(domain); await screen.findByText('OLD-8D');
+  await select('责任科室', '制造科');
+  fireEvent.mouseDown(screen.getByLabelText('负责人'));
+  await waitFor(() => expect(screen.getByText(message)).toBeVisible());
+});
+
+it('keeps an existing selection out of an empty owner search result', async () => {
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => path.includes('sectionDepartmentId=') && path.includes('search=absent')
+    ? { departments: [], users: [], departmentTotal: 0, userTotal: 0 } : read(path, init));
+  mount(); await fill();
+  const input = screen.getByLabelText('负责人');
+  fireEvent.mouseDown(input);
+  fireEvent.change(input, { target: { value: 'absent' } });
+  await waitFor(() => expect(screen.getByText('未找到匹配的负责人，请更换关键词。')).toBeVisible());
+  expect(screen.queryByText('负责人 / 制造科', { selector: '.ant-select-item-option-content' })).not.toBeInTheDocument();
+  expect(input.closest('.ant-select')).toHaveTextContent('负责人 / 制造科');
+});
+
+it('distinguishes a failed owner request from empty results and retries the same section', async () => {
+  let failed = false;
+  const read = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, init) => {
+    if (!failed && path.includes('sectionDepartmentId=')) { failed = true; throw new Error('network'); }
+    return read(path, init);
+  });
+  mount(); await screen.findByText('OLD-8D');
+  await select('责任科室', '制造科');
+  const retry = await screen.findByText('重试责任候选');
+  fireEvent.mouseDown(screen.getByLabelText('负责人'));
+  await waitFor(() => expect(screen.getByText('候选加载失败，请重试。')).toBeVisible());
+  expect(screen.queryByText(/暂无有效负责人|暂无可选负责人/)).not.toBeInTheDocument();
+  fireEvent.click(retry);
+  await select('负责人', '负责人 / 制造科');
+});
+
 it('propagates a late owner denial after a concurrent department 404', async () => {
   const { onDenied, onIssued } = mount();
   await screen.findByText('OLD-8D');

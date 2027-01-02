@@ -262,7 +262,7 @@ export class CustomerComplaintProcessingService {
         const problem = await readWorkflowProblem(tx, organizationId, workflow.problem_id, workflow.instance_id);
         const instance = await tx.workflowInstance.findFirst({ where: { id: workflow.instance_id, organizationId, problemIndexId: workflow.problem_id } });
         if (problem && instance) {
-          const { allowedActions } = await workflowCapabilities(tx, actor, problem, instance);
+          const { allowedActions } = await workflowCapabilities(tx, actor, problem, instance, 'customer-quality:complaints:write');
           canSubmit = draft && allowedActions.includes('SUBMIT');
           canApprove = independentReviewer && allowedActions.includes('APPROVE');
         }
@@ -322,7 +322,7 @@ export class CustomerComplaintProcessingService {
         const currentWorkflow = await this.legacyEightDWorkflow(tx, organizationId, complaintId);
         if (currentWorkflow?.instance_id !== workflow.instance_id) fail('CONCURRENCY_CONFLICT', 409);
         if (!replay) this.assertEightDInProgress(currentWorkflow, currentComplaint);
-      });
+      }, undefined, 'customer-quality:complaints:write');
       const [current] = await tx.$queryRaw<Row[]>`SELECT * FROM customer_quality_complaints WHERE id = ${complaintId}::uuid AND organization_id = ${organizationId}::uuid`;
       return this.eightDDto(current!);
     }, { isolationLevel: 'ReadCommitted' });

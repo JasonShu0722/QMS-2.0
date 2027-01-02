@@ -21,17 +21,19 @@ describe('process current-action tasks with real App and PostgreSQL', () => {
   afterAll(async () => { await app?.close(); });
   const fixture = () => createProcessEightDTaskFixture(app, organizations);
 
-  it('shows the assigned analysis action without generic workflow permission', async () => {
+  it('keeps responsible section candidates and assigned handling without a generic workflow grant', async () => {
     const f = await fixture();
     await f.prisma.rolePermission.deleteMany({ where: { roleId: f.role.id, permission: { code: 'workflow:act' } } });
     expect(await tasks.listAssignedToMe(f.owner.actor, f.problem.id)).toMatchObject([{
-      kind: 'HANDLING', stage: 'ANALYSIS', userId: f.owner.user.id, actions: ['OPEN_REPORT', 'ANALYSIS_COMPLETE'],
+      kind: 'HANDLING', stage: 'ANALYSIS', userId: f.owner.user.id, actions: ['OPEN_REPORT', 'ANALYSIS_COMPLETE', 'REQUEST_EXTENSION'],
     }]);
     expect(await tasks.listAssignedToMe(f.professional.actor, f.problem.id)).toEqual([]);
-    expect((await f.reports.assignmentOptions(f.owner.actor, { action: 'REASSIGN', problemId: f.problem.id, page: 1, pageSize: 20 })).users).toEqual([]);
+    expect((await tasks.list(f.owner.actor, { problemId: f.problem.id })).items[0]?.actions).toContain('REQUEST_EXTENSION');
+    expect((await tasks.notifications(f.owner.actor, { problemId: f.problem.id })).items).toEqual([]);
+    expect((await f.reports.assignmentOptions(f.owner.actor, { action: 'REASSIGN', problemId: f.problem.id, page: 1, pageSize: 20 })).users).toEqual(expect.arrayContaining([expect.objectContaining({ id: f.owner.user.id })]));
     await f.prisma.$executeRaw`UPDATE process_eight_d_reports SET analysis_completed_at = CURRENT_TIMESTAMP WHERE problem_id = ${f.problem.id}::uuid`;
     expect(await tasks.listAssignedToMe(f.owner.actor, f.problem.id)).toMatchObject([{
-      kind: 'HANDLING', stage: 'SUBMISSION', userId: f.owner.user.id, actions: ['OPEN_REPORT'],
+      kind: 'HANDLING', stage: 'SUBMISSION', userId: f.owner.user.id, actions: expect.arrayContaining(['OPEN_REPORT', 'SUBMIT']),
     }]);
   }, 120000);
 

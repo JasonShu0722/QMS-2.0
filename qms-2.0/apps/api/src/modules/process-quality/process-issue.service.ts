@@ -83,7 +83,7 @@ export class ProcessIssueService {
         expectedProblemVersion: binding.expectedProblemVersion,
         instanceKey: binding.workflowBinding.instanceKey,
         idempotencyKey: binding.idempotencyKey, traceId: binding.traceId,
-      }, tx),
+      }, tx, undefined, undefined, 'process-quality:defects:write'),
     });
     return { problem: result.problem, replayed: result.replayed };
   }

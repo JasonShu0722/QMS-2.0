@@ -412,9 +412,9 @@
       "status": "active",
       "review": {
         "owner": "QMS 工程维护者（Codex）",
-        "reviewedOn": "2026-12-30",
+        "reviewedOn": "2027-01-02",
         "maxAgeDays": 90,
-        "reason": "V0.0.121 复核紧凑间距、业务选项、横向滑块、组织树、两级更新记录、8D 流程日志及跨模块同步确认。",
+        "reason": "V0.0.121 复核紧凑间距、业务选项、横向滑块、组织树、两级更新记录、8D 流程日志及跨模块同步确认。 V0.0.122 #317 复核客诉两类人员的名称和用途、业务人员候选岗位说明、失效物料折叠与展开、内部 8D 选人提示。",
         "sources": [
           {
             "path": "../docs/superpowers/specs/2026-10-09-qms-navigation-and-feedback-design.md",
@@ -646,7 +646,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/CustomerQualityPage.tsx",
-            "sha256": "4c32b2a441decfe570f57f5cecd5c18b4c0688858a3509ffe139909404ffd7a5"
+            "sha256": "f018f5749dc4a510cf57a228c0c4c9038a4170791f997b5015668cda13f84782"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-source-attachments.tsx",
@@ -654,11 +654,11 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-handoff.tsx",
-            "sha256": "93187b690b443f52f4c74b349be8425714b0ff2613e1f30e168ad1b35d36aa12"
+            "sha256": "c373377620f86d6ebacd534629f0e827e8c72828f32c96c225166f65c0b803e9"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-detail.tsx",
-            "sha256": "920ddce080dc8bfefec14551cb2085f22c78a1d664c847035862100b8b78f530"
+            "sha256": "1d731040e021ec31d2cb8cf74b84fc82bf46122f682e130dc746408771560d34"
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-write.ts",
@@ -666,7 +666,7 @@
           },
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-editor.tsx",
-            "sha256": "fb508bdb40c226f327f28ad6b5c375a02e333aa9808877de2d54b856e6e4ff1d"
+            "sha256": "c54641e2e37d06ae0dc4d8fd0f7983e2bd7f622d7355fdf1a170ceb1c9699796"
           },
           {
             "path": "../docs/superpowers/specs/2026-10-29-qms-management-console-design.md",
@@ -839,6 +839,18 @@
           {
             "path": "apps/web/src/features/customer-quality/customer-ledger-import-panel.tsx",
             "sha256": "3b34d07c0c14dc90b990737486d1b98ba74da76b8d722ef2f761d916da2cb177"
+          },
+          {
+            "path": "apps/web/src/features/customer-quality/CustomerFailureMaterials.tsx",
+            "sha256": "b46751bcb002f2288fdd3713261bc95baec777be590a00f18560f520198bd44b"
+          },
+          {
+            "path": "apps/web/src/console/ConsoleWorkflowPage.tsx",
+            "sha256": "0ce31be6e0046cdca311d6c4267f228c0a24cf3d3206890906a8effa32dd7a5d"
+          },
+          {
+            "path": "apps/web/src/features/internal-eight-d/EightDIssueEmpty.tsx",
+            "sha256": "0cfcfe44338fb0d41be989bdce33925345448d3b5db52cb787de7c0e1b34cdd4"
           }
         ]
       }
@@ -996,6 +1008,12 @@
     {
       "path": "docs/PLATFORM-HANDOFF.md",
       "topic": "platform-handoff",
+      "canonical": true,
+      "status": "active"
+    },
+    {
+      "path": "docs/PERMISSION-CONFIGURATION-GUIDE.md",
+      "topic": "permission-configuration-guide",
       "canonical": true,
       "status": "active"
     },

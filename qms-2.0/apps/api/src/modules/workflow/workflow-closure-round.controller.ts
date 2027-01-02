@@ -3,7 +3,7 @@ import { ApiCookieAuth, ApiHeader, ApiOkResponse, ApiResponse } from '@nestjs/sw
 import { ErrorResponse } from '../../common/contracts/error-response.js';
 import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guards/authenticated.guard.js';
-import { RequireAccess } from '../authorization/access.decorator.js';
+import { RequireAccess, RequireAuthenticated } from '../authorization/access.decorator.js';
 import { WorkflowClosureRoundService } from './workflow-closure-round.service.js';
 import type { WorkflowClosureRound } from './workflow-closure-round.types.js';
 import { CancelWorkflowClosureRoundDto, DecideWorkflowClosureRoundDto, StartWorkflowClosureRoundDto, WorkflowClosureRoundDto } from './workflow-closure-round.dto.js';
@@ -21,10 +21,11 @@ function projection(round: WorkflowClosureRound): WorkflowClosureRoundDto {
 @Controller('api/v1/workflow-closure')
 @ApiCookieAuth('qms_session')
 @ApiResponse({ status: 'default', type: ErrorResponse })
-@RequireAccess({ featurePermission: 'workflow:act', organizationScope: { source: 'session', optional: true } })
+@RequireAuthenticated()
 export class WorkflowClosureRoundController {
   constructor(private readonly rounds: WorkflowClosureRoundService) {}
 
+  @RequireAccess({ featurePermission: 'workflow:act', organizationScope: { source: 'session', optional: true } })
   @Get('problems/:problemId/rounds') @ApiOkResponse({ type: [WorkflowClosureRoundDto] })
   async history(@Param('problemId', ParseUUIDPipe) id: string, @Req() request: AuthorizedRequest) {
     return (await this.rounds.history(actor(request), id)).map(projection);

@@ -317,9 +317,7 @@ describe('bounded legacy customer routes on PostgreSQL', () => {
     } finally { await prisma.workflowInstance.update({ where: { id: instanceId }, data: { status: 'RUNNING' } }); }
     const { id: actPermissionId } = await prisma.permission.findUniqueOrThrow({ where: { code: 'workflow:act' } });
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId, permissionId: actPermissionId } } });
-    try {
-      await expect(processing.eightD(actor, old.id)).resolves.toMatchObject({ ...draftCapabilities, canSubmit: false });
-    } finally { await prisma.rolePermission.create({ data: { roleId, permissionId: actPermissionId } }); }
+    await expect(processing.eightD(actor, old.id)).resolves.toMatchObject(draftCapabilities);
     const { id: permissionId } = await prisma.permission.findUniqueOrThrow({ where: { code: 'customer-quality:complaints:write' } });
     await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId, permissionId } } });
     try {
@@ -345,6 +343,7 @@ describe('bounded legacy customer routes on PostgreSQL', () => {
     const approveKey = randomUUID();
     await expect(processing.approveEightD(reviewer, old.id, approve, randomUUID(), approveKey)).resolves.toMatchObject({ status: 'APPROVED', approvalLevel: null });
     await expect(processing.eightD(reviewer, old.id)).resolves.toMatchObject({ legacyWorkflowActive: false, canSaveDraft: false, canSubmit: false, canApprove: false });
+    await prisma.rolePermission.create({ data: { roleId, permissionId: actPermissionId } });
     for (const [action, operator] of [['VERIFY', actor], ['CLOSE', reviewer]] as const) {
       const instance = await prisma.workflowInstance.findUniqueOrThrow({ where: { id: instanceId } });
       const problem = await prisma.problemIndex.findUniqueOrThrow({ where: { id: instance.problemIndexId } });

@@ -15,15 +15,16 @@ type Application = Schemas['CreateMaterialAnalysisDto'];
 type Source = Omit<Pick<Application, 'sourceDomain' | 'sourceId' | 'materialId' | 'organizationId'>, 'sourceDomain'>;
 type Detail = Schemas['MaterialAnalysisDetailDto'];
 type Material = { id?: string | null; materialCode?: string | null; materialName?: string | null };
-type SourceControlProps = Source & { materialLabel?: string; disabled?: boolean; canRequest: boolean; sourceDomain: 'PROCESS' | 'CUSTOMER' };
+type SourceLayout = { renderControls?: (status: ReactNode, action: ReactNode) => ReactNode };
+type SourceControlProps = Source & SourceLayout & { materialLabel?: string; disabled?: boolean; canRequest: boolean; sourceDomain: 'PROCESS' | 'CUSTOMER' };
 
 const endpoint = '/api/v1/material-analysis';
 const readPermission = 'material-analysis:requests:read';
 const createPermission = 'material-analysis:requests:create';
 
-export function MaterialAnalysisSourceActions({ sourceDomain, ...props }: Source & { sourceDomain: 'PROCESS' | 'CUSTOMER' | 'INCOMING'; materialLabel?: string; disabled?: boolean }) {
+export function MaterialAnalysisSourceActions({ sourceDomain, ...props }: Source & SourceLayout & { sourceDomain: 'PROCESS' | 'CUSTOMER' | 'INCOMING'; materialLabel?: string; disabled?: boolean }) {
   const grants = useIncomingGrants(props.organizationId, sourceDomain !== 'INCOMING', true);
-  if (sourceDomain === 'INCOMING' || !grants.has(readPermission)) return null;
+  if (sourceDomain === 'INCOMING' || !grants.has(readPermission)) return props.renderControls?.(null, null) ?? null;
   return <MaterialAnalysisSourceControls key={[props.organizationId, sourceDomain, props.sourceId, props.materialId].join(':')} sourceDomain={sourceDomain}
     canRequest={grants.has(createPermission)} {...props} />;
 }
@@ -42,7 +43,7 @@ export function ProcessMaterialAnalysisSourceActions({ sourceId, organizationId,
   </Space></div> : null)}</>;
 }
 
-function MaterialAnalysisSourceControls({ sourceDomain, sourceId, materialId, organizationId, materialLabel, disabled, canRequest }: SourceControlProps) {
+function MaterialAnalysisSourceControls({ sourceDomain, sourceId, materialId, organizationId, materialLabel, disabled, canRequest, renderControls }: SourceControlProps) {
   const source = { sourceDomain, sourceId, materialId, organizationId };
   const parameters = new URLSearchParams({ sourceDomain, sourceId });
   if (materialId) parameters.set('materialId', materialId);
@@ -76,15 +77,14 @@ function MaterialAnalysisSourceControls({ sourceDomain, sourceId, materialId, or
       if (cause instanceof ApiError && cause.status === 409) read.reload();
     });
   }
+  const link = latest && <Link to={incomingUrl('/app/material-analysis', organizationId, new URLSearchParams({ id: latest.id }))} aria-label={'查看解析 ' + latest.number}>{latest.number}</Link>;
+  const status = latest && <Tag>{materialAnalysisStatusLabel(latest.status)}</Tag>;
+  const action = canRequest && materialId && <Button size="small" disabled={disabled || !ready} loading={mutation.busy || read.loading}
+    title={active ? '已有在办解析' : read.error ? '解析状态读取失败' : undefined}
+    aria-label={materialLabel ? createLabel + ' ' + materialLabel : createLabel}
+    onClick={() => requestLeave(() => { if (state) setDraft({ version: state.sourceVersion, sqe: state.responsibleSqeId }); })}>{createLabel}</Button>;
   return <div onClick={event => event.stopPropagation()}>
-    <Space wrap>
-      {latest && <Link to={incomingUrl('/app/material-analysis', organizationId, new URLSearchParams({ id: latest.id }))} aria-label={'查看解析 ' + latest.number}>{latest.number}</Link>}
-      {latest && <Tag>{materialAnalysisStatusLabel(latest.status)}</Tag>}
-      {canRequest && materialId && <Button size="small" disabled={disabled || !ready} loading={mutation.busy || read.loading}
-        title={active ? '已有在办解析' : read.error ? '解析状态读取失败' : undefined}
-        aria-label={materialLabel ? createLabel + ' ' + materialLabel : createLabel}
-        onClick={() => requestLeave(() => { if (state) setDraft({ version: state.sourceVersion, sqe: state.responsibleSqeId }); })}>{createLabel}</Button>}
-    </Space>
+    {renderControls ? renderControls(latest && <>{link}{status}</>, action) : <Space wrap>{link}{status}{action}</Space>}
     {draft && state && <Modal title={createLabel} open okText="确认发起" cancelText="取消" onOk={submit} confirmLoading={mutation.busy}
       okButtonProps={{ disabled: !ready || draft.version !== state.sourceVersion }} onCancel={() => { if (!mutation.busy) setDraft(undefined); }}>
       <Space orientation="vertical" style={{ width: '100%' }}>

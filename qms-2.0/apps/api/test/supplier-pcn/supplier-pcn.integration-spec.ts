@@ -36,7 +36,7 @@ describe('supplier PCN application and approval', () => {
       organizations.push(organization.id);
       const user = await prisma.user.create({ data: { organizationId: organization.id, username: `pcn-${index}-${suffix}`, accountType, passwordHash: 'unused-test-hash' } });
       const role = await prisma.role.create({ data: { organizationId: organization.id, code: 'PCN_TEST', name: 'PCN 测试授权' } });
-      const permissions = index === 4 ? [] : accountType === 'INTERNAL' ? ['supplier-pcn:requests:read', 'supplier-pcn:requests:approve', 'workflow:start', 'workflow:act'] : ['supplier-pcn:submissions:read', 'supplier-pcn:submissions:write', 'workflow:act'];
+      const permissions = index === 4 ? [] : accountType === 'INTERNAL' ? ['supplier-pcn:requests:read', 'supplier-pcn:requests:approve'] : ['supplier-pcn:submissions:read', 'supplier-pcn:submissions:write', 'workflow:act'];
       for (const code of permissions) {
         const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
         await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: permission.id } });
@@ -132,6 +132,38 @@ describe('supplier PCN application and approval', () => {
     expect(detail.body.events[1].snapshot.riskControl).toBe(facts.riskControl);
     expect(detail.body.events[5].snapshot.riskControl).toBe('加严检验');
     expect(await prisma.auditEvent.count({ where: { resourceId: pcn.id, action: { startsWith: 'SUPPLIER_PCN_' } } })).toBe(7);
+  });
+  it.each(['supplier-pcn:requests:read', 'supplier-pcn:requests:approve'])('rejects a start and its replay after %s is revoked even with independent workflow grants', async code => {
+    const pcn = await submitted();
+    const path = `supplier-pcn/requests/${pcn.id}/start`;
+    const body = { expectedVersion: 2, workflowDefinitionId, workflowVersionId };
+    const key = randomUUID();
+    await post(0, path, body, key).expect(201);
+    const roleId = users[0]!.roleId;
+    const approve = await prisma.permission.findUniqueOrThrow({ where: { code } });
+    const workflow = await prisma.permission.findMany({ where: { code: { in: ['workflow:start', 'workflow:act'] } } });
+    await prisma.rolePermission.createMany({ data: workflow.map(({ id }) => ({ roleId, permissionId: id })) });
+    await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId, permissionId: approve.id } } });
+    try {
+      await post(0, path, body, key).expect(403);
+      await post(0, path, body).expect(403);
+    } finally {
+      await prisma.rolePermission.create({ data: { roleId, permissionId: approve.id } });
+      await prisma.rolePermission.deleteMany({ where: { roleId, permissionId: { in: workflow.map(({ id }) => id) } } });
+    }
+  });
+  it('keeps the external workflow grant mandatory when the internal approver uses only PCN grants', async () => {
+    const pcn = await started();
+    const path = `supplier-portal/pcns/${pcn.id}`;
+    const detail = await request(app.getHttpServer()).get(`/api/v1/${path}`).set('Cookie', users[1]!.cookie).expect(200);
+    const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'workflow:act' } });
+    const grant = { roleId: users[1]!.roleId, permissionId: permission.id };
+    await prisma.rolePermission.delete({ where: { roleId_permissionId: grant } });
+    try {
+      await post(1, `${path}/advance`, { expectedVersion: pcn.version, fileId: pcn.fileId,
+        expectedWorkflowVersion: detail.body.workflow.version, expectedProblemVersion: detail.body.workflow.problemVersion,
+        currentNodeId: detail.body.workflow.currentNodeId }).expect(403);
+    } finally { await prisma.rolePermission.create({ data: grant }); }
   });
   it('allows only one concurrent review and preserves the losing state', async () => {
     const pcn = await advanced();

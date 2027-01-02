@@ -363,7 +363,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
         : <CustomerLedgerMasterSelect kind="project" label="项目号" value={rawText(fields.projectCode)} disabled={locked} organizationId={organizationId} onDenied={onDenied}
           onChange={item => { setSelectedProject(item); setEngineerOverride(undefined); changeField('projectCode', item?.code ?? null); }} />,
         { hint: projectStage ? <span>{stageLabel(projectStage)}</span> : undefined })}
-      {!record ? field('engineer', '质量工程师', <CustomerEngineerSelect label="质量工程师" disabled={locked}
+      {!record ? field('engineer', '客诉责任工程师', <CustomerEngineerSelect label="客诉责任工程师" disabled={locked}
         value={engineerOverride ?? defaultEngineer ?? ''} candidates={engineerChoices} organizationId={organizationId}
         componentCode={engineerQuery.get('componentCode') ?? undefined} stage={projectStage} onDenied={onDenied}
         loading={!engineerResult} failed={!!engineerResult && !engineerResult.data} onOpenChange={open => {
@@ -383,7 +383,7 @@ export function CustomerLedgerEditor({ record, organizationId, customers = [], c
         {field('returnRequired', '是否涉及退件', <div className="customer-ledger-editor-toggle"><Switch aria-label="是否涉及退件" checked={returnRequired} disabled={locked}
           onChange={enabled => { setReturn(enabled); markDirty(); }} /></div>)}
         {returnRequired && field('courierNumber', '快递单号', <Input aria-label="快递单号" maxLength={200} value={courierNumber} onChange={event => { setCourier(event.target.value); markDirty(); }} />)}
-        {field('followerUserId', '跟进人', <BusinessPersonSelect role="FOLLOWER" label="跟进人" organizationId={organizationId} disabled={locked} value={followerUserId} onChange={id => { setFollower(id); markDirty(); }} />)}
+        {field('followerUserId', '当前跟进人', <BusinessPersonSelect role="FOLLOWER" label="当前跟进人" organizationId={organizationId} disabled={locked} value={followerUserId} onChange={id => { setFollower(id); markDirty(); }} />)}
       </>}
       {mainFields.filter(([key]) => key !== 'quantity' && key !== 'occurredOn').map(renderField)}
       {type === 'AFTER_SALES' ? <details className="customer-ledger-form-wide"><summary>补充信息</summary>

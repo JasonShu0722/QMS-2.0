@@ -119,6 +119,22 @@ describe('bounded deadline extensions real PostgreSQL', () => {
     expect(await f.due()).toBe(r.originalDueAt);
   }, 120000);
 
+  it('rejects replay of a leader decision after reassignment even when the actor retains the professional duty', async () => {
+    const f = await fixture();
+    await prisma.workflowNode.update({ where: { id: f.node.id }, data: { config: { ...(f.node.config as object), professionalId: f.manager.user.id } } });
+    const r = await request(f.owner.actor, f.problem.id);
+    const key = randomUUID();
+    const original = await decide(f.manager.actor, r, 'APPROVE', key);
+    expect(await decide(f.manager.actor, r, 'APPROVE', key)).toEqual(original);
+    const replacement = await f.person(f.section.id);
+    await prisma.userPosition.update({ where: { id: f.manager.assignment.id }, data: { userId: replacement.user.id } });
+    await prisma.userPosition.create({ data: { organizationId: f.org.id, userId: f.manager.user.id, positionId: f.professional.position.id } });
+    const plan = await prisma.$transaction(tx => service.selectParticipants(tx, r.context));
+    expect(plan.plan?.leader.userId).toBe(replacement.user.id);
+    expect(plan.plan?.professional.userId).toBe(f.manager.user.id);
+    await expect(decide(f.manager.actor, r, 'APPROVE', key)).rejects.toMatchObject({ status: 403 });
+  }, 120000);
+
   it('replays exact receipts but refuses changed payload and revoked sessions', async () => {
     const f = await fixture(); const key = randomUUID(); const r = await request(f.owner.actor, f.problem.id, key);
     expect(await request(f.owner.actor, f.problem.id, key)).toEqual(r);

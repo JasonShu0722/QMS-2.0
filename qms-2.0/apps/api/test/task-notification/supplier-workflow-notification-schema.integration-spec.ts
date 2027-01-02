@@ -15,6 +15,7 @@ import { NotificationService } from '../../src/modules/task-notification/notific
 import { OutboxService } from '../../src/modules/task-notification/outbox.service.js';
 import { OUTBOX_HANDLER, OutboxWorkerService, runConfiguredWorker, type OutboxHandler } from '../../src/modules/task-notification/outbox-worker.service.js';
 import { SupplierPortalNotificationService } from '../../src/modules/task-notification/supplier-portal-notification.service.js';
+import { SupplierWorkflowAccess } from '../../src/modules/supplier-quality/supplier-workflow-access.js';
 import { WorkflowDefinitionService } from '../../src/modules/workflow/workflow-definition.service.js';
 import { WorkflowRuntimeService } from '../../src/modules/workflow/workflow-runtime.service.js';
 import { WorkflowValidationService } from '../../src/modules/workflow/workflow-validation.service.js';
@@ -106,6 +107,50 @@ describe('supplier workflow notifications on PostgreSQL', () => {
     return { owner, supplier, outsider, supplierUser, outsiderUser, supplierRoleId, session, index, started, startEvent,
       supplierCookie: `qms_session=${supplierToken}; qms_csrf=${csrf}`, outsiderCookie: `qms_session=${outsiderToken}; qms_csrf=${csrf}` };
   }
+
+  it('limits internal replies to the designated responder and follows the current review owner and business grants', async () => {
+    const { owner, index, started } = await fixture();
+    const organizationId = owner.id;
+    const role = await prisma.role.create({ data: { organizationId, code: randomUUID(), name: 'Internal reply' } });
+    for (const code of ['supplier-quality:problems:read', 'supplier-quality:responses:write', 'supplier-quality:problems:write', 'notification:read']) {
+      const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
+      await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: permission.id } });
+    }
+    const responder = async () => {
+      const user = await prisma.user.create({ data: { organizationId, username: randomUUID(), passwordHash: 'fixture', accountType: 'INTERNAL' } });
+      await prisma.userRole.create({ data: { userId: user.id, roleId: role.id, organizationId } });
+      return user.id;
+    };
+    const id = await responder();
+    const other = await responder();
+    const assign = (internalResponderId: string) => prisma.supplierQualityProblem.update({ where: { id: index.sourceId! },
+      data: { replyMode: 'INTERNAL', internalResponderId, releasedToSupplierAt: null } });
+    await assign(id);
+    await runConfiguredWorker(worker, handler);
+    const task = await prisma.workflowTask.findFirstOrThrow({ where: { workflowInstanceId: started.instanceId } });
+    expect(await prisma.supplierPortalNotification.count({ where: { workflowTaskId: task.id } })).toBe(0);
+    expect(await prisma.notification.findMany({ where: { workflowTaskId: task.id } })).toMatchObject([{ recipientUserId: id, kind: 'TASK_ASSIGNED' }]);
+    await app.get(SessionService).create(id, prisma, { mfaVerified: true, reauthenticated: true });
+    const session = await prisma.session.findFirstOrThrow({ where: { userId: id } });
+    const list = () => notifications.list({ id, organizationId, accountType: 'INTERNAL', sessionId: session.id }, { organizationId });
+    await expect(list()).resolves.toMatchObject({ total: 1 });
+    await assign(other);
+    await expect(list()).resolves.toMatchObject({ total: 0 });
+    await assign(id);
+    const runtime = app.get(WorkflowRuntimeService);
+    const review = await runtime.submitAction({ organizationId, actor: { id, organizationId, accountType: 'INTERNAL', sessionId: session.id },
+      problemIndexId: index.id, instanceId: started.instanceId, workflowVersionId: started.workflowVersionId, currentNodeId: started.currentNodeId,
+      expectedProblemVersion: started.problemVersion, expectedVersion: started.version, action: 'SUBMIT', traceId: randomUUID(), idempotencyKey: randomUUID() },
+      undefined, undefined, undefined, app.get(SupplierWorkflowAccess), 'supplier-quality:responses:write');
+    await runConfiguredWorker(worker, handler);
+    const current = await prisma.workflowTask.findFirstOrThrow({ where: { workflowInstanceId: review.instanceId, entryInstanceVersion: review.version } });
+    await expect(list()).resolves.toMatchObject({ total: 1, items: [{ taskId: current.id }] });
+    await prisma.workflowTask.update({ where: { id: current.id }, data: { claimedByUserId: other, claimedAt: new Date() } });
+    await expect(list()).resolves.toMatchObject({ total: 0 });
+    await prisma.workflowTask.update({ where: { id: current.id }, data: { claimedByUserId: null, claimedAt: null } });
+    await prisma.rolePermission.deleteMany({ where: { roleId: role.id, permission: { code: 'supplier-quality:problems:write' } } });
+    await expect(list()).resolves.toMatchObject({ total: 0 });
+  });
 
   it('routes assignment and reminder to the released supplier, supports scoped inbox and deduplicates replay', async () => {
     const context = await fixture();

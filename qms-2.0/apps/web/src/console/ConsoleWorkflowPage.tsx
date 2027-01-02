@@ -27,7 +27,7 @@ type EditorConfiguration<Key extends string> = Pick<LedgerConfiguration, 'versio
 };
 type WorkflowEditor<Key extends string> = {
   endpoint: string;
-  labels: readonly (readonly [Key, string, string])[];
+  labels: readonly (readonly [Key, string, string, (readonly [string, string])?])[];
   positionPolicy?: 'stage' | 'manual-issue';
   read: (init: RequestInit) => Promise<EditorConfiguration<Key>>;
   body: (expectedVersion: number, selections: PositionSelection<Key>[]) => LedgerUpdate | EightDUpdate | ProblemUpdate;
@@ -72,8 +72,22 @@ function problemWorkflowEditor(slug: string, labels: WorkflowEditor<ProblemStage
 }
 
 const peopleEditor = problemWorkflowEditor('business-people', [
-  ['QUALITY_ENGINEER', '质量工程师', 'Quality engineer'], ['FOLLOWER', '跟进人', 'Follow-up owner'],
-  ['FAE', 'FAE 解析人员', 'FAE analyst'], ['SQE', '责任 SQE', 'Responsible SQE'],
+  ['QUALITY_ENGINEER', '客诉责任工程师', 'Engineer responsible for the complaint', [
+    '用于客诉登记及责任交接，确定负责调查、维护和关闭客诉的工程师。',
+    'When registering or handing over a complaint, select the engineer responsible for investigating, maintaining and closing it.',
+  ]],
+  ['FOLLOWER', '客诉过程跟进人', 'Complaint follow-up contact', [
+    '用于选择客诉台账和客诉解析清单共用的「当前跟进人」，调整后不转移整单责任。',
+    'The complaint ledger and analysis list share the current follow-up contact. Changing this contact does not transfer responsibility for the complaint.',
+  ]],
+  ['FAE', '客诉 FAE 解析人员', 'Complaint FAE analyst', [
+    '用于启动或调整客诉解析时选择负责失效分析的人员。',
+    'Select the failure analyst when starting or updating a complaint analysis.',
+  ]],
+  ['SQE', '物料解析责任 SQE（含制程复核）', 'Material analysis SQE (including process review)', [
+    '用于客诉失效物料、制程不合格台账及物料解析的责任人选择，制程复核与物料解析共用同一责任 SQE。',
+    'Select the SQE for failed materials in complaints, process defects and material analysis. The same SQE handles process review and material analysis.',
+  ]],
 ]);
 const customerLedgerEditor = problemWorkflowEditor('customer-ledger', [
   ['REGISTRATION', '基本信息', 'Basic information'],
@@ -98,7 +112,10 @@ export function ConsoleWorkflowPage() {
     children: <WorkflowPositionConfiguration session={session} editor={eightDEditor} />,
   }, {
     key: 'business-people', label: text('业务人员候选岗位', 'Candidate positions'),
-    children: <><Typography.Paragraph>{text('各项可多选。留空时可选当前组织全部有效内部人员。', 'Leave a field empty to include all active internal users in this organization.')}</Typography.Paragraph>
+    children: <><Typography.Paragraph>{text(
+      '各项可多选岗位。留空时不额外限制候选岗位，人员仍须满足当前组织的有效任职和业务资格要求。配置仅限定可选人员，不授予办理权限。',
+      'Select one or more positions per role. An empty field adds no position restriction. Candidates still need an active assignment in this organization and the required business qualifications. This setting limits the candidate list and does not grant permission to act.',
+    )}</Typography.Paragraph>
       <WorkflowPositionConfiguration session={session} editor={peopleEditor} /></>,
   }, {
     key: 'customer-ledger', label: text('客诉台账', 'Customer complaint ledger'),
@@ -265,13 +282,13 @@ function WorkflowPositionConfiguration<Key extends string>({ session, editor }: 
       {missing.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
         title={text('缺少有效岗位，普通用户无法发单。', 'Standard users need an active position to issue a report.')} />}
       {hasInactivePositions && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={text('请移除已失效的岗位后再保存。', 'Remove inactive positions before saving.')} />}
-      {editor.labels.map(([board, zh, en]) => {
+      {editor.labels.map(([board, zh, en, purpose]) => {
         const label = text(zh, en);
         const id = `${fieldId}-${board}`;
         const saved = configuration.selections.find(item => item.key === board)?.positionIds ?? [];
         return <Form.Item key={board} label={label} htmlFor={id}
-          extra={ledger && board === 'RESPONSIBILITY' && text('同时适用于物料登记和 SQE 指派。', 'Also applies to material registration and SQE assignment.')}>
-          <Select id={id} aria-label={label} mode="multiple" allowClear disabled={locked} style={{ maxWidth: '100%' }}
+          extra={purpose ? <span id={id + '-purpose'}>{text(...purpose)}</span> : ledger && board === 'RESPONSIBILITY' && text('同时适用于物料登记和 SQE 指派。', 'Also applies to material registration and SQE assignment.')}>
+          <Select id={id} aria-label={label} aria-describedby={purpose ? id + '-purpose' : undefined} mode="multiple" allowClear disabled={locked} style={{ maxWidth: '100%' }}
             placeholder={text('选择岗位', 'Select positions')}
             value={changes[board] ?? saved}
             options={positions}

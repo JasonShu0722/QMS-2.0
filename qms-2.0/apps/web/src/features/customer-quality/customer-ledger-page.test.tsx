@@ -1,4 +1,4 @@
-import { base, id, org, item, permissions, showContent, show, DetailWithHeader, writes, findDescription, selectDropdownOption } from './customer-ledger-test-setup';
+import { base, id, org, item, permissions, testContent, showContent, show, DetailWithHeader, writes, findDescription, selectDropdownOption } from './customer-ledger-test-setup';
 import { fireEvent, isInaccessible, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -252,6 +252,51 @@ it('clears a selected analysis that is still visible but cannot be stopped after
   expect(writes()).toHaveLength(0);
 });
 
+it('updates only the current follow-up contact even when the responsible engineer is selected', async () => {
+  showContent(<DetailWithHeader record={item} candidates={[]} userId="user" permissions={permissions} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => item} />);
+  fireEvent.click(screen.getByRole('button', { name: '调整当前跟进人' }));
+  const dialog = within(await screen.findByRole('dialog', { name: '调整当前跟进人' }));
+  fireEvent.mouseDown(dialog.getByRole('combobox', { name: '当前跟进人' }));
+  await selectDropdownOption('解析工程师 / 质量');
+  fireEvent.click(dialog.getByRole('button', { name: /^保 *存$/ }));
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  expect(JSON.parse(String(writes()[0]![1]?.body))).toEqual({ expectedVersion: 1, stage: 'FOLLOWER', followerUserId: item.qualityEngineerId });
+});
+
+it('keeps the PCBA reminder independent of each material toggle and separates the linked analysis from editing', async () => {
+  const material = { id: 'first', materialCode: 'M-01', manufacturer: '原厂甲', failurePosition: 'R1', materialName: '电阻', supplierName: null, notes: '待复测' };
+  const record = { ...item, maintenance: {
+    analysisUserId: null, analysisUserName: null, analysisNotes: null, analysisCompletedOn: null, materialCode: null, materialName: null,
+    supplierProfileId: null, supplierName: null, dispositionNote: null, pcbaNumbers: ['A'], materials: [material, { ...material, id: 'second', materialCode: 'M-02', pcbaNumber: 'A' }],
+  } };
+  vi.mocked(apiRequest).mockImplementation(async path => path.includes('/my-permissions')
+    ? { organizationId: org, permissions: ['material-analysis:requests:read', 'material-analysis:requests:create'] }
+    : { sourceVersion: 1, materialCode: 'M-01', canCreate: false, latestRequestId: 'analysis', latestRequestNumber: 'ZX-MFA-1', latestRequestStatus: 'IN_ANALYSIS' });
+  showContent(<CustomerFailureMaterials record={record} canEdit canLaunch onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => record} />);
+  const toggle = screen.getByRole('button', { name: 'M-01 · 原厂甲 · R1' });
+  const reminder = screen.getByRole('button', { name: '尚未关联 PCBA 编号' });
+  expect(toggle.nextElementSibling).toBe(reminder);
+  fireEvent.click(reminder);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('尚未关联 PCBA 编号');
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: /M-02/ })).toHaveAttribute('aria-expanded', 'false');
+  const body = within(document.getElementById(toggle.getAttribute('aria-controls')!)!);
+  for (const label of ['物料名称', '供应商', '备注']) expect(body.getByText(label).parentElement).toHaveClass('qms-detail-field-wide');
+  expect(body.getByText('供应商').nextElementSibling).toHaveTextContent('—');
+  const link = await body.findByRole('link', { name: '查看解析 ZX-MFA-1' });
+  expect(link.parentElement).toHaveTextContent('解析中');
+  const edit = body.getByRole('button', { name: '编辑物料 M-01' });
+  expect(edit.parentElement).not.toContainElement(link);
+  expect(body.getByRole('button', { name: '发起物料解析 M-01' })).toBeDisabled();
+  fireEvent.click(reminder);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(edit).not.toBeVisible();
+});
+
 it('confirms shared material differences, retains edits on cancellation and submits one change', async () => {
   const material = { id: '33333333-3333-4333-8333-333333333333', materialCode: 'M-OLD', materialName: '已有物料', supplierName: null, failureQuantity: 1, pcbaNumber: 'A' };
   const record = { ...item, analysisReferences: [{ id: 'mfa', number: 'ZX-MFA-20260001', materialId: material.id }], maintenance: {
@@ -259,8 +304,8 @@ it('confirms shared material differences, retains edits on cancellation and subm
     supplierProfileId: null, supplierName: null, dispositionNote: null, pcbaNumbers: ['A', 'B'], materials: [material],
   } };
   showContent(<CustomerFailureMaterials record={record} canEdit canLaunch={false} onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => record} />);
-  const summary = screen.getByText(/M-OLD/, { selector: 'summary' });
-  expect(summary.parentElement).not.toHaveAttribute('open');
+  const summary = screen.getByRole('button', { name: 'M-OLD · 原厂未记录 · 位号未记录' });
+  expect(summary).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(summary);
   fireEvent.click(screen.getByRole('button', { name: '编辑物料 M-OLD' }));
   const dialog = within(await screen.findByRole('dialog', { name: '编辑失效物料' }));
@@ -288,7 +333,9 @@ it('adds a searched failure material without requiring a supplier and keeps the 
     analysisUserId: null, analysisUserName: null, analysisNotes: null, analysisCompletedOn: null, materialCode: null, materialName: null,
     supplierProfileId: null, supplierName: null, dispositionNote: null, materials: [savedMaterial],
   } };
-  showContent(<CustomerFailureMaterials record={record} canEdit canLaunch onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => record} />);
+  const next = { ...record, version: 2, maintenance: { ...record.maintenance, materials: [savedMaterial, { ...savedMaterial, id: 'new', materialCode: 'M-NEW' }] } };
+  const view = (value: typeof record) => <CustomerFailureMaterials record={value} canEdit canLaunch onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => value} />;
+  const mounted = showContent(view(record));
   fireEvent.click(screen.getByRole('button', { name: '新增失效物料' }));
   const material = await screen.findByLabelText('失效物料', { selector: 'input' });
   fireEvent.mouseDown(material);
@@ -300,4 +347,11 @@ it('adds a searched failure material without requiring a supplier and keeps the 
   expect(JSON.parse(String(writes()[0][1]?.body))).toMatchObject({ expectedVersion: 1, stage: 'ANALYSIS', materials: [
     { id: savedMaterial.id, materialCode: 'M-OLD', supplierProfileId: null }, { materialCode: 'M-NEW' },
   ] });
+  mounted.rerender(testContent(view(next)));
+  expect(screen.getByRole('button', { name: /^M-OLD/ })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: /^M-NEW/ })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.queryByLabelText('尚未关联 PCBA 编号')).not.toBeInTheDocument();
+  mounted.unmount();
+  showContent(view(next));
+  expect(screen.getByRole('button', { name: /^M-NEW/ })).toHaveAttribute('aria-expanded', 'false');
 });

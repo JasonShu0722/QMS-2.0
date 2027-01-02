@@ -133,3 +133,72 @@ test('configures process ledger positions and returns not found for retired work
     fixture('cleanup', data.organizationId);
   }
 });
+
+test('V0.0.122 shows candidate responsibilities in both languages and reloads saved positions', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const people = '/api/v1/problem-workflow-configurations/business-people';
+  const data = JSON.parse(fixture('setup')) as { organizationId: string; users: { username: string }[] };
+  const restricted = await browser.newPage({ baseURL: process.env.QMS_ACCEPTANCE_BASE_URL });
+  try {
+    const positions = createFixturePositions(data.organizationId);
+    await login(restricted, data.users[2]!.username);
+    expect((await restricted.request.get(people)).status()).toBe(403);
+    await restricted.goto('/console/workflows');
+    await expect(restricted.getByText(/管理访问已失效或无权限|无权访问此管理模块/)).toBeVisible();
+    await expect(restricted.getByRole('button', { name: '业务人员候选岗位' })).toHaveCount(0);
+
+    await login(page, data.users[0]!.username);
+    await page.goto('/console/workflows');
+    const section = page.getByRole('button', { name: '业务人员候选岗位' });
+    await section.click();
+    const roles = [
+      ['客诉责任工程师', /客诉登记及责任交接/, 'Engineer responsible for the complaint', /registering or handing over/],
+      ['客诉过程跟进人', /当前跟进人.*不转移整单责任/, 'Complaint follow-up contact', /current follow-up contact.*responsibility/],
+      ['客诉 FAE 解析人员', /启动或调整客诉解析/, 'Complaint FAE analyst', /starting or updating/],
+      ['物料解析责任 SQE（含制程复核）', /制程复核与物料解析共用/, 'Material analysis SQE (including process review)', /process review and material analysis/],
+    ] as const;
+    const language = page.getByRole('radiogroup', { name: 'Language / 语言' });
+    for (const english of [false, true]) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      if (english) await language.getByText('EN', { exact: true }).click();
+      await expect(page.getByText(english ? /empty field.*active assignment.*does not grant/ : /留空.*有效任职.*不授予办理权限/)).toBeVisible();
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const [zh, zhPurpose, en, enPurpose] of roles) {
+          const field = page.getByRole('combobox', { name: english ? en : zh, exact: true });
+          const purpose = english ? enPurpose : zhPurpose;
+          await expect(field).toHaveAccessibleDescription(purpose);
+          const group = page.locator('.ant-form-item').filter({ has: field });
+          await expect(group.getByText(purpose)).toBeVisible();
+          const geometry = await group.evaluate(item => {
+            const hint = item.querySelector('.ant-form-item-extra')!.getBoundingClientRect();
+            const picker = item.querySelector('.ant-select')!.getBoundingClientRect();
+            return { below: hint.top >= picker.bottom - 1, contained: hint.left >= 0 && hint.right <= innerWidth + 1 && item.scrollWidth <= item.clientWidth + 1 };
+          });
+          expect(geometry).toEqual({ below: true, contained: true });
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await language.getByText('CN', { exact: true }).click();
+    for (const position of positions) await selectPosition(page, '客诉过程跟进人', position.name);
+    await page.getByRole('combobox', { name: '客诉过程跟进人' }).press('Escape');
+    const save = page.waitForResponse(response => new URL(response.url()).pathname === people && response.request().method() === 'PUT');
+    await page.getByRole('button', { name: '保存配置' }).click();
+    const response = await save;
+    expect(response.status()).toBe(200);
+    const config = await response.json() as components['schemas']['ProblemWorkflowConfigurationDto'];
+    expect(config.stages).toEqual(['QUALITY_ENGINEER', 'FOLLOWER', 'FAE', 'SQE'].map(stage => ({
+      stage, positionIds: stage === 'FOLLOWER' ? positions.map(item => item.id).sort() : [],
+    })));
+    await expect(page.getByRole('button', { name: '保存配置' })).toBeDisabled();
+    await page.reload();
+    await section.click();
+    const selected = page.locator('.ant-form-item').filter({ has: page.getByRole('combobox', { name: '客诉过程跟进人' }) });
+    for (const position of positions) await expect(selected).toContainText(position.name);
+  } finally {
+    await restricted.close();
+    fixture('cleanup', data.organizationId);
+  }
+});

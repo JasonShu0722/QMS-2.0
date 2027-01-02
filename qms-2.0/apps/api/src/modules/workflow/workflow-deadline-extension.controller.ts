@@ -3,7 +3,7 @@ import { ApiCookieAuth, ApiHeader, ApiOkResponse, ApiResponse } from '@nestjs/sw
 import { ErrorResponse } from '../../common/contracts/error-response.js';
 import { requestTraceId } from '../../common/contracts/request-trace.js';
 import { AUTHENTICATED_SESSION, type AuthorizedRequest } from '../../common/guards/authenticated.guard.js';
-import { RequireAccess } from '../authorization/access.decorator.js';
+import { RequireAccess, RequireAuthenticated } from '../authorization/access.decorator.js';
 import { WorkflowDeadlineExtensionService } from './workflow-deadline-extension.service.js';
 import { DecideWorkflowDeadlineExtensionDto, RequestWorkflowDeadlineExtensionDto, WorkflowDeadlineExtensionDto } from './workflow-deadline-extension.dto.js';
 import type { WorkflowDeadlineExtension } from './workflow-deadline-extension.types.js';
@@ -17,10 +17,11 @@ function projection(r: WorkflowDeadlineExtension): WorkflowDeadlineExtensionDto 
 
 @Controller('api/v1/workflow-deadline-extensions')
 @ApiCookieAuth('qms_session') @ApiResponse({ status: 'default', type: ErrorResponse })
-@RequireAccess({ featurePermission: 'workflow:act', organizationScope: { source: 'session', optional: true } })
+@RequireAuthenticated()
 export class WorkflowDeadlineExtensionController {
   constructor(private readonly extensions: WorkflowDeadlineExtensionService) {}
 
+  @RequireAccess({ featurePermission: 'workflow:act', organizationScope: { source: 'session', optional: true } })
   @Get('problems/:problemId/requests') @ApiOkResponse({ type: [WorkflowDeadlineExtensionDto] })
   async history(@Param('problemId', ParseUUIDPipe) id: string, @Req() request: AuthorizedRequest) { return (await this.extensions.history(actor(request), id)).map(projection); }
 

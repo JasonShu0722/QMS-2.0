@@ -32,13 +32,13 @@ function show(props = defaults(), sourcePending = false) {
   return { ...view, update: (next: typeof props, pending = false) => view.rerender(content(next, pending)) };
 }
 async function open() {
-  fireEvent.click(screen.getByRole('button', { name: '配置质量工程师' }));
-  const dialog = await screen.findByRole('dialog', { name: '配置质量工程师' });
+  fireEvent.click(screen.getByRole('button', { name: '配置客诉责任工程师' }));
+  const dialog = await screen.findByRole('dialog', { name: '配置客诉责任工程师' });
   await waitFor(() => expect(within(dialog).getByLabelText('交接原因')).toBeVisible());
   return within(dialog);
 }
 function fill(dialog: ReturnType<typeof within>, reason = '原任职失效，交接处理') {
-  const control = dialog.getByRole('combobox', { name: '接任质量工程师' });
+  const control = dialog.getByRole('combobox', { name: '接任客诉责任工程师' });
   fireEvent.mouseDown(control);
   fireEvent.click(screen.getByText(/接任工程师.*质量/, { selector: '.ant-select-item-option-content' }));
   fireEvent.change(dialog.getByLabelText('交接原因'), { target: { value: reason } });
@@ -52,21 +52,21 @@ beforeEach(() => {
 
 it('offers engineer configuration with every effective permission and closed-edit where required', () => {
   const props = defaults(); const view = show(props);
-  expect(screen.getByRole('button', { name: '配置质量工程师' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '配置客诉责任工程师' })).toBeEnabled();
   for (const missing of permissions) {
     view.update({ ...props, permissions: permissions.filter(value => value !== missing) });
-    expect(screen.queryByRole('button', { name: '配置质量工程师' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '配置客诉责任工程师' })).not.toBeInTheDocument();
   }
   for (const next of [{ ...record, warnings: [] }, { ...record, qualityEngineerId: null }]) {
     view.update({ ...props, record: next });
-    expect(screen.getByRole('button', { name: '配置质量工程师' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '配置客诉责任工程师' })).toBeEnabled();
   }
   view.update({ ...props, record: { ...record, status: 'CLOSED' } });
-  expect(screen.queryByRole('button', { name: '配置质量工程师' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '配置客诉责任工程师' })).not.toBeInTheDocument();
   view.update({ ...props, record: { ...record, status: 'CLOSED' }, permissions: [...permissions, 'customer-quality:complaints:closed-edit'] });
-  expect(screen.getByRole('button', { name: '配置质量工程师' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '配置客诉责任工程师' })).toBeEnabled();
   view.update({ ...props, readOnly: true });
-  expect(screen.queryByRole('button', { name: '配置质量工程师' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '配置客诉责任工程师' })).not.toBeInTheDocument();
   expect(apiRequest).not.toHaveBeenCalled();
 });
 
@@ -74,7 +74,7 @@ it('requires an actual assignment and bounded nonblank reason, sending only hand
   const props = defaults(); show(props); const dialog = await open();
   const save = dialog.getByRole('button', { name: '确认交接' });
   expect(save).toBeDisabled();
-  expect(dialog.getByRole('combobox', { name: '接任质量工程师' })).toBeEnabled();
+  expect(dialog.getByRole('combobox', { name: '接任客诉责任工程师' })).toBeEnabled();
   fill(dialog, '   '); expect(save).toBeDisabled();
   fill(dialog, '长'.repeat(10001)); expect(save).toBeDisabled();
   fill(dialog, '含\u0000字符'); expect(save).toBeDisabled();
@@ -92,7 +92,7 @@ it('requires an actual assignment and bounded nonblank reason, sending only hand
 it.each(['archived', 'legacy'] as const)('excludes archived %s records even with closed-edit and stale engineer permissions', mode => {
   const props = defaults();
   show({ ...props, permissions: [...permissions, 'customer-quality:complaints:closed-edit'], record: Object.assign({ ...record, status: 'CLOSED' as const }, mode === 'archived' ? { archived: true } : { legacyStatus: 'ARCHIVED' }) });
-  expect(screen.queryByRole('button', { name: '配置质量工程师' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '配置客诉责任工程师' })).not.toBeInTheDocument();
   expect(apiRequest).not.toHaveBeenCalled();
 });
 
@@ -184,7 +184,7 @@ it('retains the 409 draft and requires explicit reload and changed-baseline conf
   fireEvent.click(reload);
   const confirm = await dialog.findByRole('checkbox', { name: '确认基于最新记录继续交接' });
   await waitFor(() => expect(dialog.getByText(/服务器版本：9/)).toBeVisible());
-  expect(dialog.getByText(/原质量工程师（姓名或任职待核对）/)).toBeVisible();
+  expect(dialog.getByText(/原客诉责任工程师（姓名或任职待核对）/)).toBeVisible();
   expect(dialog.queryByText(new RegExp(latest.qualityEngineerAssignmentId))).not.toBeInTheDocument();
   expect(dialog.getByRole('button', { name: '确认交接' })).toBeDisabled();
   fireEvent.click(confirm); fireEvent.click(dialog.getByRole('button', { name: '确认交接' }));
@@ -223,7 +223,7 @@ it('checks the live sourcePending prop before preparation and again after CSRF w
   const props = defaults(); const view = show(props);
   const dialog = await open(); fill(dialog);
   view.update({ ...props, sourcePending: true });
-  expect(dialog.getByRole('combobox', { name: '接任质量工程师' })).toBeDisabled();
+  expect(dialog.getByRole('combobox', { name: '接任客诉责任工程师' })).toBeDisabled();
   expect(dialog.getByRole('button', { name: '确认交接' })).toBeDisabled();
   fireEvent.click(dialog.getByRole('button', { name: '确认交接' }));
   expect(csrfToken).not.toHaveBeenCalled();

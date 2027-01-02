@@ -55,7 +55,7 @@ describe('process defect issue workflow on PostgreSQL', () => {
     await prisma.user.create({ data: { id: userId, organizationId, username: `pqe-${userId.slice(0, 8)}`, accountType: 'INTERNAL', passwordHash: 'test-only' } });
     await prisma.session.create({ data: { id: sessionId, userId, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 3_600_000), reauthenticatedAt: new Date() } });
     const role = await prisma.role.create({ data: { organizationId, code: 'PROCESS_HANDLER', name: 'Process handler' } });
-    for (const code of ['workflow:start', 'process-quality:defects:read', 'process-quality:defects:write', 'process-quality:defects:delete']) {
+    for (const code of ['process-quality:defects:read', 'process-quality:defects:write', 'process-quality:defects:delete']) {
       const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
       await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: permission.id } });
     }

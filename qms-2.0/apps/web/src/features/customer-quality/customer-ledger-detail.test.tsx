@@ -94,6 +94,7 @@ it.each(['AFTER_SALES', 'ZERO_KM'] as const)('shows FA source facts with the ori
   render(<LanguageProvider><MemoryRouter><CustomerFailureAnalysisDetail record={source} permissions={[]} stages={[]}
     onDenied={vi.fn()} onSaved={vi.fn()} refreshDetail={async () => source} /></MemoryRouter></LanguageProvider>);
   const summary = within(screen.getByRole('region', { name: '原单信息' }));
+  expect(summary.getByText('当前跟进人', { selector: 'dt' }).nextElementSibling).toHaveTextContent('未分配');
   expect(summary.getByText('件数', { selector: 'dt' }).nextElementSibling).toHaveTextContent('5');
   expect(summary.getByText('2026-12-07')).toBeVisible();
   expect(summary.getByText('TRACE-1')).toBeVisible();
@@ -131,7 +132,7 @@ it('shows FA startup in basic information and moves receipt controls into their 
   const basics = screen.getByRole('region', { name: '基本信息' });
   const receipt = screen.getByRole('region', { name: '旧件物流跟进' });
   expect(within(basics).getByRole('switch', { name: '是否启动客诉解析' })).not.toBeChecked();
-  expect(within(basics).getByText('质量工程师', { selector: 'dt' }).nextElementSibling).toHaveTextContent('待分配');
+  expect(within(basics).getByText('客诉责任工程师', { selector: 'dt' }).nextElementSibling).toHaveTextContent('待分配');
   expect(screen.queryByText('人员来源')).not.toBeInTheDocument();
   expect(within(analysis).queryByRole('button', { name: '登记客诉解析' })).not.toBeInTheDocument();
   expect(within(analysis).getByRole('button', { name: '编辑失效分析' })).toBeVisible();
@@ -146,11 +147,12 @@ it('shows FA startup in basic information and moves receipt controls into their 
 
 it('does not show internal warning codes or the closer account identifier', async () => {
   render(content({ ...record, closedByUserId: 'hidden-user-id', warnings: [
-    { field: 'qualityEngineerId', code: 'ENGINEER_NOT_CONFIGURED' }, { field: 'newApiField', code: 'UNKNOWN_NEW_CODE' },
+    { field: 'qualityEngineerId', code: 'ENGINEER_NOT_CONFIGURED' }, { field: 'stage', code: 'PROJECT_STAGE_CHANGED' }, { field: 'newApiField', code: 'UNKNOWN_NEW_CODE' },
   ] }));
   fireEvent.focus(screen.getByRole('button', { name: /待补正说明/ }));
   const tooltip = await screen.findByRole('tooltip');
-  expect(tooltip).toHaveTextContent('质量工程师：未配置可用质量工程师');
+  expect(tooltip).toHaveTextContent('客诉责任工程师：未配置可用人员');
+  expect(tooltip).toHaveTextContent('项目阶段已变化，请核对客诉责任工程师');
   expect(tooltip).toHaveTextContent('请核对登记信息');
   expect(tooltip).not.toHaveTextContent(/qualityEngineerId|newApiField|UNKNOWN_NEW_CODE/);
   expect(screen.getByText('关闭人', { selector: 'dt' }).nextElementSibling).toHaveTextContent('姓名不可用');

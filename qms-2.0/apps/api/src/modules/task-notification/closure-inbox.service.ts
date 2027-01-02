@@ -18,7 +18,7 @@ export class ClosureInboxService {
     const { pageSize, offset } = inboxPage(query);
     return this.prisma.$transaction(async tx => {
       const pending = await this.pending(tx, actor, query);
-      await this.rounds.assertActor(tx, actor);
+      await this.rounds.assertInboxAccess(tx, actor);
       return { items: pending.slice(offset, offset + pageSize).map(({ task }) => task), total: pending.length };
     }, { isolationLevel: 'ReadCommitted', timeout: 30_000 });
   }
@@ -26,15 +26,13 @@ export class ClosureInboxService {
   listAssignedToMe(actor: WorkflowActor): Promise<AssignedClosureDuty[]> {
     return this.prisma.$transaction(async tx => {
       const allowed = (permission: string) => featurePredicate(Prisma.sql`${actor.id}::uuid`, Prisma.sql`${actor.organizationId}::uuid`, Prisma.sql`${permission}`);
-      const [access] = await tx.$queryRaw<{ allowed: boolean }[]>(Prisma.sql`SELECT
-        ${allowed('workflow:act')} AS allowed`);
-      if (!access?.allowed) return [];
+      if (!await this.rounds.hasInboxAccess(tx, actor)) return [];
       const pending = await this.pending(tx, actor, {}, 'assigned');
       const [native] = await tx.$queryRaw<{ inbox: boolean; supplier: boolean; process: boolean }[]>(Prisma.sql`SELECT
         (${allowed('task:read')} AND ${allowed('notification:read')}) AS inbox,
         ${allowed('supplier-quality:issues:read')} AS supplier,
         (${allowed('problem-index:read')} AND ${allowed('process-quality:issues:read')}) AS process`);
-      await this.rounds.assertActor(tx, actor);
+      await this.rounds.assertInboxAccess(tx, actor);
       return pending.map(({ task, dueAt, supplierProblemId, processWorkspace }) => ({
         id: task.id, reportNumber: task.reportNumber, duty: task.duty, dueAt,
         href: !native?.inbox ? null : native.supplier && supplierProblemId ? `/app/supplier-quality/eight-d/${supplierProblemId}`
@@ -63,7 +61,7 @@ export class ClosureInboxService {
           requiresJointConfirmation: first.requiresJointConfirmation, jointDuties: first.jointDuties });
       }
       await assertWorkflowFeature(tx, actor, actor.organizationId, 'notification:read');
-      await this.rounds.assertActor(tx, actor);
+      await this.rounds.assertInboxAccess(tx, actor);
       return { items: items.slice(offset, offset + pageSize), total: items.length };
     }, { isolationLevel: 'ReadCommitted', timeout: 30_000 });
   }
@@ -80,6 +78,7 @@ export class ClosureInboxService {
       const duty = round.duties.find(item => item.duty === projection.duty && item.userId === actor.id && item.status === 'PENDING');
       if (!duty) continue;
       const problem = await readWorkflowClosureProblem(tx, actor.organizationId, projection.problemId);
+      await this.rounds.authorizeDuty(tx, actor, problem.domainCode, round.context, duty.duty === 'PROFESSIONAL');
       items.push({ task: { id: duty.id, roundId: round.id, roundVersion: round.version, problemId: round.problemId,
         reportNumber: problem.reportNumber, workflowVersionId: round.workflowVersionId, duty: duty.duty, status: 'PENDING',
         contentVersion: round.contentVersion, createdAt: round.createdAt, userId: duty.userId, canAct: true,

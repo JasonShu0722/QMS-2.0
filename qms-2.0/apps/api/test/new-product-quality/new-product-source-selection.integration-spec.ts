@@ -12,6 +12,9 @@ import { PositionOnboardingService } from '../../src/modules/organization/positi
 import { ProblemIndexService } from '../../src/modules/problem-index/problem-index.service.js';
 import { NumberingService } from '../../src/modules/problem-index/numbering.service.js';
 import { OutboxService } from '../../src/modules/task-notification/outbox.service.js';
+import { WorkflowDefinitionService } from '../../src/modules/workflow/workflow-definition.service.js';
+import { WorkflowRuntimeService } from '../../src/modules/workflow/workflow-runtime.service.js';
+import { WorkflowValidationService } from '../../src/modules/workflow/workflow-validation.service.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || process.env.QMS_DISPOSABLE_TEST_DB !== 'true' || new URL(databaseUrl).port === '55440') throw new Error('Disposable PostgreSQL is required');
@@ -77,6 +80,31 @@ describe('new product process source snapshots on PostgreSQL', () => {
     const saved = await service.selectedDefects(actor, project.id);
     expect(saved).toHaveLength(1);
     expect(saved[0].source_snapshot).toMatchObject(expected);
+  });
+
+  it('starts the published project brief using project write without a global workflow grant', async () => {
+    const code = `NP-${randomUUID().slice(0, 8)}`;
+    const project = await mappedProject(code, 'Assigned project brief');
+    const defect = await prisma.processDefect.create({ data: { organizationId, createdById: userId, updatedById: userId,
+      description: 'Project brief source', productCode: code, projectCode: code, occurredAt: new Date(), defectQuantity: 1 } });
+    const selection = await service.selectProcessDefect(actor, project.id, { defectId: defect.id, expectedVersion: defect.version }, randomUUID(), randomUUID());
+    await new NumberingService(prisma).publishRuleVersion({ organizationId, ruleCode: 'PROBLEM', pattern: '{CODE}-{YYMM}-{SEQ3}' });
+    const definitions = new WorkflowDefinitionService(prisma, new WorkflowValidationService(), audit);
+    const assignment = { permission: 'new-product-quality:projects:write' };
+    const draft = await definitions.createDraft({ organizationId, userId, code: 'NEW_PRODUCT_BRIEF', name: 'Project brief', draft: {
+      nodes: [
+        { id: 'handle', type: 'ACTION', name: 'Handle', config: { isStart: true, assignment } },
+        { id: 'verify', type: 'VERIFICATION', name: 'Verify', config: { assignment } },
+        { id: 'close', type: 'CLOSE', name: 'Close', config: { isEnd: true, requireIndependentVerification: true, assignment } },
+      ], transitions: [{ id: 'submit', from: 'handle', to: 'verify' }, { id: 'verify', from: 'verify', to: 'close' }],
+    } });
+    const version = await definitions.publishVersion({ organizationId, userId, definitionId: draft.id });
+    const runtime = new WorkflowRuntimeService(prisma, audit, new OutboxService(prisma), problems);
+    const issues = new NewProductQualityService(prisma, mutations, audit, problems, runtime, undefined, sources);
+    const issued = await issues.issueSelectedDefects(actor, project.id, { selectionIds: [selection.id], severity: 'LOW', complexity: 'SIMPLE',
+      workflowBinding: { workflowDefinitionId: draft.id, workflowVersionId: version.id, instanceKey: randomUUID() } }, randomUUID(), randomUUID());
+    expect(await prisma.workflowInstance.findFirstOrThrow({ where: { organizationId, problemIndexId: issued!.problem_index_id } }))
+      .toMatchObject({ status: 'RUNNING', workflowVersionId: version.id });
   });
 
   it('keeps source-free project metadata readable without process source permission', async () => {
