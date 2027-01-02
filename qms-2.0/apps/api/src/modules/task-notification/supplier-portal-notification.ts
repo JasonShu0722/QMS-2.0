@@ -36,6 +36,20 @@ export async function projectSupplierNotification(tx: Prisma.TransactionClient, 
   return true;
 }
 
+export function internalTaskRecipients(tx: Prisma.TransactionClient, task: WorkflowTask, assignment: unknown) {
+  return eligibleWorkflowRecipients(tx, task.organizationId, assignment, 'workflow:act', {
+    id: task.id, internalReply: internalSupplierReplyScope(Prisma.sql`recipient.id`),
+  });
+}
+
+export function internalSupplierReplyScope(user: Prisma.Sql) {
+  return Prisma.sql`((task.claimed_by_user_id IS NULL OR task.claimed_by_user_id = ${user})
+    AND (task.assignee_user_id IS NULL OR task.assignee_user_id = ${user})
+    AND EXISTS (SELECT 1 FROM supplier_quality_problems reply WHERE reply.id = problem.source_id
+      AND reply.owner_organization_id = problem.organization_id AND reply.problem_index_id = problem.id
+      AND reply.reply_mode = 'INTERNAL' AND reply.internal_responder_id = ${user}))`;
+}
+
 export function supplierPortalNotificationScope(userId: string, organizationId: string): Prisma.Sql {
   const user = Prisma.sql`${userId}::uuid`;
   const organization = Prisma.sql`${organizationId}::uuid`;

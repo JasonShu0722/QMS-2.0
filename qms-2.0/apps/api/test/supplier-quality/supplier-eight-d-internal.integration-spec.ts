@@ -145,6 +145,8 @@ describe('controlled supplier 8D core before external disclosure', () => {
 
   it('CAS closes once, concurrent saves preserve versions, and two actors can independently reuse a key', async () => {
     const f = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
+    await f.db.rolePermission.deleteMany({ where: { roleId: f.f.role.id, permission: { code: 'workflow:act' } } });
+    await f.http(f.sqe.cookie, 'get', `${f.prefix}/approval-history`).expect(403);
     let current = (await f.http(f.outsider.cookie, 'put', f.prefix, { ...f.version(f.issued), document: supplierEightDDocument() }).expect(200)).body;
     current = (await f.http(f.outsider.cookie, 'post', `${f.prefix}/analysis-complete`, { ...f.version(current), submissionDueAt: '2026-11-03T00:00:00Z' }).expect(201)).body;
     current = (await f.http(f.outsider.cookie, 'post', `${f.prefix}/submit`, f.version(current)).expect(201)).body;

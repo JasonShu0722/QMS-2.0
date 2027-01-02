@@ -497,3 +497,150 @@ test('previews Chinese TSV and CONTINUE persists a bad quantity as warned raw te
   await expect(detail.locator('summary').filter({ hasText: '登记事实与原填写' })).toHaveCount(0);
   await attachJson(testInfo, 'n4-tsv-continue.json', { preview, committed, persisted });
 });
+
+governanceTest.describe('V0.0.122 complaint analysis', () => {
+  governanceTest.use({ hasTouch: true });
+  governanceTest('keeps responsibility when changing the contact and lays out linked and unlinked materials', async ({ page, platformAdmin }, testInfo) => {
+    expect(platformAdmin).toBe(true);
+    const admin = await uiLogin(page, 'local.internal', internalPassword!);
+    const org = admin.organizationId;
+    const grant = await createPositionGrant(page.request, org, { name: unique('FA'), permissionCodes: [
+      'workbench:read', 'customer-quality:complaints:read', 'customer-quality:complaints:write',
+    ] });
+    const fullName = '客诉工程师' + randomUUID().slice(0, 8);
+    const engineer = await createPositionUser(page.request, org, [grant.position.id], {
+      username: unique('fa_engineer'), fullName, initialPassword: randomUUID() + 'Aa3!',
+    });
+    try {
+      const customer = await positionWrite<Schema['CustomerMasterDto']>(page.request, '/api/v1/customer-quality/customers', 'POST', {
+        code: unique('FA'), name: unique('客户'),
+      }, 201);
+      const record = await positionWrite<Schema['CustomerLedgerItemDto']>(page.request, ledger, 'POST', {
+        customerId: customer.id, registerPendingComponent: true, qualityEngineerId: engineer.id, faOpen: true,
+        analysisUserId: engineer.id, analysisDueOn: '2027-02-08', returnRequired: false,
+        fields: { componentCode: unique('COMP'), complaintType: 'ZERO_KM', quantity: 2, occurredOn: '2026-12-28', defectDescription: unique('物料复测') },
+      } satisfies Schema['CustomerLedgerCreateDto'], 201);
+      expect(record.qualityEngineerId).toBe(engineer.id);
+      const code = unique('CAP') + '1234567890'.repeat(7);
+      const materialName = '车用控制器低温高耐压陶瓷电容器'.repeat(6);
+      const supplier = await positionWrite<Schema['SupplierProfileDto']>(page.request, '/api/v1/supplier-quality/profiles', 'POST', {
+        businessCode: unique('SUP'), displayName: '精密电子元器件制造与检测技术服务'.repeat(6),
+      }, 201);
+      await positionWrite(page.request, '/api/v1/material-masters', 'POST', { materialCode: code, materialName }, 201);
+      const short = unique('LED');
+      await positionWrite(page.request, '/api/v1/material-masters', 'POST', { materialCode: short, materialName: '指示灯' }, 201);
+      const path = ledger + '/' + record.id;
+      const material = { materialCode: code, manufacturer: '原厂甲', failurePosition: 'C1', failureQuantity: 2,
+        supplierProfileId: supplier.id, materialBatch: 'LOT1234567890'.repeat(5), notes: '要求复测低温性能' };
+      const initial = await positionWrite<Schema['CustomerLedgerItemDto']>(page.request, path + '/maintenance', 'PUT', {
+        expectedVersion: record.version, stage: 'ANALYSIS', materials: [material],
+      });
+      const snapshot = await positionRead<Schema['CustomerLedgerDetailDto']>(page.request, path);
+      const materialId = snapshot.maintenance!.materials![0]!.id;
+      const saved = await positionWrite<Schema['CustomerLedgerItemDto']>(page.request, path + '/maintenance', 'PUT', {
+        expectedVersion: initial.version, stage: 'ANALYSIS', pcbaNumbers: ['BOARD-A'],
+        materials: [{ ...material, id: materialId }, { materialCode: short, pcbaNumber: 'BOARD-A' }],
+      });
+      const linked = await positionWrite<Schema['MaterialAnalysisDetailDto']>(page.request, '/api/v1/material-analysis', 'POST', {
+        sourceDomain: 'CUSTOMER', sourceId: record.id, sourceVersion: saved.version, materialId,
+      } satisfies Schema['CreateMaterialAnalysisDto'], 201);
+      await page.goto('/app/customer-quality?complaintId=' + record.id);
+      const basics = page.getByRole('region', { name: '基本信息', exact: true });
+      await expect(basics.getByText('客诉责任工程师', { exact: true })).toBeVisible();
+      await expect(basics).toContainText(fullName);
+      await basics.getByRole('button', { name: '调整当前跟进人' }).click();
+      const editor = page.getByRole('dialog', { name: '调整当前跟进人' });
+      await editor.getByRole('combobox', { name: '当前跟进人' }).fill(fullName);
+      await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: fullName }).click();
+      const updated = await uiWrite<Schema['CustomerLedgerItemDto']>(page, path + '/maintenance', 'PUT', 200,
+        () => editor.getByRole('button', { name: /^保 *存$/ }).click());
+      expect(updated).toMatchObject({ qualityEngineerId: engineer.id, followerUserId: engineer.id });
+      await expect(editor).toBeHidden();
+      await page.goto('/app/customer-quality/analyses?complaintId=' + record.id);
+      const drawer = page.getByRole('region', { name: '客诉解析详情', exact: true });
+      await expect(drawer.getByRole('region', { name: '原单信息' }).locator('dl > div').filter({ hasText: '当前跟进人' })).toContainText(fullName);
+      const cards = drawer.locator('.customer-material');
+      await expect(cards).toHaveCount(2);
+      const card = cards.filter({ hasText: code });
+      const trigger = card.getByRole('button', { name: code + ' · 原厂甲 · C1', exact: true });
+      const warning = card.getByRole('button', { name: '尚未关联 PCBA 编号' });
+      const second = cards.filter({ hasText: short });
+      await expect(second.getByRole('button', { name: '尚未关联 PCBA 编号' })).toHaveCount(0);
+      const observations = [];
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+        if (width === 390) await warning.tap();
+        else await warning.hover();
+        const hint = page.getByRole('tooltip').filter({ hasText: '尚未关联 PCBA 编号' });
+        await expect(hint).toBeVisible();
+        await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+        await warning.focus();
+        await expect(hint).toBeVisible();
+        const before = await warning.boundingBox();
+        await trigger.press('Enter');
+        await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+        await expect(card.getByText(materialName, { exact: true })).toBeVisible();
+        await expect(card.getByText(supplier.displayName, { exact: true })).toBeVisible();
+        await expect(card.getByRole('link', { name: '查看解析 ' + linked.number })).toHaveAttribute('href', new RegExp(linked.id));
+        await expect(card.getByText('待解析', { exact: true })).toBeVisible();
+        await expect(card.getByRole('button', { name: '发起物料解析 ' + code })).toBeDisabled();
+        await expect(card.getByRole('button', { name: '编辑物料 ' + code })).toBeEnabled();
+        const geometry = await card.evaluate(element => {
+          const rect = (selector: string) => element.querySelector(selector)!.getBoundingClientRect();
+          const outer = element.getBoundingClientRect();
+          const arrow = rect('.customer-material__toggle svg');
+          const title = element.querySelector('.customer-material__toggle span')!;
+          const warning = rect('.customer-ledger-warning');
+          const history = element.closest('.customer-ledger-detail')!.querySelector('.qms-detail-history__toggle svg')!.getBoundingClientRect();
+          const grid = element.querySelector('dl')!;
+          const fields = Array.from(grid.children, field => {
+            const box = field.getBoundingClientRect();
+            const divider = getComputedStyle(field, '::before');
+            return { name: field.querySelector('dt')!.textContent, left: box.left, width: box.width, top: box.top, height: box.height,
+              horizontal: divider.borderTopWidth, vertical: divider.borderLeftWidth };
+          });
+          return { left: arrow.left - outer.left, gap: title.getBoundingClientRect().left - arrow.right, right: outer.right - warning.right,
+            warningX: warning.left, arrowOffset: arrow.left - history.left, truncated: title.scrollWidth > title.clientWidth,
+            overflow: element.scrollWidth - element.clientWidth, width: grid.clientWidth, border: getComputedStyle(grid).borderLeftWidth,
+            footer: getComputedStyle(element.querySelector('.customer-material__footer')!).borderTopWidth, fields };
+        });
+        observations.push({ width, geometry });
+        expect(geometry).toMatchObject({ left: 13, gap: 8, right: 13, truncated: true, border: '0px', footer: '1px' });
+        expect(Math.abs(geometry.arrowOffset)).toBeLessThan(1);
+        expect(Math.abs(geometry.warningX - before!.x)).toBeLessThan(1);
+        expect(geometry.overflow).toBeLessThanOrEqual(1);
+        for (const field of geometry.fields) {
+          const full = width === 390 || ['物料编码', '物料名称', '供应商', '备注'].includes(field.name!);
+          expect(Math.abs(field.width - geometry.width / (full ? 1 : 2))).toBeLessThan(1);
+          expect(field.height).toBeGreaterThanOrEqual(32);
+          expect(field.horizontal).toBe('1px');
+          if (!full) expect(field.vertical).toBe('1px');
+        }
+        if (width === 1440) {
+          for (const [left, right] of [['原厂', '失效位号'], ['PCBA 编号', '失效数量'], ['物料批次', '责任 SQE']]) {
+            const a = geometry.fields.find(field => field.name === left)!;
+            const b = geometry.fields.find(field => field.name === right)!;
+            expect(a.top).toBe(b.top);
+            expect(a.height).toBe(b.height);
+            expect(Math.abs(a.left + a.width - b.left)).toBeLessThan(1);
+          }
+        }
+        await warning.tap();
+        await expect(hint).toBeVisible();
+        await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+        await trigger.press('Space');
+        await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+        const other = second.locator('.customer-material__toggle');
+        await other.click();
+        await expect(second.getByRole('button', { name: '发起物料解析 ' + short })).toBeEnabled();
+        await expect(second.getByRole('link')).toHaveCount(0);
+        await other.click();
+      }
+      await attachJson(testInfo, 'complaint-material-geometry.json', observations);
+    } finally {
+      await replacePositionAppointments(page.request, org, engineer.id, []);
+      await positionWrite(page.request, '/api/v1/admin/users/' + engineer.id + '?organizationId=' + org, 'PATCH', { status: 'DISABLED' });
+    }
+  });
+});

@@ -1,10 +1,10 @@
 import type { components } from '@qms/contracts';
 import { Alert, Button, Input, InputNumber, Modal, Space, Tooltip } from 'antd';
-import { useRef, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../api/client';
 import { BusinessPersonSelect } from '../../ui/BusinessPersonSelect';
 import { useNavigationBusy, useNavigationGuard, useUnsavedChanges } from '../../layouts/UnsavedChanges';
-import { FailureMaterialRow } from '../../ui/FailureMaterialRow';
 import { MaterialAnalysisSourceActions } from '../material-analysis/MaterialAnalysisSourceActions';
 import { SupplierReferenceSelect } from '../supplier-quality/SupplierReferenceSelect';
 import { LedgerError, ledgerBase, scopedLedger, type LedgerDetail, type LedgerItem } from './customer-ledger-ui';
@@ -97,28 +97,21 @@ export function CustomerFailureMaterials({ record, organizationId, canEdit, canL
   }
 
   return <>
-    {materials.map(material => <details className="customer-material" key={material.id} open={!!beforeCreate && !beforeCreate.has(material.id)}>
-      <summary>{numbers.length > 0 && !material.pcbaNumber && <Tooltip title="尚未关联 PCBA 编号"><span tabIndex={0} className="customer-ledger-warning" aria-label="尚未关联 PCBA 编号">!</span></Tooltip>}
-        {material.materialCode} · {material.manufacturer || '原厂未记录'} · {material.failurePosition || '位号未记录'}
-      </summary><FailureMaterialRow
-      separateActions summary={<dl className="qms-failure-material-row__facts">
-        <div><dt>物料编码</dt><dd>{material.materialCode}</dd></div>
-        <div><dt>物料名称</dt><dd>{material.materialName || '—'}</dd></div>
-        <div><dt>供应商</dt><dd>{material.supplierName || '—'}</dd></div>
-        <div><dt>原厂</dt><dd>{material.manufacturer || '—'}</dd></div>
-        <div><dt>失效位号</dt><dd>{material.failurePosition || '—'}</dd></div>
-        <div><dt>PCBA 编号</dt><dd>{material.pcbaNumber ?? '—'}</dd></div>
-        <div><dt>失效数量</dt><dd>{material.failureQuantity ?? 1}</dd></div>
-        <div><dt>物料批次</dt><dd>{material.materialBatch || '—'}</dd></div>
-        <div><dt>责任 SQE</dt><dd>{material.responsibleSqeName || '未分配'}</dd></div>
-        {material.notes && <div className="qms-failure-material-row__wide"><dt>备注</dt><dd>{material.notes}</dd></div>}
-      </dl>}
-      actions={<>
-        {canEdit && <><Button size="small" disabled={!!target} aria-label={'编辑物料 ' + material.materialCode} onClick={() => open(material)}>编辑</Button>
-          <Button size="small" disabled={!!target} aria-label={'移除物料 ' + material.materialCode} onClick={() => open(material, true)}>移除</Button></>}
-        {!record.archived && <MaterialAnalysisSourceActions key={record.version + ':' + material.id} sourceDomain="CUSTOMER" sourceId={record.id}
-          materialId={material.id} materialLabel={material.materialCode} organizationId={organizationId} disabled={!canLaunch || !!target} />}
-      </>} /></details>)}
+    {materials.map((material, index) => {
+      const renderControls = (status: ReactNode, action: ReactNode) => status || canEdit || action ? <div className="customer-material__footer">
+        {status && <div className="customer-material__status">{status}</div>}
+        {(canEdit || action) && <div className="customer-material__actions">
+          {canEdit && <><Button size="small" disabled={!!target} aria-label={'编辑物料 ' + material.materialCode} onClick={() => open(material)}>编辑</Button>
+            <Button size="small" disabled={!!target} aria-label={'移除物料 ' + material.materialCode} onClick={() => open(material, true)}>移除</Button></>}
+          {action}
+        </div>}
+      </div> : null;
+      return <MaterialCard key={material.id ?? index} material={material} initiallyOpen={!!beforeCreate && !beforeCreate.has(material.id)}
+        warnMissingPcba={numbers.length > 0 && !material.pcbaNumber}>
+        {record.archived ? renderControls(null, null) : <MaterialAnalysisSourceActions key={record.version + ':' + material.id} sourceDomain="CUSTOMER" sourceId={record.id}
+          materialId={material.id} materialLabel={material.materialCode} organizationId={organizationId} disabled={!canLaunch || !!target} renderControls={renderControls} />}
+      </MaterialCard>;
+    })}
     {!materials.length && <p className="customer-ledger-raw">暂无失效物料</p>}
     {canEdit && <Button size="small" className="customer-failure-add" disabled={!!target || materials.length >= 100} onClick={() => open()}>新增失效物料</Button>}
     {target && <Modal open title={target.removing ? '移除失效物料' : target.draft.id ? '编辑失效物料' : '新增失效物料'}
@@ -155,4 +148,37 @@ export function CustomerFailureMaterials({ record, organizationId, canEdit, canL
       </fieldset>}
     </Modal>}
   </>;
+}
+
+function MaterialCard({ material, initiallyOpen, warnMissingPcba, children }: {
+  material: Material; initiallyOpen: boolean; warnMissingPcba: boolean; children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(initiallyOpen);
+  const bodyId = useId();
+  const title = [material.materialCode, material.manufacturer || '原厂未记录', material.failurePosition || '位号未记录'].join(' · ');
+  return <div className="customer-material">
+    <div className="customer-material__header">
+      <button type="button" className="customer-material__toggle" aria-controls={bodyId} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+        <ChevronRight size={16} aria-hidden="true" /><span title={title}>{title}</span>
+      </button>
+      {warnMissingPcba && <Tooltip title="尚未关联 PCBA 编号" trigger={['hover', 'focus']}>
+        <button type="button" className="customer-ledger-warning" aria-label="尚未关联 PCBA 编号" onClick={event => event.currentTarget.focus()}>!</button>
+      </Tooltip>}
+    </div>
+    <div id={bodyId} hidden={!expanded}>
+      <dl className="qms-detail-fields">
+        <div><dt>物料编码</dt><dd>{material.materialCode}</dd></div>
+        <div className="qms-detail-field-wide"><dt>物料名称</dt><dd>{material.materialName || '—'}</dd></div>
+        <div className="qms-detail-field-wide"><dt>供应商</dt><dd>{material.supplierName || '—'}</dd></div>
+        <div><dt>原厂</dt><dd>{material.manufacturer || '—'}</dd></div>
+        <div><dt>失效位号</dt><dd>{material.failurePosition || '—'}</dd></div>
+        <div><dt>PCBA 编号</dt><dd>{material.pcbaNumber || '—'}</dd></div>
+        <div><dt>失效数量</dt><dd>{material.failureQuantity ?? 1}</dd></div>
+        <div><dt>物料批次</dt><dd>{material.materialBatch || '—'}</dd></div>
+        <div><dt>责任 SQE</dt><dd>{material.responsibleSqeName || '未分配'}</dd></div>
+        {material.notes && <div className="qms-detail-field-wide"><dt>备注</dt><dd className="customer-ledger-raw">{material.notes}</dd></div>}
+      </dl>
+      {children}
+    </div>
+  </div>;
 }

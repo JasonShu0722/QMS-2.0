@@ -23,6 +23,7 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: data
 type Schema = components['schemas'];
 const suffix = randomUUID().replaceAll('-', '').slice(0, 16);
 const externalKey = `F4-BROWSER-${suffix}`;
+const designerName = 'f4-designer-' + suffix;
 const writerName = `f4-writer-${suffix}`;
 const readerName = `f4-reader-${suffix}`;
 let organizationId: string;
@@ -33,7 +34,8 @@ test.beforeAll(async () => {
   organizationId = organization.id;
   const passwordHash = await hash(password!);
   for (const [username, roleCode, codes] of [
-    [writerName, 'F4_WRITER', ['workbench:read', 'audit-management:read', 'audit-management:write', 'workflow:manage', 'workflow:start', 'problem-index:read']],
+    [designerName, 'F4_DESIGNER', ['workbench:read', 'workflow:manage']],
+    [writerName, 'F4_WRITER', ['workbench:read', 'audit-management:read', 'audit-management:write', 'problem-index:read']],
     [readerName, 'F4_READER', ['workbench:read', 'audit-management:read']],
   ] as const) {
     const user = await prisma.user.create({ data: { organizationId, username, passwordHash, accountType: 'INTERNAL' } });
@@ -91,8 +93,13 @@ async function importRow(client: APIRequestContext, key: string) {
 
 test('real audit import review, issue, source link, read-only and revoked permission', async ({ page, browser }) => {
   test.setTimeout(180_000);
+  const designer = await browser.newPage({ baseURL });
+  let workflow: Awaited<ReturnType<typeof createWorkflow>>;
+  try {
+    await login(designer, designerName);
+    workflow = await createWorkflow(designer.request);
+  } finally { await designer.close(); }
   await login(page, writerName);
-  const workflow = await createWorkflow(page.request);
   const imported = await importRow(page.request, externalKey);
 
   await page.goto('/app/audits');
@@ -102,7 +109,8 @@ test('real audit import review, issue, source link, read-only and revoked permis
   const permissionResponse = await page.request.get('/api/v1/system/my-permissions');
   expect(permissionResponse.status(), await permissionResponse.text()).toBe(200);
   const ownPermissions = await permissionResponse.json() as Schema['PermissionsResponseDto'];
-  expect(ownPermissions).toMatchObject({ organizationId, permissions: expect.arrayContaining(['audit-management:write', 'workflow:start']) });
+  expect(ownPermissions).toMatchObject({ organizationId, permissions: expect.arrayContaining(['audit-management:read', 'audit-management:write']) });
+  for (const code of ['workflow:start', 'workflow:act', 'workflow:manage']) expect(ownPermissions.permissions).not.toContain(code);
   await expect(row.getByRole('button', { name: /^接\s*受$/ })).toBeVisible();
   const reviewing = page.waitForResponse((response) => response.url().endsWith(`/imports/${imported.id}/review`) && response.request().method() === 'PUT');
   await row.getByRole('button', { name: /^接\s*受$/ }).click();
@@ -128,13 +136,14 @@ test('real audit import review, issue, source link, read-only and revoked permis
   await expect(row.getByRole('link', { name: `已关联问题：${issued.problem.id}` })).toHaveAttribute('href', new RegExp(issued.problem.id));
   expect(await prisma.domainSourceIssueLink.count({ where: { organizationId, sourceId: imported.id, problemIndexId: issued.problem.id } })).toBe(1);
 
+  const pendingKey = `F4-REVOKE-${suffix}`;
   const readerContext = await browser.newContext({ baseURL });
   try {
     const reader = await readerContext.newPage();
     await login(reader, readerName);
     await reader.goto('/app/audits');
     await expect(reader.getByRole('region', { name: '审核导入行' }).getByRole('listitem').filter({ hasText: externalKey })).toContainText('已发单');
-    const second = await importRow(page.request, `F4-REVOKE-${suffix}`);
+    const second = await importRow(page.request, pendingKey);
     await expect(reader.getByRole('region', { name: '审核导入行' }).getByRole('button', { name: '刷新导入' })).toBeVisible();
     await reader.getByRole('button', { name: '刷新导入' }).click();
     const readerRow = reader.locator('.audit-import-card').getByRole('listitem').filter({ hasText: second.external_key });
@@ -158,10 +167,24 @@ test('real audit import review, issue, source link, read-only and revoked permis
   const writePermission = await prisma.permission.findUniqueOrThrow({ where: { code: 'audit-management:write' } });
   await prisma.rolePermission.delete({ where: { roleId_permissionId: { roleId: writerRoleId, permissionId: writePermission.id } } });
   const denied = page.waitForResponse((response) => response.url().endsWith(`/imports/${second.id}/issue`) && response.request().method() === 'POST');
+  const reloaded = page.waitForResponse((response) => response.url().endsWith('/api/v1/system/my-permissions') && response.request().method() === 'GET');
   await drawer.getByRole('button', { name: '确认发单' }).click();
   expect((await denied).status()).toBe(403);
+  const refreshed = await reloaded;
+  expect(refreshed.status()).toBe(200);
+  const readOnly = await refreshed.json() as Schema['PermissionsResponseDto'];
+  expect(readOnly.organizationId).toBe(organizationId);
+  expect(readOnly.permissions).toContain('audit-management:read');
+  expect(readOnly.permissions).not.toContain('audit-management:write');
   await expect(drawer).toHaveCount(0);
-  await expect(section.getByText('暂无发单权限')).toBeVisible();
-  await expect(section.getByRole('listitem')).toHaveCount(0);
+  await expect(deniedRow).toContainText('已接受');
+  await expect(section.getByRole('listitem').filter({ hasText: pendingKey })).toContainText('待复核');
+  await expect(section.getByRole('button', { name: '发起正式问题' })).toHaveCount(0);
+  await expect(section.getByRole('button', { name: /^(接\s*受|拒\s*绝)$/ })).toHaveCount(0);
+  await expect(row).toContainText('已发单');
+  expect(await prisma.auditImportRow.findUniqueOrThrow({ where: { id: second.id } })).toMatchObject({
+    organizationId, status: 'ACCEPTED', version: second.version + 1, problemIndexId: null,
+  });
+  expect(await prisma.domainSourceIssueLink.count({ where: { organizationId, sourceId: second.id } })).toBe(0);
   expect(await prisma.problemIndex.count({ where: { organizationId, sourceId: second.id } })).toBe(0);
 });

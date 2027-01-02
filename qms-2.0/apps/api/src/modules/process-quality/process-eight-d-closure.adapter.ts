@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { WorkflowActor } from '../workflow/workflow-access-policy.js';
-import { assertWorkflowFeature } from '../workflow/workflow-access-policy.js';
+import { assertBusinessWorkflowAct } from '../workflow/workflow-access-policy.js';
 import { WorkflowClosureRegistry } from '../workflow/workflow-closure-registry.js';
 import type { WorkflowClosureAdapter, WorkflowClosureContext, WorkflowClosureOperation } from '../workflow/workflow-closure-round.types.js';
 import type { WorkflowDeadlineOperation, WorkflowDeadlineStage } from '../workflow/workflow-deadline-extension.types.js';
@@ -30,7 +30,7 @@ export class ProcessEightDClosureAdapter implements WorkflowClosureAdapter, OnMo
     if (operation === 'REQUEST') {
       await this.service.authorizeDeadlineRequest(tx, actor, record);
     }
-    if (operation === 'DECIDE' || operation === 'ELIGIBILITY') await assertWorkflowFeature(tx, actor, context.organizationId, 'workflow:act');
+    if (operation === 'DECIDE' || operation === 'ELIGIBILITY') await assertBusinessWorkflowAct(tx, actor, context.organizationId, this.domainCode, actor.id === context.professionalUserId ? 'professional' : undefined);
     return this.service.deadlineContext(tx, record);
   }
 

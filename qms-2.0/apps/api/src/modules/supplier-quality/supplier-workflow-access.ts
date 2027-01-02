@@ -31,6 +31,7 @@ export class SupplierWorkflowAccess implements WorkflowParticipantAccess {
     // Authorize the command's original fixed-version node, including replay after the current node moved.
     const node = selectedNode ?? await tx.workflowNode.findFirst({ where: { id: command.currentNodeId, organizationId: input.organizationId, workflowVersionId: instance.workflowVersionId } });
     if (!node || node.id !== command.currentNodeId || node.organizationId !== input.organizationId || node.workflowVersionId !== instance.workflowVersionId) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
+    if (input.actor.accountType === 'INTERNAL') await assertWorkflowFeature(tx, input.actor, input.organizationId, 'supplier-quality:problems:read');
     if (isSupplierReplyNode(node)) {
       if (command.action !== 'SUBMIT') workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
       try {

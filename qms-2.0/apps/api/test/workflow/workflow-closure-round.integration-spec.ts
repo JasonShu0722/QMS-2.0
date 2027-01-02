@@ -35,6 +35,34 @@ describe('workflow closure rounds real PostgreSQL', () => {
   const fixture = (policy: 'INTERNAL' | 'SUPPLIER' = 'INTERNAL', severity: WorkflowClosureContext['severity'] = 'LOW', dual = false) =>
     createWorkflowClosureFixture(prisma, service, policy, severity, dual);
 
+  it('does not use incoming professional access for a management duty held by the same person', async () => {
+    const domainCode = 'supplier-quality';
+    const scoped = new WorkflowClosureRoundService(prisma, audit, responsibilities, new WorkflowClosureRegistry([{ ...adapter, domainCode }]));
+    const f = await createWorkflowClosureFixture(prisma, scoped, 'SUPPLIER', 'HIGH');
+    const actor = f.manager.actor;
+    await prisma.problemIndex.update({ where: { id: f.problem.id }, data: { domainCode } });
+    await prisma.workflowNode.update({ where: { id: f.node.id }, data: { config: { ...(f.node.config as Prisma.JsonObject),
+      professionalId: actor.id, closureReview: { schemaVersion: 1, policy: 'SUPPLIER', domainCode } } } });
+    const role = await prisma.role.create({ data: { organizationId: f.org.id, code: randomUUID(), name: '来料专业审核' } });
+    for (const code of ['supplier-quality:issues:read', 'supplier-quality:issues:deadlines']) {
+      const permission = await prisma.permission.findUniqueOrThrow({ where: { code } });
+      await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: permission.id } });
+    }
+    await prisma.userRole.updateMany({ where: { userId: actor.id, roleId: f.role.id }, data: { roleId: role.id } });
+    const first = await f.start();
+    expect((await scoped.eligibleDuties(actor)).map(d => d.duty)).toEqual(['PROFESSIONAL']);
+    const next = await f.decide(actor, first, ['PROFESSIONAL']);
+    expect(await scoped.eligibleDuties(actor)).toEqual([]);
+    await expect(f.decide(actor, next, ['SECTION_MANAGER'])).rejects.toMatchObject({ status: 403 });
+    const permission = await prisma.permission.findUniqueOrThrow({ where: { code: 'supplier-quality:issues:work' } });
+    await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: permission.id } });
+    expect((await scoped.eligibleDuties(actor)).map(d => d.duty)).toEqual(['SECTION_MANAGER']);
+    const key = randomUUID();
+    await f.decide(actor, next, ['SECTION_MANAGER'], 'APPROVE', key);
+    await prisma.rolePermission.deleteMany({ where: { roleId: role.id, permissionId: permission.id } });
+    await expect(f.decide(actor, next, ['SECTION_MANAGER'], 'APPROVE', key)).rejects.toMatchObject({ status: 403 });
+  });
+
   it('does not create a professional review duty from an organization-direct appointment', async () => {
     const f = await fixture();
     await prisma.position.update({ where: { id: f.professional.position.id }, data: { departmentId: null } });

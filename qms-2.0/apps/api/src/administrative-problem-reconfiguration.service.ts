@@ -34,8 +34,8 @@ export class AdministrativeProblemReconfigurationService {
       await this.organizations.scope(tx, query.organizationId, true, false);
       if (domain === Domain.SUPPLIER && query.duty === Duty.OWNER || domain !== Domain.SUPPLIER && query.duty === Duty.RESPONDER) adminError('STRUCTURE_REFERENCE_INVALID', 400);
       const prefix = domain === Domain.SUPPLIER ? 'supplier-quality:issues' : INTERNAL_EIGHT_D_DOMAINS[domain].permissionPrefix;
-      const permissions = query.duty === Duty.RESPONDER ? ['supplier-quality:responses:read', 'supplier-quality:responses:write', 'supplier-quality:issues:read', 'workflow:act']
-        : query.duty === Duty.OWNER || domain === Domain.SUPPLIER ? [`${prefix}:read`, `${prefix}:work`, 'workflow:act'] : [`${prefix}:read`, `${prefix}:issue`, 'workflow:act'];
+      const permissions = query.duty === Duty.RESPONDER ? ['supplier-quality:responses:read', 'supplier-quality:responses:write', 'supplier-quality:issues:read']
+        : query.duty === Duty.OWNER || domain === Domain.SUPPLIER ? [`${prefix}:read`, `${prefix}:work`] : [`${prefix}:read`, `${prefix}:issue`];
       return this.responsibilities.workflowAppointmentOptions(tx, query.organizationId,
         { search: query.search, limit: query.pageSize, offset: query.offset }, permissions, actor.id);
     }, { isolationLevel: 'ReadCommitted' });

@@ -622,6 +622,20 @@ it('freezes the issue fields during the final related-set preflight', async () =
   await waitFor(() => expect(issued).toHaveBeenCalled());
 });
 
+it('distinguishes an empty owner search from a section without process 8D permissions', async () => {
+  vi.mocked(apiRequest).mockImplementation(async path => path.includes('sectionDepartmentId=')
+    ? { departments: [section], users: [], departmentTotal: 1, userTotal: 0, emptyReason: 'MISSING_BUSINESS_PERMISSIONS' }
+    : baseResponse(path));
+  await openIssue();
+  await selectOption('责任科室', '制造科');
+  const ownerInput = screen.getByLabelText('负责人');
+  fireEvent.mouseDown(ownerInput);
+  await waitFor(() => expect(screen.getByText('该科室暂无同时具备制程 8D 查看和办理权限的人员。')).toBeVisible());
+  fireEvent.change(ownerInput, { target: { value: '王' } });
+  await waitFor(() => expect(screen.getByText('未找到匹配的负责人，请更换关键词。')).toBeVisible());
+  expect(screen.queryByText(/暂无同时具备/)).not.toBeInTheDocument();
+});
+
 it('keeps owner search keyboard-editable while loading and blocks issuing with stale candidates', async () => {
   const user = userEvent.setup();
   let searching = false;

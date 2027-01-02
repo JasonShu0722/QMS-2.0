@@ -28,7 +28,7 @@ function fixture() {
   const extensions = { candidateProblemIds: async () => [], readProjection: async () => requests,
     policyCurrent: jest.fn(async () => true), eligible: jest.fn(async () => []) };
   Object.assign(reports, { extensions });
-  const rounds = { assertActor: jest.fn(async () => {}) };
+  const rounds = { assertSession: jest.fn(async () => {}) };
   const service = new ProcessEightDTaskService({ $transaction: async (work: (tx: unknown) => unknown) => work(tx) } as never,
     reports as never, extensions as never, rounds as never, {} as never);
   return { service, c, record, reports, extensions, requests, rounds, tx, revokeWorkflow: () => { workflowAllowed = false; } };
@@ -74,7 +74,7 @@ describe('approval owner deadline request projection (no AppModule or document s
   });
 
   it('propagates revoked sessions instead of returning eligibility', async () => {
-    const f = fixture(); f.rounds.assertActor.mockRejectedValue(new HttpException('expired', 401));
+    const f = fixture(); f.rounds.assertSession.mockRejectedValue(new HttpException('expired', 401));
     await expect(f.service.list(actor, {})).rejects.toMatchObject({ status: 401 });
   });
 });

@@ -14191,6 +14191,11 @@ export interface components {
             userTotal: number;
             page: number;
             pageSize: number;
+            /**
+             * @description 仅供有人员和组织目录读取权限的发单人核对所选科室未筛选的空候选列表。
+             * @enum {string}
+             */
+            emptyReason?: "NO_ACTIVE_ASSIGNMENT" | "MISSING_BUSINESS_PERMISSIONS";
         };
         ProcessEightDSubmissionIssueDto: {
             path: string;
@@ -17237,6 +17242,11 @@ export interface components {
             userTotal: number;
             page: number;
             pageSize: number;
+            /**
+             * @description 仅供有人员和组织目录读取权限的发单人核对所选科室未筛选的空候选列表。
+             * @enum {string}
+             */
+            emptyReason?: "NO_ACTIVE_ASSIGNMENT" | "MISSING_BUSINESS_PERMISSIONS";
         };
         ProcessEightDSourceSnapshotDto: {
             /** Format: uuid */
@@ -18548,6 +18558,11 @@ export interface components {
             userTotal: number;
             page: number;
             pageSize: number;
+            /**
+             * @description 仅供有人员和组织目录读取权限的发单人核对所选科室未筛选的空候选列表。
+             * @enum {string}
+             */
+            emptyReason?: "NO_ACTIVE_ASSIGNMENT" | "MISSING_BUSINESS_PERMISSIONS";
         };
         NewProductEightDReportDto: {
             /** Format: uuid */

@@ -9,7 +9,7 @@ import { OutboxService } from '../task-notification/outbox.service.js';
 import type { AtomicOutboxHandler, OutboxEvent } from '../task-notification/outbox-worker.service.js';
 import { WorkflowClosureRoundService } from '../workflow/workflow-closure-round.service.js';
 import { WorkflowDeadlineExtensionService } from '../workflow/workflow-deadline-extension.service.js';
-import { canProcessWorkflowNode, featurePredicate } from '../workflow/workflow-access-policy.js';
+import { featurePredicate } from '../workflow/workflow-access-policy.js';
 import { canonical, jsonObject } from '../workflow/workflow-runtime-policy.js';
 import { deadlineDueAt } from '../workflow/workflow-deadline-extension.policy.js';
 import type { WorkflowDeadlineContext, WorkflowDeadlineStage } from '../workflow/workflow-deadline-extension.types.js';
@@ -164,7 +164,7 @@ export class ProcessEightDReminderService implements AtomicOutboxHandler {
     const [allowed] = await tx.$queryRaw<{ allowed: boolean }[]>`SELECT
       (${featurePredicate(Prisma.sql`${userId}::uuid`, Prisma.sql`${c.organizationId}::uuid`, Prisma.sql`'task:read'`)}
        AND ${featurePredicate(Prisma.sql`${userId}::uuid`, Prisma.sql`${c.organizationId}::uuid`, Prisma.sql`'notification:read'`)}) AS allowed`;
-    return allowed?.allowed === true && await canProcessWorkflowNode(tx, userId, c.organizationId, { assigneeUserId: userId })
+    return allowed?.allowed === true
       && await this.reports.canNotifyRecipient(tx, c, userId);
   }
 }

@@ -14,7 +14,7 @@ import { assertActiveAuthentication, isSecurityConcurrencyConflict } from '../..
 import { createWorkflowStart, persistWorkflowMutation, workflowProblemStatus } from './workflow-start.js';
 import { administrativeReturn, type WorkflowAdministrativeReturnInput } from './workflow-administrative-return.js';
 import type { WorkflowClosureContext } from './workflow-closure-round.types.js';
-import { briefReadPermission, workflowTaskDenial, workflowTaskOwner } from './workflow-task-assignment.js';
+import { briefActionPermission, briefReadPermission, workflowTaskDenial, workflowTaskOwner } from './workflow-task-assignment.js';
 import { workflowCapabilities } from './workflow-capabilities.js';
 
 export interface WorkflowCommand {
@@ -73,7 +73,7 @@ export class WorkflowRuntimeService {
   ) {}
 
   async readAssignedBrief(tx: Prisma.TransactionClient, actor: WorkflowActor, taskId: string) {
-    const { task, problem, permission, instance } = await this.assignedBrief(tx, actor, taskId);
+    const { task, problem, permission, instance, businessPermission } = await this.assignedBrief(tx, actor, taskId);
     if (instance.status !== 'RUNNING' || instance.currentNodeId !== task.workflowNodeId || instance.version !== task.entryInstanceVersion
       || !['PENDING', 'IN_PROGRESS', 'OVERDUE', 'FAILED'].includes(task.status) || ['CLOSED', 'ARCHIVED'].includes(problem.status)) {
       workflowError('TASK_NOT_FOUND', 404);
@@ -82,13 +82,13 @@ export class WorkflowRuntimeService {
     const detail = { id: task.id, reportNumber: problem.reportNumber, nodeName: task.workflowNode.name, taskVersion: task.version,
       problemVersion: problem.version, dueAt: task.dueAt };
     if (task.status === 'FAILED') return { ...detail, actions: [] };
-    const capabilities = await workflowCapabilities(tx, actor, problem, instance);
+    const capabilities = await workflowCapabilities(tx, actor, problem, instance, businessPermission);
     if (capabilities.taskId !== task.id || capabilities.claimedByUserId !== actor.id) workflowError('TASK_NOT_FOUND', 404);
     return { ...detail, actions: capabilities.allowedActions.filter(action => action !== 'REOPEN') };
   }
 
   async submitAssignedBriefAction(actor: WorkflowActor, taskId: string, input: AssignedBriefActionInput): Promise<WorkflowActionResult> {
-    const { task, instance, problem, permission } = await this.prisma.$transaction(tx => this.assignedBrief(tx, actor, taskId));
+    const { task, instance, problem, permission, businessPermission } = await this.prisma.$transaction(tx => this.assignedBrief(tx, actor, taskId));
     return this.submitAction({ actor, organizationId: task.organizationId, problemIndexId: problem.id,
       workflowVersionId: task.workflowVersionId, instanceId: instance.id, currentNodeId: task.workflowNodeId,
       expectedVersion: task.entryInstanceVersion, expectedProblemVersion: input.expectedProblemVersion,
@@ -97,26 +97,28 @@ export class WorkflowRuntimeService {
     }, undefined, undefined, async (tx, { replay }) => {
       await tx.$queryRaw`SELECT id FROM workflow_tasks WHERE id = ${taskId}::uuid AND organization_id = ${task.organizationId}::uuid FOR UPDATE`;
       const next = await this.assignedBrief(tx, actor, taskId);
-      if (next.permission !== permission) workflowError('WORKFLOW_ACTION_INVALID', 409);
+      if (next.permission !== permission || next.businessPermission !== businessPermission) workflowError('WORKFLOW_ACTION_INVALID', 409);
       await assertWorkflowFeature(tx, actor, task.organizationId, permission);
       const completedProjection = replay && next.task.status === 'COMPLETED' && next.task.version === input.expectedTaskVersion + 1;
       if (next.task.version !== input.expectedTaskVersion && !completedProjection) workflowError('CONCURRENCY_CONFLICT', 409);
       if (!replay && !['PENDING', 'IN_PROGRESS', 'OVERDUE'].includes(next.task.status)) workflowError('TASK_NOT_FOUND', 404);
-    });
+    }, undefined, businessPermission);
   }
 
   private async assignedBrief(tx: Prisma.TransactionClient, actor: WorkflowActor, taskId: string) {
     const task = await tx.workflowTask.findFirst({ where: { id: taskId, organizationId: actor.organizationId },
       include: { workflowNode: true, workflowInstance: { include: { definition: true } } } });
-    if (!task || workflowTaskOwner(task, task.workflowNode.config) !== actor.id
-      || !await canProcessWorkflowNode(tx, actor.id, task.organizationId, jsonObject(task.workflowNode.config).assignment)) workflowError('TASK_NOT_FOUND', 404);
+    if (!task || actor.accountType !== 'INTERNAL' || workflowTaskOwner(task, task.workflowNode.config) !== actor.id) workflowError('TASK_NOT_FOUND', 404);
     const instance = task.workflowInstance;
     if (!instance.problemIndexId) workflowError('TASK_NOT_FOUND', 404);
     const problem = await readWorkflowProblem(tx, task.organizationId, instance.problemIndexId, instance.id);
     if (!problem) workflowError('TASK_NOT_FOUND', 404);
     const permission = briefReadPermission(problem.domainCode, problem.sourceType, instance.definition.code);
-    if (!permission) workflowError('TASK_NOT_FOUND', 404);
-    return { task, instance, problem, permission };
+    if (!permission || isDomainControlledNode(task.workflowNode) || await isControlledEightDVersion(tx, task.organizationId, task.workflowVersionId)) workflowError('TASK_NOT_FOUND', 404);
+    const assignment = jsonObject(task.workflowNode.config).assignment;
+    const businessPermission = problem.sourceId ? briefActionPermission(problem.domainCode, problem.sourceType, instance.definition.code, assignment) : undefined;
+    if (!await canProcessWorkflowNode(tx, actor.id, task.organizationId, assignment, businessPermission)) workflowError('TASK_NOT_FOUND', 404);
+    return { task, instance, problem, permission, businessPermission };
   }
 
   async administrativeReturn(tx: Prisma.TransactionClient, input: WorkflowAdministrativeReturnInput): Promise<number> {
@@ -169,32 +171,32 @@ export class WorkflowRuntimeService {
       ORDER BY created_at, instance_version, id`;
   }
 
-  async startInstance(input: StartWorkflowInstanceInput, transaction?: Prisma.TransactionClient, mutate?: WorkflowDomainMutation, domainAccess?: WorkflowDomainAccess): Promise<WorkflowActionResult> {
+  async startInstance(input: StartWorkflowInstanceInput, transaction?: Prisma.TransactionClient, mutate?: WorkflowDomainMutation, domainAccess?: WorkflowDomainAccess, businessPermission?: string): Promise<WorkflowActionResult> {
     return this.inTransaction(transaction, async (tx) => {
-      await this.authorize(tx, input, 'workflow:start');
+      await this.authorize(tx, input, businessPermission ?? 'workflow:start');
       const digest = await this.lockCommand(tx, input, 'START');
-      await this.authorize(tx, input, 'workflow:start');
-      const replay = await this.replay(tx, input, digest, false, domainAccess);
+      await this.authorize(tx, input, businessPermission ?? 'workflow:start');
+      const replay = await this.replay(tx, input, digest, false, domainAccess, undefined, businessPermission);
       if (replay) return replay;
       const problem = await this.problems.lockForWorkflow(tx, input.organizationId, input.problemIndexId);
       await domainAccess?.(tx, { replay: false });
-      await this.authorize(tx, input, 'workflow:start', true);
+      await this.authorize(tx, input, businessPermission ?? 'workflow:start', true);
       if (problem.version !== input.expectedProblemVersion || problem.workflowInstanceId || problem.status === 'CLOSED') workflowError('CONCURRENCY_CONFLICT', 409);
       return createWorkflowStart(tx, input, digest, { audit: this.audit, outbox: this.outbox, problems: this.problems }, null, mutate ? () => mutate(tx) : undefined, undefined, !!domainAccess);
     });
   }
 
-  async submitAction(input: WorkflowActionInput, transaction?: Prisma.TransactionClient, mutate?: WorkflowDomainMutation, domainAccess?: WorkflowDomainAccess, participant?: WorkflowParticipantAccess): Promise<WorkflowActionResult> {
+  async submitAction(input: WorkflowActionInput, transaction?: Prisma.TransactionClient, mutate?: WorkflowDomainMutation, domainAccess?: WorkflowDomainAccess, participant?: WorkflowParticipantAccess, businessPermission?: string): Promise<WorkflowActionResult> {
     return this.inTransaction(transaction, async (tx) => {
-      await this.authorize(tx, input, 'workflow:act', false, participant);
+      await this.authorize(tx, input, businessPermission ?? 'workflow:act', false, participant);
       const digest = await this.lockCommand(tx, input, input.action);
-      await this.authorize(tx, input, 'workflow:act', false, participant);
-      const replay = await this.replay(tx, input, digest, true, domainAccess, participant);
+      await this.authorize(tx, input, businessPermission ?? 'workflow:act', false, participant);
+      const replay = await this.replay(tx, input, digest, true, domainAccess, participant, businessPermission);
       if (replay) return replay;
       const problem = await this.problems.lockForWorkflow(tx, input.organizationId, input.problemIndexId);
-      await this.authorize(tx, input, 'workflow:act', false, participant);
+      await this.authorize(tx, input, businessPermission ?? 'workflow:act', false, participant);
       await tx.$queryRaw`SELECT id FROM workflow_instances WHERE id = ${input.instanceId}::uuid AND organization_id = ${input.organizationId}::uuid FOR UPDATE`;
-      await this.authorize(tx, input, 'workflow:act', false, participant);
+      await this.authorize(tx, input, businessPermission ?? 'workflow:act', false, participant);
       const instance = await tx.workflowInstance.findFirst({ where: { id: input.instanceId, organizationId: input.organizationId }, include: { currentNode: true } });
       if (!instance || instance.problemIndexId !== problem.id || problem.workflowInstanceId !== instance.id) workflowError('WORKFLOW_INSTANCE_NOT_FOUND', 404);
       if (instance.workflowVersionId !== input.workflowVersionId) workflowError('WORKFLOW_VERSION_MISMATCH', 409);
@@ -210,8 +212,8 @@ export class WorkflowRuntimeService {
           AND entry_instance_version = ${instance.version} ORDER BY id FOR UPDATE`;
       await participant?.lock(tx, input);
       await domainAccess?.(tx, { replay: false });
-      await this.authorize(tx, input, 'workflow:act', true, participant);
-      await this.authorizeNode(tx, input, node, participant);
+      await this.authorize(tx, input, businessPermission ?? 'workflow:act', true, participant);
+      await this.authorizeNode(tx, input, node, participant, businessPermission);
       const taskDenial = reopening ? null : workflowTaskDenial(input.actor, task, node.config);
       if (taskDenial) workflowError(taskDenial, 403);
       if (!actionAllowed(node.type, input.action)) workflowError('WORKFLOW_ACTION_INVALID', 409);
@@ -287,10 +289,10 @@ export class WorkflowRuntimeService {
     await participant?.authorize(tx, input);
   }
 
-  private async authorizeNode(tx: Prisma.TransactionClient, input: WorkflowCommand, node: WorkflowNode, participant?: WorkflowParticipantAccess): Promise<void> {
+  private async authorizeNode(tx: Prisma.TransactionClient, input: WorkflowCommand, node: WorkflowNode, participant?: WorkflowParticipantAccess, businessPermission?: string): Promise<void> {
     await participant?.authorize(tx, input, node);
     const permissionOrganizationId = participant && input.actor.accountType === 'SUPPLIER' ? input.actor.organizationId : input.organizationId;
-    if (!await canProcessWorkflowNode(tx, input.actor.id, permissionOrganizationId, jsonObject(node.config).assignment)) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
+    if (!await canProcessWorkflowNode(tx, input.actor.id, permissionOrganizationId, jsonObject(node.config).assignment, businessPermission)) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
   }
 
   private async lockCommand(tx: Prisma.TransactionClient, input: WorkflowCommand, action: string): Promise<string> {
@@ -303,7 +305,7 @@ export class WorkflowRuntimeService {
     return digest;
   }
 
-  private async replay(tx: Prisma.TransactionClient, input: WorkflowCommand, digest: string, checkNode: boolean, domainAccess?: WorkflowDomainAccess, participant?: WorkflowParticipantAccess): Promise<WorkflowActionResult | null> {
+  private async replay(tx: Prisma.TransactionClient, input: WorkflowCommand, digest: string, checkNode: boolean, domainAccess?: WorkflowDomainAccess, participant?: WorkflowParticipantAccess, businessPermission?: string): Promise<WorkflowActionResult | null> {
     const existing = await tx.workflowMutation.findUnique({ where: { organizationId_actorUserId_key: { organizationId: input.organizationId, actorUserId: input.actor.id, key: input.idempotencyKey } } });
     if (!existing) return null;
     const instance = await tx.workflowInstance.findUnique({ where: { id: existing.instanceId } });
@@ -317,13 +319,13 @@ export class WorkflowRuntimeService {
       await participant?.lock(tx, input);
       await domainAccess?.(tx, { replay: true });
     }
-    await this.authorize(tx, input, checkNode ? 'workflow:act' : 'workflow:start', true, participant);
+    await this.authorize(tx, input, businessPermission ?? (checkNode ? 'workflow:act' : 'workflow:start'), true, participant);
     if (existing.requestDigest !== digest) workflowError('IDEMPOTENCY_REPLAY', 409);
     if (checkNode) {
       const node = await tx.workflowNode.findFirst({ where: { id: existing.nodeId, organizationId: input.organizationId } });
       if (!node) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
       if (isDomainControlledNode(node)) workflowError('WORKFLOW_ACTION_INVALID', 409);
-      await this.authorizeNode(tx, input, node, participant);
+      await this.authorizeNode(tx, input, node, participant, businessPermission);
     }
     return existing.response as unknown as WorkflowActionResult;
   }

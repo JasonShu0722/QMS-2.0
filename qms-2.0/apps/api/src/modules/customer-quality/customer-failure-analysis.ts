@@ -45,12 +45,12 @@ export function customerFailureMaterialManufacturer(input: { manufacturer?: stri
 }
 
 const operationLabels: Record<string, string> = {
-  FOLLOWER: '调整跟进人', MATERIAL_SYNC: '由物料解析同步更新', FILE_ADDED: '新增附件', FILE_REMOVED: '移除附件',
+  FOLLOWER: '调整当前跟进人', MATERIAL_SYNC: '由物料解析同步更新', FILE_ADDED: '新增附件', FILE_REMOVED: '移除附件',
   FA_REGISTERED: '登记客诉解析', FA_CLOSED: '关闭客诉解析', FA_REOPENED: '重新开启客诉解析',
   ANALYSIS: '更新客诉解析', RESPONSIBILITY: '更新责任判定', DISPOSITION: '更新旧件处置',
   RECEIVING: '更新收件信息', RECEIPT: '更新收件信息', REGISTRATION: '更新客诉登记',
   UPDATE: '更新客诉登记', SUPPLEMENT: '补充客诉登记',
-  ENGINEER_ASSIGNMENT: '指派质量工程师', ENGINEER_REASSIGNMENT: '变更质量工程师', STALE_ENGINEER_HANDOFF: '交接原质量工程师',
+  ENGINEER_ASSIGNMENT: '指派客诉责任工程师', ENGINEER_REASSIGNMENT: '变更客诉责任工程师', STALE_ENGINEER_HANDOFF: '交接原客诉责任工程师',
 };
 
 const responsibilityLabels: Record<string, string> = {
@@ -59,7 +59,7 @@ const responsibilityLabels: Record<string, string> = {
 };
 
 const historyFields: Record<string, string> = {
-  progress: '台账状态', followerUserName: '跟进人', returnRequired: '是否涉及退件', faOpen: '启动客诉解析', reason: '原因',
+  progress: '台账状态', followerUserName: '当前跟进人', returnRequired: '是否涉及退件', faOpen: '启动客诉解析', reason: '原因',
   analysisUserName: 'FAE解析人员', analysisNotes: '分析内容', analysisCompletedOn: '分析完成日期',
   analysisStatus: '解析状态',
   analysisPriority: '解析优先级', analysisDueOn: '要求完成日期', pcbaNumber: 'PCBA编号',
@@ -130,7 +130,7 @@ function registrationChanges(event: Record<string, unknown>) {
 }
 
 export function customerLedgerHistoryContent(eventType: string, raw: unknown) {
-  const fallback = ({ CLOSED: '关闭客诉跟进', REOPENED: '恢复客诉跟进', REASSIGNED: '变更质量工程师',
+  const fallback = ({ CLOSED: '关闭客诉跟进', REOPENED: '恢复客诉跟进', REASSIGNED: operationLabels.ENGINEER_REASSIGNMENT,
     PROGRESS_RECORDED: '更新客诉', CREATED: '登记客诉', ARCHIVED: '归档客诉' } as Record<string, string>)[eventType] ?? '更新客诉';
   if (typeof raw !== 'string' || !raw.trim()) return fallback;
   const event = parsedRecord(raw);

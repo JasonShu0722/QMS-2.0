@@ -88,6 +88,31 @@ it.each([
   }), { replayAfterReauthentication: false });
 });
 
+it.each([
+  ['zh-CN', '业务人员候选岗位', ['客诉责任工程师', '客诉过程跟进人', '客诉 FAE 解析人员', '物料解析责任 SQE（含制程复核）'],
+    [/客诉登记及责任交接/, /当前跟进人.*不转移整单责任/, /启动或调整客诉解析/, /制程复核与物料解析共用/], /留空.*当前组织.*有效任职.*业务资格.*不授予办理权限/],
+  ['en-US', 'Candidate positions', ['Engineer responsible for the complaint', 'Complaint follow-up contact', 'Complaint FAE analyst', 'Material analysis SQE (including process review)'],
+    [/registering or handing over/, /current follow-up contact.*responsibility/, /starting or updating/, /process review and material analysis/], /empty.*active assignment.*organization.*qualifications.*does not grant/],
+] as const)('describes the four candidate roles in %s while keeping existing position selections', async (locale, section, labels, purposes, policy) => {
+  localStorage.setItem('qms:locale:v1', locale);
+  const stages = ['QUALITY_ENGINEER', 'FOLLOWER', 'FAE', 'SQE'].map(stage => ({ stage, positionIds: stage === 'FOLLOWER' ? ['reviewer'] : [] }));
+  vi.mocked(apiRequest).mockResolvedValue({ version: 4, positions: configuration.positions, stages });
+  view();
+  fireEvent.click(screen.getByRole('button', { name: section }));
+  expect(await screen.findByText(policy)).toBeVisible();
+  const controls = await screen.findAllByRole('combobox');
+  expect(controls.map(control => control.getAttribute('aria-label'))).toEqual(labels);
+  controls.forEach((control, index) => expect(control).toHaveAccessibleDescription(purposes[index]));
+  expect(controls[1]!.closest('.ant-select')).toHaveTextContent('复核员');
+  expect(screen.queryByText(/缺少有效岗位|No active positions/)).not.toBeInTheDocument();
+  fireEvent.mouseDown(controls[0]!);
+  fireEvent.click(await screen.findByText('分析员'));
+  fireEvent.click(screen.getByRole('button', { name: locale === 'zh-CN' ? '保存配置' : 'Save configuration' }));
+  await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/problem-workflow-configurations/business-people', expect.objectContaining({
+    method: 'PUT', body: JSON.stringify({ expectedVersion: 4, stages: [{ stage: 'QUALITY_ENGINEER', positionIds: ['analyst'] }, ...stages.slice(1)] }),
+  }), { replayAfterReauthentication: false }));
+});
+
 it('shows the business permission fallback until the first customer workflow save', async () => {
   const response = { version: 0, positions: [], stages: [{ stage: 'ISSUE', positionIds: [] }] };
   vi.mocked(apiRequest).mockResolvedValueOnce(response).mockResolvedValueOnce({ ...response, version: 1 });

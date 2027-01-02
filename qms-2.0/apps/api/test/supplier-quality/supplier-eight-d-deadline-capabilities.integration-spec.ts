@@ -20,6 +20,7 @@ describe('supplier deadline current per-row capabilities', () => {
 
   it('projects SQE then manager eligibility and applicant cancellation without upgrading concurrent read locks', async () => {
     const f = await supplierEightDFixture(app, 'HIGH');
+    await f.db.rolePermission.deleteMany({ where: { roleId: f.f.role.id, permission: { code: 'workflow:act' } } });
     let current = (await f.http(f.sqe.cookie, 'put', `${f.prefix}/deadlines`, { ...f.version(f.issued), analysisDueAt: '2099-11-20T00:00:00Z' }).expect(200)).body;
     const preview = (await f.http(f.sqe.cookie, 'post', `${f.prefix}/disclosure-preview`, { expectedRowVersion: current.rowVersion, selectedFileIds: [] }).expect(200)).body;
     await f.http(f.sqe.cookie, 'post', `${f.prefix}/release`, { expectedRowVersion: current.rowVersion, selectedFileIds: [], previewToken: preview.previewToken, confirmed: true }).expect(200);

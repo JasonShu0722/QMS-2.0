@@ -321,9 +321,26 @@ describe('process 8D real domain transactions with managed workflow configuratio
     } finally { await app.close(); }
   }, 120_000);
 
+  it('diagnoses empty owner lists only for authorized directory readers, without returning excluded identities', async () => {
+    const f = await fixture();
+    const query = (search?: string) => Object.assign(new ProcessEightDAssignmentOptionsQueryDto(), { sectionDepartmentId: f.otherSection.id, search });
+    await prisma.rolePermission.deleteMany({ where: { roleId: f.role.id, permission: { code: 'process-quality:issues:work' } } });
+    const list = (search?: string) => service.assignmentOptions(f.issuer.actor, query(search));
+    expect(await list()).not.toHaveProperty('emptyReason');
+    for (const code of ['account:users:read', 'organization:structure:read']) {
+      const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
+      await prisma.rolePermission.create({ data: { roleId: f.role.id, permissionId: permission.id } });
+    }
+    expect(await list()).toMatchObject({ emptyReason: 'MISSING_BUSINESS_PERMISSIONS', users: [], userTotal: 0 });
+    expect(await list('no-match')).not.toHaveProperty('emptyReason');
+    await prisma.userPosition.updateMany({ where: { organizationId: f.organization.id, position: { departmentId: f.otherSection.id } }, data: { endedAt: new Date() } });
+    expect(await list()).toMatchObject({ emptyReason: 'NO_ACTIVE_ASSIGNMENT', users: [], userTotal: 0 });
+  });
+
   it('filters owners by responsible department and permits analysis and reassignment independently of issuance positions', async () => {
     const f = await fixture(), source = await f.source();
     const target = await f.person(f.otherSection.id);
+    await prisma.rolePermission.deleteMany({ where: { roleId: f.role.id, permission: { code: { in: ['workflow:act', 'workflow:start'] } } } });
     const query = (input: Partial<ProcessEightDAssignmentOptionsQueryDto>) => Object.assign(new ProcessEightDAssignmentOptionsQueryDto(), input);
     await prisma.user.update({ where: { id: f.owner.user.id }, data: { fullName: '制程责任人' } });
     const initial = query({ sectionDepartmentId: f.section.id, search: '制程责任人', pageSize: 1 });

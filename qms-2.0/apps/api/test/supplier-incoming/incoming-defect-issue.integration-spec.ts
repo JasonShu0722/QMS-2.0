@@ -51,6 +51,7 @@ describe('incoming formal issue', () => {
       await fixture.db.rolePermission.create({ data: { roleId: fixture.f.role.id, permissionId: permission.id } });
     }
     const { http, sqe, outsider, db, profile } = fixture;
+    await db.rolePermission.deleteMany({ where: { roleId: fixture.f.role.id, permission: { code: { in: ['workflow:start', 'workflow:act'] } } } });
     await db.materialMaster.create({ data: { organizationId: fixture.f.org.id, materialCode: 'IQ-TEST', materialName: 'Incoming fixture material', createdById: sqe.actor.id, updatedById: sqe.actor.id } });
     await http(sqe.cookie, 'get', 'material-masters?search=fixture').expect(403);
     const materials = (await http(sqe.cookie, 'get', 'supplier-incoming/material-options?search=fixture&pageSize=1').expect(200)).body;

@@ -73,6 +73,7 @@
 | [能力状态总账](CAPABILITY-STATUS.md) | 当前能力、验收状态、限制和试点/生产边界 |
 | [Foundation](FOUNDATION.md) | 基础、平台和治理验收事实及历史记录 |
 | [平台交接](PLATFORM-HANDOFF.md) | 平台接口、事务、权限和集成约束 |
+| [管理员权限配置指南](PERMISSION-CONFIGURATION-GUIDE.md) | 按岗位配置业务权限和管理职责，核对五类 8D 发单与办理资格，排查候选为空和撤权问题 |
 | [供应商平台交接](SUPPLIER-PLATFORM-HANDOFF.md) | 供应商领域与平台的交接边界 |
 
 ## 领域和平台

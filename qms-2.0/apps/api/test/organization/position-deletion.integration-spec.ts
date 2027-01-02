@@ -282,7 +282,8 @@ describe('REQ-0045 position deletion through the actual app and PostgreSQL', () 
     ['LEGACY', 'LOSES_MANAGEMENT_APPOINTMENT', false],
     ['PROCESS_MANAGED', 'LOSES_CLOSURE', false],
     ['PROCESS_MANAGED', 'LOSES_DEPARTMENT', false],
-    ['PROCESS_MANAGED', 'LOSES_WORKFLOW_PERMISSION', true],
+    ['PROCESS_MANAGED', 'LOSES_WORKFLOW_PERMISSION', false],
+    ['PROCESS_MANAGED', 'LOSES_BUSINESS_WORK', true],
     ['PROCESS_MANAGED', 'LOSES_ISSUE_READ_PERMISSION', true],
     ['PROCESS_MANAGED', 'PENDING_CONFIGURATION', true],
     ['PROCESS_MANAGED', 'LOSES_MANAGEMENT_APPOINTMENT', false],
@@ -342,11 +343,11 @@ describe('REQ-0045 position deletion through the actual app and PostgreSQL', () 
         departmentId: eligibility === 'LOSES_DEPARTMENT' ? null : flow.dept.id } });
       await appoint(flow.org.id, flow.professional.user.id, survivor.id);
       const lostPermission = eligibility === 'LOSES_WORKFLOW_PERMISSION' ? 'workflow:act'
-        : eligibility === 'LOSES_ISSUE_READ_PERMISSION' ? readPermission : undefined;
+        : eligibility === 'LOSES_BUSINESS_WORK' ? workPermission : eligibility === 'LOSES_ISSUE_READ_PERMISSION' ? readPermission : undefined;
       if (lostPermission || eligibility === 'KEEPS_CLOSURE') {
         await db.userRole.delete({ where: { userId_roleId_organizationId: { userId: flow.professional.user.id, roleId: flow.role.id, organizationId: flow.org.id } } });
         if (lostPermission) {
-          for (const code of ['workflow:act', readPermission, workPermission]) {
+          for (const code of eligibility === 'LOSES_BUSINESS_WORK' ? [readPermission, workPermission] : ['workflow:act', readPermission, workPermission]) {
             const grant = await role(flow.org.id, code);
             if (code === lostPermission) await db.positionRole.create({ data: { organizationId: flow.org.id, positionId: flow.professional.position.id, roleId: grant.id } });
             else await db.userRole.create({ data: { organizationId: flow.org.id, userId: flow.professional.user.id, roleId: grant.id } });

@@ -47,60 +47,66 @@
     }
   },
   "process-followup": {
-    "reviewedOn": "2026-12-30",
-    "reason": "#280 及 #282 复核：台账减负和目标授权调整保留来源标识、版本及勾选入口，发起 8D 和跟进指南步骤不变。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮供应商导航退役与重排保留本指南所用入口和操作。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 V0.0.121 #315 核对从台账发单与流程日志，原配图用于定位工作区，流程日志操作以正文为准。",
+    "reviewedOn": "2027-01-02",
+    "reason": "#280 及 #282 复核：台账减负和目标授权调整保留来源标识、版本及勾选入口，发起 8D 和跟进指南步骤不变。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮供应商导航退役与重排保留本指南所用入口和操作。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 V0.0.121 #315 核对从台账发单与流程日志，原配图用于定位工作区，流程日志操作以正文为准。 V0.0.122 #317 核对制程发单、科室任职和查看及办理权限筛选。候选提示位于发单弹窗，跟进工作区配图仍适用。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
       "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "8f81e46dee23a5ff08784cc6d0772666bee63f01338c1824cbc032513b20d7d7",
       "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "8c5b7aa71b5e5f255714ddac75fa1547423e931a28534714d4e3ad85e3073399",
       "apps/web/src/features/process-quality/ProcessDefectLedgerPage.tsx": "7f25b8660a9fd490c7273191741fe57515235d935c5d6f2e4dc56a72b0a99dbe",
-      "apps/web/src/features/process-quality/ProcessEightDIssueDrawer.tsx": "b062f9258dd29248d3b3fe91361b94caad60bb86038a5488b87b845997bd2d86",
-      "apps/api/src/modules/process-quality/process-eight-d.service.ts": "736009fdb939ab0a4d92db57ab132c66da8095488e0e3517bbfc7f7e6714d067",
+      "apps/web/src/features/process-quality/ProcessEightDIssueDrawer.tsx": "7d816b5083423cddbe28c415637e5aecbeebf94b4de7dc18e95a00f4535f953a",
+      "apps/api/src/modules/process-quality/process-eight-d.service.ts": "3607fbbcd4fc09a96c171acfb1df573de12120d4a5d5683c3091aad6981fbb4b",
       "apps/web/src/features/internal-eight-d/EightDFlowHistory.tsx": "c8ac225a90f6b75fb684e17a30b266bee27d6af210a5e406cac53ed389d3bb25",
       "apps/web/src/features/process-eight-d/EightDDocumentEditor.tsx": "8adb07be54ae910aadd8ca79c88a7441b5a8d0b9000a9b19c2df5908066229c4",
-      "apps/web/src/ui/DetailUpdateHistory.tsx": "c1a33242a936183ecdd1ed80a28c32b941439a6e76cc44efdb00ac11bf118cc9"
+      "apps/web/src/ui/DetailUpdateHistory.tsx": "c1a33242a936183ecdd1ed80a28c32b941439a6e76cc44efdb00ac11bf118cc9",
+      "apps/web/src/features/internal-eight-d/EightDIssueEmpty.tsx": "0cfcfe44338fb0d41be989bdce33925345448d3b5db52cb787de7c0e1b34cdd4"
     }
   },
   "customer-ledger": {
-    "reviewedOn": "2026-12-30",
-    "reason": "#286 对照两类登记、相机及追溯码操作，更新登记弹窗的本地浏览器截图。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮保留客诉登记与原单入口，解析按钮调整见精调计划。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 #309 同步客诉解析的批量停用与原 FA 恢复路径。登记截图仍用于指示字段位置。 #311 补充严重度、筛选、更新记录和失效物料。 V0.0.121 #315 核对登记、物流、解析及关闭权限。原配图仅示意登记与详情入口，早期字段差异已在正文注明。",
+    "reviewedOn": "2027-01-02",
+    "reason": "#286 对照两类登记、相机及追溯码操作，更新登记弹窗的本地浏览器截图。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮保留客诉登记与原单入口，解析按钮调整见精调计划。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 #309 同步客诉解析的批量停用与原 FA 恢复路径。登记截图仍用于指示字段位置。 #311 补充严重度、筛选、更新记录和失效物料。 V0.0.121 #315 核对登记、物流、解析及关闭权限。原配图仅示意登记与详情入口，早期字段差异已在正文注明。 V0.0.122 #317 核对客诉责任工程师交接、当前跟进人调整、失效物料摘要与未关联 PCBA 提示。登记及详情旧图仅用于定位，按钮与字段名称见正文。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
-      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "4c32b2a441decfe570f57f5cecd5c18b4c0688858a3509ffe139909404ffd7a5",
+      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "f018f5749dc4a510cf57a228c0c4c9038a4170791f997b5015668cda13f84782",
       "apps/api/src/modules/customer-quality/customer-complaint-ledger.service.ts": "7a91bdec261a5d677a6b0e245497525e0ee3e8e7b5fa7e7d704e85346a4835e5",
       "apps/web/src/features/attachments/AttachmentCameraDialog.tsx": "3815da1725437b7832c552c7557dec7df347cb339d149a833d30012eb1063713",
       "apps/web/src/features/attachments/useAttachmentStaging.ts": "acbde225daf2256d3b4e640a3f2b5a29a24a518f9d7e95d2e29e149c16d8ea11",
       "apps/web/src/features/process-quality/ProcessTraceScanner.tsx": "e2940228b814ca2b36ba68c35d99248ef0814bf7e1c538674cbd32933ee01347",
-      "apps/web/src/features/customer-quality/customer-ledger-editor.tsx": "fb508bdb40c226f327f28ad6b5c375a02e333aa9808877de2d54b856e6e4ff1d",
+      "apps/web/src/features/customer-quality/customer-ledger-editor.tsx": "c54641e2e37d06ae0dc4d8fd0f7983e2bd7f622d7355fdf1a170ceb1c9699796",
       "apps/web/src/features/imports/LedgerTemplate.tsx": "55de0a0d19728c8e8d2822e2bb6d210e12c54d3816590d686478dc9685ce0d28",
       "apps/web/src/features/imports/ledger-sheet.ts": "fec7d3262dbcee23483921a5539a8b8810ccd617e59baebd6ab2cc7cec0ba2f8",
       "apps/web/src/features/customer-quality/customer-ledger-import-panel.tsx": "3b34d07c0c14dc90b990737486d1b98ba74da76b8d722ef2f761d916da2cb177",
       "apps/web/src/features/customer-quality/customer-ledger-import.ts": "080979bf86437da5a79cf3840bd1e7f92b098892405b091c6d03ada1c4ae4017",
       "apps/web/src/features/customer-quality/CustomerFailureAnalysisDetail.tsx": "bb8347056a673340dcf16bb085004436d3c879a5c70e5bc4254b0af6295d1f12",
-      "apps/web/src/features/customer-quality/CustomerFailureMaterials.tsx": "89e9c8afeb972c0081fcc325eb49c5e397a80f757a0071c3f908498fe7b6182e",
+      "apps/web/src/features/customer-quality/CustomerFailureMaterials.tsx": "b46751bcb002f2288fdd3713261bc95baec777be590a00f18560f520198bd44b",
       "apps/web/src/ui/BusinessPersonSelect.tsx": "621dc9307085d73e6a45adae6c736e858f4fa22523d5467c44e1b81a30318e76",
       "apps/web/src/ui/DetailUpdateHistory.tsx": "c1a33242a936183ecdd1ed80a28c32b941439a6e76cc44efdb00ac11bf118cc9",
-      "apps/web/src/features/customer-quality/customer-ledger-detail.tsx": "920ddce080dc8bfefec14551cb2085f22c78a1d664c847035862100b8b78f530",
+      "apps/web/src/features/customer-quality/customer-ledger-detail.tsx": "1d731040e021ec31d2cb8cf74b84fc82bf46122f682e130dc746408771560d34",
       "apps/web/src/features/customer-quality/CustomerAnalysisStopDialog.tsx": "4f8fc5eae3d3bcdb4520cf2c784b989b137a5f53fdd92ca9567977f183d2fa32",
       "apps/web/src/features/customer-quality/customer-ledger-maintenance.tsx": "9f25799b586134832a4117f6b80152a475ab587aea7d13405449aabb058d802c",
-      "apps/web/src/features/customer-quality/CustomerEngineerSelect.tsx": "2217524fc9036642113bddfa6dc331e6dd330701d9a414e8784fe58a3f7a5381"
+      "apps/web/src/features/customer-quality/CustomerEngineerSelect.tsx": "2217524fc9036642113bddfa6dc331e6dd330701d9a414e8784fe58a3f7a5381",
+      "apps/web/src/features/customer-quality/customer-ledger-handoff.tsx": "c373377620f86d6ebacd534629f0e827e8c72828f32c96c225166f65c0b803e9",
+      "apps/api/src/modules/customer-quality/customer-failure-analysis.ts": "9daf17cda29e8662bc19cc65ad30b4e437a1e2738896ab3c93198d3a785bd4d2"
     }
   },
   "customer-followup": {
-    "reviewedOn": "2026-12-30",
-    "reason": "V0.0.104 首轮复核入口、代表步骤和脱敏截图。#282 复核：台账目标组织重验不改变问题跟进入口与步骤。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮供应商导航退役与重排保留本指南所用入口和操作。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 #309 核对客诉解析清单的独立停用动作，客诉 8D 发单和跟进步骤沿用原指引。 #313 补充责任名称和履历。 V0.0.121 #315 核对从台账发单与流程日志，原配图用于定位工作区，流程日志操作以正文为准。",
+    "reviewedOn": "2027-01-02",
+    "reason": "V0.0.104 首轮复核入口、代表步骤和脱敏截图。#282 复核：台账目标组织重验不改变问题跟进入口与步骤。 #293、#294 复核工具栏移动端入口、导入和原有 8D 交接路径。 2026-12-23 复核物料不良一元表及解析入口。沿用该指南既有主链与截图，新的入口与办理范围见分期计划。 本轮供应商导航退役与重排保留本指南所用入口和操作。 #303 核对新增客诉解析入口和按料号发起，现有登记及跟进操作沿用。 #309 核对客诉解析清单的独立停用动作，客诉 8D 发单和跟进步骤沿用原指引。 #313 补充责任名称和履历。 V0.0.121 #315 核对从台账发单与流程日志，原配图用于定位工作区，流程日志操作以正文为准。 V0.0.122 #317 核对客诉台账发单、科室任职和客诉 8D 查看及办理权限筛选。候选提示位于发单弹窗，跟进工作区配图仍适用。",
     "sources": {
       "apps/web/src/features/navigation/navigation.ts": "e8df548c1075aefd6ba2bbc4005071272be9665ee77231033a83bca49ae8f2ac",
       "apps/web/src/features/navigation/internal-route-access.ts": "a74383ac25a02322c742d8a4114d41cea8a8443d250fb25b2a9691317d0278e3",
       "apps/web/src/features/problem-center/ProblemCenterPage.tsx": "8f81e46dee23a5ff08784cc6d0772666bee63f01338c1824cbc032513b20d7d7",
       "apps/web/src/features/problem-workspace/ProblemWorkspacePage.tsx": "8c5b7aa71b5e5f255714ddac75fa1547423e931a28534714d4e3ad85e3073399",
-      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "4c32b2a441decfe570f57f5cecd5c18b4c0688858a3509ffe139909404ffd7a5",
+      "apps/web/src/features/customer-quality/CustomerQualityPage.tsx": "f018f5749dc4a510cf57a228c0c4c9038a4170791f997b5015668cda13f84782",
       "apps/api/src/modules/customer-quality/customer-eight-d.service.ts": "0621016f3d8c9c94855a16e87b8f5ef0d2151ea01ffbb74fa994e143458d72da",
       "apps/web/src/features/internal-eight-d/EightDFlowHistory.tsx": "c8ac225a90f6b75fb684e17a30b266bee27d6af210a5e406cac53ed389d3bb25",
       "apps/web/src/features/process-eight-d/EightDDocumentEditor.tsx": "8adb07be54ae910aadd8ca79c88a7441b5a8d0b9000a9b19c2df5908066229c4",
-      "apps/web/src/ui/DetailUpdateHistory.tsx": "c1a33242a936183ecdd1ed80a28c32b941439a6e76cc44efdb00ac11bf118cc9"
+      "apps/web/src/ui/DetailUpdateHistory.tsx": "c1a33242a936183ecdd1ed80a28c32b941439a6e76cc44efdb00ac11bf118cc9",
+      "apps/web/src/features/internal-eight-d/InternalEightDIssueDrawer.tsx": "45bffbf36ebb9e16292926300b6af06edcf362d19284a8e81d2b7d4dc238916a",
+      "apps/web/src/features/internal-eight-d/EightDIssueEmpty.tsx": "0cfcfe44338fb0d41be989bdce33925345448d3b5db52cb787de7c0e1b34cdd4",
+      "apps/api/src/modules/process-quality/process-eight-d.service.ts": "3607fbbcd4fc09a96c171acfb1df573de12120d4a5d5683c3091aad6981fbb4b"
     }
   }
 }

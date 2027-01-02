@@ -16,7 +16,7 @@ export interface WorkflowCapabilities {
   projectionPending: boolean;
 }
 
-export async function workflowCapabilities(tx: Prisma.TransactionClient, actor: WorkflowActor, problem: ProblemIndex, instance: WorkflowInstance): Promise<WorkflowCapabilities> {
+export async function workflowCapabilities(tx: Prisma.TransactionClient, actor: WorkflowActor, problem: ProblemIndex, instance: WorkflowInstance, businessPermission?: string): Promise<WorkflowCapabilities> {
   const result: WorkflowCapabilities = { canAct: false, allowedActions: [], reasonCode: null, currentNodeId: instance.currentNodeId,
     taskId: null, claimedByUserId: null, projectionPending: false };
   const currentProblem = await readWorkflowProblem(tx, problem.organizationId, problem.id);
@@ -27,7 +27,7 @@ export async function workflowCapabilities(tx: Prisma.TransactionClient, actor: 
   result.currentNodeId = instance.currentNodeId;
   if (instance.problemIndexId !== problem.id || instance.organizationId !== problem.organizationId || problem.workflowInstanceId !== instance.id
     || problem.archivedAt || problem.status === 'ARCHIVED' || instance.status === 'CANCELLED') return { ...result, reasonCode: 'WORKFLOW_INSTANCE_NOT_FOUND' };
-  try { await assertWorkflowFeature(tx, actor, problem.organizationId, 'workflow:act'); }
+  try { await assertWorkflowFeature(tx, actor, problem.organizationId, businessPermission ?? 'workflow:act'); }
   catch (error) {
     if (!(error instanceof HttpException)) throw error;
     return { ...result, reasonCode: (error.getResponse() as { code: string }).code };
@@ -35,7 +35,7 @@ export async function workflowCapabilities(tx: Prisma.TransactionClient, actor: 
   if (!instance.currentNodeId) return { ...result, reasonCode: 'WORKFLOW_NODE_FORBIDDEN' };
   const node = await tx.workflowNode.findFirst({ where: { id: instance.currentNodeId, workflowVersionId: instance.workflowVersionId, organizationId: problem.organizationId } });
   if ((node && isDomainControlledNode(node)) || await isControlledEightDVersion(tx, problem.organizationId, instance.workflowVersionId)) return { ...result, reasonCode: 'WORKFLOW_ACTION_INVALID' };
-  if (!node || !await canProcessWorkflowNode(tx, actor.id, problem.organizationId, jsonObject(node.config).assignment)) return { ...result, reasonCode: 'WORKFLOW_NODE_FORBIDDEN' };
+  if (!node || !await canProcessWorkflowNode(tx, actor.id, problem.organizationId, jsonObject(node.config).assignment, businessPermission)) return { ...result, reasonCode: 'WORKFLOW_NODE_FORBIDDEN' };
   const task = await tx.workflowTask.findFirst({ where: { workflowInstanceId: instance.id, organizationId: problem.organizationId, workflowVersionId: instance.workflowVersionId,
     workflowNodeId: node.id, entryInstanceVersion: instance.version, status: { in: actor.accountType === 'INTERNAL' ? ['PENDING', 'IN_PROGRESS', 'OVERDUE', 'FAILED'] : ['PENDING', 'IN_PROGRESS', 'OVERDUE'] } } });
   result.taskId = task?.id ?? null;

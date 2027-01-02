@@ -127,7 +127,7 @@ export const PERMISSION_CATALOG: Group[] = [
       operation('customer-quality:complaints:delete', '删除客诉台账'),
       operation('customer-quality:complaints:close', '关闭及恢复本人跟进的客诉台账'),
       operation('customer-quality:complaints:closed-edit', '补充已关闭客诉资料'),
-        operation('customer-quality:complaints:reassign', '交接客诉质量工程师'),
+        operation('customer-quality:complaints:reassign', '交接客诉责任工程师'),
       operation('customer-quality:analyses:fae', '办理本人负责的客诉功能解析'),
       operation('customer-quality:analyses:supplier', '办理本人负责的客诉供应商分析'),
     ] },

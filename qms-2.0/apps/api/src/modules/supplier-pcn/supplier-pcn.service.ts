@@ -170,17 +170,16 @@ export class SupplierPcnService {
     if (actor.accountType !== 'INTERNAL') adminError('FEATURE_PERMISSION_DENIED', 403);
     const scope = this.scope(actor);
     return this.mutations.run({ actor, organizationId: scope, key, traceId, action: 'SUPPLIER_PCN_STARTED', payload: { id, ...input },
-      permission: this.permission(actor, true), isolationLevel: 'ReadCommitted' }, async tx => {
+      permission: [this.permission(actor, false), this.permission(actor, true)], isolationLevel: 'ReadCommitted' }, async tx => {
       const row = await this.get(tx, actor, scope, id);
       if (row.version !== input.expectedVersion || row.status !== 'SUBMITTED' || row.problem_index_id) adminError('CONCURRENCY_CONFLICT', 409);
       await this.assertFlow(tx, row, input.workflowDefinitionId, input.workflowVersionId);
-      await assertWorkflowFeature(tx, actor, scope, 'workflow:start');
       const problem = await this.problems.createFromDomain(tx as unknown as Parameters<ProblemIndexService['createFromDomain']>[0], { organizationId: scope, domainCode: 'supplier-pcn', problemType: 'PCN', sourceType: 'supplier-pcn',
         sourceId: id, severity: 'MEDIUM', responsibleParty: row.supplier_name, createdById: actor.id, traceId });
       const problemId = String(problem.id);
       const result = await this.workflow.startInstance({ organizationId: scope, actor, problemIndexId: problemId, workflowDefinitionId: input.workflowDefinitionId,
         workflowVersionId: input.workflowVersionId, expectedProblemVersion: Number(problem.version), instanceKey: `supplier-pcn:${id}`,
-        idempotencyKey: `${key}:workflow`, traceId }, tx);
+        idempotencyKey: `${key}:workflow`, traceId }, tx, undefined, undefined, this.permission(actor, true));
       const [updated] = await tx.$queryRaw<Row[]>`UPDATE supplier_pcns SET problem_index_id=${problemId}::uuid,version=version+1,updated_at=CURRENT_TIMESTAMP
         WHERE id=${id}::uuid AND version=${input.expectedVersion} AND problem_index_id IS NULL RETURNING *`;
       if (!updated) adminError('CONCURRENCY_CONFLICT', 409);
@@ -194,7 +193,7 @@ export class SupplierPcnService {
     const note = input.note.trim();
     if (!note) adminError('SUPPLIER_INPUT_INVALID', 400);
     return this.mutations.run({ actor, organizationId: scope, key, traceId, action: `SUPPLIER_PCN_${input.action}`, payload: { id, ...input },
-      permission: this.permission(actor, true), isolationLevel: 'ReadCommitted' }, async tx => {
+      permission: [this.permission(actor, false), this.permission(actor, true)], isolationLevel: 'ReadCommitted' }, async tx => {
       const row = await this.get(tx, actor, scope, id);
       if (row.version !== input.expectedVersion) adminError('CONCURRENCY_CONFLICT', 409);
       const { problem, instance, node } = await this.workflowContext(tx, row);
@@ -213,7 +212,7 @@ export class SupplierPcnService {
           WHERE id=${id}::uuid AND version=${input.expectedVersion} RETURNING *`;
         if (!updated) adminError('CONCURRENCY_CONFLICT', 409);
         await this.record(transaction, actor, updated, status, traceId, note);
-      });
+      }, undefined, undefined, this.permission(actor, true));
       const updated = await this.get(tx, actor, scope, id);
       return dto(updated);
     }, async tx => { await this.get(tx, actor, scope, id); });

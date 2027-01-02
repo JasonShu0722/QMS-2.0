@@ -169,6 +169,7 @@ describe('supplier participation in the real platform runtime', () => {
       entryInstanceVersion: instance.version, enteredAt: new Date() } });
     const inbox = app.get(SupplierQualityService);
     const list = () => inbox.listAssignedBriefReplies(context.responder.actor);
+    await prisma.rolePermission.deleteMany({ where: { roleId: context.responder.role.id, permission: { code: 'workflow:act' } } });
     await expect(list()).resolves.toEqual([{ id: task.id, sourceId: context.record.id, reportNumber: context.index.reportNumber,
       name: 'Reply', status: 'PENDING', dueAt: null }]);
     await expect(inbox.listAssignedBriefReplies(context.owner.actor)).resolves.toEqual([]);
@@ -181,7 +182,7 @@ describe('supplier participation in the real platform runtime', () => {
     await prisma.workflowTask.update({ where: { id: task.id }, data: { claimedByUserId: context.owner.actor.id, claimedAt: new Date() } });
     await expect(list()).resolves.toEqual([]);
     await prisma.workflowTask.update({ where: { id: task.id }, data: { claimedByUserId: null, claimedAt: null } });
-    for (const code of ['supplier-quality:problems:read', 'supplier-quality:responses:write', 'workflow:act']) {
+    for (const code of ['supplier-quality:problems:read', 'supplier-quality:responses:write']) {
       const permission = await prisma.permission.findUniqueOrThrow({ where: { code } });
       const grant = { roleId: context.responder.role.id, permissionId: permission.id };
       await prisma.rolePermission.deleteMany({ where: grant });

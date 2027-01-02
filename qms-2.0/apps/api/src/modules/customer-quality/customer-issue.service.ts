@@ -99,7 +99,7 @@ export class CustomerIssueService {
         workflowVersionId: binding.workflowBinding.workflowVersionId,
         expectedProblemVersion: binding.expectedProblemVersion, instanceKey: binding.workflowBinding.instanceKey,
         idempotencyKey: binding.idempotencyKey, traceId: binding.traceId,
-      }, tx),
+      }, tx, undefined, undefined, 'customer-quality:complaints:write'),
     });
   }
 

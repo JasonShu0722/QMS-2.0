@@ -48,6 +48,10 @@ describe('supplier inbox with the actual supported portal-role boundary', () => 
     await drainAcceptedEvents();
     const notices = (await f.http(cookie, 'get', `supplier-portal/eight-d/notifications?supplierProblemId=${f.draft.id}`).expect(200)).body;
     expect(notices.items).toMatchObject([{ kind: 'HANDLING_REMINDER', status: 'DELIVERED' }]);
+    await f.db.rolePermission.deleteMany({ where: { role: { userRoles: { some: { userId: f.vendor.user.id } } }, permission: { code: 'workflow:act' } } });
+    const readOnly = (await f.http(cookie, 'get', f.portal).expect(200)).body;
+    expect(readOnly.allowedActions).not.toContain('submit');
+    await f.http(cookie, 'post', `${f.portal}/submit`, f.version(readOnly)).expect(403);
     await f.db.rolePermission.deleteMany({ where: { role: { userRoles: { some: { userId: f.vendor.user.id } } }, permission: { code: 'supplier-quality:responses:read' } } });
     await f.http(cookie, 'get', 'supplier-portal/eight-d/tasks').expect(403);
   }, 30_000);

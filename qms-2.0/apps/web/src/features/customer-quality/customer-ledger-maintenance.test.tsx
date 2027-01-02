@@ -725,7 +725,7 @@ async function findRetryButton(label: string) {
   return button;
 }
 
-it.each([['candidates', '工程师'], ['customers', '客户']] as const)('retries a failed on-demand %s lookup without replacing the detail or reloading successful resources', async (resource, label) => {
+it.each([['candidates', '客诉责任工程师'], ['customers', '客户']] as const)('retries a failed on-demand %s lookup without replacing the detail or reloading successful resources', async (resource, label) => {
   let failed = false;
   const previous = vi.mocked(apiRequest).getMockImplementation()!;
   vi.mocked(apiRequest).mockImplementation(async (path, init, options) => {
@@ -766,7 +766,7 @@ it.each([401, 403])('clears ledger and detail when an on-demand lookup retry ret
   show();
   fireEvent.click(await findDescription());
   expect(await screen.findByRole('region', { name: '客诉详情' })).toBeVisible();
-  fireEvent.click(await findRetryButton('重试工程师选项'));
+  fireEvent.click(await findRetryButton('重试客诉责任工程师选项'));
   expect(await screen.findByText(/访问已失效/)).toBeVisible();
   expect(screen.queryByRole('dialog', { name: '客诉详情' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '真实故障' })).not.toBeInTheDocument();
@@ -790,7 +790,7 @@ it('aborts an on-demand lookup retry on scope change and ignores its late denial
   });
   show();
   fireEvent.click(await findDescription());
-  fireEvent.click(await findRetryButton('重试工程师选项'));
+  fireEvent.click(await findRetryButton('重试客诉责任工程师选项'));
   await waitFor(() => expect(reject).toBeDefined());
   vi.mocked(getSession).mockResolvedValue({ userId: 'other', organizationId: org, accountType: 'INTERNAL', landingPath: '/app/workbench' });
   act(() => useWorkTabsStore.getState().bindSession(`INTERNAL:${org}:other`));

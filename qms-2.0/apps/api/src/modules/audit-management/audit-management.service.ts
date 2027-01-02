@@ -294,7 +294,7 @@ export class AuditManagementService {
           const closeNodes = version?.nodes.filter((node) => node.type === 'CLOSE') ?? [];
           if (!version || version.id !== binding.workflowVersionId || !version.nodes.some((node) => node.type === 'VERIFICATION') || closeNodes.length !== 1
             || (closeNodes[0]!.config as Record<string, unknown>).requireIndependentVerification !== true) fail('AUDIT_WORKFLOW_CONFIGURATION_REQUIRED', 409);
-          await this.runtime.startInstance({ organizationId, actor, problemIndexId: String(problem.id), workflowDefinitionId: binding.workflowDefinitionId, workflowVersionId: binding.workflowVersionId, expectedProblemVersion: Number(problem.version), instanceKey: binding.instanceKey, idempotencyKey: key!, traceId }, tx);
+          await this.runtime.startInstance({ organizationId, actor, problemIndexId: String(problem.id), workflowDefinitionId: binding.workflowDefinitionId, workflowVersionId: binding.workflowVersionId, expectedProblemVersion: Number(problem.version), instanceKey: binding.instanceKey, idempotencyKey: key!, traceId }, tx, undefined, undefined, WRITE);
         }
       }
       await this.record(tx, actor, organizationId, 'AUDIT_NC_CREATED', row.id, traceId);
@@ -438,7 +438,7 @@ export class AuditManagementService {
         return { organizationId, createdBy: String(row.imported_by_id), sourceVersion: Number(row.version), sourceSnapshot: (row.payload ?? {}) as Prisma.InputJsonObject };
       },
       bindWorkflow: async (tx, binding) => {
-        const started = await this.runtime!.startInstance({ organizationId: binding.organizationId, actor: binding.actor, problemIndexId: binding.problemIndexId, workflowDefinitionId: binding.workflowBinding.workflowDefinitionId, workflowVersionId: binding.workflowBinding.workflowVersionId, expectedProblemVersion: binding.expectedProblemVersion, instanceKey: binding.workflowBinding.instanceKey, idempotencyKey: binding.idempotencyKey, traceId: binding.traceId }, tx);
+        const started = await this.runtime!.startInstance({ organizationId: binding.organizationId, actor: binding.actor, problemIndexId: binding.problemIndexId, workflowDefinitionId: binding.workflowBinding.workflowDefinitionId, workflowVersionId: binding.workflowBinding.workflowVersionId, expectedProblemVersion: binding.expectedProblemVersion, instanceKey: binding.workflowBinding.instanceKey, idempotencyKey: binding.idempotencyKey, traceId: binding.traceId }, tx, undefined, undefined, WRITE);
         const changed = await tx.$executeRaw(Prisma.sql`UPDATE audit_import_rows SET status = 'ISSUED', problem_index_id = ${binding.problemIndexId}::uuid, version = version + 1 WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid AND status = 'ACCEPTED' AND version = ${input.expectedVersion}`);
         if (changed !== 1) fail('CONCURRENCY_CONFLICT', 409);
         return started;

@@ -1,8 +1,10 @@
+import { Prisma } from '../../src/generated/prisma/client.js';
 import {
   assertSupplierDeadlineDates,
   initialSupplierDeadlineStatus,
   nextSupplierDeadlineStatus,
   supplierDeadlineDuty,
+  supplierDeadlineReviewerEligible,
   type SupplierDeadlineApproval,
   type SupplierDeadlineDecisionInput,
   type SupplierDeadlineStage,
@@ -15,6 +17,14 @@ const decision = (overrides: Partial<SupplierDeadlineDecisionInput> = {}): Suppl
 });
 
 describe('supplier 8D deadline approval policy', () => {
+  it('requires internal read and deadline grants without a separate workflow grant', () => {
+    const { text } = supplierDeadlineReviewerEligible(Prisma.sql`candidate.id`, Prisma.sql`candidate.organization_id`);
+    expect(text).toContain("reviewer.account_type = 'INTERNAL'");
+    expect(text).toContain("permission.code = 'supplier-quality:issues:read'");
+    expect(text).toContain("permission.code = 'supplier-quality:issues:deadlines'");
+    expect(text).not.toContain("permission.code = 'workflow:act'");
+  });
+
   it.each(SUPPLIER_SEVERITIES)('%s starts with SQE, never with management', severity => {
     expect(initialSupplierDeadlineStatus(severity)).toBe('QUALITY_PENDING');
     expect(supplierDeadlineDuty(severity, 'QUALITY_PENDING')).toBe('SQE');

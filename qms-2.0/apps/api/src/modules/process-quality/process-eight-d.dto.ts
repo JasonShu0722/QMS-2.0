@@ -10,7 +10,10 @@ export class ProcessEightDAssignmentOptionsQueryDto extends WorkflowClosureOptio
   @ApiPropertyOptional({ format: 'uuid', description: 'Required for REASSIGN and COLLABORATORS.' }) @IsOptional() @IsUUID() problemId?: string;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() sectionDepartmentId?: string;
 }
-export class ProcessEightDAssignmentOptionsDto extends WorkflowClosureOptionsDto {}
+export class ProcessEightDAssignmentOptionsDto extends WorkflowClosureOptionsDto {
+  @ApiPropertyOptional({ enum: ['NO_ACTIVE_ASSIGNMENT', 'MISSING_BUSINESS_PERMISSIONS'], description: '仅供有人员和组织目录读取权限的发单人核对所选科室未筛选的空候选列表。' })
+  emptyReason?: 'NO_ACTIVE_ASSIGNMENT' | 'MISSING_BUSINESS_PERMISSIONS';
+}
 
 export class EightDFlowAttachmentDto {
   @ApiProperty() name!: string;

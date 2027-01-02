@@ -1,3 +1,4 @@
+import { adminPermissions } from '../../common/security/admin-mutation.service.js';
 import { BadRequestException, HttpException, Injectable, Optional } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { isUUID } from 'class-validator';
@@ -8,7 +9,7 @@ import { isSecurityConcurrencyConflict, mfaPolicy } from '../../common/security/
 import { AuditLogService } from '../audit-log/audit-log.service.js';
 import { OrganizationResponsibilityService } from '../organization/organization-responsibility.service.js';
 import { OutboxService } from '../task-notification/outbox.service.js';
-import { assertWorkflowFeature, canProcessWorkflowNode, featurePredicate, type WorkflowActor } from './workflow-access-policy.js';
+import { assertBusinessWorkflowAct, assertWorkflowFeature, canBusinessWorkflowAct, featurePredicate, type WorkflowActor } from './workflow-access-policy.js';
 import { WorkflowClosureRegistry } from './workflow-closure-registry.js';
 import { planWorkflowClosure, type WorkflowClosureParticipant, type WorkflowClosurePlan } from './workflow-closure-policy.js';
 import { canonical, jsonObject, workflowError } from './workflow-runtime-policy.js';
@@ -46,7 +47,8 @@ export class WorkflowClosureRoundService {
     this.uuid(input.supplierProblemId); this.uuid(input.responseRevisionId);
     if (!this.positive(input.expectedContentVersion) || !this.positive(input.expectedInstanceVersion)) throw new BadRequestException();
     const accountType = actor.accountType === 'SUPPLIER' ? 'SUPPLIER' : 'INTERNAL';
-    await this.authorize(tx, actor, accountType);
+    await this.assertSession(tx, actor, accountType);
+    if (accountType === 'SUPPLIER') await assertWorkflowFeature(tx, actor, actor.organizationId, 'workflow:act');
     await assertWorkflowFeature(tx, actor, actor.organizationId, 'supplier-quality:responses:write');
     await tx.$queryRaw`SELECT id FROM problem_indexes WHERE id = ${problemId}::uuid AND domain_code = 'supplier-quality' FOR UPDATE`;
     const problem = await tx.problemIndex.findUnique({ where: { id: problemId } });
@@ -58,11 +60,12 @@ export class WorkflowClosureRoundService {
     const { active } = await this.validateContext(tx, problem.organizationId, problemId, context, adapter, true);
     if (!active || context.policy !== 'SUPPLIER') workflowError('WORKFLOW_ACTION_INVALID', 409);
     if (context.contentVersion !== input.expectedContentVersion || context.instanceVersion !== input.expectedInstanceVersion) workflowError('CONCURRENCY_CONFLICT', 409);
-    const plan = await this.plan(tx, context);
+    const plan = await this.plan(tx, context, adapter.domainCode);
     if (plan.duties.some(duty => !duty.participant)) workflowError('STRUCTURE_REFERENCE_INVALID', 409);
     const current = await this.readProjection(tx, context.organizationId, problemId);
     if (current?.status === 'PENDING') workflowError('CONCURRENCY_CONFLICT', 409);
-    await this.authorize(tx, actor, accountType);
+    await this.assertSession(tx, actor, accountType);
+    if (accountType === 'SUPPLIER') await assertWorkflowFeature(tx, actor, actor.organizationId, 'workflow:act');
     await assertWorkflowFeature(tx, actor, actor.organizationId, 'supplier-quality:responses:write');
     const result = await this.createRound(tx, actor, context, plan, (current?.roundNumber ?? 0) + 1, input.responseRevisionId);
     await this.audit.record({ organizationId: context.organizationId, actorUserId: actor.id, action: 'WORKFLOW_CLOSURE_CHANGED',
@@ -111,11 +114,11 @@ export class WorkflowClosureRoundService {
 
   private async snapshotWithAdapter(tx: Prisma.TransactionClient, actor: WorkflowActor, problemId: string) {
     this.uuid(problemId);
-    await this.authorize(tx, actor);
+    await this.assertSession(tx, actor);
     const { context, active, adapter } = await this.context(tx, actor, problemId, 'READ');
-    const plan = await this.plan(tx, context);
+    const plan = await this.plan(tx, context, adapter.domainCode);
     const current = await this.readProjection(tx, context.organizationId, problemId);
-    await this.authorize(tx, actor);
+    await this.authorizeDuty(tx, actor, adapter.domainCode, context);
     return { adapter, active, snapshot: { context, plan, current, sourcesCurrent: active && !!current && this.sameSources(current, context, plan) } };
   }
 
@@ -146,7 +149,7 @@ export class WorkflowClosureRoundService {
     const professional = saved.duties.find(duty => duty.duty === 'PROFESSIONAL');
     if (!management || !professional) return false;
     if (!saved.context.processManagement) {
-      const legacy = await this.plan(tx, { ...context, processManagement: undefined });
+      const legacy = await this.plan(tx, { ...context, processManagement: undefined }, adapter.domainCode);
       if (this.samePendingSource(management, legacy) && await this.processParticipantEligible(tx, context.organizationId, management.userId)) return false;
     }
     const processContext: WorkflowClosureContext = { ...context, processManagement: true };
@@ -189,6 +192,7 @@ export class WorkflowClosureRoundService {
       if (!active || !fresh.current || fresh.current.id !== snapshot.current?.id || fresh.current.version !== snapshot.current.version) return false;
       return this.pendingFor(fresh.current, actor, duty)
         && this.dutySourceCurrent(adapter, fresh, duty)
+        && await this.canPerformDuty(tx, adapter.domainCode, fresh.context, actor.id, duty)
         && (!adapter.isParticipantStageEligible || await adapter.isParticipantStageEligible(tx, fresh.context, actor.id));
     } catch (error) {
       if (error instanceof HttpException && [401, 403, 404, 409].includes(error.getStatus())) return false;
@@ -196,9 +200,23 @@ export class WorkflowClosureRoundService {
     }
   }
 
+  async hasInboxAccess(tx: Prisma.TransactionClient, actor: WorkflowActor) {
+    const grants = await adminPermissions(tx, actor.id, actor.organizationId);
+    return grants.includes('workflow:act') || ['process-quality', 'customer-quality', 'new-product-quality', 'supplier-quality'].some(domain => {
+      const prefix = `${domain}:issues`;
+      return grants.includes(`${prefix}:read`) && (grants.includes(`${prefix}:work`)
+        || grants.includes(`${prefix}:${domain === 'supplier-quality' ? 'deadlines' : 'issue'}`));
+    });
+  }
+
+  async assertInboxAccess(tx: Prisma.TransactionClient, actor: WorkflowActor) {
+    await this.assertSession(tx, actor);
+    if (!await this.hasInboxAccess(tx, actor)) workflowError('FEATURE_PERMISSION_DENIED', 403);
+  }
+
   async eligibleDuties(actor: WorkflowActor, transaction?: Prisma.TransactionClient): Promise<WorkflowClosureDutyProjection[]> {
     return this.inTransaction(transaction, async tx => {
-      await this.authorize(tx, actor);
+      await this.assertInboxAccess(tx, actor);
       const candidates = await tx.$queryRaw<{ problemId: string }[]>`SELECT DISTINCT r.problem_id AS "problemId"
         FROM workflow_closure_rounds r JOIN workflow_closure_duties d ON d.organization_id = r.organization_id AND d.round_id = r.id
         WHERE r.organization_id = ${actor.organizationId}::uuid AND r.status = 'PENDING' AND d.status = 'PENDING' AND d.user_id = ${actor.id}::uuid`;
@@ -210,6 +228,7 @@ export class WorkflowClosureRoundService {
           if (adapter.isParticipantStageEligible && !await adapter.isParticipantStageEligible(tx, snapshot.context, actor.id)) continue;
           const r = snapshot.current;
           for (const duty of r.duties.filter(d => this.pendingFor(r, actor, d.duty) && this.dutySourceCurrent(adapter, snapshot, d.duty))) {
+            if (!await this.canPerformDuty(tx, adapter.domainCode, snapshot.context, actor.id, duty.duty)) continue;
             results.push({ organizationId: r.organizationId, problemId: r.problemId, roundId: r.id, roundVersion: r.version, roundNumber: r.roundNumber,
               duty: duty.duty, participant: duty.participant,
               samePersonDuties: snapshot.plan.samePersonGroups.find(group => group.userId === actor.id)?.duties ?? [] });
@@ -218,7 +237,7 @@ export class WorkflowClosureRoundService {
           if (!(error instanceof HttpException) || ![403, 404, 409].includes(error.getStatus())) throw error;
         }
       }
-      await this.authorize(tx, actor);
+      await this.assertInboxAccess(tx, actor);
       return results;
     });
   }
@@ -248,12 +267,13 @@ export class WorkflowClosureRoundService {
     if (instance.currentNode.type !== 'APPROVAL' || config.isStart === true || config.isEnd === true || 'assignment' in config
       || gate.schemaVersion !== 1 || gate.policy !== c.policy || gate.domainCode !== adapter.domainCode) return [];
     await adapter.lockParticipantStageConfiguration?.(tx, c);
-    const plan = await this.plan(tx, c);
+    const plan = await this.plan(tx, c, adapter.domainCode);
     const snapshot = { context: c, current, plan, sourcesCurrent: this.sameSources(current, c, plan) };
     const recipients: string[] = [];
-    for (const userId of new Set(current.duties.filter(d => d.status === 'PENDING' && this.dutySourceCurrent(adapter, snapshot, d.duty)).map(d => d.userId))) {
+    for (const { userId, duty, status } of current.duties) {
+      if (recipients.includes(userId) || status !== 'PENDING' || !this.dutySourceCurrent(adapter, snapshot, duty)) continue;
       const user = await tx.user.findFirst({ where: { id: userId, organizationId, accountType: 'INTERNAL', status: 'ACTIVE', organization: { status: 'ACTIVE', type: 'INTERNAL' } }, select: { id: true } });
-      if (!user || !await canProcessWorkflowNode(tx, userId, organizationId, { assigneeUserId: userId })) continue;
+      if (!user || !await this.canPerformDuty(tx, adapter.domainCode, c, userId, duty)) continue;
       if (adapter.isParticipantStageEligible && !await adapter.isParticipantStageEligible(tx, c, userId)) continue;
       const [features] = await tx.$queryRaw<{ allowed: boolean }[]>`SELECT
         (${featurePredicate(Prisma.sql`${userId}::uuid`, Prisma.sql`${organizationId}::uuid`, Prisma.sql`'task:read'`)}
@@ -265,7 +285,7 @@ export class WorkflowClosureRoundService {
 
   private async command(actor: WorkflowActor, id: string, input: CommandInput, key: string, traceId: string, operation: Exclude<WorkflowClosureOperation, 'READ'>, transaction?: Prisma.TransactionClient): Promise<WorkflowClosureRound> {
     return this.inTransaction(transaction, async tx => {
-      await this.authorize(tx, actor);
+      await this.assertSession(tx, actor);
       const digest = createHash('sha256').update(canonical({ operation, id, input, actor: { id: actor.id, organizationId: actor.organizationId, accountType: actor.accountType } })).digest('hex');
       const before = operation === 'SUBMIT' ? null : await this.round(tx, actor.organizationId, id);
       if (operation !== 'SUBMIT' && !before) workflowError('WORKFLOW_INSTANCE_NOT_FOUND', 404);
@@ -275,15 +295,16 @@ export class WorkflowClosureRoundService {
         WHERE organization_id = ${actor.organizationId}::uuid AND id = ${problemId}::uuid FOR UPDATE`;
       if (!problem) workflowError('ORGANIZATION_SCOPE_DENIED', 403);
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`closure:${actor.organizationId}:${actor.id}:${key}`}, 0))::text`;
-      await this.authorize(tx, actor);
+      await this.assertSession(tx, actor);
       const [receipt] = await tx.$queryRaw<{ digest: string; response: WorkflowClosureRound }[]>`SELECT digest, response FROM workflow_closure_receipts
         WHERE organization_id = ${actor.organizationId}::uuid AND actor_user_id = ${actor.id}::uuid AND key = ${key}`;
       // The adapter locks problem -> instance -> domain content. Resolver then locks users -> structure.
       // All subsequent identity checks are reads, never a late actor FOR UPDATE.
       const { context, adapter, active } = await this.context(tx, actor, problemId, operation, !receipt);
       const plan = await this.plan(tx, receipt && adapter.domainCode === 'process-quality'
-        ? { ...context, processManagement: receipt.response.context.processManagement } : context);
-      await this.authorize(tx, actor);
+        ? { ...context, processManagement: receipt.response.context.processManagement } : context, adapter.domainCode);
+      const professional = operation === 'DECIDE' && (input as WorkflowClosureDecideInput).duties.every(duty => duty === 'PROFESSIONAL');
+      await this.authorizeDuty(tx, actor, adapter.domainCode, context, professional);
       if (operation === 'SUBMIT') await this.assertOwner(tx, actor, context);
       if (receipt) {
         if (receipt.digest !== digest) workflowError('IDEMPOTENCY_REPLAY', 409);
@@ -317,7 +338,7 @@ export class WorkflowClosureRoundService {
             if (stored?.userId !== actor.id) workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
             if (stored.status !== 'PENDING') workflowError('WORKFLOW_ACTION_INVALID', 409);
             if (adapter.domainCode === 'process-quality' && this.sameRoundFacts(current, context)
-              && (!this.samePendingSource(stored, plan) || !await this.processParticipantEligible(tx, context.organizationId, actor.id))) {
+              && (!this.samePendingSource(stored, plan) || !await this.processParticipantEligible(tx, context.organizationId, actor.id, stored.duty === 'PROFESSIONAL'))) {
               workflowError('WORKFLOW_NODE_FORBIDDEN', 403);
             }
           }
@@ -330,7 +351,7 @@ export class WorkflowClosureRoundService {
           result = await this.applyDecision(tx, actor, current, context, plan, adapter, input as WorkflowClosureDecideInput);
         }
       }
-      await this.authorize(tx, actor);
+      await this.authorizeDuty(tx, actor, adapter.domainCode, context, professional);
       await this.audit.record({ organizationId: context.organizationId, actorUserId: actor.id, action: 'WORKFLOW_CLOSURE_CHANGED',
         resourceType: 'WorkflowClosureRound', resourceId: result.id, outcome: 'SUCCESS', traceId,
         metadata: { status: result.status, resourceVersion: result.version } }, tx);
@@ -373,7 +394,7 @@ export class WorkflowClosureRoundService {
     return { context, adapter, active };
   }
 
-  async plan(tx: Prisma.TransactionClient, c: Pick<WorkflowClosureContext, 'organizationId' | 'responsibleSectionDepartmentId' | 'professionalUserId' | 'ownerUserId' | 'policy' | 'severity' | 'processManagement'>): Promise<WorkflowClosurePlan> {
+  async plan(tx: Prisma.TransactionClient, c: Pick<WorkflowClosureContext, 'organizationId' | 'responsibleSectionDepartmentId' | 'professionalUserId' | 'ownerUserId' | 'policy' | 'severity' | 'processManagement'>, domain = ''): Promise<WorkflowClosurePlan> {
     if (c.processManagement) return this.planProcessClosure(tx, c);
     const management = await this.responsibilities.resolveManagementResponsibilities(tx, c.organizationId, c.responsibleSectionDepartmentId);
     // Resolver time precedes lock waits. Revalidate only its locked identities, never resolve new users after structure locks.
@@ -381,7 +402,7 @@ export class WorkflowClosureRoundService {
     const validSources = await this.responsibilities.revalidateLockedManagementResponsibilities(tx, management, now);
     const professionalActive = await tx.user.findFirst({ where: { id: c.professionalUserId, organizationId: c.organizationId, status: 'ACTIVE', accountType: 'INTERNAL',
       positions: { some: { organizationId: c.organizationId, ...effectivePositionAssignmentWhere(now), AND: { position: { departmentId: { not: null } } } } } }, select: { id: true } });
-    const professional: WorkflowClosureParticipant | null = professionalActive && await canProcessWorkflowNode(tx, c.professionalUserId, c.organizationId, { assigneeUserId: c.professionalUserId })
+    const professional: WorkflowClosureParticipant | null = professionalActive && await canBusinessWorkflowAct(tx, c.professionalUserId, c.organizationId, domain, this.dutyPurpose(c, c.professionalUserId))
       ? { userId: c.professionalUserId, assignmentId: null, positionId: null, departmentId: null, bindingId: null, scopeId: null, bindingVersion: null, scopeVersion: null } : null;
     const participant = (duty: 'SECTION_MANAGER' | 'MINISTER'): WorkflowClosureParticipant | null => {
       if (management.issues.some(issue => issue.responsibility === duty)) return null;
@@ -399,13 +420,13 @@ export class WorkflowClosureRoundService {
     const processManagement = await this.responsibilities.resolveProcessClosureManagement(tx, c.organizationId, c.responsibleSectionDepartmentId, highRisk, eligible, [c.professionalUserId], previousScopeId);
     const professionalActive = await tx.user.findFirst({ where: { id: c.professionalUserId, organizationId: c.organizationId, status: 'ACTIVE', accountType: 'INTERNAL',
       deletedAt: null, configurationRequired: false }, select: { id: true } });
-    const professional: WorkflowClosureParticipant | null = professionalActive && await eligible(c.professionalUserId)
+    const professional: WorkflowClosureParticipant | null = professionalActive && await this.processParticipantEligible(tx, c.organizationId, c.professionalUserId, true)
       ? { userId: c.professionalUserId, assignmentId: null, positionId: null, departmentId: null, bindingId: null, scopeId: null, bindingVersion: null, scopeVersion: null } : null;
     return planWorkflowClosure({ ...c, policy: 'INTERNAL', professional, sectionManager: null, minister: null, processManagement });
   }
 
-  private async processParticipantEligible(tx: Prisma.TransactionClient, organizationId: string, userId: string): Promise<boolean> {
-    if (!await canProcessWorkflowNode(tx, userId, organizationId, { assigneeUserId: userId })) return false;
+  private async processParticipantEligible(tx: Prisma.TransactionClient, organizationId: string, userId: string, professional = false): Promise<boolean> {
+    if (!await canBusinessWorkflowAct(tx, userId, organizationId, 'process-quality', professional ? 'professional' : undefined)) return false;
     const [result] = await tx.$queryRaw<{ allowed: boolean }[]>(Prisma.sql`SELECT ${featurePredicate(Prisma.sql`${userId}::uuid`, Prisma.sql`${organizationId}::uuid`, Prisma.sql`'process-quality:issues:read'`)} AS allowed`);
     return result?.allowed === true;
   }
@@ -414,12 +435,29 @@ export class WorkflowClosureRoundService {
     return this.authorize(tx, actor);
   }
 
-  private async authorize(tx: Prisma.TransactionClient, actor: WorkflowActor, accountType: 'INTERNAL' | 'SUPPLIER' = 'INTERNAL') {
+  private dutyPurpose(context: Pick<WorkflowClosureContext, 'policy' | 'professionalUserId' | 'ownerUserId'>, userId: string) {
+    return userId === context.professionalUserId && (context.policy !== 'SUPPLIER' || userId !== context.ownerUserId) ? 'professional' as const : undefined;
+  }
+
+  private canPerformDuty(tx: Prisma.TransactionClient, domain: string, context: WorkflowClosureContext, userId: string, duty: WorkflowClosureDuty) {
+    return canBusinessWorkflowAct(tx, userId, context.organizationId, domain, duty === 'PROFESSIONAL' ? this.dutyPurpose(context, userId) : undefined);
+  }
+
+  async authorizeDuty(tx: Prisma.TransactionClient, actor: WorkflowActor, domain: string, context: WorkflowClosureContext, professional = true) {
+    await this.assertSession(tx, actor);
+    await assertBusinessWorkflowAct(tx, actor, actor.organizationId, domain, professional ? this.dutyPurpose(context, actor.id) : undefined);
+  }
+
+  private async authorize(tx: Prisma.TransactionClient, actor: WorkflowActor) {
+    await this.assertSession(tx, actor);
+    await assertWorkflowFeature(tx, actor, actor.organizationId, 'workflow:act');
+  }
+
+  async assertSession(tx: Prisma.TransactionClient, actor: WorkflowActor, accountType: 'INTERNAL' | 'SUPPLIER' = 'INTERNAL') {
     this.uuid(actor.id); this.uuid(actor.organizationId);
     if (!actor.sessionId || !isUUID(actor.sessionId)) workflowError('AUTH_SESSION_REQUIRED', 401);
     if (actor.accountType !== accountType) workflowError('ORGANIZATION_SCOPE_DENIED', 403);
-    await assertWorkflowFeature(tx, actor, actor.organizationId, 'workflow:act');
-    const session = await tx.session.findFirst({ where: { id: actor.sessionId, userId: actor.id, revokedAt: null, expiresAt: { gt: new Date() }, user: { mustChangePassword: false } },
+    const session = await tx.session.findFirst({ where: { id: actor.sessionId, userId: actor.id, revokedAt: null, expiresAt: { gt: new Date() }, user: { mustChangePassword: false, status: 'ACTIVE', accountType, organizationId: actor.organizationId, organization: { status: 'ACTIVE' } } },
       select: { securityVersion: true, mfaVerifiedAt: true, user: { select: { securityVersion: true, organization: { select: { type: true } } } } } });
     if (!session || session.securityVersion !== session.user.securityVersion) workflowError('AUTH_SESSION_REQUIRED', 401);
     if (session.user.organization.type !== accountType) workflowError('ORGANIZATION_SCOPE_DENIED', 403);

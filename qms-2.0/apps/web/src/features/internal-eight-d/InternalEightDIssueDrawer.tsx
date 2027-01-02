@@ -1,5 +1,6 @@
 import type { components, operations } from '@qms/contracts';
-import { Alert, Button, Drawer, Empty, Form, Input, Pagination, Radio, Select, Space, Spin, Typography } from 'antd';
+import { Alert, Button, Drawer, Form, Input, Pagination, Radio, Select, Space, Spin, Typography } from 'antd';
+import { EightDIssueEmpty } from './EightDIssueEmpty';
 import { useEffect, useRef, useState } from 'react';
 import { personLabel } from '../../ui/personLabel';
 import { Link } from 'react-router-dom';
@@ -54,6 +55,7 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
   const [identityInvalidated, setIdentityInvalidated] = useState(false);
   const [departmentTotal, setDepartmentTotal] = useState(0);
   const [userTotal, setUserTotal] = useState(0);
+  const [emptyReason, setEmptyReason] = useState<Options['emptyReason']>();
   const [departmentPage, setDepartmentPage] = useState(1);
   const [userPage, setUserPage] = useState(1);
   const [departmentSearch, setDepartmentSearch] = useState('');
@@ -198,7 +200,7 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
     if (invalidated) return;
     const controller = new AbortController();
     let active = true;
-    setOptionsLoading(true); setOptionsError(undefined);
+    setOptionsLoading(true); setOptionsError(undefined); setEmptyReason(undefined);
     // Department and department-scoped owner searches have separate pagination.
     const departmentQuery: Query = { action: 'ISSUE', search: departmentSearch };
     const ownerQuery: Query = { action: 'ISSUE', search: userSearch, sectionDepartmentId: section };
@@ -211,7 +213,7 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
     void Promise.all([read(departmentQuery, departmentPage), section ? read(ownerQuery, userPage) : Promise.resolve(undefined)]).then(([departmentOptions, ownerOptions]) => {
       if (!active || !isCurrent()) return;
       setDepartments(departmentOptions.departments); setDepartmentTotal(departmentOptions.departmentTotal);
-      setUsers(ownerOptions?.users ?? []); setUserTotal(ownerOptions?.userTotal ?? 0);
+      setUsers(ownerOptions?.users ?? []); setUserTotal(ownerOptions?.userTotal ?? 0); setEmptyReason(ownerOptions?.emptyReason);
       setSelectedOwner(previous => ownerOptions?.users.find(user => user.id === previous?.id) ?? previous);
     }).catch(cause => { if (active && isCurrent()) { setOptionsError(cause); setUsers([]); setDepartments([]); } }).finally(() => { if (active && isCurrent()) setOptionsLoading(false); });
     return () => { active = false; controller.abort(); };
@@ -287,9 +289,10 @@ export function InternalEightDIssueDrawer({ domain, organizationId, sources, onC
       disabled={invalidated || busy || writer.uncertain} onValuesChange={() => setDirty(true)} onFinish={values => void submit(values)}>
       {customer && <Form.Item name="issueTitle" label="问题标题" rules={[{ required: true, whitespace: true, message: '请输入问题标题' }]}><Input maxLength={200} /></Form.Item>}
       <Form.Item name="severity" label="风险等级" rules={[{ required: true, message: '请选择风险等级' }]}><Select options={[{ value: 'LOW', label: '低' }, { value: 'MEDIUM', label: '中' }, { value: 'HIGH', label: '高' }, { value: 'CRITICAL', label: '重大' }]} /></Form.Item>
-      <Form.Item name="responsibleSectionDepartmentId" label="责任科室" rules={[{ required: true, message: '请选择责任科室' }]}><Select loading={optionsLoading} showSearch filterOption={false} onSearch={value => { setDepartmentSearch(value); setDepartmentPage(1); }} options={optionsLoading ? [] : departments.map(department => ({ value: department.id, label: department.name }))} onChange={value => { setSection(value); setUsers([]); setSelectedOwner(undefined); setUserSearch(''); setUserPage(1); form.setFieldValue('ownerUserId', undefined); }} notFoundContent={optionsLoading ? <Spin size="small" /> : <Empty description="无有效责任科室" />} /></Form.Item>
+      <Form.Item name="responsibleSectionDepartmentId" label="责任科室" rules={[{ required: true, message: '请选择责任科室' }]}><Select loading={optionsLoading} showSearch filterOption={false} onSearch={value => { setDepartmentSearch(value); setDepartmentPage(1); }} options={optionsLoading ? [] : departments.map(department => ({ value: department.id, label: department.name }))} onChange={value => { setSection(value); setUsers([]); setSelectedOwner(undefined); setUserSearch(''); setUserPage(1); form.setFieldValue('ownerUserId', undefined); }} notFoundContent={<EightDIssueEmpty loading={optionsLoading} error={optionsError} search={departmentSearch} />} /></Form.Item>
       {departmentTotal > 100 ? <Pagination aria-label="责任科室候选分页" disabled={busy || writer.uncertain} current={departmentPage} pageSize={100} total={departmentTotal} showSizeChanger={false} onChange={setDepartmentPage} /> : null}
-      <Form.Item name="ownerUserId" label="负责人" rules={[{ required: true, message: '请选择该科室有效负责人' }]}><Select disabled={invalidated || !section || busy || writer.uncertain} loading={optionsLoading} showSearch filterOption={false} onSearch={value => { setUserSearch(value); setUserPage(1); }} onChange={id => setSelectedOwner(users.find(user => user.id === id))} options={optionsLoading ? [] : ownerChoices.map(user => ({ value: user.id, label: personLabel(user) }))} notFoundContent={optionsLoading ? <Spin size="small" /> : <Empty description="该科室暂无有效负责人" />} /></Form.Item>
+      <Form.Item name="ownerUserId" label="负责人" rules={[{ required: true, message: '请选择该科室有效负责人' }]}><Select disabled={invalidated || !section || busy || writer.uncertain} loading={optionsLoading} showSearch filterOption={false} onSearch={value => { setUserSearch(value); setUserPage(1); }} onChange={id => setSelectedOwner(users.find(user => user.id === id))} labelRender={({ label, value }) => selectedOwner?.id === value && selectedOwner ? personLabel(selectedOwner) : label ?? '请重新选择负责人'}
+        options={optionsLoading ? [] : users.map(user => ({ value: user.id, label: personLabel(user) }))} notFoundContent={<EightDIssueEmpty loading={optionsLoading} error={optionsError} search={userSearch} domain={domain} reason={emptyReason} />} /></Form.Item>
       {userTotal > 100 ? <Pagination aria-label="负责人候选分页" disabled={busy || writer.uncertain} current={userPage} pageSize={100} total={userTotal} showSizeChanger={false} onChange={setUserPage} /> : null}
       {optionsError ? <Button onClick={() => setOptionRevision(value => value + 1)}>重试责任候选</Button> : null}
       <div className="process-quality-form-grid"><Form.Item name="analysisDueAt" label="分析/对策期限"><Input type="date" /></Form.Item><Form.Item name="closureDueAt" label="关闭计划"><Input type="date" /></Form.Item></div>

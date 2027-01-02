@@ -18,7 +18,7 @@ export class ClosureInboxController {
   constructor(private readonly inbox: ClosureInboxService) {}
 
   @Get()
-  @RequireAccess({ featurePermission: 'task:read', featurePermissions: () => ['task:read', 'workflow:act'], organizationScope: { source: 'session', optional: true } })
+  @RequireAccess({ featurePermission: 'task:read', organizationScope: { source: 'session', optional: true } })
   @ApiOkResponse({ type: ClosureTaskPageDto })
   list(@Query() query: ClosureInboxQueryDto, @Req() request: AuthorizedRequest) {
     return this.inbox.list(actor(request), query);
@@ -32,7 +32,7 @@ export class ClosureNotificationController {
   constructor(private readonly inbox: ClosureInboxService) {}
 
   @Get()
-  @RequireAccess({ featurePermission: 'notification:read', featurePermissions: () => ['notification:read', 'workflow:act'], organizationScope: { source: 'session', optional: true } })
+  @RequireAccess({ featurePermission: 'notification:read', organizationScope: { source: 'session', optional: true } })
   @ApiOkResponse({ type: ClosureNotificationPageDto })
   list(@Query() query: ClosureInboxQueryDto, @Req() request: AuthorizedRequest) {
     return this.inbox.notifications(actor(request), query);

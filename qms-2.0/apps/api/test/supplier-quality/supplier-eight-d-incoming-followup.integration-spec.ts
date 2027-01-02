@@ -112,7 +112,7 @@ describe('incoming supplier 8D follow-up', () => {
     ]);
   }, 30_000);
 
-  it('filters and pages real incoming reports using the current stage deadline', async () => {
+  it.each([false, true])('filters and pages incoming reports and handles professional review with management change %s', async changed => {
     const fixture = await supplierEightDFixture(app, 'LOW', false, 'INTERNAL');
     await fixture.db.user.update({ where: { id: fixture.sqe.actor.id }, data: { fullName: '来料验证 SQE' } });
     const core = app.get(SupplierEightDService);
@@ -180,13 +180,22 @@ describe('incoming supplier 8D follow-up', () => {
     expect((await core.listIncomingFollowup(fixture.sqe.actor, { ...query, search: report.reportNumber, dueTo: analysisDueAt })).total).toBe(0);
     expect((await core.listIncomingFollowup(fixture.sqe.actor, { ...query, stage: 'SUBMISSION', dueFrom: submissionDueAt })).items[0])
       .toMatchObject({ id, analysisDueAt, analysisCompletedAt: expect.any(String), effectiveDueAt: submissionDueAt });
+    const reviewerGrants = await fixture.db.permission.findMany({ where: { code: { in: ['supplier-quality:issues:read', 'supplier-quality:issues:deadlines'] } } });
+    const reviewer = await fixture.db.role.create({ data: { organizationId, code: randomUUID(), name: '来料专业审核',
+      permissions: { create: reviewerGrants.map(({ id }) => ({ permissionId: id })) } } });
+    await fixture.db.userRole.deleteMany({ where: { roleId: fixture.f.role.id, userId: fixture.outsider.actor.id } });
+    await fixture.db.userRole.create({ data: { organizationId, roleId: reviewer.id, userId: fixture.outsider.actor.id } });
     const submitted = (await fixture.http(fixture.sqe.cookie, 'post', `${prefix}/submit`, fixture.version(analyzed)).expect(201)).body;
     expect(submitted.closure.duties).toContainEqual(expect.objectContaining({ duty: 'PROFESSIONAL', userId: fixture.outsider.actor.id }));
+    if (changed) await fixture.db.$executeRaw`UPDATE department_management_bindings SET version = version + 1 WHERE id = ${fixture.f.managerBinding}::uuid`;
+    const returned = await fixture.decide(fixture.outsider, submitted.closure, ['PROFESSIONAL'], 'RETURN');
+    expect(returned.status).toBe(200);
+    expect(returned.body.status).toBe(changed ? 'CANCELLED' : 'RETURNED');
 
     await expect(core.listIncomingFollowup(fixture.vendor.actor, query)).rejects.toMatchObject({ status: 403 });
     await expect(core.listIncomingFollowup({ ...fixture.sqe.actor, scopeOrganizationId: fixture.vendor.org.id }, query)).rejects.toMatchObject({ status: 403 });
     const permission = await fixture.db.permission.findUniqueOrThrow({ where: { code: 'supplier-quality:issues:read' } });
-    await fixture.db.rolePermission.deleteMany({ where: { roleId: fixture.f.role.id, permissionId: permission.id } });
+    await fixture.db.rolePermission.deleteMany({ where: { roleId: { in: [fixture.f.role.id, reviewer.id] }, permissionId: permission.id } });
     await expect(core.listIncomingFollowup(fixture.sqe.actor, query)).rejects.toMatchObject({ status: 403 });
     await expect(fixture.db.$transaction(tx => core.assertIncomingProfessional(tx, organizationId, fixture.outsider.actor.id)))
       .rejects.toMatchObject({ status: 409 });

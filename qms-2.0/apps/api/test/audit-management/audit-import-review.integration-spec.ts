@@ -41,7 +41,7 @@ describe('audit import review and issue workflow on PostgreSQL', () => {
     await prisma.user.create({ data: { id: userId, organizationId, username: `air-${userId.slice(0, 8)}`, accountType: 'INTERNAL', passwordHash: 'test-only' } });
     await prisma.session.create({ data: { id: sessionId, userId, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 3_600_000), reauthenticatedAt: new Date() } });
     await prisma.role.create({ data: { id: roleId, organizationId, code: 'AUDIT_IMPORT_REVIEWER', name: 'Audit import reviewer' } });
-    for (const code of ['audit-management:read', 'audit-management:write', 'workflow:start']) {
+    for (const code of ['audit-management:read', 'audit-management:write']) {
       const permission = await prisma.permission.upsert({ where: { code }, create: { code, name: code }, update: {} });
       await prisma.rolePermission.create({ data: { roleId, permissionId: permission.id } });
     }

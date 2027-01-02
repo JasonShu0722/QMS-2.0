@@ -1,4 +1,5 @@
 import { complaintFailureAnalysisNumber, customerLedgerHistoryContent, customerLedgerHistoryContents, customerFailureMaterialManufacturer } from '../../src/modules/customer-quality/customer-failure-analysis.js';
+import { auditActionLabel } from '../../src/modules/audit-log/audit-event-read-model.js';
 
 describe('customer failure analysis projection', () => {
   it('keeps prior manufacturer maintenance when omitted and stores explicit clears', () => {
@@ -17,6 +18,32 @@ describe('customer failure analysis projection', () => {
     expect(customerLedgerHistoryContent('PROGRESS_RECORDED', JSON.stringify({
       operation: 'ANALYSIS', materialCode: 'P-001', analysisUserId: '4b9b9d44-9345-4473-a1ed-254b9ee2111a',
     }))).toBe('更新客诉解析 · 失效料号：P-001');
+  });
+
+  it('distinguishes current follow-up changes from engineer handoffs without rewriting historical notes', () => {
+    const follower = JSON.stringify({ operation: 'FOLLOWER', followerUserName: '李工' });
+    const reason = '原质量工程师调岗';
+    const engineer = JSON.stringify({ operation: 'ENGINEER_REASSIGNMENT', reason });
+    expect(customerLedgerHistoryContents([
+      { eventType: 'PROGRESS_RECORDED', note: follower },
+      { eventType: 'REASSIGNED', note: engineer },
+      { eventType: 'REASSIGNED', note: reason },
+    ])).toEqual([
+      { content: '调整当前跟进人 · 当前跟进人：李工', note: follower },
+      { content: '变更客诉责任工程师 · 原因：原质量工程师调岗', note: engineer },
+      { content: '变更客诉责任工程师 · 原质量工程师调岗', note: reason },
+    ]);
+  });
+
+  it.each([
+    ['ENGINEER_ASSIGNMENT', '指派客诉责任工程师'],
+    ['STALE_ENGINEER_HANDOFF', '交接原客诉责任工程师'],
+  ])('labels %s as a complaint engineer operation', (operation, label) => {
+    expect(customerLedgerHistoryContent('REASSIGNED', JSON.stringify({ operation }))).toBe(label);
+  });
+
+  it('names the complaint engineer in the reassignment audit entry', () => {
+    expect(auditActionLabel('CUSTOMER_LEDGER_REASSIGNED')).toBe('交接客诉责任工程师');
   });
 
   it('describes FA opening and closing with the retained number', () => {

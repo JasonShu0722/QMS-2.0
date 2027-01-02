@@ -20,6 +20,7 @@ describe('supplier 8D bounded actual SQE appointment directory', () => {
 
   it('returns actual eligible appointment IDs, filters before count and rejects external/permissionless access', async () => {
     const f = await supplierEightDFixture(app);
+    await f.db.rolePermission.deleteMany({ where: { roleId: f.f.role.id, permission: { code: 'workflow:act' } } });
     const path = 'supplier-quality/eight-d/assignment-options';
     const result = (await f.http(f.sqe.cookie, 'get', `${path}?departmentId=${f.f.section.id}`).expect(200)).body;
     expect(result.items).toEqual(expect.arrayContaining([expect.objectContaining({ assignmentId: f.f.owner.assignment.id, userId: f.sqe.actor.id, departmentId: f.f.section.id })]));
@@ -34,6 +35,8 @@ describe('supplier 8D bounded actual SQE appointment directory', () => {
     const expired = (await f.http(f.sqe.cookie, 'get', `${path}?departmentId=${f.f.section.id}`).expect(200)).body;
     expect(expired.items.some((row: { assignmentId: string }) => row.assignmentId === f.f.owner.assignment.id)).toBe(false);
     await f.http(f.vendor.cookie, 'get', path).expect(403);
+    await f.db.rolePermission.deleteMany({ where: { roleId: f.f.role.id, permission: { code: 'supplier-quality:issues:work' } } });
+    expect((await f.http(f.sqe.cookie, 'get', path).expect(200)).body).toEqual({ items: [], total: 0 });
     await f.db.userRole.deleteMany({ where: { userId: f.outsider.actor.id } });
     await f.http(f.outsider.cookie, 'get', path).expect(403);
   }, 30_000);

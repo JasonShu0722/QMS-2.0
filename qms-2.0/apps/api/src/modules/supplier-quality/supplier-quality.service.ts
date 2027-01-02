@@ -297,7 +297,7 @@ export class SupplierQualityService {
     const organizationId = this.scope(actor);
     return this.prisma.$transaction(async (transaction) => {
       await assertActiveAuthentication(transaction, actor);
-      await assertAdminAccess(transaction, actor, organizationId, 'supplier-quality:problems:write');
+      await assertAdminAccess(transaction, actor, organizationId, ['supplier-quality:problems:read', 'supplier-quality:problems:write']);
       if (!key || !/^[a-zA-Z0-9._:-]{8,128}$/.test(key)) adminError('IDEMPOTENCY_KEY_REQUIRED', 400);
       let record = await transaction.supplierQualityProblem.findFirst({ where: { id, ownerOrganizationId: organizationId }, include: problemInclude });
       if (!record) adminError('SUPPLIER_RECORD_NOT_FOUND', 404);
@@ -326,13 +326,14 @@ export class SupplierQualityService {
         workflowVersionId: binding.workflowVersionId, expectedProblemVersion: record.problemIndexId ? Number(problemIndex.version) - 1 : Number(problemIndex.version), instanceKey: record.id,
         idempotencyKey: key, traceId, commandPayload: { supplierIssueExpectedVersion: dto.expectedVersion },
       }, transaction, undefined, async (tx, context) => {
+        await assertWorkflowFeature(tx, actor, organizationId, 'supplier-quality:problems:read');
         const current = await tx.supplierQualityProblem.findFirst({ where: { id: issuedRecord.id, ownerOrganizationId: organizationId } });
         if (!current) adminError('SUPPLIER_RECORD_NOT_FOUND', 404);
         if (current.problemIndexId === String(problemIndex.id) && current.workflowBindingId === binding.bindingId && current.workflowBindingVersion === binding.bindingVersion) return;
         if (context.replay || current.workflowBindingId) adminError('CONCURRENCY_CONFLICT', 409);
         const changed = await tx.supplierQualityProblem.updateMany({ where: { id: issuedRecord.id, ownerOrganizationId: organizationId, problemIndexId: null, version: dto.expectedVersion, workflowBindingId: null }, data: { problemIndexId: String(problemIndex.id), workflowBindingId: binding.bindingId, workflowBindingVersion: binding.bindingVersion, version: { increment: 1 } } });
         if (changed.count !== 1) adminError('CONCURRENCY_CONFLICT', 409);
-      });
+      }, 'supplier-quality:problems:write');
       const current = await transaction.supplierQualityProblem.findUniqueOrThrow({ where: { id: record.id }, include: problemInclude });
       if (current.replyMode === 'SUPPLIER' && !current.releasedToSupplierAt) {
         await transaction.supplierQualityProblem.update({ where: { id: record.id }, data: { releasedToSupplierAt: new Date() } });
@@ -385,7 +386,7 @@ export class SupplierQualityService {
     return this.prisma.$transaction(async (transaction) => {
       const record = await this.find(transaction, actor, id, portal);
       if (await this.controlled(transaction, record.id)) adminError('SUPPLIER_DRAFT_LOCKED', 409);
-      const granted = await assertAdminAccess(transaction, actor, actor.accountType === 'SUPPLIER' ? actor.organizationId : record.ownerOrganizationId, 'supplier-quality:responses:write');
+      const granted = await assertAdminAccess(transaction, actor, actor.accountType === 'SUPPLIER' ? actor.organizationId : record.ownerOrganizationId, portal ? 'supplier-quality:responses:write' : ['supplier-quality:problems:read', 'supplier-quality:responses:write']);
       if (!record.problemIndexId) adminError('SUPPLIER_DRAFT_LOCKED', 409);
       const content = this.validate(() => validateResponseContent(record.responseForm as 'BRIEF' | 'EIGHT_D', dto.content, 'SUBMIT'));
       const evidenceFileIds = [...(dto.evidenceFileIds ?? [])].sort();
@@ -401,7 +402,13 @@ export class SupplierQualityService {
           || dto.expectedContentVersion !== record.version - 1
           || canonical(revision.content) !== canonical(content)
           || canonical(revision.evidence.map((item) => ({ fileId: item.fileId, purpose: item.purpose })).sort((first, second) => first.fileId.localeCompare(second.fileId))) !== canonical(evidenceFileIds.map((fileId) => ({ fileId, purpose: evidencePurpose })))) adminError('IDEMPOTENCY_REPLAY', 409);
-        await assertActiveAuthentication(transaction, actor);
+        await this.runtime.submitAction({ actor, organizationId: record.ownerOrganizationId, problemIndexId: index.id,
+          instanceId: existing.instanceId, workflowVersionId: existing.workflowVersionId, currentNodeId: existing.nodeId,
+          expectedVersion: existing.instanceVersion - 1, expectedProblemVersion: Number(jsonObject(existing.response).problemVersion) - 1,
+          idempotencyKey: key, traceId, action: 'SUBMIT', commandPayload,
+        }, transaction, undefined, async (_tx, context) => {
+          if (!context.replay) adminError('IDEMPOTENCY_REPLAY', 409);
+        }, this.workflowAccess, portal ? undefined : 'supplier-quality:responses:write');
         return this.serialize(transaction, actor, record, granted);
       }
       const instance = await transaction.workflowInstance.findFirst({ where: { id: index.workflowInstanceId, organizationId: record.ownerOrganizationId, problemIndexId: index.id } });
@@ -429,7 +436,7 @@ export class SupplierQualityService {
         if (context.replay) return;
         const current = await tx.supplierQualityProblem.findFirst({ where: { id, ownerOrganizationId: record.ownerOrganizationId, problemIndexId: index.id } });
         if (!current || current.version !== dto.expectedContentVersion) adminError('CONCURRENCY_CONFLICT', 409);
-      }, this.workflowAccess);
+      }, this.workflowAccess, actor.accountType === 'INTERNAL' ? 'supplier-quality:responses:write' : undefined);
       return this.serialize(transaction, actor, await transaction.supplierQualityProblem.findUniqueOrThrow({ where: { id }, include: problemInclude }), granted);
     }, { isolationLevel: 'ReadCommitted' });
   }
@@ -440,7 +447,7 @@ export class SupplierQualityService {
     return this.prisma.$transaction(async (transaction) => {
       const record = await this.find(transaction, actor, id, false);
       if (await this.controlled(transaction, record.id)) adminError('SUPPLIER_DRAFT_LOCKED', 409);
-      const granted = await assertAdminAccess(transaction, actor, record.ownerOrganizationId, 'supplier-quality:problems:write');
+      const granted = await assertAdminAccess(transaction, actor, record.ownerOrganizationId, ['supplier-quality:problems:read', 'supplier-quality:problems:write']);
       if (!record.problemIndexId) adminError('SUPPLIER_DRAFT_LOCKED', 409);
       if (record.version !== dto.expectedContentVersion) adminError('CONCURRENCY_CONFLICT', 409);
       if (dto.action === 'VERIFY' && dto.accepted !== true) adminError('SUPPLIER_INPUT_INVALID', 400);
@@ -455,7 +462,13 @@ export class SupplierQualityService {
           const verification = latest ? await transaction.supplierVerification.findFirst({ where: { problemId: id, revisionId: latest.id }, orderBy: { createdAt: 'desc' } }) : null;
           if (!verification || verification.verifierId !== actor.id || verification.accepted !== dto.accepted) adminError('IDEMPOTENCY_REPLAY', 409);
         }
-        await assertActiveAuthentication(transaction, actor);
+        await this.runtime.submitAction({ actor, organizationId: record.ownerOrganizationId, problemIndexId: index.id,
+          instanceId: existing.instanceId, workflowVersionId: existing.workflowVersionId, currentNodeId: existing.nodeId,
+          expectedVersion: existing.instanceVersion - 1, expectedProblemVersion: Number(jsonObject(existing.response).problemVersion) - 1,
+          idempotencyKey: key, traceId, action: dto.action, commandPayload: { supplierWorkflowAction: dto.action, expectedContentVersion: dto.expectedContentVersion, ...(dto.accepted === undefined ? {} : { accepted: dto.accepted }) },
+        }, transaction, undefined, async (_tx, context) => {
+          if (!context.replay) adminError('IDEMPOTENCY_REPLAY', 409);
+        }, this.workflowAccess, 'supplier-quality:problems:write');
         return this.serialize(transaction, actor, record, granted);
       }
       const instance = await transaction.workflowInstance.findFirst({ where: { id: index.workflowInstanceId, organizationId: record.ownerOrganizationId, problemIndexId: index.id } });
@@ -490,7 +503,7 @@ export class SupplierQualityService {
         if (context.replay) return;
         const current = await tx.supplierQualityProblem.findFirst({ where: { id, ownerOrganizationId: record.ownerOrganizationId, problemIndexId: index.id } });
         if (!current || current.version !== dto.expectedContentVersion) adminError('CONCURRENCY_CONFLICT', 409);
-      }, this.workflowAccess);
+      }, this.workflowAccess, 'supplier-quality:problems:write');
       return this.serialize(transaction, actor, await transaction.supplierQualityProblem.findUniqueOrThrow({ where: { id }, include: problemInclude }), granted);
     }, { isolationLevel: 'ReadCommitted' });
   }
@@ -633,7 +646,8 @@ export class SupplierQualityService {
     result.currentWorkflowNode = actor.accountType === 'INTERNAL' ? { id: node.id, name: node.name, type: node.type } : { type: node.type };
     const capabilities = actor.accountType === 'SUPPLIER'
       ? await this.supplierSubmitCapability(transaction, actor, record, index, instance, node, granted)
-      : await workflowCapabilities(transaction, actor, index, instance);
+      : await workflowCapabilities(transaction, actor, index, instance,
+        isSupplierReplyNode(node) ? 'supplier-quality:responses:write' : 'supplier-quality:problems:write');
     const actions: NonNullable<SupplierProblemDto['availableActions']> = [];
     let reason = capabilities.reasonCode;
     for (const action of capabilities.allowedActions) {
